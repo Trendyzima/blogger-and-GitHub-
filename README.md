@@ -86,3 +86,7 @@ The creator studio offers Quick post, Article/blog, and Video formats. Quick pos
 
 ### Notifications
 Testagram uses one server-owned notification pipeline for follows and follow requests, post likes, comments, @mentions, reposts, direct messages, Q&A answers and accepted answers, Page follows and updates, community joins and posts, and marketplace/payment/delivery/refund/seller-verification events. Each event is recorded in the notification event ledger and materialized into the signed-in user's in-app inbox. Likes are grouped per post in 15-minute windows rather than generating one inbox row per reaction. Notification preferences are account-scoped; unread state is synchronized by authenticated APIs, with the web client refreshing the inbox and unread badges every 15 seconds and when the tab becomes visible. Opening the inbox does not silently mark messages read; users can mark individual items or all items read. Blocked-account activity is excluded from the inbox. This is the in-app delivery channel; external email or browser/mobile push delivery is not claimed as active by this release.
+
+
+## Continuous integration
+Pull requests targeting `main` and pushes to `main` run `.github/workflows/testagram-ci.yml`. The credential-free CI checks frontend and Worker TypeScript, builds the production frontend, and executes the D1 schema in SQLite. It does not deploy production resources.
