@@ -49,13 +49,18 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+  dns:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: deploy
+    steps:
       - name: Point the main domain to Flixnet on GitHub Pages
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: Cloudflare API token is empty."; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: CLOUDFLARE_API_TOKEN is empty or unavailable to this job."; exit 1; }
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
@@ -72,9 +77,6 @@ jobs:
           ZONES=$(request "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
           ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
           if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found; DNS was not changed."; exit 1; fi
-
-          # GitHub Pages apex IPv4 addresses. Preserve MX, TXT, CAA and all other
-          # non-web records; replace only conflicting web records at the apex.
           DESIRED=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
           RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=testagram.site" "${AUTH[@]}")
           while IFS='|' read -r RID RTYPE CONTENT; do
@@ -83,13 +85,10 @@ jobs:
             if [[ "$RTYPE" == "A" ]]; then
               for IP in "${DESIRED[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
             fi
-            if [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" || "$RTYPE" == "CNAME" ]]; then
-              if [[ "$KEEP" != "true" ]]; then
-                request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
-              fi
+            if [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" || "$RTYPE" == "CNAME" ]] && [[ "$KEEP" != "true" ]]; then
+              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
             fi
           done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
-
           CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
           for IP in "${DESIRED[@]}"; do
             if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT" >/dev/null; then
@@ -97,4 +96,8 @@ jobs:
               request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
             fi
           done
-          echo "Main domain configured: testagram.site -> GitHub Pages (185.199.108.153-156). Mail and verification records were preserved."
+          VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED[@]}"; do
+            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY" >/dev/null || { echo "DNS verification failed for $IP"; exit 1; }
+          done
+          echo "Verified apex A records for testagram.site. Existing MX/TXT/CAA records were not modified."
