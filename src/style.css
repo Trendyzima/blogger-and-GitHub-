@@ -502,3 +502,11 @@ button:disabled{cursor:not-allowed;opacity:.58}
 .post-copy .inline-topic-link,.post-copy .inline-mention-link{display:inline;appearance:none;border:0;padding:0;margin:0;background:transparent;color:#315ee7;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;overflow-wrap:anywhere}
 .post-copy .inline-topic-link:hover,.post-copy .inline-mention-link:hover{color:#173db5;text-decoration:underline;text-underline-offset:2px}
 .post-copy .inline-topic-link:focus-visible,.post-copy .inline-mention-link:focus-visible{outline:2px solid rgba(49,94,231,.45);outline-offset:2px;border-radius:3px}
+
+
+/* Hashtag discovery selection and compact touch targets */
+.hashtag-grid button.selected{border-color:#9db5ff;background:#eef3ff;color:#244fc7}
+.hashtag-back{margin:0 0 12px;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#52617a;font-size:11px;font-weight:700;cursor:pointer}
+.hashtag-directory{min-width:0}
+.hashtag-grid button{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){.mobile-nav{padding-bottom:max(7px,env(safe-area-inset-bottom));}.mobile-nav.is-hidden{transform:translate3d(0,calc(100% + env(safe-area-inset-bottom)),0)}.mobile-nav.is-hidden:focus-within{transform:translate3d(0,0,0)}}
