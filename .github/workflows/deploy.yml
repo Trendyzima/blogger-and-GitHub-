@@ -49,16 +49,11 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-      - name: Register testagram.site as the GitHub Pages custom domain
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const result = await github.request('PUT /repos/{owner}/{repo}/pages', {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              cname: 'testagram.site'
-            });
-            core.info(`GitHub Pages custom domain registered (HTTP ${result.status}).`);
+      # Custom domain is supplied by the CNAME file in the Pages artifact.
+      # Do not call PUT /repos/{owner}/{repo}/pages here: that endpoint requires
+      # repository Administration: write, which the repository GITHUB_TOKEN
+      # cannot be granted through workflow-level permissions. Configure the
+      # domain once in Settings > Pages; this workflow only deploys the site.
   dns:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
