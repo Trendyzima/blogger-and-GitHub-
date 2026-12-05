@@ -31,7 +31,8 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is empty or unavailable"; exit 1; }
           test -n "$BLOGGER_CLIENT_ID" || { echo "BLOGGER_CLIENT_ID is missing"; exit 1; }
           test -n "$BLOGGER_CLIENT_SECRET" || { echo "BLOGGER_CLIENT_SECRET is missing"; exit 1; }
-          ZONES=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site&status=active")
+          ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site&status=active" || true)
+          echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
           ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .account.id' | head -n1)
           [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve Cloudflare account ID from testagram.site. Check token Zone Read permission and zone access."; exit 1; }
           if [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] && [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" != "$ACCOUNT_FROM_ZONE" ]]; then
