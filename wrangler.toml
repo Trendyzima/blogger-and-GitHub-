@@ -1,12 +1,12 @@
 name = "flixnet-api"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"
-workers_dev = true
+workers_dev = true\nroutes = [{ pattern = "api.flixnet.testagram.site", custom_domain = true }]
 
 [vars]
-APP_ORIGIN = "https://trendyzima.github.io"
-APP_BASE_PATH = "/blogger-and-GitHub-/"
-GOOGLE_REDIRECT_URI = "https://REPLACE-WITH-WORKER-DOMAIN/auth/google/callback"
+APP_ORIGIN = "https://flixnet.testagram.site"
+APP_BASE_PATH = "/"
+GOOGLE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/google/callback"
 SESSION_TTL_SECONDS = "604800"
 MAX_UPLOAD_BYTES = "10485760"
 
