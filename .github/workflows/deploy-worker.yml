@@ -211,6 +211,8 @@ jobs:
           for (const key of ["privateProfiles", "people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
+          const suggested = await request("/api/members/suggested");
+          if (suggested.status !== 200 || !Array.isArray((await suggested.json()).suggestions)) throw new Error("Suggested members endpoint must return HTTP 200");
           for (const path of ["/api/members?userId=ci-missing-member", "/api/followers?userId=ci-missing-member", "/api/following?userId=ci-missing-member"]) {
             const r = await request(path);
             if (r.status !== 404) throw new Error(path + " must return HTTP 404 for an unknown member; got " + r.status);
@@ -219,7 +221,7 @@ jobs:
           if (missingPage.status !== 404) throw new Error("Missing public Page timeline must return HTTP 404");
           const moderation = await request("/api/moderation/reports");
           if (moderation.status !== 403) throw new Error("Moderation review API must deny non-moderators with HTTP 403");
-          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests"]) {
+          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests", "/api/creator/analytics"]) {
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
