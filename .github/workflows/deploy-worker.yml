@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in rate_limits blogger_post_owners page_posts report_reviews; do
+          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
