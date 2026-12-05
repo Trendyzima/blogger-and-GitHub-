@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items; do
+          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items notification_preferences seller_verifications market_payments market_delivery_events market_refunds; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
@@ -130,6 +130,33 @@ jobs:
             echo "No moderator allowlist configured; removed the previous Worker allowlist."
           else
             echo "No moderator allowlist configured; moderation console remains locked."
+          fi
+      - name: Configure optional Safaricom Daraja secrets
+        shell: bash
+        env:
+          MPESA_CONSUMER_KEY: ${{ secrets.MPESA_CONSUMER_KEY }}
+          MPESA_CONSUMER_SECRET: ${{ secrets.MPESA_CONSUMER_SECRET }}
+          MPESA_SHORTCODE: ${{ secrets.MPESA_SHORTCODE }}
+          MPESA_PASSKEY: ${{ secrets.MPESA_PASSKEY }}
+          MPESA_CALLBACK_URL: ${{ secrets.MPESA_CALLBACK_URL }}
+          MPESA_CALLBACK_TOKEN: ${{ secrets.MPESA_CALLBACK_TOKEN }}
+          MPESA_ENV: ${{ vars.MPESA_ENV }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$MPESA_CONSUMER_KEY$MPESA_CONSUMER_SECRET$MPESA_SHORTCODE$MPESA_PASSKEY$MPESA_CALLBACK_URL$MPESA_CALLBACK_TOKEN" ]]; then
+            for name in MPESA_CONSUMER_KEY MPESA_CONSUMER_SECRET MPESA_SHORTCODE MPESA_PASSKEY MPESA_CALLBACK_URL MPESA_CALLBACK_TOKEN; do
+              value="${!name}"
+              [[ -n "$value" ]] || { echo "Incomplete Daraja configuration: $name is missing. No payment credentials were installed."; exit 1; }
+              printf '%s' "$value" | npx wrangler secret put "$name"
+            done
+            if [[ "$MPESA_ENV" == "production" ]]; then
+              printf 'production' | npx wrangler secret put MPESA_ENV
+            else
+              printf 'sandbox' | npx wrangler secret put MPESA_ENV
+            fi
+            echo "Daraja configuration installed. Payment initiation remains unavailable until all required values are present."
+          else
+            echo "Daraja secrets are not configured; STK Push stays disabled and COD remains available."
           fi
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
@@ -223,7 +250,7 @@ jobs:
           if (missingPage.status !== 404) throw new Error("Missing public Page timeline must return HTTP 404");
           const moderation = await request("/api/moderation/reports");
           if (moderation.status !== 403) throw new Error("Moderation review API must deny non-moderators with HTTP 403");
-          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests", "/api/creator/analytics", "/api/market/cart", "/api/market/orders", "/api/market/orders?mode=sales"]) {
+          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests", "/api/creator/analytics", "/api/market/cart", "/api/market/orders", "/api/market/orders?mode=sales", "/api/notifications/preferences", "/api/market/seller/verification", "/api/market/payments?orderId=ci-missing", "/api/market/orders/delivery?orderId=ci-missing"]) {
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
