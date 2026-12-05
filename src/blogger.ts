@@ -19,7 +19,7 @@ function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>i
 export function parseEntry(entry:BloggerEntry):SocialPost{
  const html=text(entry.content)||text(entry.summary);
  const image=entry["media$thumbnail"]?.url||entry["media$content"]?.[0]?.url||html.match(/<img[^>]+src=["']([^"']+)/i)?.[1];
- const media=document.createElement("div");media.innerHTML=html;const videoNode=media.querySelector("video[src],video source[src],source[src]");const video=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||undefined;
+ const media=document.createElement("div");media.innerHTML=html;const videoNode=media.querySelector("video[src],video source[src],source[src]");const embedNode=media.querySelector('iframe[src*="youtube.com"],iframe[src*="youtube-nocookie.com"],iframe[src*="youtu.be"],iframe[src*="vimeo.com"]');const video=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||embedNode?.getAttribute("src")||undefined;
  return {id:text(entry.id,safeLink(entry,"alternate")),title:text(entry.title,"Untitled update"),html,
  author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,authorImage:entry.author?.[0]?.["gd$image"]?.src,
  published:text(entry.published,text(entry.updated)),url:safeLink(entry,"alternate"),
