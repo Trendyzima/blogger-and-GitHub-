@@ -30,6 +30,7 @@ jobs:
         run: npm run build
         env:
           VITE_FLIXNET_API_URL: ${{ vars.VITE_FLIXNET_API_URL }}
+          VITE_BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
