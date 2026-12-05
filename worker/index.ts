@@ -149,6 +149,11 @@ async function run(r:Request,e:Env):Promise<Response>{
   return json({query:raw,people:people.results||[],posts:[...(posts.results||[]),...(pagePosts.results||[]),...(communityPosts.results||[])].slice(0,24),communities:communities.results||[],questions:questions.results||[],answers:answers.results||[],pages:pages.results||[],media:media.results||[],hashtags:[]});
  }
 
+ if(p==="/api/profile/settings"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const row=await e.DB.prepare("SELECT is_private,pinned_post_key FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number;pinned_post_key:string}>();
+  return json({isPrivate:!!row?.is_private,pinnedPostKey:row?.pinned_post_key||""});
+ }
  if(p==="/api/profile/settings"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {isPrivate?:boolean;pinnedPostKey?:string};
