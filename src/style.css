@@ -171,3 +171,5 @@ body.drawer-open{overflow:hidden}
 .profile-content-tabs button.selected{background:#edf2ff;color:#315ee7}
 .profile-content-tabs .profile-back{margin-left:auto;background:#f4f6fa;color:#6f7b90}
 @media(max-width:600px){.profile-cover{height:94px}.profile-page-head{gap:9px;padding:0 12px 13px;flex-wrap:wrap}.profile-page-avatar{width:66px;height:66px;margin-top:-31px}.profile-page-identity h3{font-size:16px}.profile-page-identity p{font-size:9px}.profile-source-link{margin-left:75px;margin-top:-6px}.profile-stat-row b{font-size:14px}.profile-stat-row span{font-size:8px}.profile-content-tabs{gap:3px;padding:8px}.profile-content-tabs button{padding:8px 9px;font-size:9px}}
+
+.post-avatar-button{display:block;flex:none;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer}.post-avatar-button:focus-visible,.author-profile-link:focus-visible{outline:3px solid #91aaff;outline-offset:3px}
