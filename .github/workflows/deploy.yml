@@ -58,7 +58,8 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: Cloudflare API token is empty."; exit 1; }
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          ZONES=$(curl -fsS "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
+          ZONES=$(curl -sS "$API/zones?name=testagram.site&status=active" "${AUTH[@]}" || true)
+          echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
           ZONE_ID=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .id' | head -n1)
           if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found in the configured Cloudflare account; DNS was not changed."; exit 1; fi
           RECORDS=$(curl -fsS "$API/zones/$ZONE_ID/dns_records?name=flixnet.testagram.site")
