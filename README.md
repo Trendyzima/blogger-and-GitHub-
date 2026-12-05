@@ -69,3 +69,12 @@ Upload image files through [Blogger Media Manager](https://www.blogger.com/media
 
 
 Support and privacy requests: testagramreels@gmail.com
+
+
+## Testagram Marketplace
+
+The Marketplace uses Cloudflare D1 for seller-owned product listings, persistent shopping carts, buyer orders, order items, seller confirmation and order-status history. Product prices are stored as integer Kenyan shillings. Product images must be public HTTPS Blogger-hosted URLs; Testagram does not duplicate the media files. Buyers currently place an order request and choose cash on delivery. Sellers confirm availability and delivery, and stock is reserved when the seller accepts the order. Testagram does not currently collect or process M-Pesa, card, or other online payments; buyers should confirm delivery fees and payment arrangements directly with the seller before paying. The first release limits a cart to products from one seller per order.
+
+## Creator studio and vertical video
+
+The creator studio offers Quick post, Article/blog, and Video formats. Quick posts can derive their title from the first line; articles require a headline. Draft fields and format are saved locally on the current device. Video posts accept public HTTPS YouTube links or Blogger-hosted video URLs. The Videos route presents a vertical scroll-snap feed, starts muted playback when a video is predominantly visible, pauses off-screen native videos, and unmounts embedded players when they leave view. Playback depends on the browser's autoplay policy and the source provider's embed permissions.
