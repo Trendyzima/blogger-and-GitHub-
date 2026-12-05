@@ -166,3 +166,56 @@ CREATE TABLE IF NOT EXISTS follow_requests(
 );
 CREATE INDEX IF NOT EXISTS idx_follow_requests_target ON follow_requests(target_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_follow_requests_requester ON follow_requests(requester_id,status,created_at DESC);
+
+
+-- Testagram Marketplace: product catalog, persistent carts and auditable order records.
+CREATE TABLE IF NOT EXISTS market_products(
+ id TEXT PRIMARY KEY,
+ seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ title TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ category TEXT NOT NULL DEFAULT 'General',
+ price_kes INTEGER NOT NULL CHECK(price_kes>0),
+ stock INTEGER NOT NULL DEFAULT 1 CHECK(stock>=0),
+ image_url TEXT,
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused','sold_out','removed')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_market_products_public ON market_products(status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_market_products_seller ON market_products(seller_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS market_cart_items(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ product_id TEXT NOT NULL REFERENCES market_products(id) ON DELETE CASCADE,
+ quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_market_cart_user ON market_cart_items(user_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS market_orders(
+ id TEXT PRIMARY KEY,
+ buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ buyer_name TEXT NOT NULL,
+ phone TEXT NOT NULL,
+ delivery_address TEXT NOT NULL,
+ payment_method TEXT NOT NULL CHECK(payment_method IN ('cash_on_delivery','pay_on_delivery')),
+ status TEXT NOT NULL DEFAULT 'pending_seller_confirmation' CHECK(status IN ('pending_seller_confirmation','accepted','ready','dispatched','delivered','cancelled')),
+ subtotal_kes INTEGER NOT NULL CHECK(subtotal_kes>0),
+ delivery_note TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_market_orders_buyer ON market_orders(buyer_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_market_orders_seller ON market_orders(seller_id,status,created_at DESC);
+CREATE TABLE IF NOT EXISTS market_order_items(
+ id TEXT PRIMARY KEY,
+ order_id TEXT NOT NULL REFERENCES market_orders(id) ON DELETE CASCADE,
+ product_id TEXT NOT NULL REFERENCES market_products(id),
+ product_title TEXT NOT NULL,
+ unit_price_kes INTEGER NOT NULL,
+ quantity INTEGER NOT NULL CHECK(quantity>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_market_order_items_order ON market_order_items(order_id);
