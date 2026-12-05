@@ -10,7 +10,6 @@ Install Node.js 22, then from the repository root run:
 npm install
 npx wrangler login
 npx wrangler d1 create flixnet-social
-npx wrangler r2 bucket create flixnet-media
 ```
 
 Copy the D1 database ID returned by Wrangler into `wrangler.toml` at `database_id`. Then initialize the schema:
@@ -54,7 +53,7 @@ npx wrangler deploy
 
 Copy the Worker URL and set `VITE_FLIXNET_API_URL` in the GitHub Pages build environment. Add it as a GitHub Actions repository variable named `VITE_FLIXNET_API_URL`, then update the Pages workflow build step to pass it as an environment variable. The frontend must be rebuilt after this variable is set.
 
-For automated Worker deployment, add GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Worker Scripts edit, D1 edit and R2 edit permissions for the target account.
+For automated Worker deployment, add GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Worker Scripts edit and D1 edit permissions for the target account.
 
 ## Current API scope
 
@@ -63,7 +62,8 @@ For automated Worker deployment, add GitHub Actions secrets `CLOUDFLARE_API_TOKE
 - Server-side encrypted Blogger refresh-token storage (AES-GCM).
 - HttpOnly signed session cookie and D1-backed session expiry.
 - Publish posts only to a blog discovered for the signed-in user.
-- R2 upload endpoint for authenticated image/video uploads.
+- Blogger-first media registry: Blogger stores the original image; D1 stores metadata and ownership; the Worker can cache public Blogger-hosted images at the edge.
+- Direct binary uploads to Cloudflare are disabled. Upload images through Blogger Media Manager (`https://www.blogger.com/mediamanager`) or the Blogger editor, then register the resulting `blogger.googleusercontent.com` / `bp.blogspot.com` URL in Flixnet.
 - Follow and abuse-report write endpoints.
 - D1 tables for reactions, notifications and moderation reports.
 
@@ -74,3 +74,8 @@ For automated Worker deployment, add GitHub Actions secrets `CLOUDFLARE_API_TOKE
 - Email verification status is sourced from Google's verified email claim; this is not an independent Flixnet email-verification flow.
 - Blogger's API quotas, per-blog permissions and content policies still apply.
 - OAuth scopes must be reviewed and the Google OAuth consent screen verified for public worldwide use before production.
+
+
+## Blogger-first media storage
+
+Blogger is the authoritative file store. The Blogger API v3 `posts.insert` method accepts a Posts resource and content HTML; its documented request does not provide a native binary-media upload operation. Flixnet therefore does not copy uploaded bytes into R2. Members upload through Blogger Media Manager or the Blogger editor, then register the Blogger-hosted image URL. Cloudflare D1 stores only the asset metadata and ownership record. The Worker media route fetches the original Blogger URL and uses Cloudflare edge cache for delivery; it does not persist another media copy. Video uploads should use Blogger native video posting and are discovered from Blogger feed embeds.
