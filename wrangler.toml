@@ -19,5 +19,5 @@ database_id = "REPLACE-WITH-D1-DATABASE-ID"
 binding = "MEDIA"
 bucket_name = "flixnet-media"
 
-# Add encrypted secrets with wrangler secret put:
-# GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY, SESSION_SIGNING_KEY
+# The existing BLOGGER_CLIENT_SECRET is the root for HKDF-derived session and
+# refresh-token keys. Rotating it later requires a token-encryption migration.
