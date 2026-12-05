@@ -11,7 +11,11 @@ CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,user_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,target_type TEXT NOT NULL,target_key TEXT NOT NULL,reason TEXT NOT NULL,details TEXT,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_follows_followed ON follows(followed_id);
-CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(user_id,read_at,created_at DESC);
+CREATE TABLE IF NOT EXISTS notification_events(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,kind TEXT NOT NULL,entity_key TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_notification_events_user ON notification_events(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS notification_aggregates(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,entity_key TEXT NOT NULL,actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,event_count INTEGER NOT NULL DEFAULT 1,bucket_start INTEGER NOT NULL,read_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,kind,entity_key,bucket_start));
+CREATE INDEX IF NOT EXISTS idx_notification_aggregates_user ON notification_aggregates(user_id,read_at,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status,created_at DESC);
 
 -- Flixnet social layer: Blogger remains canonical for posts and author identity.
