@@ -49,7 +49,7 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-      - name: Point only the Flixnet subdomain to GitHub Pages
+      - name: Point the main domain to Flixnet on GitHub Pages
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -59,23 +59,42 @@ jobs:
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          ZONES=$(curl -sS "$API/zones?name=testagram.site&status=active" "${AUTH[@]}" || true)
-          echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
-          ZONE_ID=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .id' | head -n1)
-          if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found in the configured Cloudflare account; DNS was not changed."; exit 1; fi
-          RECORDS=$(curl -sS "$API/zones/$ZONE_ID/dns_records?name=flixnet.testagram.site" "${AUTH[@]}" || true)
-          if [[ "$(echo "$RECORDS" | jq -r '.success')" != "true" ]]; then echo "Could not inspect existing Flixnet DNS records; check DNS Read permission:"; echo "$RECORDS" | jq -c '.errors // .'; exit 1; fi
-          while IFS='|' read -r RID RTYPE; do
-            [[ -z "$RID" ]] && continue
-            if [[ "$RTYPE" == "CNAME" ]]; then
-              curl -fsS -X PUT "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" --data '{"type":"CNAME","name":"flixnet.testagram.site","content":"Trendyzima.github.io","ttl":1,"proxied":false}' | jq -e '.success==true' >/dev/null
-            elif [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" ]]; then
-              curl -fsS -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" | jq -e '.success==true' >/dev/null
+          request() {
+            local response
+            response=$(curl -sS "$@") || { echo "Cloudflare API transport failed."; return 1; }
+            if [[ "$(jq -r '.success // false' <<<"$response")" != "true" ]]; then
+              echo "Cloudflare API rejected the request:"
+              jq -c '{errors, messages}' <<<"$response"
+              return 1
             fi
-          done < <(echo "$RECORDS" | jq -r '.result[] | [.id,.type] | join("|")')
-          LATEST=$(curl -fsS "$API/zones/$ZONE_ID/dns_records?type=CNAME&name=flixnet.testagram.site" "${AUTH[@]}")
-          COUNT=$(echo "$LATEST" | jq '.result | length')
-          if [[ "$COUNT" -eq 0 ]]; then
-            curl -fsS -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data '{"type":"CNAME","name":"flixnet.testagram.site","content":"Trendyzima.github.io","ttl":1,"proxied":false}' | jq -e '.success==true' >/dev/null
-          fi
-          echo "Flixnet DNS configured: flixnet.testagram.site -> Trendyzima.github.io (DNS-only). No apex or Testagram records were changed."
+            printf '%s' "$response"
+          }
+          ZONES=$(request "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
+          if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found; DNS was not changed."; exit 1; fi
+
+          # GitHub Pages apex IPv4 addresses. Preserve MX, TXT, CAA and all other
+          # non-web records; replace only conflicting web records at the apex.
+          DESIRED=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
+          RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=testagram.site" "${AUTH[@]}")
+          while IFS='|' read -r RID RTYPE CONTENT; do
+            [[ -z "$RID" ]] && continue
+            KEEP=false
+            if [[ "$RTYPE" == "A" ]]; then
+              for IP in "${DESIRED[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
+            fi
+            if [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" || "$RTYPE" == "CNAME" ]]; then
+              if [[ "$KEEP" != "true" ]]; then
+                request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
+              fi
+            fi
+          done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
+
+          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED[@]}"; do
+            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT" >/dev/null; then
+              BODY=$(jq -nc --arg ip "$IP" '{type:"A",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
+              request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+            fi
+          done
+          echo "Main domain configured: testagram.site -> GitHub Pages (185.199.108.153-156). Mail and verification records were preserved."
