@@ -124,3 +124,26 @@ body.drawer-open{overflow:hidden}
 .account-connected img{width:32px;height:32px;border-radius:50%;object-fit:cover}
 .account-link{display:block;text-decoration:none;text-align:center}
 .account-not-ready{padding:12px;border-radius:11px;background:#fff7e8;color:#89651e;font-size:10px;line-height:1.6;text-align:left}
+
+/* Flixnet multi-page social discovery */
+.hashtag-directory,.search-page-intro{margin:14px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.hashtag-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.hashtag-grid button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px;border:1px solid #e8edf6;border-radius:12px;background:#f9fbff;color:#3658b7;text-align:left;cursor:pointer}
+.hashtag-grid button b{font-size:11px}.hashtag-grid button small{font-size:9px;color:#8b96a9}
+.search-page-intro h3{margin:7px 0;font:800 19px Manrope;color:#25334d}
+.search-page-intro p{font-size:11px;color:#8490a4;line-height:1.6}
+.search-page-intro>input{width:100%;height:43px;padding:0 13px;border:1px solid #dfe6f2;border-radius:11px;background:#f9fbff;outline:none;font-size:12px}
+.search-page-intro>div{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.search-page-intro>div button{border:0;border-radius:8px;padding:8px 10px;background:#edf2ff;color:#315ee7;font-size:10px;font-weight:800}
+.search-page-intro>div span{font-size:9px;color:#929db0}
+.post-video{margin:12px 0;border-radius:14px;overflow:hidden;background:#101828}
+.post-video video{display:block;width:100%;max-height:560px;aspect-ratio:16/9;object-fit:contain;background:#080d18}
+.video-caption{display:block;padding:8px 11px;color:#c7d2e5;font-size:9px;background:#111b2d}
+.social-feature-state{margin:18px 0;padding:34px 22px}
+.social-feature-state h3{margin:0 0 9px;color:#25334d;font:800 19px Manrope}
+.social-feature-state p{max-width:470px;margin:0 auto 16px;line-height:1.7}
+.social-feature-state button{border:0;border-radius:9px;padding:10px 14px;background:#3867f5;color:#fff;font-size:10px;font-weight:800}
+.drawer-link{width:100%;border:0;background:transparent;text-decoration:none;text-align:left;border-radius:11px;padding:12px 13px;color:#7c879a;font-size:18px;display:flex;align-items:center;gap:13px;cursor:pointer}
+.drawer-link span{font-size:12px;font-weight:700}
+.drawer-link.chosen{background:#eaf0ff;color:#315ee7}
+@media(max-width:720px){.hashtag-grid{grid-template-columns:1fr}.hashtag-directory,.search-page-intro{padding:14px}.post-video video{max-height:430px}.search-page-intro h3{font-size:17px}}
