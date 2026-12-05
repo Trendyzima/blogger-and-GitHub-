@@ -408,3 +408,69 @@ body.drawer-open{overflow:hidden}
 .search-media-results{margin-top:16px}
 .search-media-results> b{display:block;margin-bottom:10px}
 @media(max-width:720px){.search-deep-results{padding:12px}.search-deep-results .search-result-groups{grid-template-columns:1fr}}
+
+
+/* Testagram mobile navigation: compact, stable and scroll-aware. */
+@media(max-width:720px){
+  .mobile-nav{
+    height:calc(66px + env(safe-area-inset-bottom));
+    padding:6px 10px max(6px,env(safe-area-inset-bottom));
+    border-top:1px solid rgba(221,227,238,.92);
+    box-shadow:0 -10px 30px rgba(25,42,76,.08);
+    transition:transform .22s cubic-bezier(.2,.75,.25,1),opacity .18s ease;
+    will-change:transform,opacity;
+  }
+  .mobile-nav button,.mobile-nav a{
+    min-width:46px;
+    min-height:44px;
+    justify-content:center;
+    border-radius:13px;
+    font-size:20px;
+    touch-action:manipulation;
+  }
+  .mobile-nav button.active{
+    color:#315ee7;
+    background:#edf2ff;
+  }
+  .mobile-nav button.active small{color:#315ee7}
+  .mobile-nav .mobile-create{
+    width:44px;
+    min-width:44px;
+    height:44px;
+    min-height:44px;
+    border-radius:15px;
+    background:linear-gradient(145deg,#527cff,#2853df);
+    color:#fff;
+    box-shadow:0 5px 14px rgba(49,94,231,.28);
+    font-size:25px;
+  }
+  .mobile-nav.is-hidden{
+    transform:translate3d(0,calc(100% + env(safe-area-inset-bottom)),0);
+    opacity:0;
+    pointer-events:none;
+  }
+  .mobile-nav.is-hidden:focus-within{
+    transform:translate3d(0,0,0);
+    opacity:1;
+    pointer-events:auto;
+  }
+  .page-grid{margin-bottom:104px}
+  .legal-footer{margin-bottom:100px}
+  .main-feed,.posts-list,.post-card,.member-profile-page,.directory-panel{min-width:0}
+  .post-card,.side-panel,.stories-panel,.composer{box-shadow:0 3px 14px rgba(24,39,75,.035)}
+  .post-card{overflow:hidden}
+  .post-copy,.member-bio{overflow-wrap:anywhere}
+  .post-media{background:#e9edf5}
+  .post-media img,.post-media video,.post-media iframe{max-width:100%}
+  input,textarea,select,button{touch-action:manipulation}
+}
+:where(button,a,input,textarea,select,[tabindex]):focus-visible{
+  outline:3px solid rgba(56,103,245,.42);
+  outline-offset:2px;
+}
+button:disabled{cursor:not-allowed;opacity:.58}
+@media(prefers-reduced-motion:reduce){
+  .mobile-nav{transition:opacity .12s linear}
+  .mobile-nav.is-hidden{transform:none}
+  .menu-toggle,.drawer-backdrop,.sidebar-drawer{transition:none}
+}
