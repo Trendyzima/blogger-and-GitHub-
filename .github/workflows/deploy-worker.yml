@@ -30,7 +30,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
-          TESTAGRAM_MODERATOR_EMAILS: ${{ secrets.TESTAGRAM_MODERATOR_EMAILS }}
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is empty or unavailable"; exit 1; }
@@ -106,6 +105,7 @@ jobs:
         env:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          TESTAGRAM_MODERATOR_EMAILS: ${{ secrets.TESTAGRAM_MODERATOR_EMAILS }}
         run: |
           set -euo pipefail
           BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
