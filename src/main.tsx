@@ -1,7 +1,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { BLOG_HOME, loadBloggerFeed, type SocialPost } from "./blogger";
-import "./style.css";\nconst API_BASE=(import.meta.env.VITE_FLIXNET_API_URL||"").replace(/\\/$/,"");
+import "./style.css";
+const API_BASE=(import.meta.env.VITE_FLIXNET_API_URL||"").replace(/\\/$/,"");
 
 type FeedView = "latest" | "media" | "saved";
 function timeAgo(value:string){const d=new Date(value);if(Number.isNaN(d.getTime()))return "Recently";const m=Math.max(1,Math.floor((Date.now()-d.getTime())/60000));if(m<60)return m+"m";if(m<1440)return Math.floor(m/60)+"h";if(m<10080)return Math.floor(m/1440)+"d";return d.toLocaleDateString();}
