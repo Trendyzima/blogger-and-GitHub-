@@ -97,3 +97,23 @@ CREATE INDEX IF NOT EXISTS idx_saved_posts_user ON saved_posts(user_id,saved_at 
 
 CREATE TABLE IF NOT EXISTS followed_topics(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,topic_key TEXT NOT NULL,topic_name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,topic_key));
 CREATE INDEX IF NOT EXISTS idx_followed_topics_user ON followed_topics(user_id,created_at DESC);
+
+-- Blogger is the canonical media store; D1 stores metadata and ownership only.
+CREATE TABLE IF NOT EXISTS media_assets(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ media_url TEXT NOT NULL,
+ filename TEXT NOT NULL DEFAULT '',
+ mime_type TEXT NOT NULL,
+ bytes INTEGER,
+ alt_text TEXT NOT NULL DEFAULT '',
+ width INTEGER,
+ height INTEGER,
+ duration_seconds REAL,
+ storage_provider TEXT NOT NULL DEFAULT 'blogger' CHECK(storage_provider='blogger'),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(owner_id,blog_id,media_url)
+);
+CREATE INDEX IF NOT EXISTS idx_media_assets_owner ON media_assets(owner_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_media_assets_blog ON media_assets(blog_id,created_at DESC);
