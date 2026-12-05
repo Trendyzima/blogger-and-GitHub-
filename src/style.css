@@ -299,3 +299,5 @@ body.drawer-open{overflow:hidden}
 .blogger-media-panel form button:disabled{opacity:.5;cursor:not-allowed}
 
 .feed-tabs{display:flex;gap:8px;overflow-x:auto;padding:10px 0 14px;border-bottom:1px solid var(--line,#e8eaf0);margin-bottom:14px}.feed-tabs button{border:1px solid transparent;background:transparent;color:var(--muted,#667085);font:inherit;font-weight:650;padding:9px 15px;border-radius:999px;white-space:nowrap;cursor:pointer}.feed-tabs button:hover{background:var(--surface-soft,#f4f6fa)}.feed-tabs button.selected{background:var(--surface-soft,#f1f4fa);border-color:var(--line,#e1e5ed);color:var(--ink,#182230)}
+
+.comment-compose label{display:grid;gap:7px;color:#35425b;font-size:11px;font-weight:750}.comment-compose select{width:100%;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px;background:#fff;color:#1d2a44;font:inherit}.comment-compose{display:grid;gap:12px}.post-actions button[aria-pressed=true]{color:#315ee7;font-weight:800}
