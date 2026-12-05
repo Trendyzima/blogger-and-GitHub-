@@ -125,8 +125,10 @@ jobs:
           if [[ -n "$TESTAGRAM_MODERATOR_EMAILS" ]]; then
             printf '%s' "$TESTAGRAM_MODERATOR_EMAILS" | npx wrangler secret put TESTAGRAM_MODERATOR_EMAILS
             echo "Configured Testagram moderator allowlist."
+          elif jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+            printf 'y\n' | npx wrangler secret delete TESTAGRAM_MODERATOR_EMAILS >/dev/null 2>&1 || true
+            echo "No moderator allowlist configured; removed the previous Worker allowlist."
           else
-            npx wrangler secret delete TESTAGRAM_MODERATOR_EMAILS >/dev/null 2>&1 || true
             echo "No moderator allowlist configured; moderation console remains locked."
           fi
       - name: Deploy Cloudflare Worker
