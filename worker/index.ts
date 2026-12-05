@@ -77,8 +77,10 @@ async function run(r:Request,e:Env):Promise<Response>{
    if(r.method==="POST"){
     const prior=await e.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).first();
     await e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,targetId).run();
+    const targetProfile=await e.DB.prepare("SELECT blogger_profile_url FROM social_profiles WHERE user_id=?").bind(targetId).first<{blogger_profile_url:string}>();
+    if(targetProfile?.blogger_profile_url)await e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,targetProfile.blogger_profile_url).run();
     if(!prior)await e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(rnd(16),targetId,me.id,"follow",me.id).run();
-   }else await e.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).run();
+   }else{await e.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).run();await e.DB.prepare("DELETE FROM profile_follows WHERE follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?)").bind(me.id,targetId).run();}
    const counts=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM follows WHERE followed_id=?) AS followers,(SELECT COUNT(*) FROM follows WHERE follower_id=?) AS following").bind(targetId,targetId).first();
    return json({following:r.method==="POST",...(counts||{})});
   }
