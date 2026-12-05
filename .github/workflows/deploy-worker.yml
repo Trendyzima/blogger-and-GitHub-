@@ -92,6 +92,14 @@ jobs:
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Verify required D1 social tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          for table in rate_limits blogger_post_owners page_posts; do
+            npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
+          done
+          echo "Required rate-limit, post-owner and Page-post tables exist."
       - name: Preserve encryption root and install Blogger OAuth credentials
         shell: bash
         env:
@@ -178,11 +186,15 @@ jobs:
           }
           const me = await request("/api/me");
           if (me.status !== 200 || (await me.json()).user !== null) throw new Error("Unauthenticated /api/me must return HTTP 200 with user=null");
+          const pages = await request("/api/pages");
+          if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
+          const missingPage = await request("/api/pages/posts?pageId=ci-missing-page");
+          if (missingPage.status !== 404) throw new Error("Missing public Page timeline must return HTTP 404");
           for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows"]) {
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
-          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media"]) {
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts"]) {
             const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
           }
