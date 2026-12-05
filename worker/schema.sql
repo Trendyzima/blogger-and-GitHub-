@@ -94,3 +94,6 @@ CREATE TABLE IF NOT EXISTS accepted_answers(question_id TEXT PRIMARY KEY REFEREN
 
 CREATE TABLE IF NOT EXISTS saved_posts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
 CREATE INDEX IF NOT EXISTS idx_saved_posts_user ON saved_posts(user_id,saved_at DESC);
+
+CREATE TABLE IF NOT EXISTS followed_topics(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,topic_key TEXT NOT NULL,topic_name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,topic_key));
+CREATE INDEX IF NOT EXISTS idx_followed_topics_user ON followed_topics(user_id,created_at DESC);
