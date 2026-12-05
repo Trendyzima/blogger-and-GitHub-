@@ -75,6 +75,8 @@ async function run(r:Request,e:Env):Promise<Response>{
    const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first();if(!target)return json({error:"Member not found"},404);
    const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,targetId,targetId,me.id).first();if(blocked)return json({error:"This account is unavailable"},403);
    if(r.method==="POST"){
+    const targetControls=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(targetId).first<{is_private:number}>();
+    if(targetControls?.is_private){const already=await e.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).first();if(already)return json({following:true,pending:false});await e.DB.prepare("INSERT INTO follow_requests(requester_id,target_id,status) VALUES(?,?,'pending') ON CONFLICT(requester_id,target_id) DO UPDATE SET status='pending',updated_at=CURRENT_TIMESTAMP").bind(me.id,targetId).run();await e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(rnd(16),targetId,me.id,"follow_request",me.id).run();return json({following:false,pending:true});}
     const prior=await e.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).first();
     await e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,targetId).run();
     const targetProfile=await e.DB.prepare("SELECT blogger_profile_url FROM social_profiles WHERE user_id=?").bind(targetId).first<{blogger_profile_url:string}>();
