@@ -147,3 +147,5 @@ body.drawer-open{overflow:hidden}
 .drawer-link span{font-size:12px;font-weight:700}
 .drawer-link.chosen{background:#eaf0ff;color:#315ee7}
 @media(max-width:720px){.hashtag-grid{grid-template-columns:1fr}.hashtag-directory,.search-page-intro{padding:14px}.post-video video{max-height:430px}.search-page-intro h3{font-size:17px}}
+
+.post-video .embedded-video{display:block;width:100%;aspect-ratio:16/9;border:0;background:#080d18}
