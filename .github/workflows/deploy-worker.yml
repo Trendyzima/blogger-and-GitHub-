@@ -38,6 +38,27 @@ jobs:
           BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is missing or malformed after whitespace normalization"; exit 1; }
           test -n "$BLOGGER_CLIENT_SECRET" || { echo "BLOGGER_CLIENT_SECRET is missing"; exit 1; }
+          # Validate the client ID/secret pair directly with Google's token endpoint.
+          # A deliberately invalid authorization code must produce invalid_grant.
+          # invalid_client means Google rejected the configured OAuth client credentials.
+          TOKEN_PROBE=$(curl -sS --max-time 20 -X POST "https://oauth2.googleapis.com/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "client_id=$BLOGGER_CLIENT_ID" \
+            --data-urlencode "client_secret=$BLOGGER_CLIENT_SECRET" \
+            --data-urlencode "code=testagram-preflight-invalid-code" \
+            --data-urlencode "redirect_uri=https://api.flixnet.testagram.site/auth/google/callback" \
+            --data-urlencode "grant_type=authorization_code")
+          GOOGLE_OAUTH_ERROR=$(printf '%s' "$TOKEN_PROBE" | jq -r '.error // empty')
+          unset TOKEN_PROBE
+          if [[ "$GOOGLE_OAUTH_ERROR" == "invalid_client" ]]; then
+            echo "Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Update the GitHub Actions secrets from the SAME active Google Web OAuth client; no deployment was performed."
+            exit 1
+          fi
+          if [[ "$GOOGLE_OAUTH_ERROR" != "invalid_grant" ]]; then
+            echo "Google OAuth credential preflight returned an unexpected response. Expected invalid_grant for the intentionally invalid code; received: ${GOOGLE_OAUTH_ERROR:-no_error_field}. Deployment stopped."
+            exit 1
+          fi
+          echo "Google accepted the OAuth client credentials; the deliberately invalid code was rejected as expected."
           ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site&status=active" || true)
           echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
           ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .account.id' | head -n1)
