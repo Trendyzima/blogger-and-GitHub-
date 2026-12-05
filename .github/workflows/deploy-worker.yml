@@ -54,12 +54,14 @@ jobs:
           if [[ "$GOOGLE_OAUTH_ERROR" == "invalid_client" ]]; then
             echo "::warning::Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deploying the crypto-key separation safely; user sign-in remains blocked until the GitHub OAuth secret pair is corrected."
             echo "oauth_client_valid=false" >> "$GITHUB_OUTPUT"
+          echo "client_id_sha256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           elif [[ "$GOOGLE_OAUTH_ERROR" != "invalid_grant" ]]; then
             echo "Google OAuth credential preflight returned an unexpected response. Expected invalid_grant for the intentionally invalid code; received: ${GOOGLE_OAUTH_ERROR:-no_error_field}. Deployment stopped."
             exit 1
           else
             echo "Google accepted the OAuth client credentials; the deliberately invalid code was rejected as expected."
             echo "oauth_client_valid=true" >> "$GITHUB_OUTPUT"
+          echo "client_id_sha256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
           ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site&status=active" || true)
           echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
@@ -94,7 +96,7 @@ jobs:
       - name: Verify Worker health and OAuth start redirect
         shell: bash
         env:
-          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          EXPECTED_CLIENT_ID_SHA256: ${{ steps.config_validation.outputs.client_id_sha256 }}
         run: |
           set -euo pipefail
           API="https://api.flixnet.testagram.site"
@@ -105,14 +107,16 @@ jobs:
           OAUTH_STATUS=$(curl -sS --max-time 20 -D /tmp/flixnet-oauth-headers -o /dev/null -w '%{http_code}' "$API/auth/google/start")
           [[ "$OAUTH_STATUS" == "302" ]] || { echo "OAuth start expected HTTP 302; received $OAUTH_STATUS"; exit 1; }
           LOCATION=$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
-          node - "$LOCATION" "$BLOGGER_CLIENT_ID" <<'NODE'
+          node - "$LOCATION" "$EXPECTED_CLIENT_ID_SHA256" <<'NODE'
+          const { createHash } = require("node:crypto");
           const u = new URL(process.argv[2]);
           if (u.origin !== "https://accounts.google.com" || u.pathname !== "/o/oauth2/v2/auth") throw new Error("OAuth start did not redirect to Google's authorization endpoint");
-          const actualClientId = u.searchParams.get("client_id");
-          const expectedClientId = process.argv[3];
-          console.log("GitHub Actions client ID:", expectedClientId);
-          console.log("Worker OAuth-start client ID:", actualClientId);
-          if (actualClientId !== expectedClientId) throw new Error("OAuth start client_id does not match the configured GitHub client ID; compare the two public IDs printed above.");
+          const actualClientId = u.searchParams.get("client_id") || "";
+          const actualHash = createHash("sha256").update(actualClientId).digest("hex");
+          const expectedHash = process.argv[3];
+          console.log("GitHub client ID SHA-256:", expectedHash);
+          console.log("Worker client ID SHA-256:", actualHash);
+          if (actualHash !== expectedHash) throw new Error("Worker client ID does not match the GitHub Actions client ID.");
           if (u.searchParams.get("redirect_uri") !== "https://api.flixnet.testagram.site/auth/google/callback") throw new Error("OAuth callback URL does not match the required production callback");
           if (u.searchParams.get("code_challenge_method") !== "S256") throw new Error("PKCE S256 is missing");
           console.log("OAuth start: Google redirect, client ID, callback URL and PKCE verified.");
