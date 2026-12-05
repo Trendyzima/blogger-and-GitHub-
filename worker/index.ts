@@ -331,7 +331,7 @@ async function run(r:Request,e:Env):Promise<Response>{
    const rows=await e.DB.prepare("SELECT product_id,quantity FROM market_order_items WHERE order_id=?").bind(order.id).all();const lines=(rows.results||[]) as Array<{product_id:string;quantity:number}>;
    const updates=await e.DB.batch(lines.map(x=>e.DB.prepare("UPDATE market_products SET stock=stock-?,status=CASE WHEN stock-?=0 THEN 'sold_out' ELSE status END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='active' AND stock>=?").bind(x.quantity,x.quantity,x.product_id,x.quantity)));
    const failed=updates.some((x:any)=>Number(x.meta?.changes||0)!==1);
-   if(failed){await e.DB.batch(lines.map(x=>e.DB.prepare("UPDATE market_products SET stock=stock+?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(x.quantity,x.product_id)));return json({error:"One or more products no longer have enough stock. The order was not accepted."},409)}
+   if(failed){await e.DB.batch(lines.filter((x,i)=>Number((updates[i] as any)?.meta?.changes||0)===1).map(x=>e.DB.prepare("UPDATE market_products SET stock=stock+?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(x.quantity,x.product_id)));return json({error:"One or more products no longer have enough stock. The order was not accepted."},409)}
   }
   if(b.status==="cancelled"&&order.status!=="pending_seller_confirmation"){
    const rows=await e.DB.prepare("SELECT product_id,quantity FROM market_order_items WHERE order_id=?").bind(order.id).all();await e.DB.batch((rows.results||[]).map((x:any)=>e.DB.prepare("UPDATE market_products SET stock=stock+?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(x.quantity,x.product_id)));
