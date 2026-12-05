@@ -1,4 +1,4 @@
-name: Build and deploy Flixnet Social
+name: Build and deploy Testagram Social
 on:
   push:
     branches: [main]
@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: deploy
     steps:
-      - name: Point the main domain to Flixnet on GitHub Pages
+      - name: Point the main domain to Testagram on GitHub Pages
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
