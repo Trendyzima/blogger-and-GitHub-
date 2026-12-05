@@ -27,3 +27,63 @@ CREATE TABLE IF NOT EXISTS social_pages(id TEXT PRIMARY KEY,owner_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS page_members(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL DEFAULT 'editor',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
 CREATE TABLE IF NOT EXISTS page_follows(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
 CREATE INDEX IF NOT EXISTS idx_page_follows_page ON page_follows(page_id,created_at DESC);
+
+-- Flixnet communities and Quora-style knowledge exchange.
+CREATE TABLE IF NOT EXISTS communities(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ slug TEXT NOT NULL UNIQUE,
+ description TEXT NOT NULL DEFAULT '',
+ topic TEXT NOT NULL DEFAULT 'General',
+ privacy TEXT NOT NULL DEFAULT 'public',
+ status TEXT NOT NULL DEFAULT 'active',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS community_members(
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ role TEXT NOT NULL DEFAULT 'member',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(community_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_community_members_user ON community_members(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS community_posts(
+ id TEXT PRIMARY KEY,
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_community_posts_feed ON community_posts(community_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS questions(
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ title TEXT NOT NULL,
+ body TEXT NOT NULL DEFAULT '',
+ topics TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'open',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_questions_feed ON questions(status,created_at DESC);
+CREATE TABLE IF NOT EXISTS answers(
+ id TEXT PRIMARY KEY,
+ question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'visible',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_answers_question ON answers(question_id,status,created_at ASC);
+CREATE TABLE IF NOT EXISTS answer_votes(
+ answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ value INTEGER NOT NULL CHECK(value IN (-1,1)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(answer_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_answer_votes_answer ON answer_votes(answer_id,value);
