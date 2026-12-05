@@ -135,3 +135,8 @@ CREATE INDEX IF NOT EXISTS idx_blogger_post_owners_owner ON blogger_post_owners(
 -- Public posts published by Page owners and editors.
 CREATE TABLE IF NOT EXISTS page_posts(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_page_posts_feed ON page_posts(page_id,status,created_at DESC);
+
+
+-- Moderator decisions and audit notes for user-submitted abuse reports.
+CREATE TABLE IF NOT EXISTS report_reviews(report_id TEXT PRIMARY KEY REFERENCES reports(id) ON DELETE CASCADE,moderator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('reviewed','resolved','dismissed')),notes TEXT,reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_report_reviews_moderator ON report_reviews(moderator_id,reviewed_at DESC);
