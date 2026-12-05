@@ -5,6 +5,7 @@ on:
     paths:
       - "worker/**"
       - "wrangler.toml"
+      - "package.json"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 permissions:
