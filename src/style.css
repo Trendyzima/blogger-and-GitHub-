@@ -275,3 +275,7 @@ body.drawer-open{overflow:hidden}
 .answer-card>div:last-child{min-width:0;flex:1}
 .answer-card p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 @media(max-width:640px){.community-directory{grid-template-columns:1fr}.community-card{align-items:flex-start;flex-wrap:wrap}.community-join{margin-left:54px}.answer-card{gap:10px}}
+
+.question-follow-button,.accept-answer-button{margin:12px 0;border:1px solid var(--line,#e5e7eb);border-radius:999px;padding:9px 15px;background:var(--panel,#fff);color:inherit;font-weight:700;cursor:pointer}
+.accepted-answer{display:inline-block;margin-left:8px;padding:4px 8px;border-radius:999px;background:#e7f7ed;color:#187344;font-size:12px;font-weight:800}
+.accept-answer-button{font-size:12px;padding:7px 12px;color:var(--accent,#5965e8)}
