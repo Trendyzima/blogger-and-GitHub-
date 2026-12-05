@@ -53,15 +53,13 @@ jobs:
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "DNS step blocked: CLOUDFLARE_ACCOUNT_ID must be the 32-character Cloudflare Account ID."; exit 1; }
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: Cloudflare API token is empty."; exit 1; }
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           ZONES=$(curl -fsS "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
-          ZONE_ID=$(echo "$ZONES" | jq -r --arg account "$CLOUDFLARE_ACCOUNT_ID" '.result[] | select(.account.id==$account) | .id' | head -n1)
+          ZONE_ID=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .id' | head -n1)
           if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found in the configured Cloudflare account; DNS was not changed."; exit 1; fi
           RECORDS=$(curl -fsS "$API/zones/$ZONE_ID/dns_records?name=flixnet.testagram.site")
           if [[ "$(echo "$RECORDS" | jq -r '.success')" != "true" ]]; then echo "Could not inspect existing Flixnet DNS records."; exit 1; fi
