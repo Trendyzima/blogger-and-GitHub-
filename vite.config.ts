@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  base: process.env.GITHUB_ACTIONS ? "/blogger-and-GitHub-/" : "/",
+  // Flixnet is served from its own custom domain, not a repository sub-path.
+  base: "/",
 });
