@@ -1,4 +1,4 @@
-name: Deploy Flixnet API
+name: Deploy Testagram API
 on:
   push:
     branches: [main]
@@ -73,7 +73,7 @@ jobs:
           fi
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_FROM_ZONE" >> "$GITHUB_ENV"
           echo "Resolved the Cloudflare account from the exact testagram.site zone."
-      - name: Provision Flixnet D1 metadata database
+      - name: Provision Testagram D1 metadata database
         shell: bash
         run: |
           set -euo pipefail
