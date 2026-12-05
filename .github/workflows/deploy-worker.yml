@@ -43,7 +43,7 @@ jobs:
           fi
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_FROM_ZONE" >> "$GITHUB_ENV"
           echo "Resolved the Cloudflare account from the exact testagram.site zone."
-      - name: Provision Flixnet D1 and R2 resources
+      - name: Provision Flixnet D1 metadata database
         shell: bash
         run: |
           set -euo pipefail
@@ -59,14 +59,7 @@ jobs:
             [[ -n "$DB_ID" ]] || { echo "D1 database creation returned no UUID."; exit 1; }
           fi
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
-          BUCKETS=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets?name=flixnet-media" "${AUTH[@]}" || true)
-          echo "$BUCKETS" | jq -e '.success==true' >/dev/null || { echo "Cloudflare R2 access failed; grant R2 Storage Edit to this existing token:"; echo "$BUCKETS" | jq -c '.errors // .'; exit 1; }
-          HAS_BUCKET=$(echo "$BUCKETS" | jq -r '.result.buckets[]? | select(.name=="flixnet-media") | .name' | head -n1)
-          if [[ -z "$HAS_BUCKET" ]]; then
-            CREATED=$(curl -sS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" "${AUTH[@]}" --data '{"name":"flixnet-media"}' || true)
-            echo "$CREATED" | jq -e '.success==true' >/dev/null || { echo "R2 bucket creation failed; inspect this Cloudflare permission response:"; echo "$CREATED" | jq -c '.errors // .'; exit 1; }
-          fi
-          echo "D1 database and R2 media bucket are ready."
+          echo "D1 database is ready; media bytes remain in Blogger, not R2."
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
       - name: Deploy Cloudflare Worker
