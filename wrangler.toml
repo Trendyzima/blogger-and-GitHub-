@@ -16,9 +16,5 @@ binding = "DB"
 database_name = "flixnet-social"
 database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "flixnet-media"
-
 # The existing BLOGGER_CLIENT_SECRET is the root for HKDF-derived session and
 # refresh-token keys. Rotating it later requires a token-encryption migration.
