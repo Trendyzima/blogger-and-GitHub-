@@ -1,0 +1,43 @@
+export const BLOG_URL = "https://hotladiesprettynyash.blogspot.com";
+export const BLOG_HOME = BLOG_URL + "/";
+export const BLOG_ID = "1886380885620318522";
+
+type BloggerEntry = {
+  id?: { $t?: string }; title?: { $t?: string }; content?: { $t?: string }; summary?: { $t?: string };
+  published?: { $t?: string }; updated?: { $t?: string };
+  author?: Array<{ name?: { $t?: string }; uri?: { $t?: string }; "gd$image"?: { src?: string } }>;
+  category?: Array<{ term?: string }>;
+  link?: Array<{ rel?: string; type?: string; href?: string }>;
+  "media$thumbnail"?: { url?: string; width?: string; height?: string };
+  "media$content"?: Array<{ url?: string; type?: string }>;
+};
+type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: { message?: string } };
+export type SocialPost = { id:string; title:string; html:string; author:string; authorUrl:string; published:string; url:string; labels:string[]; image?:string; commentsUrl:string };
+declare global { interface Window { [key:string]: unknown } }
+function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
+function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
+export function parseEntry(entry:BloggerEntry):SocialPost{
+ const html=text(entry.content)||text(entry.summary);
+ const image=entry["media$thumbnail"]?.url||entry["media$content"]?.[0]?.url||html.match(/<img[^>]+src=["']([^"']+)/i)?.[1];
+ return {id:text(entry.id,safeLink(entry,"alternate")),title:text(entry.title,"Untitled update"),html,
+ author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,
+ published:text(entry.published,text(entry.updated)),url:safeLink(entry,"alternate"),
+ labels:entry.category?.map(item=>item.term||"").filter(Boolean)||[],image,
+ commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
+}
+export function loadBloggerFeed(maxResults=30):Promise<{posts:SocialPost[];total:number}>{
+ return new Promise((resolve,reject)=>{
+  const callback="__flixnetBloggerFeed",script=document.createElement("script");
+  const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
+  const timeout=window.setTimeout(()=>{cleanup();reject(new Error("Blogger feed request timed out."));},12000);
+  window[callback]=(payload:BloggerFeed)=>{
+   window.clearTimeout(timeout);cleanup();
+   if(payload.error){reject(new Error(payload.error.message||"Blogger feed unavailable."));return;}
+   const feed=payload.feed;
+   resolve({posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)});
+  };
+  script.onerror=()=>{window.clearTimeout(timeout);cleanup();reject(new Error("Could not load the Blogger feed. Check the blog's public visibility and feed settings."));};
+  script.src=BLOG_URL+"/feeds/posts/default?alt=json-in-script&max-results="+maxResults+"&orderby=published&callback="+callback;
+  document.head.appendChild(script);
+ });
+}
