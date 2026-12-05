@@ -26,7 +26,7 @@ export function parseEntry(entry:BloggerEntry):SocialPost{
  labels:entry.category?.map(item=>item.term||"").filter(Boolean)||[],image,video,
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
-export function loadBloggerFeed(maxResults=30):Promise<{posts:SocialPost[];total:number}>{
+function loadBloggerFeedPage(maxResults:number,startIndex:number):Promise<{posts:SocialPost[];total:number}>{
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
@@ -38,7 +38,16 @@ export function loadBloggerFeed(maxResults=30):Promise<{posts:SocialPost[];total
    resolve({posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)});
   };
   script.onerror=()=>{window.clearTimeout(timeout);cleanup();reject(new Error("Could not load the Blogger feed. Check the blog's public visibility and feed settings."));};
-  script.src=BLOG_URL+"/feeds/posts/default?alt=json-in-script&max-results="+maxResults+"&orderby=published&callback="+callback;
+  script.src=BLOG_URL+"/feeds/posts/default?alt=json-in-script&max-results="+maxResults+"&start-index="+startIndex+"&orderby=published&callback="+callback;
   document.head.appendChild(script);
  });
+}
+export async function loadBloggerFeed(maxResults=30):Promise<{posts:SocialPost[];total:number}>{
+ const first=await loadBloggerFeedPage(maxResults,1),posts=[...first.posts];
+ for(let startIndex=maxResults+1;startIndex<=first.total;startIndex+=maxResults){
+  const page=await loadBloggerFeedPage(maxResults,startIndex);
+  if(!page.posts.length)break;
+  posts.push(...page.posts);
+ }
+ return {posts,total:first.total};
 }
