@@ -42,12 +42,21 @@ function loadBloggerFeedPage(maxResults:number,startIndex:number):Promise<{posts
   document.head.appendChild(script);
  });
 }
+// Conservative text/label gate for a general-audience feed. Visual review is still
+// required for media whose captions and labels do not describe the image itself.
+function isGeneralAudiencePost(post:SocialPost):boolean{
+ const labels=post.labels.join(" ").toLowerCase();
+ const textContent=[post.title,labels,post.html.replace(/<[^>]*>/g," "),post.html].join(" ").toLowerCase();
+ const blockedLabel=/(^|\W)(adult|nsfw|xxx|explicit|18\+|erotic)(\W|$)/i.test(labels);
+ const blockedText=/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(textContent);
+ return !blockedLabel&&!blockedText;
+}
 export async function loadBloggerFeed(maxResults=30):Promise<{posts:SocialPost[];total:number}>{
- const first=await loadBloggerFeedPage(maxResults,1),posts=[...first.posts];
+ const first=await loadBloggerFeedPage(maxResults,1),posts=first.posts.filter(isGeneralAudiencePost);
  for(let startIndex=maxResults+1;startIndex<=first.total;startIndex+=maxResults){
   const page=await loadBloggerFeedPage(maxResults,startIndex);
   if(!page.posts.length)break;
-  posts.push(...page.posts);
+  posts.push(...page.posts.filter(isGeneralAudiencePost));
  }
- return {posts,total:first.total};
+ return {posts,total:posts.length};
 }
