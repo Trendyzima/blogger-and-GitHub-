@@ -12,7 +12,7 @@ type BloggerEntry = {
   "media$content"?: Array<{ url?: string; type?: string }>;
 };
 type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: { message?: string } };
-export type SocialPost = { id:string; title:string; html:string; author:string; authorUrl:string; published:string; url:string; labels:string[]; image?:string; commentsUrl:string };
+export type SocialPost = { id:string; title:string; html:string; author:string; authorUrl:string; authorImage?:string; published:string; url:string; labels:string[]; image?:string; commentsUrl:string };
 declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
@@ -20,7 +20,7 @@ export function parseEntry(entry:BloggerEntry):SocialPost{
  const html=text(entry.content)||text(entry.summary);
  const image=entry["media$thumbnail"]?.url||entry["media$content"]?.[0]?.url||html.match(/<img[^>]+src=["']([^"']+)/i)?.[1];
  return {id:text(entry.id,safeLink(entry,"alternate")),title:text(entry.title,"Untitled update"),html,
- author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,
+ author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,authorImage:entry.author?.[0]?.["gd$image"]?.src,
  published:text(entry.published,text(entry.updated)),url:safeLink(entry,"alternate"),
  labels:entry.category?.map(item=>item.term||"").filter(Boolean)||[],image,
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
