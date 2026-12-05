@@ -1,5 +1,5 @@
 interface Env {
- DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string;
+ DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
  APP_ORIGIN:string; APP_BASE_PATH:string;
  GOOGLE_REDIRECT_URI:string; SESSION_TTL_SECONDS?:string;
 }
@@ -13,7 +13,7 @@ const b64=(a:ArrayBuffer)=>btoa(String.fromCharCode(...new Uint8Array(a))).repla
 const un64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const rnd=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b64(a.buffer)};
 async function digest(s:string){return b64(await crypto.subtle.digest("SHA-256",te.encode(s)))}
-async function deriveSecret(env:Env,purpose:string){const root=await crypto.subtle.importKey("raw",te.encode(env.BLOGGER_CLIENT_SECRET),"HKDF",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt:te.encode("flixnet-social-platform-v1"),info:te.encode("flixnet:"+purpose+":v1")},root,256))}
+async function deriveSecret(env:Env,purpose:string){const rootSecret=env.APP_CRYPTO_SECRET||env.BLOGGER_CLIENT_SECRET;const root=await crypto.subtle.importKey("raw",te.encode(rootSecret),"HKDF",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt:te.encode("flixnet-social-platform-v1"),info:te.encode("flixnet:"+purpose+":v1")},root,256))}
 async function sign(s:string,env:Env){const raw=await deriveSecret(env,"session-signing");const k=await crypto.subtle.importKey("raw",raw,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64(await crypto.subtle.sign("HMAC",k,te.encode(s)))}
 async function aes(env:Env){const raw=await deriveSecret(env,"oauth-token-encryption");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encrypt(s:string,env:Env){const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aes(env),te.encode(s));return b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
