@@ -157,3 +157,29 @@ jobs:
           ERROR=$(jq -r '.error // empty' /tmp/flixnet-callback.json)
           [[ "$STATUS" == "401" && "$ERROR" == *"invalid_grant"* ]] || { echo "Callback exchange did not produce the expected invalid_grant for the fake code. HTTP $STATUS; error: ${ERROR:-none}"; exit 1; }
           echo "Callback exchange reached Google and accepted the configured OAuth client; fake authorization code correctly rejected."
+      - name: Smoke test public and protected API boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const base = "https://api.flixnet.testagram.site";
+          const origin = "https://testagram.site";
+          async function request(path, options = {}) {
+            return fetch(base + path, { ...options, redirect: "manual" });
+          }
+          const me = await request("/api/me");
+          if (me.status !== 200 || (await me.json()).user !== null) throw new Error("Unauthenticated /api/me must return HTTP 200 with user=null");
+          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows"]) {
+            const r = await request(path);
+            if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
+          }
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media"]) {
+            const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
+            if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
+          }
+          const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "POST" } });
+          if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) throw new Error("Allowed-origin CORS preflight failed");
+          const blocked = await request("/api/reports", { method: "POST", headers: { "Origin": "https://attacker.example", "Content-Type": "application/json" }, body: "{}" });
+          if (blocked.status !== 403) throw new Error("Disallowed-origin write must return HTTP 403; got " + blocked.status);
+          console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
+          NODE
