@@ -94,3 +94,28 @@ body.drawer-open{overflow:hidden}
 .account-option span{display:block;margin-top:4px;color:#9aa5b7;font-size:8px;font-weight:500}
 .account-footnote{display:block;margin-top:17px;color:#9aa4b4;font-size:9px;line-height:1.6}
 @media(max-width:600px){.compose-modal{padding:17px;border-radius:17px;max-height:94dvh}.modal-head h2{font-size:21px}.compose-label input,.compose-label textarea{font-size:16px}.account-modal{padding:30px 20px}.compose-footer button{flex:1}.publish-readiness small{font-size:8px}}
+
+
+/* Blogger-native member profiles */
+.people-panel{margin:18px 0 16px;padding:17px 18px;border:1px solid #e8edf5;border-radius:17px;background:#fff;box-shadow:0 3px 14px rgba(25,43,82,.025)}
+.people-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}
+.people-heading h3{margin:4px 0 0;color:#24314a;font:800 15px Manrope}
+.people-heading>span{font-size:9px;color:#8995a8}
+.people-row{display:flex;gap:10px;overflow-x:auto;padding:2px 1px 8px;scrollbar-width:thin}
+.person-card{width:105px;min-width:105px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:11px 7px;border:1px solid #edf0f6;border-radius:13px;background:#fbfcff;cursor:pointer;transition:border-color .2s,background .2s,transform .2s}
+.person-card:hover,.person-card.selected{border-color:#a9bfff;background:#f2f6ff;transform:translateY(-2px)}
+.person-card img,.person-fallback{width:43px;height:43px;object-fit:cover;border-radius:50%;background:#e5edff;color:#315ee7;display:grid;place-items:center;font-weight:800;font-size:16px}
+.person-card b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#34415a;font-size:9px}
+.person-card small{font-size:8px;color:#929db0}
+.active-profile{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;border-radius:12px;background:#f5f7fc}
+.active-profile-info{display:flex;align-items:center;gap:10px}
+.active-profile-info img,.person-fallback.large{width:42px;height:42px;object-fit:cover;border-radius:50%;background:#e5edff;color:#315ee7;display:grid;place-items:center;font-size:17px;font-weight:800}
+.active-profile-info b,.active-profile-info small{display:block}
+.active-profile-info b{font-size:11px;color:#2e3a52}
+.active-profile-info small{font-size:8px;color:#8c97a9;margin-top:4px}
+.active-profile-actions{display:flex;gap:8px;align-items:center}
+.active-profile-actions a,.active-profile-actions button{border:0;border-radius:8px;padding:8px 10px;background:#e9efff;color:#3159c6;text-decoration:none;font-size:9px;font-weight:800;cursor:pointer}
+.post-avatar{width:38px;height:38px;flex:none;border-radius:50%;object-fit:cover;background:#e5edff;color:#315ee7;display:grid;place-items:center;font-weight:800}
+.author-profile-link{border:0;background:transparent;padding:0;color:#26344e;font:800 11px 'DM Sans';cursor:pointer;text-align:left}
+.author-profile-link:hover{color:#315ee7;text-decoration:underline}
+@media(max-width:720px){.people-panel{padding:13px;border-radius:14px}.people-heading h3{font-size:13px}.person-card{width:91px;min-width:91px;padding:9px 6px}.active-profile-actions{width:100%}.active-profile-actions a,.active-profile-actions button{flex:1;text-align:center}}
