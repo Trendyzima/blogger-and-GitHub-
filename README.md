@@ -31,15 +31,17 @@ The Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. T
 
 Run it from **Actions → Publish a post to Blogger → Run workflow**. Start with draft mode and verify the post in Blogger before publishing.
 
-## Current product boundaries
-- Public feed reads Blogger's JSON-in-script feed; the blog must be public and its feed enabled.
-- Post links and comments lead to Blogger's canonical post/comment surfaces.
-- This is not yet multi-user authentication. A public visitor cannot safely publish through a GitHub Actions workflow because dispatch requires repository authorization.
-- **Blogger-native profiles:** Flixnet discovers authors from public posts and builds profile cards from Blogger author metadata. This is a feed-derived directory, not a complete Blogger user directory: people without a public post in the loaded feed will not appear. Blogger remains the source of profile identity and canonical profile URLs.
-- **Multi-blog federation:** The next publishing step is per-member Google authorization and discovery of blogs the signed-in user owns or authors, then aggregating only public posts from blogs the member explicitly connects. A single shared Blogger blog is not suitable for unlimited membership because Blogger limits blog membership.
-- Likes, follows, direct messages, shared notifications, durable reports, and moderation queues are not represented as durable social features yet. They require a shared backend and server-side authorization. Do not represent local browser state as shared social state.
-- Public visitors cannot securely publish through GitHub Actions; repository workflow dispatch is an administrator/developer operation, not a public-user publishing API. Never expose Blogger OAuth refresh tokens or client secrets in the frontend.
-- Blogger's native comment system remains the comment source of truth.
+## Current product capabilities and boundaries
+- **Accounts:** Google sign-in, verified email, secure server-side sessions, encrypted Blogger refresh-token storage, and discovery of blogs the signed-in member owns.
+- **Publishing:** authenticated members publish to a connected Blogger blog through the Blogger API. Blogger remains canonical for public post HTML, labels, media and URLs.
+- **Social interactions:** likes, Flixnet replies, reposts, bookmarks, follows, notifications and reports are stored in Cloudflare D1 and synchronized through authenticated Worker APIs. These are shared account-backed records, not browser-only state.
+- **Direct messages:** member search, conversation inboxes, message history, unread counts and read receipts. New message bodies are AES-GCM encrypted before D1 storage; the Worker decrypts them for the authorized conversation. This is encryption at rest, not device-to-device end-to-end encryption.
+- **Communities and knowledge exchange:** public communities, membership, questions, answers, answer votes, accepted answers and topic follows use the shared D1 backend.
+- **General-audience baseline:** Blogger feed entries with clearly adult/explicit labels or matching text are filtered from discovery. The Worker also rejects obvious explicit terms in new posts, replies, community posts, questions, answers and direct messages. This is a text/label screening layer, not visual image recognition; media still needs human moderation and a real moderation review workflow before the platform can guarantee that every image/video is suitable for all ages.
+- **Blogger author profiles:** public author records discovered in the configured feed create profile cards and links to canonical Blogger identity. This feed-derived directory is not a complete Blogger user directory.
+- **Multi-blog publishing:** members can connect blogs they own and publish to a selected blog. The public discovery feed is still configured to the single BLOG_URL in src/blogger.ts; aggregation across all connected member blogs is a separate federation/discovery task.
+- **Public feed and comments:** Blogger remains canonical for published post content and links. Flixnet replies are separate shared social comments stored in D1; Blogger's own comment surface remains accessible from the source post.
+- **Media:** upload images/videos through Blogger's native editor or Media Manager. Flixnet registers Blogger-hosted image metadata and edge-caches delivery; it does not store original media bytes in D1 or R2.
 
 ## Security
 No OAuth tokens or API secrets are bundled into the client. Publishing is an authenticated GitHub Actions operation. Review workflow permissions and repository access before inviting contributors.
