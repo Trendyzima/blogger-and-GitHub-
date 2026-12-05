@@ -23,14 +23,14 @@ async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))retu
 
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
-function cors(r:Request,e:Env):Record<string,string>{const o=r.headers.get("Origin")||"";if(o===e.APP_ORIGIN||o==="http://localhost:5173")return{"access-control-allow-origin":o,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"content-type","vary":"Origin"};return{}}
+function cors(r:Request,e:Env):Record<string,string>{const o=r.headers.get("Origin")||"";if(o===e.APP_ORIGIN||o==="https://www.testagram.site"||o==="http://localhost:5173")return{"access-control-allow-origin":o,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"content-type","vary":"Origin"};return{}}
 function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 async function accessToken(userId:string,e:Env){const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();if(!row)throw Error("Reconnect Google to authorize Blogger");const refresh=await decrypt(row.encrypted_refresh_token,e);const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"})});const d=await r.json() as {access_token?:string};if(!d.access_token)throw Error("Google token refresh failed");return d.access_token}
 async function run(r:Request,e:Env):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(r,e)});
- if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin");if(origin!==e.APP_ORIGIN&&origin!=="http://localhost:5173")return json({error:"Request origin is not allowed"},403)}
+ if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin");if(origin!==e.APP_ORIGIN&&origin!=="https://www.testagram.site"&&origin!=="http://localhost:5173")return json({error:"Request origin is not allowed"},403)}
  if(p==="/health")return json({ok:true,service:"flixnet-api"});
  if(p==="/auth/google/start"){
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
