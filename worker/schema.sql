@@ -144,3 +144,25 @@ CREATE INDEX IF NOT EXISTS idx_report_reviews_moderator ON report_reviews(modera
 
 -- Extended Testagram member profile presentation fields; Blogger/Google remain identity authorities.
 CREATE TABLE IF NOT EXISTS member_profile_details(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,website TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '',cover_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+
+-- Testagram privacy, follow requests and trust controls.
+CREATE TABLE IF NOT EXISTS member_profile_controls(
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ is_private INTEGER NOT NULL DEFAULT 0 CHECK(is_private IN (0,1)),
+ pinned_post_key TEXT NOT NULL DEFAULT '',
+ verified_at TEXT,
+ verified_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS follow_requests(
+ requester_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ target_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(requester_id,target_id),
+ CHECK(requester_id<>target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_follow_requests_target ON follow_requests(target_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_follow_requests_requester ON follow_requests(requester_id,status,created_at DESC);
