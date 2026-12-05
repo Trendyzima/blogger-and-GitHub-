@@ -45,7 +45,6 @@ jobs:
           echo "Resolved the Cloudflare account from the exact testagram.site zone."
       - name: Provision Flixnet D1 and R2 resources
         shell: bash
-        env:
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
