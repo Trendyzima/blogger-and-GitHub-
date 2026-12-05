@@ -1,4 +1,4 @@
-# Flixnet Social — Blogger-first
+# Testagram Social — Blogger-first
 
 Blogger is the canonical content and media platform. This repository contains the social-reading interface, build pipeline, and explicitly dispatched publishing automation.
 
@@ -6,7 +6,7 @@ Blogger is the canonical content and media platform. This repository contains th
 - **Blogger** stores canonical posts, HTML content, Blogger-hosted images/videos, labels, comments, archives, and public URLs.
 - **Cloudflare D1** stores social relationships and media metadata (ownership, Blogger URL, MIME type, dimensions, captions, and post references); it does not store media bytes.
 - **Cloudflare Workers** enforce account ownership and serve Blogger-hosted images through edge caching. R2 is not part of the media path.
-- **Flixnet** reads Blogger's public JSON feed and presents a responsive social feed and discovery interface. Blogger author records are used to build read-only member profile cards automatically (display name, profile URL, and profile image when supplied); each profile links back to its Blogger identity and filters that author's posts within the currently loaded feed.
+- **Testagram** reads Blogger's public JSON feed and presents a responsive social feed and discovery interface. Blogger author records are used to build read-only member profile cards automatically (display name, profile URL, and profile image when supplied); each profile links back to its Blogger identity and filters that author's posts within the currently loaded feed.
 - **GitHub Actions** builds/deploys the frontend and can publish a post to Blogger after an authorized manual workflow dispatch.
 - GitHub Pages is a delivery surface for the interface, not a second content database.
 
@@ -34,14 +34,14 @@ Run it from **Actions → Publish a post to Blogger → Run workflow**. Start wi
 ## Current product capabilities and boundaries
 - **Accounts:** Google sign-in, verified email, secure server-side sessions, encrypted Blogger refresh-token storage, and discovery of blogs the signed-in member owns.
 - **Publishing:** authenticated members publish to a connected Blogger blog through the Blogger API. Blogger remains canonical for public post HTML, labels, media and URLs.
-- **Social interactions:** likes, Flixnet replies, reposts, bookmarks, follows, notifications and reports are stored in Cloudflare D1 and synchronized through authenticated Worker APIs. These are shared account-backed records, not browser-only state.
+- **Social interactions:** likes, Testagram replies, reposts, bookmarks, follows, notifications and reports are stored in Cloudflare D1 and synchronized through authenticated Worker APIs. These are shared account-backed records, not browser-only state.
 - **Direct messages:** member search, conversation inboxes, message history, unread counts and read receipts. New message bodies are AES-GCM encrypted before D1 storage; the Worker decrypts them for the authorized conversation. This is encryption at rest, not device-to-device end-to-end encryption.
 - **Communities and knowledge exchange:** public communities, membership, questions, answers, answer votes, accepted answers and topic follows use the shared D1 backend.
 - **General-audience baseline:** Blogger feed entries with clearly adult/explicit labels or matching text are filtered from discovery. The Worker also rejects obvious explicit terms in new posts, replies, community posts, questions, answers and direct messages. This is a text/label screening layer, not visual image recognition; media still needs human moderation and a real moderation review workflow before the platform can guarantee that every image/video is suitable for all ages.
 - **Blogger author profiles:** public author records discovered in the configured feed create profile cards and links to canonical Blogger identity. This feed-derived directory is not a complete Blogger user directory.
 - **Multi-blog publishing:** members can connect blogs they own and publish to a selected blog. The public discovery feed is still configured to the single BLOG_URL in src/blogger.ts; aggregation across all connected member blogs is a separate federation/discovery task.
-- **Public feed and comments:** Blogger remains canonical for published post content and links. Flixnet replies are separate shared social comments stored in D1; Blogger's own comment surface remains accessible from the source post.
-- **Media:** upload images/videos through Blogger's native editor or Media Manager. Flixnet registers Blogger-hosted image metadata and edge-caches delivery; it does not store original media bytes in D1 or R2.
+- **Public feed and comments:** Blogger remains canonical for published post content and links. Testagram replies are separate shared social comments stored in D1; Blogger's own comment surface remains accessible from the source post.
+- **Media:** upload images/videos through Blogger's native editor or Media Manager. Testagram registers Blogger-hosted image metadata and edge-caches delivery; it does not store original media bytes in D1 or R2.
 
 ## Security
 No OAuth tokens or API secrets are bundled into the client. Publishing is an authenticated GitHub Actions operation. Review workflow permissions and repository access before inviting contributors.
@@ -49,4 +49,4 @@ No OAuth tokens or API secrets are bundled into the client. Publishing is an aut
 
 ## Media ownership and upload workflow
 
-Upload image files through [Blogger Media Manager](https://www.blogger.com/mediamanager) or the Blogger post editor. Copy the resulting HTTPS Blogger media URL into Flixnet under Photos & media to register metadata. Flixnet validates that the URL belongs to Blogger image-host domains before recording it. The Worker fetches the original Blogger URL and caches the response at the edge; it never stores a second permanent file. Direct `/api/upload` binary uploads intentionally return HTTP 410 so media cannot silently land in R2. Blogger API v3 documents `posts.insert` as a JSON Posts resource operation and does not document a native file upload field, so the Blogger-native upload step is explicit rather than falsely automated.
+Upload image files through [Blogger Media Manager](https://www.blogger.com/mediamanager) or the Blogger post editor. Copy the resulting HTTPS Blogger media URL into Testagram under Photos & media to register metadata. Testagram validates that the URL belongs to Blogger image-host domains before recording it. The Worker fetches the original Blogger URL and caches the response at the edge; it never stores a second permanent file. Direct `/api/upload` binary uploads intentionally return HTTP 410 so media cannot silently land in R2. Blogger API v3 documents `posts.insert` as a JSON Posts resource operation and does not document a native file upload field, so the Blogger-native upload step is explicit rather than falsely automated.
