@@ -63,8 +63,8 @@ jobs:
           echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
           ZONE_ID=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .id' | head -n1)
           if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found in the configured Cloudflare account; DNS was not changed."; exit 1; fi
-          RECORDS=$(curl -fsS "$API/zones/$ZONE_ID/dns_records?name=flixnet.testagram.site")
-          if [[ "$(echo "$RECORDS" | jq -r '.success')" != "true" ]]; then echo "Could not inspect existing Flixnet DNS records."; exit 1; fi
+          RECORDS=$(curl -sS "$API/zones/$ZONE_ID/dns_records?name=flixnet.testagram.site" || true)
+          if [[ "$(echo "$RECORDS" | jq -r '.success')" != "true" ]]; then echo "Could not inspect existing Flixnet DNS records; check DNS Read permission:"; echo "$RECORDS" | jq -c '.errors // .'; exit 1; fi
           while IFS='|' read -r RID RTYPE; do
             [[ -z "$RID" ]] && continue
             if [[ "$RTYPE" == "CNAME" ]]; then
