@@ -125,3 +125,8 @@ CREATE INDEX IF NOT EXISTS idx_media_assets_blog ON media_assets(blog_id,created
 -- Lightweight per-IP route throttling; keys are hashed and expire by rolling window.
 CREATE TABLE IF NOT EXISTS rate_limits(bucket_key TEXT PRIMARY KEY,window_start INTEGER NOT NULL,hits INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
+
+
+-- Connect Blogger posts published through Testagram to their account owner for notifications.
+CREATE TABLE IF NOT EXISTS blogger_post_owners(post_key TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,blogger_post_id TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_blogger_post_owners_owner ON blogger_post_owners(owner_id,created_at DESC);
