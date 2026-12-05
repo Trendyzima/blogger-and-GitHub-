@@ -80,7 +80,7 @@ async function run(r:Request,e:Env):Promise<Response>{
     const targetProfile=await e.DB.prepare("SELECT blogger_profile_url FROM social_profiles WHERE user_id=?").bind(targetId).first<{blogger_profile_url:string}>();
     if(targetProfile?.blogger_profile_url)await e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,targetProfile.blogger_profile_url).run();
     if(!prior)await e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(rnd(16),targetId,me.id,"follow",me.id).run();
-   }else{await e.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).run();await e.DB.prepare("DELETE FROM profile_follows WHERE follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?)").bind(me.id,targetId).run();}
+   }else{await e.DB.prepare("DELETE FROM follow_requests WHERE requester_id=? AND target_id=? AND status='pending'").bind(me.id,targetId).run();await e.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).run();await e.DB.prepare("DELETE FROM profile_follows WHERE follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?)").bind(me.id,targetId).run();}
    const counts=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM follows WHERE followed_id=?) AS followers,(SELECT COUNT(*) FROM follows WHERE follower_id=?) AS following").bind(targetId,targetId).first();
    return json({following:r.method==="POST",...(counts||{})});
   }
@@ -146,16 +146,46 @@ async function run(r:Request,e:Env):Promise<Response>{
   const media=await e.DB.prepare("SELECT m.id,m.media_url,m.filename,m.mime_type,m.alt_text,u.id AS user_id,u.display_name,u.avatar_url FROM media_assets m JOIN users u ON u.id=m.owner_id WHERE (m.filename LIKE ? ESCAPE '\\' OR m.alt_text LIKE ? ESCAPE '\\' OR m.mime_type LIKE ? ESCAPE '\\') AND NOT EXISTS(SELECT 1 FROM user_blocks x WHERE (x.blocker_id=? AND x.blocked_id=u.id) OR (x.blocker_id=u.id AND x.blocked_id=?)) ORDER BY m.created_at DESC LIMIT 12").bind(like,like,like,me?.id||"",me?.id||"").all();
   return json({query:raw,people:people.results||[],posts:[...(posts.results||[]),...(pagePosts.results||[]),...(communityPosts.results||[])].slice(0,24),communities:communities.results||[],questions:questions.results||[],answers:answers.results||[],pages:pages.results||[],media:media.results||[],hashtags:[]});
  }
+
+ if(p==="/api/profile/settings"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {isPrivate?:boolean;pinnedPostKey?:string};
+  const pinned=(b.pinnedPostKey||"").trim().slice(0,2048);
+  if(pinned){const own=await e.DB.prepare("SELECT 1 FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(pinned,me.id).first();if(!own)return json({error:"You can only pin a post published by your account"},403)}
+  await e.DB.prepare("INSERT INTO member_profile_controls(user_id,is_private,pinned_post_key) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET is_private=excluded.is_private,pinned_post_key=excluded.pinned_post_key,updated_at=CURRENT_TIMESTAMP").bind(me.id,b.isPrivate?1:0,pinned).run();
+  return json({saved:true,isPrivate:!!b.isPrivate,pinnedPostKey:pinned});
+ }
+ if(p==="/api/follow-requests"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const rows=await e.DB.prepare("SELECT fr.requester_id,fr.created_at,u.display_name,u.avatar_url,p.username FROM follow_requests fr JOIN users u ON u.id=fr.requester_id LEFT JOIN social_profiles p ON p.user_id=u.id WHERE fr.target_id=? AND fr.status='pending' ORDER BY fr.created_at DESC LIMIT 100").bind(me.id).all();
+  return json({requests:rows.results||[]});
+ }
+ if(p==="/api/follow-requests"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {requesterId?:string;action?:string};
+  if(!b.requesterId||!["accept","reject"].includes(b.action||""))return json({error:"requesterId and accept/reject action required"},400);
+  const req=await e.DB.prepare("SELECT 1 FROM follow_requests WHERE requester_id=? AND target_id=? AND status='pending'").bind(b.requesterId,me.id).first();if(!req)return json({error:"Follow request not found"},404);
+  if(b.action==="accept"){await e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(b.requesterId,me.id).run();const profile=await e.DB.prepare("SELECT blogger_profile_url FROM social_profiles WHERE user_id=?").bind(me.id).first<{blogger_profile_url:string}>();if(profile?.blogger_profile_url)await e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(b.requesterId,profile.blogger_profile_url).run();}
+  await e.DB.prepare("UPDATE follow_requests SET status=?,updated_at=CURRENT_TIMESTAMP WHERE requester_id=? AND target_id=?").bind(b.action==="accept"?"accepted":"rejected",b.requesterId,me.id).run();
+  if(b.action==="accept")await e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(rnd(16),b.requesterId,me.id,"follow_accepted",me.id).run();
+  return json({updated:true,accepted:b.action==="accept"});
+ }
+ if(p==="/api/moderation/verification"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(!isModerator(me,e))return json({error:"Moderator access required"},403);
+  const b=await r.json() as {userId?:string;verified?:boolean};if(!b.userId)return json({error:"userId required"},400);
+  await e.DB.prepare("INSERT INTO member_profile_controls(user_id,verified_at,verified_by) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET verified_at=excluded.verified_at,verified_by=excluded.verified_by,updated_at=CURRENT_TIMESTAMP").bind(b.userId,b.verified===false?null:new Date().toISOString(),b.verified===false?null:me.id).run();
+  return json({updated:true,verified:b.verified!==false});
+ }
  if(p==="/api/members"&&r.method==="GET"){
   const me=await current(r,e);
   const userId=(u.searchParams.get("userId")||"").trim();
   const q=(u.searchParams.get("q")||"").trim().slice(0,80);
   if(userId){
-   const member=await e.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,u.locale,p.username,p.bio,p.blogger_profile_url AS profile_url,d.website,d.location,d.cover_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id) AS following,(SELECT COUNT(*) FROM blogger_post_owners b WHERE b.owner_id=u.id) AS published_posts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=u.id AND f.followed_id=?) AS follows_you FROM users u LEFT JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_details d ON d.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))").bind(me?.id||"",me?.id||"",userId,me?.id||"",me?.id||"").first();
+   const member=await e.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,u.locale,p.username,p.bio,p.blogger_profile_url AS profile_url,d.website,d.location,d.cover_url,COALESCE(mc.is_private,0) AS is_private,COALESCE(mc.verified_at,'') AS verified_at,COALESCE(mc.pinned_post_key,'') AS pinned_post_key,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id) AS following,(SELECT COUNT(*) FROM blogger_post_owners b WHERE b.owner_id=u.id) AS published_posts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=u.id AND f.followed_id=?) AS follows_you FROM users u LEFT JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_details d ON d.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))").bind(me?.id||"",me?.id||"",userId,me?.id||"",me?.id||"").first();
    return member?json({member}):json({error:"Member not found"},404);
   }
   const like="%"+q.replace(/[\\%_]/g,c=>"\\"+c)+"%";
-  const rows=await e.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,u.locale,p.username,p.bio,p.blogger_profile_url AS profile_url,d.website,d.location,d.cover_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id) AS following,(SELECT COUNT(*) FROM blogger_post_owners b WHERE b.owner_id=u.id) AS published_posts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=u.id AND f.followed_id=?) AS follows_you FROM users u LEFT JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_details d ON d.user_id=u.id WHERE u.id<>? AND (?='' OR u.display_name LIKE ? ESCAPE '\\' OR p.username LIKE ? ESCAPE '\\') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY followers DESC,u.display_name COLLATE NOCASE LIMIT 60").bind(me?.id||"",me?.id||"",me?.id||"",q,like,like,me?.id||"",me?.id||"").all();
+  const rows=await e.DB.prepare("SELECT u.id,u.display_name,u.avatar_url,u.locale,p.username,p.bio,p.blogger_profile_url AS profile_url,d.website,d.location,d.cover_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id) AS following,(SELECT COUNT(*) FROM blogger_post_owners b WHERE b.owner_id=u.id) AS published_posts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=u.id AND f.followed_id=?) AS follows_you FROM users u LEFT JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_details d ON d.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE u.id<>? AND (?='' OR u.display_name LIKE ? ESCAPE '\\' OR p.username LIKE ? ESCAPE '\\') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY followers DESC,u.display_name COLLATE NOCASE LIMIT 60").bind(me?.id||"",me?.id||"",me?.id||"",q,like,like,me?.id||"",me?.id||"").all();
   return json({members:rows.results||[]});
  }
  if((p==="/api/followers"||p==="/api/following")&&r.method==="GET"){
