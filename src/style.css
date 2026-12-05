@@ -279,3 +279,10 @@ body.drawer-open{overflow:hidden}
 .question-follow-button,.accept-answer-button{margin:12px 0;border:1px solid var(--line,#e5e7eb);border-radius:999px;padding:9px 15px;background:var(--panel,#fff);color:inherit;font-weight:700;cursor:pointer}
 .accepted-answer{display:inline-block;margin-left:8px;padding:4px 8px;border-radius:999px;background:#e7f7ed;color:#187344;font-size:12px;font-weight:800}
 .accept-answer-button{font-size:12px;padding:7px 12px;color:var(--accent,#5965e8)}
+
+.topic-discovery{margin:20px 0;padding:16px;border:1px solid var(--line,#e5e7eb);border-radius:16px}
+.topic-chip-list{display:flex;gap:9px;flex-wrap:wrap}
+.topic-chip{border:1px solid var(--line,#e5e7eb);border-radius:999px;padding:8px 12px;background:var(--panel,#fff);color:inherit;cursor:pointer;font-weight:700}
+.topic-chip small{color:var(--muted,#667085);margin-left:4px}
+.topic-chip span{font-size:11px;color:var(--accent,#5965e8);margin-left:5px}
+.topic-chip.followed{border-color:var(--accent,#5965e8);background:var(--soft,#f1f2ff)}
