@@ -43,6 +43,22 @@ Run it from **Actions → Publish a post to Blogger → Run workflow**. Start wi
 - **Public feed and comments:** Blogger remains canonical for published post content and links. Testagram replies are separate shared social comments stored in D1; Blogger's own comment surface remains accessible from the source post.
 - **Media:** upload images/videos through Blogger's native editor or Media Manager. Testagram registers Blogger-hosted image metadata and edge-caches delivery; it does not store original media bytes in D1 or R2.
 
+## Authentication and deployment checks
+
+The Worker deployment workflow normalizes outer whitespace from the Google OAuth client secret before testing and installing it. It probes Google's token endpoint with an intentionally invalid authorization code: `invalid_grant` confirms Google accepted the client credentials, while `invalid_client` is surfaced as a warning. The workflow then verifies the live Worker health endpoint, Google redirect, configured client ID fingerprint, exact callback URL, PKCE S256, and—when the credentials pass—the callback's Google token-exchange response.
+
+The original encryption root is preserved separately as the Worker secret `APP_CRYPTO_SECRET`. Do not delete or overwrite that secret during OAuth client-secret rotation: it protects session signatures, encrypted Blogger refresh tokens, and encrypted direct messages. OAuth secret rotation updates `BLOGGER_CLIENT_SECRET` without changing the stored encryption root.
+
+The Worker applies hashed per-IP rate limits to OAuth entry points and write APIs. It verifies the Google token audience, issuer, expiry and verified-email claim; session cookies are HttpOnly, Secure and SameSite=Lax. Logout revokes the current session rather than signing out every device.
+
+## Known production boundaries
+
+- Post likes, reposts and replies generate notifications for posts that Testagram itself publishes and records in its Blogger ownership index. Older Blogger posts not yet indexed do not have a reliable Testagram account owner for notification delivery.
+- Abuse reports are validated and stored in D1, but a moderator review console and moderator provisioning still need to be connected before reports can be triaged inside the product.
+- The current public feed reads one configured Blogger publication. Connecting multiple blogs is supported for publishing, but federated feed aggregation is not yet implemented.
+- Direct messages are encrypted at rest with a server-held key; they are not end-to-end encrypted between devices.
+- The Blogger-native media workflow stores original files in Blogger. Testagram does not yet provide direct binary uploads or independent R2 object storage, and text screening cannot replace visual moderation.
+
 ## Security
 No OAuth tokens or API secrets are bundled into the client. Publishing is an authenticated GitHub Actions operation. Review workflow permissions and repository access before inviting contributors.
 
