@@ -497,3 +497,8 @@ button:disabled{cursor:not-allowed;opacity:.58}
 .follow-request-panel article>span img{width:34px;height:34px;border-radius:50%;object-fit:cover}
 .follow-request-panel article>b{flex:1;min-width:0}
 .follow-request-panel article button{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel,#fff);font-weight:700}
+
+/* Inline discovery links inside feed text */
+.post-copy .inline-topic-link,.post-copy .inline-mention-link{display:inline;appearance:none;border:0;padding:0;margin:0;background:transparent;color:#315ee7;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;overflow-wrap:anywhere}
+.post-copy .inline-topic-link:hover,.post-copy .inline-mention-link:hover{color:#173db5;text-decoration:underline;text-underline-offset:2px}
+.post-copy .inline-topic-link:focus-visible,.post-copy .inline-mention-link:focus-visible{outline:2px solid rgba(49,94,231,.45);outline-offset:2px;border-radius:3px}
