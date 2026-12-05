@@ -341,3 +341,5 @@ body.drawer-open{overflow:hidden}
 @media(max-width:760px){.dm-layout{grid-template-columns:1fr;min-height:0}.dm-thread{min-height:430px}.dm-thread-list{max-height:430px}.dm-inbox{max-height:450px;overflow:auto}}
 
 .dm-login-prompt{margin:0 0 12px;padding:13px;border:1px solid #dce5ff;border-radius:12px;background:#f5f7ff}.dm-login-prompt b{font-size:12px}.dm-login-prompt p{margin:6px 0 10px;color:#667085;font-size:10px;line-height:1.5}.dm-login-prompt button{border:0;border-radius:9px;padding:8px 12px;background:#315ee7;color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+
+.legal-footer{max-width:1440px;margin:28px auto 0;padding:18px 34px 28px;display:flex;align-items:center;gap:20px;border-top:1px solid var(--line);color:#8994a7;font-size:11px}.legal-footer span{margin-right:auto}.legal-footer a{color:#64718a;text-decoration:none}.legal-footer a:hover{color:var(--blue);text-decoration:underline}@media(max-width:720px){.legal-footer{margin:18px 0 74px;padding:16px 18px;gap:14px;flex-wrap:wrap}.legal-footer span{width:100%;margin:0}}
