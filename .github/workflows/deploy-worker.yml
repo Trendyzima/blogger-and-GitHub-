@@ -42,10 +42,11 @@ jobs:
           # Validate the client ID/secret pair directly with Google's token endpoint.
           # A deliberately invalid authorization code must produce invalid_grant.
           # invalid_client means Google rejected the configured OAuth client credentials.
+          BLOGGER_CLIENT_SECRET_OAUTH=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           TOKEN_PROBE=$(curl -sS --max-time 20 -X POST "https://oauth2.googleapis.com/token" \
             -H "Content-Type: application/x-www-form-urlencoded" \
             --data-urlencode "client_id=$BLOGGER_CLIENT_ID" \
-            --data-urlencode "client_secret=$BLOGGER_CLIENT_SECRET" \
+            --data-urlencode "client_secret=$BLOGGER_CLIENT_SECRET_OAUTH" \
             --data-urlencode "code=testagram-preflight-invalid-code" \
             --data-urlencode "redirect_uri=https://api.flixnet.testagram.site/auth/google/callback" \
             --data-urlencode "grant_type=authorization_code")
@@ -91,6 +92,27 @@ jobs:
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Preserve encryption root and install Blogger OAuth credentials
+        shell: bash
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is missing or malformed after whitespace normalization"; exit 1; }
+          # Seed APP_CRYPTO_SECRET exactly once from the current root.
+          # Never overwrite it on later runs when the OAuth secret is rotated.
+          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+          if ! jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+            printf '%s' "$BLOGGER_CLIENT_SECRET" | npx wrangler secret put APP_CRYPTO_SECRET
+            echo "Preserved the existing session/token encryption root in APP_CRYPTO_SECRET."
+          else
+            echo "Existing APP_CRYPTO_SECRET preserved; it will not be overwritten by OAuth secret rotation."
+          fi
+          printf '%s' "$BLOGGER_CLIENT_ID" | npx wrangler secret put BLOGGER_CLIENT_ID
+          BLOGGER_CLIENT_SECRET_OAUTH=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          printf '%s' "$BLOGGER_CLIENT_SECRET_OAUTH" | npx wrangler secret put BLOGGER_CLIENT_SECRET
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
       - name: Verify Worker health and OAuth start redirect
@@ -135,23 +157,3 @@ jobs:
           ERROR=$(jq -r '.error // empty' /tmp/flixnet-callback.json)
           [[ "$STATUS" == "401" && "$ERROR" == *"invalid_grant"* ]] || { echo "Callback exchange did not produce the expected invalid_grant for the fake code. HTTP $STATUS; error: ${ERROR:-none}"; exit 1; }
           echo "Callback exchange reached Google and accepted the configured OAuth client; fake authorization code correctly rejected."
-      - name: Preserve encryption root and install Blogger OAuth credentials
-        shell: bash
-        env:
-          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
-          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
-        run: |
-          set -euo pipefail
-          BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-          [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is missing or malformed after whitespace normalization"; exit 1; }
-          # Seed APP_CRYPTO_SECRET exactly once from the current root.
-          # Never overwrite it on later runs when the OAuth secret is rotated.
-          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
-          if ! jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
-            printf '%s' "$BLOGGER_CLIENT_SECRET" | npx wrangler secret put APP_CRYPTO_SECRET
-            echo "Preserved the existing session/token encryption root in APP_CRYPTO_SECRET."
-          else
-            echo "Existing APP_CRYPTO_SECRET preserved; it will not be overwritten by OAuth secret rotation."
-          fi
-          printf '%s' "$BLOGGER_CLIENT_ID" | npx wrangler secret put BLOGGER_CLIENT_ID
-          printf '%s' "$BLOGGER_CLIENT_SECRET" | npx wrangler secret put BLOGGER_CLIENT_SECRET
