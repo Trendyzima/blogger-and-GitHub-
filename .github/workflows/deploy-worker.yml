@@ -53,17 +53,18 @@ jobs:
           echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; grant D1 Edit to this existing token:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
           DB_ID=$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)
           if [[ -z "$DB_ID" || "$DB_ID" == "null" ]]; then
-            CREATED=$(curl -fsS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data '{"name":"flixnet-social"}')
+            CREATED=$(curl -sS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data '{"name":"flixnet-social"}' || true)
+            echo "$CREATED" | jq -e '.success==true' >/dev/null || { echo "D1 database creation failed; inspect this Cloudflare permission response:"; echo "$CREATED" | jq -c '.errors // .'; exit 1; }
             DB_ID=$(echo "$CREATED" | jq -r '.result.uuid // empty')
-            [[ -n "$DB_ID" ]] || { echo "D1 database creation failed. Check D1 Edit permission."; echo "$CREATED" | jq -c '.errors'; exit 1; }
+            [[ -n "$DB_ID" ]] || { echo "D1 database creation returned no UUID."; exit 1; }
           fi
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           BUCKETS=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets?name=flixnet-media" "${AUTH[@]}" || true)
           echo "$BUCKETS" | jq -e '.success==true' >/dev/null || { echo "Cloudflare R2 access failed; grant R2 Storage Edit to this existing token:"; echo "$BUCKETS" | jq -c '.errors // .'; exit 1; }
           HAS_BUCKET=$(echo "$BUCKETS" | jq -r '.result.buckets[]? | select(.name=="flixnet-media") | .name' | head -n1)
           if [[ -z "$HAS_BUCKET" ]]; then
-            CREATED=$(curl -fsS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" "${AUTH[@]}" --data '{"name":"flixnet-media"}')
-            echo "$CREATED" | jq -e '.success==true' >/dev/null || { echo "R2 bucket creation failed. Check R2 Storage Edit permission."; echo "$CREATED" | jq -c '.errors'; exit 1; }
+            CREATED=$(curl -sS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" "${AUTH[@]}" --data '{"name":"flixnet-media"}' || true)
+            echo "$CREATED" | jq -e '.success==true' >/dev/null || { echo "R2 bucket creation failed; inspect this Cloudflare permission response:"; echo "$CREATED" | jq -c '.errors // .'; exit 1; }
           fi
           echo "D1 database and R2 media bucket are ready."
       - name: Apply D1 schema
