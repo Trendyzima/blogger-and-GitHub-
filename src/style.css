@@ -119,3 +119,8 @@ body.drawer-open{overflow:hidden}
 .author-profile-link{border:0;background:transparent;padding:0;color:#26344e;font:800 11px 'DM Sans';cursor:pointer;text-align:left}
 .author-profile-link:hover{color:#315ee7;text-decoration:underline}
 @media(max-width:720px){.people-panel{padding:13px;border-radius:14px}.people-heading h3{font-size:13px}.person-card{width:91px;min-width:91px;padding:9px 6px}.active-profile-actions{width:100%}.active-profile-actions a,.active-profile-actions button{flex:1;text-align:center}}
+
+.account-connected{display:flex;align-items:center;justify-content:center;gap:9px;margin:15px 0;padding:12px;border-radius:12px;background:#eff8f2;color:#28764e;font-size:10px;font-weight:700}
+.account-connected img{width:32px;height:32px;border-radius:50%;object-fit:cover}
+.account-link{display:block;text-decoration:none;text-align:center}
+.account-not-ready{padding:12px;border-radius:11px;background:#fff7e8;color:#89651e;font-size:10px;line-height:1.6;text-align:left}
