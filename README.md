@@ -8,7 +8,7 @@ Blogger is the canonical content and media platform. This repository contains th
 - **GitHub Actions** builds/deploys the frontend and can publish a post to Blogger after an authorized manual workflow dispatch.
 - GitHub Pages is a delivery surface for the interface, not a second content database.
 
-The current configured public feed is `https://hotladiesprettynyash.blogspot.com`. Change `BLOG_URL` in `src/blogger.ts` if the canonical Blogger blog changes.
+The configured public feed is `https://hotladiesprettynyash.blogspot.com`. Its public Blogger blog ID is `1886380885620318522`. Change `BLOG_URL` and `BLOG_ID` in `src/blogger.ts` if the canonical blog changes.
 
 ## Local development
 ```bash
@@ -19,8 +19,8 @@ npm run dev
 ```
 
 ## Blogger publishing workflow
-The workflow `.github/workflows/publish-to-blogger.yml` accepts a title, HTML body, labels, and draft/publish choice. Configure these GitHub Actions repository secrets first:
-- `BLOGGER_BLOG_ID`
+The workflow `.github/workflows/publish-to-blogger.yml` accepts a title, HTML body, labels, and draft/publish choice. Configure these GitHub Actions repository secrets:
+- `BLOGGER_BLOG_ID` — set to `1886380885620318522` for the currently connected blog
 - `BLOGGER_CLIENT_ID`
 - `BLOGGER_CLIENT_SECRET`
 - `BLOGGER_REFRESH_TOKEN`
