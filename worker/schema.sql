@@ -91,3 +91,6 @@ CREATE INDEX IF NOT EXISTS idx_answer_votes_answer ON answer_votes(answer_id,val
 CREATE TABLE IF NOT EXISTS question_follows(question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(question_id,user_id));
 CREATE INDEX IF NOT EXISTS idx_question_follows_user ON question_follows(user_id,created_at DESC);
 CREATE TABLE IF NOT EXISTS accepted_answers(question_id TEXT PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,answer_id TEXT NOT NULL UNIQUE REFERENCES answers(id) ON DELETE CASCADE,accepted_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+CREATE TABLE IF NOT EXISTS saved_posts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
+CREATE INDEX IF NOT EXISTS idx_saved_posts_user ON saved_posts(user_id,saved_at DESC);
