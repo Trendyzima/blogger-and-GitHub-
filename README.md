@@ -66,3 +66,6 @@ No OAuth tokens or API secrets are bundled into the client. Publishing is an aut
 ## Media ownership and upload workflow
 
 Upload image files through [Blogger Media Manager](https://www.blogger.com/mediamanager) or the Blogger post editor. Copy the resulting HTTPS Blogger media URL into Testagram under Photos & media to register metadata. Testagram validates that the URL belongs to Blogger image-host domains before recording it. The Worker fetches the original Blogger URL and caches the response at the edge; it never stores a second permanent file. Direct `/api/upload` binary uploads intentionally return HTTP 410 so media cannot silently land in R2. Blogger API v3 documents `posts.insert` as a JSON Posts resource operation and does not document a native file upload field, so the Blogger-native upload step is explicit rather than falsely automated.
+
+
+Support and privacy requests: testagramreels@gmail.com
