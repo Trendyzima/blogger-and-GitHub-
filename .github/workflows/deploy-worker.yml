@@ -30,6 +30,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          TESTAGRAM_MODERATOR_EMAILS: ${{ secrets.TESTAGRAM_MODERATOR_EMAILS }}
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is empty or unavailable"; exit 1; }
@@ -96,7 +97,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in rate_limits blogger_post_owners page_posts; do
+          for table in rate_limits blogger_post_owners page_posts report_reviews; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
@@ -121,6 +122,13 @@ jobs:
           printf '%s' "$BLOGGER_CLIENT_ID" | npx wrangler secret put BLOGGER_CLIENT_ID
           BLOGGER_CLIENT_SECRET_OAUTH=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           printf '%s' "$BLOGGER_CLIENT_SECRET_OAUTH" | npx wrangler secret put BLOGGER_CLIENT_SECRET
+          if [[ -n "$TESTAGRAM_MODERATOR_EMAILS" ]]; then
+            printf '%s' "$TESTAGRAM_MODERATOR_EMAILS" | npx wrangler secret put TESTAGRAM_MODERATOR_EMAILS
+            echo "Configured Testagram moderator allowlist."
+          else
+            npx wrangler secret delete TESTAGRAM_MODERATOR_EMAILS >/dev/null 2>&1 || true
+            echo "No moderator allowlist configured; moderation console remains locked."
+          fi
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
       - name: Verify Worker health and OAuth start redirect
@@ -190,6 +198,8 @@ jobs:
           if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
           const missingPage = await request("/api/pages/posts?pageId=ci-missing-page");
           if (missingPage.status !== 404) throw new Error("Missing public Page timeline must return HTTP 404");
+          const moderation = await request("/api/moderation/reports");
+          if (moderation.status !== 403) throw new Error("Moderation review API must deny non-moderators with HTTP 403");
           for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows"]) {
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
@@ -198,6 +208,8 @@ jobs:
             const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
           }
+          const moderationWrite = await request("/api/moderation/reports", { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
+          if (moderationWrite.status !== 403) throw new Error("Moderation review writes must deny non-moderators with HTTP 403");
           const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "POST" } });
           if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) throw new Error("Allowed-origin CORS preflight failed");
           const blocked = await request("/api/reports", { method: "POST", headers: { "Origin": "https://attacker.example", "Content-Type": "application/json" }, body: "{}" });
