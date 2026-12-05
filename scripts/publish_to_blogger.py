@@ -17,16 +17,21 @@ def request(url, data=None, headers=None):
         raise RuntimeError(f"Blogger API returned HTTP {exc.code}: {detail[:1200]}") from exc
 
 
+def env_value(name):
+    """Return a credential/config value without copy-paste whitespace."""
+    return os.environ.get(name, "").strip()
+
+
 def main():
     required = ["BLOGGER_BLOG_ID", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "BLOGGER_REFRESH_TOKEN", "POST_TITLE", "POST_CONTENT"]
-    missing = [key for key in required if not os.environ.get(key)]
+    missing = [key for key in required if not env_value(key)]
     if missing:
         raise RuntimeError("Missing required environment variables: " + ", ".join(missing))
 
     token_data = urllib.parse.urlencode({
-        "client_id": os.environ["BLOGGER_CLIENT_ID"],
-        "client_secret": os.environ["BLOGGER_CLIENT_SECRET"],
-        "refresh_token": os.environ["BLOGGER_REFRESH_TOKEN"],
+        "client_id": env_value("BLOGGER_CLIENT_ID"),
+        "client_secret": env_value("BLOGGER_CLIENT_SECRET"),
+        "refresh_token": env_value("BLOGGER_REFRESH_TOKEN"),
         "grant_type": "refresh_token",
     }).encode()
     token = request("https://oauth2.googleapis.com/token", token_data, {"Content-Type": "application/x-www-form-urlencoded"})
@@ -37,12 +42,12 @@ def main():
     labels = [label.strip() for label in os.getenv("POST_LABELS", "").split(",") if label.strip()]
     body = {
         "kind": "blogger#post",
-        "title": os.environ["POST_TITLE"].strip(),
+        "title": env_value("POST_TITLE"),
         "content": os.environ["POST_CONTENT"],
         "labels": labels,
     }
     draft = os.getenv("POST_DRAFT", "true").lower() == "true"
-    blog_id = urllib.parse.quote(os.environ["BLOGGER_BLOG_ID"], safe="")
+    blog_id = urllib.parse.quote(env_value("BLOGGER_BLOG_ID"), safe="")
     url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts"
     if draft:
         url += "?isDraft=true"
