@@ -54,7 +54,7 @@ The Worker applies hashed per-IP rate limits to OAuth entry points and write API
 ## Known production boundaries
 
 - Post likes, reposts and replies generate notifications for posts that Testagram itself publishes and records in its Blogger ownership index. Older Blogger posts not yet indexed do not have a reliable Testagram account owner for notification delivery.
-- Abuse reports are validated and stored in D1, but a moderator review console and moderator provisioning still need to be connected before reports can be triaged inside the product.
+- Abuse reports are validated and stored in D1. A moderator-only review console records reviewed/resolved/dismissed decisions and notes. To enable access, add a GitHub Actions repository secret named `TESTAGRAM_MODERATOR_EMAILS` containing one or more comma-separated Google-verified account email addresses. Without that allowlist, the moderation console remains locked.
 - The current public feed reads one configured Blogger publication. Connecting multiple blogs is supported for publishing, but federated feed aggregation is not yet implemented.
 - Direct messages are encrypted at rest with a server-held key; they are not end-to-end encrypted between devices.
 - The Blogger-native media workflow stores original files in Blogger. Testagram does not yet provide direct binary uploads or independent R2 object storage, and text screening cannot replace visual moderation.
