@@ -129,9 +129,16 @@ jobs:
           OAUTH_STATUS=$(curl -sS --max-time 20 -D /tmp/flixnet-oauth-headers -o /dev/null -w '%{http_code}' "$API/auth/google/start")
           [[ "$OAUTH_STATUS" == "302" ]] || { echo "OAuth start expected HTTP 302; received $OAUTH_STATUS"; exit 1; }
           LOCATION=$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
-          node - "$LOCATION" "$EXPECTED_CLIENT_ID_SHA256" <<'NODE'
+          COOKIE_LINE=$(awk 'BEGIN{IGNORECASE=1} /^set-cookie:[[:space:]]*flixnet_oauth=/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
+          [[ -n "$COOKIE_LINE" ]] || { echo "OAuth start did not set the PKCE state cookie."; exit 1; }
+          node - "$LOCATION" "$EXPECTED_CLIENT_ID_SHA256" "$COOKIE_LINE" <<'NODE'
           const { createHash } = require("node:crypto");
           const u = new URL(process.argv[2]);
+          const cookieLine = process.argv[4] || "";
+          const cookieValue = cookieLine.match(/flixnet_oauth=([^;]+)/)?.[1] || "";
+          const [cookieState, verifier] = cookieValue.split(".");
+          if (!cookieState || cookieState !== u.searchParams.get("state") || !verifier || verifier.length < 43) throw new Error("OAuth state and PKCE verifier cookie do not match the Google authorization request");
+          if (!/HttpOnly/i.test(cookieLine) || !/Secure/i.test(cookieLine) || !/SameSite=Lax/i.test(cookieLine) || !/Path=\/auth\/google/i.test(cookieLine)) throw new Error("OAuth state cookie security attributes are incomplete");
           if (u.origin !== "https://accounts.google.com" || u.pathname !== "/o/oauth2/v2/auth") throw new Error("OAuth start did not redirect to Google's authorization endpoint");
           const actualClientId = u.searchParams.get("client_id") || "";
           const actualHash = createHash("sha256").update(actualClientId).digest("hex");
@@ -149,10 +156,12 @@ jobs:
         run: |
           set -euo pipefail
           API="https://api.flixnet.testagram.site"
-          STATE="testagram-ci-preflight-state"
-          VERIFIER="testagram-ci-preflight-verifier"
+          COOKIE_LINE=$(awk 'BEGIN{IGNORECASE=1} /^set-cookie:[[:space:]]*flixnet_oauth=/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
+          COOKIE_VALUE=$(printf '%s' "$COOKIE_LINE" | sed -E 's/^flixnet_oauth=([^;]+).*/\1/')
+          STATE="${COOKIE_VALUE%%.*}"
+          [[ -n "$STATE" && "$COOKIE_VALUE" == *.* ]] || { echo "OAuth state cookie could not be parsed."; exit 1; }
           STATUS=$(curl -sS --max-time 20 -o /tmp/flixnet-callback.json -w '%{http_code}' \
-            -H "Cookie: flixnet_oauth=$STATE.$VERIFIER" \
+            -H "Cookie: flixnet_oauth=$COOKIE_VALUE" \
             "$API/auth/google/callback?state=$STATE&code=testagram-preflight-invalid-code")
           ERROR=$(jq -r '.error // empty' /tmp/flixnet-callback.json)
           [[ "$STATUS" == "401" && "$ERROR" == *"invalid_grant"* ]] || { echo "Callback exchange did not produce the expected invalid_grant for the fake code. HTTP $STATUS; error: ${ERROR:-none}"; exit 1; }
