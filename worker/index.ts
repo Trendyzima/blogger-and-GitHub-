@@ -6,7 +6,8 @@ interface Env {
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 const te=new TextEncoder();
 // Normalize accidental copy/paste whitespace in the public OAuth client ID.
-// Keep the client secret byte-for-byte: it is also the root key for stored tokens.
+// The deployment workflow also normalizes the OAuth secret before installation.
+// APP_CRYPTO_SECRET is the persistent root for sessions and encrypted tokens; keep it stable across OAuth rotations.
 function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number){const ip=r.headers.get("CF-Connecting-IP")||"unknown";const bucket=await digest(scope+"|"+ip);const now=Math.floor(Date.now()/1000),windowStart=Math.floor(now/windowSeconds)*windowSeconds;await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit}
 async function notifyPostOwner(e:Env,actorId:string,postKey:string,kind:string,entityKey:string){const owner=await e.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=?").bind(postKey).first<{owner_id:string}>();if(owner&&owner.owner_id!==actorId)await e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(rnd(16),owner.owner_id,actorId,kind,entityKey).run()}
