@@ -1,6 +1,6 @@
 export const BLOG_URL = "https://hotladiesprettynyash.blogspot.com";
 export const BLOG_HOME = BLOG_URL + "/";
-export const BLOG_ID = "1886380885620318522";
+export const BLOG_ID = import.meta.env.VITE_BLOGGER_BLOG_ID || "1886380885620318522";
 
 type BloggerEntry = {
   id?: { $t?: string }; title?: { $t?: string }; content?: { $t?: string }; summary?: { $t?: string };
