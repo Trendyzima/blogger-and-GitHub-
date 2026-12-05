@@ -233,3 +233,16 @@ CREATE TABLE IF NOT EXISTS market_delivery_events(id TEXT PRIMARY KEY,order_id T
 CREATE INDEX IF NOT EXISTS idx_delivery_order ON market_delivery_events(order_id,created_at);
 CREATE TABLE IF NOT EXISTS market_refunds(id TEXT PRIMARY KEY,order_id TEXT NOT NULL REFERENCES market_orders(id),requester_id TEXT NOT NULL REFERENCES users(id),reason TEXT NOT NULL,amount_kes INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'requested' CHECK(status IN ('requested','approved','rejected','processed')),reviewer_id TEXT REFERENCES users(id),review_note TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_refunds_order ON market_refunds(order_id,created_at);
+
+-- Browser/Android-compatible Web Push endpoint registry. Private subscription keys are stored per account and never returned to clients.
+CREATE TABLE IF NOT EXISTS push_subscriptions(
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ endpoint TEXT NOT NULL UNIQUE,
+ p256dh TEXT NOT NULL,
+ auth TEXT NOT NULL,
+ user_agent TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id,created_at DESC);
