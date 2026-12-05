@@ -168,6 +168,13 @@ jobs:
           if (u.searchParams.get("code_challenge_method") !== "S256") throw new Error("PKCE S256 is missing");
           console.log("OAuth start: Google redirect, client ID, callback URL and PKCE verified.");
           NODE
+          GOOGLE_AUTH_STATUS=$(curl -sS -L --max-time 30 -o /tmp/testagram-google-auth.html -w '%{http_code}' "$LOCATION")
+          [[ "$GOOGLE_AUTH_STATUS" == "200" ]] || { echo "Google authorization endpoint did not return its login/consent page; HTTP $GOOGLE_AUTH_STATUS"; exit 1; }
+          if grep -Eqi 'redirect_uri_mismatch|invalid_client|deleted_client' /tmp/testagram-google-auth.html; then
+            echo "Google rejected the authorization request or registered callback URL. Check the active Web OAuth client and its authorized redirect URI."
+            exit 1
+          fi
+          echo "Google authorization endpoint accepted the client and callback URL; sign-in page is reachable."
       - name: Verify callback token exchange accepts the OAuth client
         if: steps.config_validation.outputs.oauth_client_valid == 'true'
         shell: bash
