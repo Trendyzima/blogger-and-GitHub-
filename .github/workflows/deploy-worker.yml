@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests; do
+          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
@@ -205,6 +205,8 @@ jobs:
           if (me.status !== 200 || (await me.json()).user !== null) throw new Error("Unauthenticated /api/me must return HTTP 200 with user=null");
           const pages = await request("/api/pages");
           if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
+          const market = await request("/api/market/products");
+          if (market.status !== 200 || !Array.isArray((await market.json()).products)) throw new Error("Public Marketplace catalog must return HTTP 200 with products array");
           const search = await request("/api/search?q=testagram");
           if (search.status !== 200) throw new Error("Unified search must return HTTP 200");
           const searchData = await search.json();
@@ -221,11 +223,11 @@ jobs:
           if (missingPage.status !== 404) throw new Error("Missing public Page timeline must return HTTP 404");
           const moderation = await request("/api/moderation/reports");
           if (moderation.status !== 403) throw new Error("Moderation review API must deny non-moderators with HTTP 403");
-          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests", "/api/creator/analytics"]) {
+          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests", "/api/creator/analytics", "/api/market/cart", "/api/market/orders", "/api/market/orders?mode=sales"]) {
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
-          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/moderation/verification"]) {
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status"]) {
             const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
           }
