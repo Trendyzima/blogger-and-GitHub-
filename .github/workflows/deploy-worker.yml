@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details; do
+          for table in rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
@@ -205,6 +205,10 @@ jobs:
           if (me.status !== 200 || (await me.json()).user !== null) throw new Error("Unauthenticated /api/me must return HTTP 200 with user=null");
           const pages = await request("/api/pages");
           if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
+          const search = await request("/api/search?q=testagram");
+          if (search.status !== 200) throw new Error("Unified search must return HTTP 200");
+          const searchData = await search.json();
+          for (const key of ["people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
           for (const path of ["/api/members?userId=ci-missing-member", "/api/followers?userId=ci-missing-member", "/api/following?userId=ci-missing-member"]) {
