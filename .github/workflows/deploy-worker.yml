@@ -108,7 +108,11 @@ jobs:
           node - "$LOCATION" "$BLOGGER_CLIENT_ID" <<'NODE'
           const u = new URL(process.argv[2]);
           if (u.origin !== "https://accounts.google.com" || u.pathname !== "/o/oauth2/v2/auth") throw new Error("OAuth start did not redirect to Google's authorization endpoint");
-          if (u.searchParams.get("client_id") !== process.argv[3]) throw new Error("OAuth start client_id does not match the configured GitHub client ID");
+          const actualClientId = u.searchParams.get("client_id");
+          const expectedClientId = process.argv[3];
+          console.log("GitHub Actions client ID:", expectedClientId);
+          console.log("Worker OAuth-start client ID:", actualClientId);
+          if (actualClientId !== expectedClientId) throw new Error("OAuth start client_id does not match the configured GitHub client ID; compare the two public IDs printed above.");
           if (u.searchParams.get("redirect_uri") !== "https://api.flixnet.testagram.site/auth/google/callback") throw new Error("OAuth callback URL does not match the required production callback");
           if (u.searchParams.get("code_challenge_method") !== "S256") throw new Error("PKCE S256 is missing");
           console.log("OAuth start: Google redirect, client ID, callback URL and PKCE verified.");
