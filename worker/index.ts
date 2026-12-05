@@ -5,6 +5,9 @@ interface Env {
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 const te=new TextEncoder();
+// Normalize accidental copy/paste whitespace in the public OAuth client ID.
+// Keep the client secret byte-for-byte: it is also the root key for stored tokens.
+function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
 const json=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const b64=(a:ArrayBuffer)=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
@@ -23,7 +26,7 @@ function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";"
 function cors(r:Request,e:Env):Record<string,string>{const o=r.headers.get("Origin")||"";if(o===e.APP_ORIGIN||o==="http://localhost:5173")return{"access-control-allow-origin":o,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"content-type","vary":"Origin"};return{}}
 function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
-async function accessToken(userId:string,e:Env){const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();if(!row)throw Error("Reconnect Google to authorize Blogger");const refresh=await decrypt(row.encrypted_refresh_token,e);const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:e.BLOGGER_CLIENT_ID,client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"})});const d=await r.json() as {access_token?:string};if(!d.access_token)throw Error("Google token refresh failed");return d.access_token}
+async function accessToken(userId:string,e:Env){const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();if(!row)throw Error("Reconnect Google to authorize Blogger");const refresh=await decrypt(row.encrypted_refresh_token,e);const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"})});const d=await r.json() as {access_token?:string};if(!d.access_token)throw Error("Google token refresh failed");return d.access_token}
 async function run(r:Request,e:Env):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(r,e)});
@@ -31,16 +34,16 @@ async function run(r:Request,e:Env):Promise<Response>{
  if(p==="/health")return json({ok:true,service:"flixnet-api"});
  if(p==="/auth/google/start"){
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
-  const q=new URLSearchParams({client_id:e.BLOGGER_CLIENT_ID,redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`]]});
  }
  if(p==="/auth/google/callback"){
   const [saved,verifier]=(getCookie(r,"flixnet_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
   if(!saved||saved!==state||!verifier||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
-  const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:e.BLOGGER_CLIENT_ID,client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
+  const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};if(!tok.access_token||!tok.id_token)return json({error:"Google token exchange failed: "+(tok.error||"missing token")},401);
   const vr=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tok.id_token));const info=await vr.json() as {sub?:string;aud?:string;email?:string;email_verified?:string;name?:string;picture?:string;locale?:string};
-  if(!info.sub||info.aud!==e.BLOGGER_CLIENT_ID||!info.email||info.email_verified!=="true")return json({error:"Google identity or verified email check failed"},401);
+  if(!info.sub||info.aud!==oauthClientId(e)||!info.email||info.email_verified!=="true")return json({error:"Google identity or verified email check failed"},401);
   const id="usr_"+await digest(info.sub),now=Math.floor(Date.now()/1000);
   await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,display_name=excluded.display_name,avatar_url=excluded.avatar_url,locale=excluded.locale,updated_at=CURRENT_TIMESTAMP").bind(id,info.sub,info.email,info.email_verified==="true"?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
   if(tok.refresh_token)await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(id,await encrypt(tok.refresh_token,e)).run();
