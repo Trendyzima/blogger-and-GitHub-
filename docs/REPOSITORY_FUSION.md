@@ -6,7 +6,7 @@
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current pin is deliberately `327b080ced600d8e0af0958f4367f42062b47c62`: the Worker integration consumes the `buildFollow` export, which is absent from the later federation `main` snapshot inspected during this fusion. Do not advance this pin until the API change is adapted and the full runtime suite passes. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `327b080ced600d8e0af0958f4367f42062b47c62`, the reviewed outbound-signature and Follow helper commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
 
 ## Automation and contract guard
 
