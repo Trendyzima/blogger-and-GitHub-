@@ -29,16 +29,16 @@ Actor IDs are based on the immutable Testagram user ID, not the mutable username
 - `GET /ap/actors/{id}/outbox`: local objects explicitly shared to the Fediverse.
 - `POST /inbox` and actor inbox: authenticated inbound ActivityPub activities.
 - `GET /api/federation/settings`, `POST /api/federation/settings`: member opt-in and follow-request preference.
-- `POST /api/federation/follow`, `DELETE /api/federation/follow`: remote follow and undo.
+- `POST /api/federation/follow`, `DELETE /api/federation/follow`: remote follow and undo. Follow discovery accepts ActivityPub actor URLs, Mastodon-style profile URLs, `@user@domain`, and `acct:user@domain` through WebFinger.
 - `GET /api/federation/follow-requests`, `POST /api/federation/follow-requests/respond`: review inbound follow requests.
 - `POST /api/federation/block`, `DELETE /api/federation/block`: per-member remote actor blocks.
 - `POST /api/federation/publish`: explicitly share a member-owned, live Blogger post.
 - `POST /api/federation/unpublish`: queue remote Delete activities for an explicitly shared post.
-- `GET /api/federation/feed`: authenticated posts from remote actors the member follows.
+- `GET /api/federation/feed`: authenticated posts from remote actors the member follows.\n- The Settings screen exposes federation opt-in, follow-request preferences, remote follow, incoming request review, blocking, and a separate remote feed.
 
 ## Activity and delivery behavior
 
-Inbound requests are bounded by payload size and rate limits. HTTP Signatures and body Digest are verified against a fetched actor key; the key must be owned by the signed actor. Activity IDs are deduplicated. Public Notes are accepted only from followed remote actors or when they reply to a local Blogger post. Remote HTML is sanitized and exposed as text to the initial feed API; it is not rendered as trusted markup.
+Inbound requests are bounded by payload size and rate limits. HTTP Signatures and body Digest are verified against a fetched actor key; the key must be owned by the signed actor. Activity IDs are deduplicated using the authenticated actor plus activity ID, preventing one remote server from pre-claiming another actor’s ID. If processing fails after the dedupe claim, the claim is released so a sender retry can be processed. Public Notes are accepted only from followed remote actors or when they reply to a local Blogger post. Remote HTML is sanitized and exposed as text to the initial feed API; it is not rendered as trusted markup. A reply to a local Blogger post generates a Testagram notification and is retained in the federation metadata store; it is not yet inserted into the existing Blogger comment thread.
 
 Outbound activities are signed using RSA-SHA256. Durable D1 delivery jobs are claimed, retried with bounded exponential backoff and eventually marked dead. A remote server outage does not block local Blogger publishing.
 
@@ -70,7 +70,7 @@ The current runtime rejects HTTP, credentials in URLs, private/reserved IP liter
 
 Additional work before broad release:
 - browser UI for federation opt-in, follow requests, remote profiles, feed and moderation;
-- outbound local comments, likes and boosts, plus complete Undo/Delete propagation for every supported interaction;
+- outbound local comments, likes and boosts, plus complete Undo/Delete propagation for every supported interaction;\n- render remote replies inside the existing local conversation thread, with author controls and moderation actions;
 - key rotation and account recovery;
 - DNS-rebinding/egress security review and interoperability testing against live Mastodon/Misskey instances;
 - remote-media import to Blogger, including supported video/audio formats and verified Blogger delivery;
