@@ -43,7 +43,7 @@ Each media type passes only if all of these are true:
 4. The media URL can be fetched independently and returns the expected content type and non-empty bytes.
 5. The media remains readable after the draft post is closed/deleted and after a delay.
 
-The current script checks steps 1–3. Before enabling production uploads, manually/automatically verify steps 4–5 as a separate readback check. If the endpoint rejects the multipart request or does not return a Blogger media URL, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
+The current script checks steps 1–4: it fetches each returned Blogger media URL with a byte-range request and verifies a non-empty response and image/video Content-Type. Step 5 (continued availability after a delay and after draft cleanup) still requires a separate delayed readback check. If the endpoint rejects the multipart request, does not return a Blogger media URL, or the URL fails byte/MIME verification, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
 
 ## Architecture after proof
 
