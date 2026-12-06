@@ -84,7 +84,7 @@ try {
   await desktopVideo.scrollIntoViewIfNeeded();
   await desktopVideo.locator("iframe").waitFor({ timeout: 10000 });
   await desktop.evaluate(() => window.scrollTo(0, 0));
-  await desktop.locator(".active-profile-banner").count().then(() => {});
+  await desktopVideo.locator(".video-waiting").waitFor({ timeout: 5000 });
   const videoAfterScrollAway = await desktopVideo.locator("iframe").count();
   assert.equal(videoBeforeScroll, 0, "Off-screen video should not mount its player before entering view");
   assert.equal(videoAfterScrollAway, 0, "Video player should unmount after scrolling out of view");
@@ -121,6 +121,7 @@ try {
   await mobileVideo.scrollIntoViewIfNeeded();
   await mobileVideo.locator("iframe").waitFor({ timeout: 10000 });
   await mobile.evaluate(() => window.scrollTo(0, 0));
+  await mobileVideo.locator(".video-waiting").waitFor({ timeout: 5000 });
   const mobileVideoAfter = await mobileVideo.locator("iframe").count();
   assert.equal(mobileVideoBefore, 0, "Mobile off-screen video should wait for visibility");
   assert.equal(mobileVideoAfter, 0, "Mobile video player should stop when scrolled away");
