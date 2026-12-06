@@ -308,10 +308,11 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   const post = await response.json() as any;
   if (post.status !== "LIVE" || !post.url || !post.content) throw new Error("Only published Blogger posts can be federated");
   const canonicalUrl = requireHttpsUrl(post.url, "canonical Blogger post URL");
-  const html = sanitizeHtml(String(post.content));
+  const rawContent = String(post.content);
+  const html = sanitizeHtml(rawContent);
   const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blog_id + "-" + owner.blogger_post_id,
     content: html, published: post.published || new Date().toISOString(), canonicalUrl }) as any;
-  const imageUrls = Array.from(html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi), m => m[1]).slice(0, 8);
+  const imageUrls = Array.from(rawContent.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi), m => m[1]).slice(0, 8);
   note.attachment = imageUrls.flatMap(url => {
     try {
       const parsed = new URL(url);
@@ -440,7 +441,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
       JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted'
       WHERE o.deleted=0 AND o.visibility='public' ORDER BY o.published_at DESC LIMIT ?`).bind(user.id,limit).all<any>();
-    return json({ posts:(rows.results||[]).map(x=>({...x,attachments:JSON.parse(x.attachments_json||"[]")})) });
+    return json({ posts:(rows.results||[]).map(x=>({...x,attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,storage:"remote-reference",importRequired:true}))})) });
   }
   return null;
 }
