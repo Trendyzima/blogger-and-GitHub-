@@ -32,11 +32,18 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Resolve canonical Blogger identity
+        shell: bash
+        env:
+          BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
+        run: |
+          set -euo pipefail
+          BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
+          echo "VITE_BLOGGER_BLOG_ID=$BLOGGER_BLOG_ID" >> "$GITHUB_ENV"
       - name: Typecheck and build
         run: npm run build
         env:
           VITE_FLIXNET_API_URL: https://api.flixnet.testagram.site
-          VITE_BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
       - name: Add custom-domain file to Pages artifact
         run: cp CNAME dist/CNAME
       - name: Upload Pages artifact
