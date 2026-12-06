@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Generate weekly report from canonical public Blogger content
+      - name: Generate weekly report from the committed editorial library and publishing ledger
         run: python3 scripts/testagram_weekly_intelligence.py
       - name: Upload weekly report
         uses: actions/upload-artifact@v4
