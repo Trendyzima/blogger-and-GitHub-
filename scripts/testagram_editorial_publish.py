@@ -126,6 +126,6 @@ def run(dry_run=False):
         raise
 if __name__=="__main__":
     try:
-        run(dry_run="--dry-run" in sys.argv)
+        run(dry_run="--dry-run" in sys.argv or env("DRY_RUN").lower()=="true")
     except Exception as exc:
         print("Editorial automation failed: "+str(exc),file=sys.stderr); raise
