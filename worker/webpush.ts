@@ -42,3 +42,15 @@ export async function sendWebPush(endpoint: string, publicKey: string, privateKe
   const response = await fetch(endpoint, { method: "POST", headers: { authorization: "vapid t=" + token + ", k=" + publicKey, ttl: "86400", urgency: "normal" }, redirect: "error" });
   return response.status;
 }
+
+export async function validateVapidKeyPair(publicKey: string, privateKey: string, subject: string): Promise<void> {
+  const endpoint = "https://fcm.googleapis.com/";
+  const token = await createVapidToken(endpoint, publicKey, privateKey, subject);
+  const [header, payload, signature] = token.split(".");
+  const publicBytes = decodeBase64Url(publicKey);
+  const key = await crypto.subtle.importKey("raw", publicBytes, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" }, key, decodeBase64Url(signature), encoder.encode(header + "." + payload),
+  );
+  if (!valid) throw new Error("VAPID public and private keys do not match.");
+}
