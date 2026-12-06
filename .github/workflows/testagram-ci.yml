@@ -53,7 +53,20 @@ jobs:
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
-          print("D1 schema parsed successfully; required notification tables exist.")
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("qa-user", "qa-google-sub", "qa@testagram.site", 1, "QA"))
+          db.execute("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth) VALUES(?,?,?,?,?)", ("push-qa", "qa-user", "https://fcm.googleapis.com/fcm/send/qa", "public-key", "encrypted-auth"))
+          db.execute("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)", ("job-qa", "qa-user", "message", "thread-qa"))
+          db.execute("INSERT INTO push_deliveries(id,job_id,subscription_id) VALUES(?,?,?)", ("delivery-qa", "job-qa", "push-qa"))
+          db.execute("UPDATE push_deliveries SET status='retry',attempts=1,next_attempt_at=123 WHERE id='delivery-qa'")
+          delivery = db.execute("SELECT status,attempts,next_attempt_at FROM push_deliveries WHERE id='delivery-qa'").fetchone()
+          if delivery != ("retry", 1, 123):
+              raise SystemExit("Web Push delivery retry ledger did not persist the expected state.")
+          db.execute("DELETE FROM push_subscriptions WHERE id='push-qa'")
+          orphan = db.execute("SELECT status FROM push_deliveries WHERE id='delivery-qa'").fetchone()
+          if orphan != ("retry",):
+              raise SystemExit("Deleting a device subscription must preserve its delivery audit row.")
+          print("Web Push outbox, per-device retry state, and delivery audit retention passed.")
+                    print("D1 schema parsed successfully; required notification tables exist.")
           PY
       - name: Check patch whitespace
         run: git diff --check
