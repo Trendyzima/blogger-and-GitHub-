@@ -105,6 +105,29 @@ CREATE INDEX IF NOT EXISTS idx_saved_posts_user ON saved_posts(user_id,saved_at 
 CREATE TABLE IF NOT EXISTS followed_topics(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,topic_key TEXT NOT NULL,topic_name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,topic_key));
 CREATE INDEX IF NOT EXISTS idx_followed_topics_user ON followed_topics(user_id,created_at DESC);
 
+-- Member-created, shareable discovery feeds. Rules are validated by the Worker and applied
+-- to canonical Blogger feed entries by the client; D1 stores definitions and subscriptions.
+CREATE TABLE IF NOT EXISTS custom_feeds(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL CHECK(length(name) BETWEEN 3 AND 48),
+ description TEXT NOT NULL DEFAULT '' CHECK(length(description)<=240),
+ rules_json TEXT NOT NULL DEFAULT '{}',
+ visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','private')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_custom_feeds_public ON custom_feeds(visibility,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_custom_feeds_owner ON custom_feeds(owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS custom_feed_follows(
+ feed_id TEXT NOT NULL REFERENCES custom_feeds(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(feed_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_custom_feed_follows_user ON custom_feed_follows(user_id,created_at DESC);
+
+
 -- Blogger is the canonical media store; D1 stores metadata and ownership only.
 CREATE TABLE IF NOT EXISTS media_assets(
  id TEXT PRIMARY KEY,
