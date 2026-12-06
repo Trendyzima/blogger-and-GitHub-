@@ -182,6 +182,9 @@ async function deliverToFollowers(env: FederationEnv, userId: string, activity: 
   const unique = Array.from(new Set((rows.results || []).map(x => x.inbox_url)));
   for (const inbox of unique) await enqueue(env, userId, activity, inbox);
 }
+async function hasPendingRevocation(env: FederationEnv, userId: string) {
+  return !!(await env.DB.prepare("SELECT 1 FROM federation_delivery_jobs WHERE local_user_id=? AND status IN ('pending','retry','sending') AND json_extract(payload_json,'$.type') IN ('Delete','Undo') LIMIT 1").bind(userId).first());
+}
 async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   const actor = buildActor({ origin: origin(env), username: profile.username, displayName: profile.display_name,
     summary: profile.bio || "", publicKeyPem: profile.public_key_pem }) as any;
@@ -396,9 +399,13 @@ export async function handleFederationRequest(request: Request, env: FederationE
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
     const profile = await localProfileById(env, actorMatch[1]);
-    if (!profile || !profile.enabled || profile.is_private) return json({ error: "Actor not found" }, 404);
-    const actor = await actorDocument(env, profile);
+    if (!profile) return json({ error: "Actor not found" }, 404);
+    const revoking = (!profile.enabled || !!profile.is_private) && await hasPendingRevocation(env,profile.user_id);
+    if ((!profile.enabled || profile.is_private) && !revoking) return json({ error: "Actor not found" }, 404);
     const collection = actorMatch[2];
+    if (revoking && collection) return json({ error: "Actor collection unavailable during revocation" }, 404);
+    const actor = await actorDocument(env, profile);
+    if (revoking) { actor.name = "Testagram account"; actor.summary = ""; }
     if (!collection) return json(actor, 200, ACTIVITY_JSON);
     if (collection === "inbox") return json({ error: "Inbox is write-only" }, 405);
     if (collection === "followers" || collection === "following") {
