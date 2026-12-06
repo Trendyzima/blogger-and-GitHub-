@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS quote_posts(
  quoted_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  original_post_key TEXT NOT NULL CHECK(length(original_post_key) BETWEEN 1 AND 2048),
  original_title TEXT NOT NULL CHECK(length(original_title) BETWEEN 1 AND 300),
+ original_author TEXT NOT NULL CHECK(length(original_author) BETWEEN 1 AND 160),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  CHECK(quote_post_key<>original_post_key)
 );
