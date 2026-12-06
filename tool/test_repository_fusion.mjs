@@ -39,8 +39,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: a0079e2b9a82cbd2683160b6be67a1e25bf805b7"));
-  assert.equal(contract.contract_version, 6);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f06329e6b1acea8d80c0811321eabe117abdc179"));
+  assert.equal(contract.contract_version, 7);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
@@ -133,4 +133,28 @@ test("Blogger remains the binary media store for registered images and videos", 
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
   assert.ok(read("tests/media_metadata_test.py").includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
+});
+
+test("public feed CORS preflight and source degradation remain resilient", () => {
+  const worker = read("worker/index.ts");
+  assert.match(worker, /const CORS_HEADERS=\[[^\]]*["']cache-control["']/);
+  assert.match(worker, /if\(r\.method==="OPTIONS"\)return new Response\(null,\{status:204,headers:cors\(r,e\)\}\)/);
+  const blogger = read("src/blogger.ts");
+  assert.match(blogger, /Promise\.allSettled\(\[firstPromise,testagramPromise\]\)/);
+  assert.match(blogger, /Neither Blogger nor the Testagram social feed is reachable/);
+  assert.doesNotMatch(blogger, /headers:\{accept:"application\/json","cache-control":"no-cache"\}/);
+});
+
+test("Actions Rank cache-first contract remains pinned and enforced", () => {
+  const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
+  assert.equal(contract.contract_version, 7);
+  for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
+    assert.ok(contract.required_scaling_files.includes(path), path);
+  }
+  const scaling = read("tests/cache_scaling_test.py");
+  for (const feature of [
+    "test_public_feed_is_served_through_worker_cache_with_stale_fallback",
+    "test_engagement_reads_are_batched_and_indexed",
+    "test_worker_level_response_caching_is_enabled"
+  ]) assert.ok(scaling.includes(feature), feature);
 });
