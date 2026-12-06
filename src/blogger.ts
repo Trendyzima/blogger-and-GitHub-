@@ -26,7 +26,8 @@ export function parseEntry(entry:BloggerEntry):SocialPost{
  labels:entry.category?.map(item=>item.term||"").filter(Boolean)||[],image,video,
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
-function loadBloggerFeedPage(maxResults:number,startIndex:number):Promise<{posts:SocialPost[];total:number}>{
+function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
+ if(apiBase){return fetch(apiBase.replace(/\\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"default"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
@@ -51,10 +52,10 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  const blockedText=/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(textContent);
  return !blockedLabel&&!blockedText;
 }
-export async function loadBloggerFeed(maxResults=30):Promise<{posts:SocialPost[];total:number}>{
- const first=await loadBloggerFeedPage(maxResults,1),posts=first.posts.filter(isGeneralAudiencePost);
+export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
+ const first=await loadBloggerFeedPage(maxResults,1,apiBase),posts=first.posts.filter(isGeneralAudiencePost);
  for(let startIndex=maxResults+1;startIndex<=first.total;startIndex+=maxResults){
-  const page=await loadBloggerFeedPage(maxResults,startIndex);
+  const page=await loadBloggerFeedPage(maxResults,startIndex,apiBase);
   if(!page.posts.length)break;
   posts.push(...page.posts.filter(isGeneralAudiencePost));
  }
