@@ -710,3 +710,34 @@ button:disabled{cursor:not-allowed;opacity:.58}
 .answer-discussion form button{border:0;border-radius:8px;background:#315ee7;color:#fff;padding:9px 12px;font-size:12px;font-weight:700;white-space:nowrap}
 .answer-discussion form button:disabled{opacity:.55}
 @media(max-width:560px){.answer-discussion form{align-items:stretch}.answer-discussion form button{padding-inline:9px}}
+
+
+/* Public Fediverse posts share the timeline without impersonating Blogger posts. */
+.federated-post-card {
+  border-left: 3px solid var(--accent, #6477d8);
+}
+.federated-post-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 42px;
+  background: linear-gradient(145deg, #5366b7, #8065a8);
+  color: #fff;
+  font-weight: 800;
+}
+.federated-source-pill {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 4px 9px;
+  border: 1px solid rgba(99, 112, 190, .28);
+  border-radius: 999px;
+  color: var(--muted, #667085);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.federated-post-card .post-byline {
+  min-width: 0;
+}
+.federated-post-card .post-byline small {
+  overflow-wrap: anywhere;
+}
