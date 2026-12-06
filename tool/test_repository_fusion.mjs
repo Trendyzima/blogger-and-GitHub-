@@ -134,3 +134,13 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
   assert.ok(read("tests/media_metadata_test.py").includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
 });
+
+
+test("API-host WebFinger supports controlled interoperability without taking over the public route", () => {
+  const federation = read("worker/federation.ts");
+  assert.match(federation, /api\\.flixnet\\.testagram\\.site/);
+  assert.match(federation, /subjectDomain/);
+  const runtime = read("docs/FEDERATION_RUNTIME.md");
+  assert.match(runtime, /acct:user@api\\.flixnet\\.testagram\\.site/);
+  assert.match(runtime, /testagram-web/);
+});
