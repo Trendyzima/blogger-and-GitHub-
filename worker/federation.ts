@@ -187,6 +187,36 @@ async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   actor.publicKey = { id: profile.actor_url + "#main-key", owner: profile.actor_url, publicKeyPem: profile.public_key_pem };
   return actor;
 }
+async function revokeFederationAccount(env: FederationEnv, userId: string, account: any) {
+  const followers = await env.DB.prepare("SELECT inbox_url FROM federation_follows WHERE local_user_id=? AND direction=? AND status=?").bind(userId,"inbound","accepted").all<{inbox_url:string}>();
+  const inboxes = Array.from(new Set((followers.results||[]).map(x=>x.inbox_url)));
+  const objects = await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE user_id=?").bind(userId).all<{object_id:string}>();
+  for (const object of objects.results||[]) {
+    const activity = { '@context':'https://www.w3.org/ns/activitystreams',id:origin(env)+'/ap/activities/'+id('delete'),type:'Delete',actor:account.actor_url,object:object.object_id,to:[PUBLIC] };
+    for (const inbox of inboxes) await enqueue(env,userId,activity,inbox);
+  }
+  const outbound = await env.DB.prepare("SELECT remote_actor_url,inbox_url,follow_activity_json FROM federation_follows WHERE local_user_id=? AND direction=? AND status IN (?,?)").bind(userId,"outbound","pending","accepted").all<any>();
+  for (const follow of outbound.results||[]) {
+    if (!follow.follow_activity_json) continue;
+    try {
+      const undo = buildUndo({origin:origin(env),username:account.username,activityId:id('undo'),originalActivity:JSON.parse(follow.follow_activity_json)}) as any;
+      await enqueue(env,userId,undo,follow.inbox_url);
+    } catch { /* malformed legacy follow state is retained for audit; no unsafe activity is emitted */ }
+  }
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM federation_local_objects WHERE user_id=?").bind(userId),
+    env.DB.prepare("UPDATE federation_follows SET status=? ,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=?").bind("undone",userId),
+    env.DB.prepare("UPDATE federation_accounts SET enabled=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId)
+  ]);
+}
+export async function reconcilePrivateFederationAccounts(env: FederationEnv) {
+  const rows = await env.DB.prepare("SELECT f.user_id FROM federation_accounts f JOIN member_profile_controls c ON c.user_id=f.user_id WHERE f.enabled=1 AND c.is_private=1").all<{user_id:string}>();
+  for (const row of rows.results||[]) {
+    const account = await localAccount(env,row.user_id);
+    if (account) await revokeFederationAccount(env,row.user_id,account);
+  }
+}
+
 async function generateAccount(env: FederationEnv, userId: string, services: FederationServices, enabled: boolean) {
   const existing = await localAccount(env, userId);
   const profile = await env.DB.prepare(`SELECT p.username,COALESCE(c.is_private,0) AS is_private
@@ -201,8 +231,8 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
     await env.DB.prepare(`INSERT INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id)
       VALUES(?,1,?,?,?,?)`).bind(userId, actor, publicKeyPem, await services.encrypt(privateKeyPem), actor + "#main-key").run();
   } else if (existing) {
-    await env.DB.prepare("UPDATE federation_accounts SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(enabled ? 1 : 0, userId).run();
-    if (!enabled) await env.DB.prepare("DELETE FROM federation_delivery_jobs WHERE local_user_id=? AND status IN ('pending','retry')").bind(userId).run();
+    if (enabled) await env.DB.prepare("UPDATE federation_accounts SET enabled=1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId).run();
+    else await revokeFederationAccount(env,userId,existing);
   }
   return localAccount(env, userId);
 }
@@ -499,8 +529,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
 export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value: string) => Promise<string>) {
   const now = Math.floor(Date.now()/1000);
   const due = await env.DB.prepare(`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
-      a.private_key_encrypted,a.key_id,a.enabled
-    FROM federation_delivery_jobs j JOIN federation_accounts a ON a.user_id=j.local_user_id
+      a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
+    FROM federation_delivery_jobs j JOIN federation_accounts a ON a.user_id=j.local_user_id LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
     WHERE (j.status IN ('pending','retry') AND j.next_attempt_at<=?)
        OR (j.status='sending' AND j.updated_at<datetime('now','-5 minutes'))
     ORDER BY j.created_at LIMIT 25`).bind(now).all<any>();
@@ -508,8 +538,10 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
     const claim = await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='sending',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes')))`).bind(job.id,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
-    if (!job.enabled) {
-      await env.DB.prepare("UPDATE federation_delivery_jobs SET status='dead',last_error='Federation account disabled',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(job.id).run();
+    let queuedActivity: any;
+    try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
+    if ((!job.enabled || job.is_private) && !["Delete","Undo"].includes(queuedActivity?.type)) {
+      await env.DB.prepare("UPDATE federation_delivery_jobs SET status='dead',last_error='Federation account disabled or private',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(job.id).run();
       continue;
     }
     const attempt = Number(job.attempts||0)+1;
