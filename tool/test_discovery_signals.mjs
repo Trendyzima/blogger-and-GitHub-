@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rankDiscoverySignals } from "../src/discovery-signals.ts";
+import { rankDiscoverySignals, suggestComposerHashtags } from "../src/discovery-signals.ts";
 
 const now = Date.parse("2026-12-06T12:00:00.000Z");
 const ago = (days) => new Date(now - days * 86_400_000).toISOString();
@@ -83,6 +83,20 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
     now,
   );
   assert.equal(labelPlace.places.find((item) => item.place === "Nairobi")?.count, 1, "public Blogger labels may provide place signals");
+}
+
+
+{
+  const posts = [
+    { title: "Kenya builders", labels: ["Kenya", "Technology"], published: ago(1) },
+    { title: "Kenya community", labels: ["Kenya", "Learning"], published: ago(2) },
+  ];
+  const suggestions = suggestComposerHashtags(posts, ["#kenya"]);
+  assert.ok(!suggestions.some((item) => item.tag.toLowerCase() === "kenya"), "already selected tags must be excluded case-insensitively");
+  assert.ok(suggestions.some((item) => item.tag === "Technology"));
+  assert.ok(suggestions.some((item) => item.tag === "Learning"));
+  assert.equal(suggestComposerHashtags(posts, [], 1).length, 1, "suggestion count must respect its limit");
+  assert.deepEqual(suggestComposerHashtags(posts, ["Kenya", "technology", "Learning"]), []);
 }
 
 console.log("Discovery ranking, phrase clustering, Swahili filtering and public place signal tests passed.");
