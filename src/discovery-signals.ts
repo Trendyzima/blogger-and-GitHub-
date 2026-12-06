@@ -25,7 +25,7 @@ const STOP_WORDS = new Set(
     // English
     "about after again all also any are around as at back be because been before being between both but by can could did do does down each few for from further get got had has have he her here him his how i if in into is it its just less many may me might more most much must my no nor not of off on once one only or other our out over own same she should since so some such than that the their them then there these they this those through to too under until up very was we were what when where which while who why will with within without would you your",
     // Swahili
-    "ama au baada bado basi bila chini hivyo huyo hiyo hizo ile ila katika karibu kabisa kama kiasi kila kwanza lakini licha mpaka maana mambo mimi mwenyewe mno moja mtu watu na ni ndio naye naye pia sana sasa sisi sehemu sababu yake yao yeye ya za zaidi zake zetu",
+    "ama au baada bado basi bila chini hivyo huyo hiyo hizo ile ila katika karibu kabisa kama kiasi kila kwanza kuhusu lakini licha mpaka maana mambo mimi mwenyewe mno moja mtu watu na ni ndio naye naye pia sana sasa sisi sehemu sababu yake yao yeye ya za zaidi zake zetu",
     // Common French and Spanish function words
     "avec dans des elle elles est et eux il ils la le les leur lui mais nous par pas pour que qui sa se ses son sur tu un une vous y el ella ellos ellas los las del al como con desde donde esto esta estas este estos fue ha hasta hay la las lo los mas más mi mis no nos o para pero por porque que se sin sobre su sus también te tiene todo tu tus una uno unos unas ya",
   ].join(" ").split(/\s+/),
