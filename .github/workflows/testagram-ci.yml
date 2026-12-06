@@ -40,6 +40,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
       - name: Test discovery ranking, phrase boundaries and place signals
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
+      - name: Test two-hour organic Blogger and Fediverse feed mixing
+        run: node --experimental-strip-types tool/test_organic_feed.mjs
       - name: Run Web Push VAPID and endpoint security tests
         run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Test unified local and federated conversation persistence

@@ -28,5 +28,7 @@ jobs:
           python3 -m unittest discover -s tests -p '*_test.py' -v
       - name: Test discovery ranking and momentum
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
+      - name: Test two-hour organic Blogger and Fediverse feed mixing
+        run: node --experimental-strip-types tool/test_organic_feed.mjs
       - name: Validate editorial queue and publishing ledger
         run: python3 scripts/testagram_automation_health.py

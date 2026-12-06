@@ -6,7 +6,8 @@ The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. T
 
 - **Application and production source of truth:** this repository owns `testagram.site`, `www.testagram.site`, the frontend, existing Worker, D1 schema, Blogger integration, and production deployment workflows.
 - **Actions Rank concept:** scheduled editorial operations, local operational reporting, discovery ranking, and development/test automation are implemented here. They do not run on a VPS.
-- **Discovery:** hashtag suggestions, lightweight multilingual stop-word cleanup, topic phrases, momentum, and explicit public place signals are computed in the frontend from the same posts already loaded for the current feed. No additional endpoint, external feed fetcher, GPS lookup, or data service is introduced.
+- **Discovery:** hashtag suggestions, topic phrases and momentum use loaded Blogger posts plus visible public Fediverse discovery results returned by the authoritative Worker. The Worker limits remote results to public, moderated, trusted actors; the client additionally respects local mutes and topic filters. No external feed fetcher, GPS lookup, or new data service is introduced.
+- **Community feed:** the home/explore timeline interleaves Blogger posts with attributed public Fediverse posts in a deterministic two-hour bucket. Followed remote actors receive priority within the remote lane. Remote items link to their original server; Testagram does not copy or republish them.
 - **Personalization:** the existing Worker feed-ranking engine remains authoritative for member-specific ranking, follows, blocks, mutes, and preferences. GitHub Actions does not access private member data.
 - **Publishing:** scheduled editorial publishing reuses the existing Blogger OAuth integration and a Git-versioned ledger. It never writes to D1 or calls a new Testagram API.
 
@@ -16,7 +17,7 @@ The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. T
 
 Selection prefers a category not used in the previous two successful posts. If the approved library is too small to satisfy that preference, it falls back to the remaining eligible items instead of starving the queue. Within the least-recently-used category, the selected item rotates deterministically by Nairobi time slot. GitHub Actions delays do not cause a burst of catch-up posts: the cooldown is checked against actual successful publication time.
 
-This is editorial publishing/mixing, not reshuffling member-authored posts or fabricating feed engagement. The existing Testagram Worker remains responsible for personalized feed ranking.
+This scheduled publisher is separate from the community feed mixer. It publishes only approved original editorial-library items; it never republishes member-authored or remote posts and never fabricates engagement. The community feed mixer only changes the presentation order of already-visible public Blogger and Fediverse items. The Worker remains authoritative for account visibility, moderation, blocks, mutes and personalized follow state.
 
 
 ## Workflows
@@ -24,8 +25,8 @@ This is editorial publishing/mixing, not reshuffling member-authored posts or fa
 - `scheduled-editorial.yml`: two-hour scheduled curated publishing through Blogger; both global and editorial switches must be explicitly enabled.
 - `activity-monitor.yml`: read-only health checks of the local editorial library and publishing ledger.
 - `weekly-intelligence.yml`: report artifact generated only from the committed editorial library and ledger; it does not query Blogger or production databases.
-- `testagram-automation-tests.yml`: Python safety tests, TypeScript discovery-signal tests, and editorial queue validation.
-- `testagram-ci.yml`: frontend/Worker typecheck, build, Web Push security checks, and D1 schema tests.
+- `testagram-automation-tests.yml`: Python safety tests, discovery-signal tests, organic feed-mixing regression tests, and editorial queue validation.
+- `testagram-ci.yml`: frontend/Worker typecheck, build, discovery and organic feed-mixing tests, Web Push security checks, and D1 schema tests.
 
 ## Publishing controls
 
