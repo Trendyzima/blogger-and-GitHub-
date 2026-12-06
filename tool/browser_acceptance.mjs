@@ -96,6 +96,15 @@ try {
   await desktop.locator(".composer-button").first().click();
   const composer = desktop.getByRole("dialog", { name: /Create a post/i });
   await composer.waitFor({ timeout: 10000 });
+  const focusCycle = await composer.evaluate(el => {
+    const items = [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(node => node.offsetWidth || node.offsetHeight || node.getClientRects().length);
+    items[items.length - 1]?.focus();
+    return { first: items[0]?.getAttribute("aria-label") || items[0]?.textContent?.trim() || items[0]?.tagName, count: items.length };
+  });
+  await desktop.keyboard.press("Tab");
+  const focusWrapped = await composer.evaluate(el => el.contains(document.activeElement) && document.activeElement === el.querySelector("button.modal-close"));
+  assert.ok(focusCycle.count > 3, "Composer should expose a useful keyboard focus sequence");
+  assert.equal(focusWrapped, true, "Tab should remain inside the open composer dialog");
   assert.equal(await composer.getByRole("button", { name: "Quick post" }).count(), 1, "Quick post mode should be discoverable");
   const composerBody = composer.locator(".compose-label textarea").first();
   await composerBody.fill("A comfortable composer should make writing feel simple.");
