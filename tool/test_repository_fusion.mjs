@@ -58,3 +58,13 @@ test("pinned federation checkout is the protocol library, not a second service",
     "buildAcceptFollow", "validateInboundActivity", "verifyHttpSignature"
   ]) assert.ok(protocol.includes(`export function ${symbol}`) || protocol.includes(`export async function ${symbol}`), symbol);
 });
+
+
+test("public WebFinger route remains with the legacy fail-closed Worker until explicit handoff", () => {
+  const wrangler = read("wrangler.toml");
+  assert.match(wrangler, /pattern = "api\.flixnet\.testagram\.site", custom_domain = true/);
+  assert.doesNotMatch(wrangler, /pattern = "(?:www\.)?testagram\.site\/\.well-known\/webfinger/);
+  const runtime = read("docs/FEDERATION_RUNTIME.md");
+  assert.match(runtime, /Public WebFinger route ownership gate/);
+  assert.match(runtime, /separate, reviewed Cloudflare change after protocol acceptance/);
+});
