@@ -502,3 +502,17 @@ CREATE TABLE IF NOT EXISTS federation_remote_blocks(
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  PRIMARY KEY(local_user_id,actor_url)
 );
+
+-- Locally authored public Blogger posts explicitly shared to the Fediverse.
+CREATE TABLE IF NOT EXISTS federation_local_objects(
+ object_id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ post_key TEXT NOT NULL,
+ content_html TEXT NOT NULL DEFAULT '',
+ canonical_url TEXT NOT NULL,
+ published_at TEXT NOT NULL,
+ activity_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(user_id,post_key)
+);
+CREATE INDEX IF NOT EXISTS idx_federation_local_objects_user ON federation_local_objects(user_id,published_at DESC);
