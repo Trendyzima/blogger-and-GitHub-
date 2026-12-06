@@ -49,3 +49,6 @@ namespace_id = "73003"
 [ratelimits.simple]
 limit = 20
 period = 60
+
+[cache]
+enabled = true
