@@ -53,6 +53,7 @@ jobs:
               "poll_votes",
               "muted_users",
               "muted_keywords",
+              "answer_comments",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
@@ -88,7 +89,15 @@ jobs:
               raise SystemExit("Muted account preference did not persist.")
           if db.execute("SELECT COUNT(*) FROM muted_keywords WHERE user_id='curation-owner' AND keyword='spoilers'").fetchone()[0] != 1:
               raise SystemExit("Muted keyword preference did not persist.")
-          print("D1 schema parsed; lists, starter packs, polls, and private mute controls passed persistence checks.")
+          db.execute("INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)", ("question-qa", "curation-owner", "How does Testagram work?", "A sample knowledge question for schema verification.", "testing"))
+          db.execute("INSERT INTO answers(id,question_id,user_id,body) VALUES(?,?,?,?)", ("answer-qa", "question-qa", "curation-member", "A sample answer with enough detail for the database schema test."))
+          db.execute("INSERT INTO answer_comments(id,answer_id,user_id,body) VALUES(?,?,?,?)", ("answer-comment-qa", "answer-qa", "curation-owner", "This is a useful clarification."))
+          if db.execute("SELECT COUNT(*) FROM answer_comments WHERE answer_id='answer-qa'").fetchone()[0] != 1:
+              raise SystemExit("Knowledge answer comments did not persist.")
+          db.execute("DELETE FROM answers WHERE id='answer-qa'")
+          if db.execute("SELECT COUNT(*) FROM answer_comments WHERE id='answer-comment-qa'").fetchone()[0] != 0:
+              raise SystemExit("Deleting an answer must cascade to its comments.")
+          print("D1 schema parsed; lists, starter packs, polls, mutes, and threaded answer discussions passed persistence checks.")
           PY
       - name: Check patch whitespace
         run: git diff --check
