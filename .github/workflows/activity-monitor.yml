@@ -1,0 +1,25 @@
+name: Testagram Activity Monitor
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testagram-activity-monitor
+  cancel-in-progress: false
+
+jobs:
+  public-feed-health:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate discovery script
+        run: python3 -m py_compile scripts/testagram_discovery.py
+      - name: Check canonical public Blogger feed and discovery signals
+        run: python3 scripts/testagram_discovery.py --check
