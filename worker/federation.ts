@@ -358,7 +358,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   const canonicalUrl = requireHttpsUrl(post.url, "canonical Blogger post URL");
   const rawContent = String(post.content);
   const html = sanitizeHtml(rawContent);
-  const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blog_id + "-" + owner.blogger_post_id,
+  const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision"),
     content: html, published: post.published || new Date().toISOString(), canonicalUrl }) as any;
   const imageUrls = Array.from(rawContent.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi), m => m[1]).slice(0, 8);
   note.attachment = imageUrls.flatMap(url => {
