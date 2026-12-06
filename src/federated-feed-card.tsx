@@ -1,4 +1,3 @@
-import React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 
 type Props = {
