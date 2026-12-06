@@ -755,3 +755,11 @@ CREATE TABLE IF NOT EXISTS community_question_links(
  PRIMARY KEY(community_id,question_id)
 );
 CREATE INDEX IF NOT EXISTS idx_community_question_links_feed ON community_question_links(community_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS community_settings(
+ community_id TEXT PRIMARY KEY REFERENCES communities(id) ON DELETE CASCADE,
+ guidelines TEXT NOT NULL DEFAULT '',
+ welcome_message TEXT NOT NULL DEFAULT '',
+ allow_questions INTEGER NOT NULL DEFAULT 1 CHECK(allow_questions IN (0,1)),
+ allow_member_posts INTEGER NOT NULL DEFAULT 1 CHECK(allow_member_posts IN (0,1)),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
