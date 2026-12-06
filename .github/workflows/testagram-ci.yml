@@ -46,6 +46,8 @@ jobs:
         run: python3 tool/test_federation_conversations.py
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Test three-repository fusion contract
+        run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test immutable ActivityPub actor identity binding
