@@ -72,3 +72,25 @@ test("public WebFinger route remains with the legacy fail-closed Worker until ex
   assert.match(runtime, /Public WebFinger route ownership gate/);
   assert.match(runtime, /separate, reviewed Cloudflare change after protocol acceptance/);
 });
+
+
+test("federated discovery is authenticated, bounded and moderation-aware", () => {
+  const federation = read("worker/federation.ts");
+  assert.ok(federation.includes('path === "/api/federation/discovery"'));
+  for (const required of [
+    "services.rateLimitScoped",
+    "o.deleted=0",
+    "o.visibility='public'",
+    "o.in_reply_to IS NULL",
+    "federation_moderation",
+    "federation_remote_blocks",
+    "actor_rank<=4",
+    "domain_rank<=20",
+    "duplicate_rank=1",
+    "safeRemoteUrl",
+    'source: "federation" as const',
+    "cache-control",
+  ]) assert.ok(federation.includes(required), required);
+  const deployment = read(".github/workflows/deploy-worker.yml");
+  assert.match(deployment, /\/api\/federation\/discovery\?limit=1/);
+});
