@@ -28,13 +28,38 @@ def clean_text(value: str) -> str:
     except Exception: pass
     return html.unescape(" ".join(parser.parts))
 
+def parse_feed_payload(raw: str):
+    try:
+        data=json.loads(raw)
+    except json.JSONDecodeError:
+        match=re.match(r"^\s*[A-Za-z_$][\w.$]*\s*\((.*)\)\s*;?\s*$",raw,re.S)
+        if not match: raise RuntimeError("Blogger returned an unrecognized feed response (expected JSON or JSONP)")
+        data=json.loads(match.group(1))
+    feed=data.get("feed") if isinstance(data,dict) else None
+    if not isinstance(feed,dict): raise RuntimeError("Blogger feed response did not contain a feed object")
+    entries=feed.get("entry",[])
+    if not isinstance(entries,list): raise RuntimeError("Blogger feed entries were not a list")
+    return entries
+
 def fetch_feed():
-    url=BLOG_URL+"/feeds/posts/default?"+urllib.parse.urlencode({"alt":"json","max-results":100,"orderby":"published"})
-    req=urllib.request.Request(url,headers={"User-Agent":"Testagram-Discovery/1.0"})
-    with urllib.request.urlopen(req,timeout=25) as response:
-        if response.status != 200: raise RuntimeError(f"Blogger feed returned HTTP {response.status}")
-        data=json.loads(response.read(4_000_000).decode("utf-8"))
-    return data.get("feed",{}).get("entry",[])
+    base=BLOG_URL+"/feeds/posts/default?"
+    common={"max-results":100,"orderby":"published"}
+    last_error=None
+    for alt in ("json-in-script","json"):
+        params={**common,"alt":alt}
+        if alt=="json-in-script": params["callback"]="testagramDiscovery"
+        url=base+urllib.parse.urlencode(params)
+        req=urllib.request.Request(url,headers={"User-Agent":"Testagram-Discovery/1.0","Accept":"application/javascript, application/json"})
+        try:
+            with urllib.request.urlopen(req,timeout=25) as response:
+                if response.status != 200: raise RuntimeError(f"Blogger feed returned HTTP {response.status}")
+                raw=response.read(4_000_000).decode("utf-8")
+            entries=parse_feed_payload(raw)
+            if entries: return entries
+        except Exception as exc:
+            last_error=exc
+    if last_error: raise RuntimeError(f"Could not read the canonical public Blogger feed: {last_error}") from last_error
+    return []
 
 def build_snapshot(entries, now=None):
     now=now or datetime.now(timezone.utc)
