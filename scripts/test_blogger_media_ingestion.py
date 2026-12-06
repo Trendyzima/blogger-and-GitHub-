@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Safely probe Blogger Posts.insert multipart media ingestion on a dedicated test blog.
+
+This is an opt-in integration probe, not a production upload implementation.
+It refuses the configured production blog ID and never reads credentials from
+repository files. Each successful probe creates an unpublished draft on the
+explicit test blog. Drafts are retained for manual inspection unless
+--cleanup-posts is supplied.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import secrets
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+BLOGGER_API = "https://www.googleapis.com/blogger/v3"
+BLOGGER_UPLOAD = "https://www.googleapis.com/upload/blogger/v3"
+PRODUCTION_BLOG_ID = "1886380885620318522"
+MEDIA_HOST = re.compile(r"^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$", re.I)
+
+
+def required_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
+
+def http_json(url: str, token: str, data: bytes | None = None, content_type: str = "application/json") -> dict:
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "Content-Type": content_type},
+        method="POST" if data is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            raw = response.read()
+            return json.loads(raw.decode("utf-8")) if raw else {}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"HTTP {exc.code} from Blogger: {detail[:1600]}") from exc
+
+
+def access_token() -> str:
+    values = {
+        "client_id": required_env("BLOGGER_CLIENT_ID"),
+        "client_secret": required_env("BLOGGER_CLIENT_SECRET"),
+        "refresh_token": required_env("BLOGGER_REFRESH_TOKEN"),
+        "grant_type": "refresh_token",
+    }
+    data = urllib.parse.urlencode(values).encode()
+    request = urllib.request.Request(
+        "https://oauth2.googleapis.com/token",
+        data=data,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Google OAuth failed with HTTP {exc.code}: {detail[:1200]}") from exc
+    token = payload.get("access_token")
+    if not token:
+        raise RuntimeError("Google OAuth did not return an access token")
+    return token
+
+
+def multipart(metadata: dict, file_path: Path, mime_type: str) -> tuple[bytes, str]:
+    boundary = "testagram_" + secrets.token_hex(18)
+    content = file_path.read_bytes()
+    head = (
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+        + json.dumps(metadata, separators=(",", ":"))
+        + "\r\n"
+        f"--{boundary}\r\n"
+        f"Content-Type: {mime_type}\r\n"
+        f"Content-Transfer-Encoding: binary\r\n\r\n"
+    ).encode()
+    tail = f"\r\n--{boundary}--\r\n".encode()
+    return head + content + tail, f"multipart/related; boundary={boundary}"
+
+
+def blogger_media_urls(value: str) -> list[str]:
+    candidates = re.findall(r"""https://[^\s\"'<>]+""", value or "", re.I)
+    return sorted({url.rstrip(".,);") for url in candidates if MEDIA_HOST.match(urllib.parse.urlsplit(url).hostname or "")})
+
+
+def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) -> dict:
+    if not path.is_file():
+        raise RuntimeError(f"{media_kind}: file does not exist: {path}")
+    mime = mimetypes.guess_type(path.name)[0] or ("image/jpeg" if media_kind == "image" else "video/mp4")
+    if media_kind == "image" and not mime.startswith("image/"):
+        raise RuntimeError(f"Image probe file has non-image MIME type: {mime}")
+    if media_kind == "video" and not mime.startswith("video/"):
+        raise RuntimeError(f"Video probe file has non-video MIME type: {mime}")
+
+    marker = secrets.token_hex(6)
+    title = f"Testagram Blogger {media_kind} ingestion probe {marker}"
+    # Keep a visible marker in the body so a Blogger-side readback can prove
+    # exactly which controlled draft was returned by the upload request.
+    metadata = {
+        "kind": "blogger#post",
+        "title": title,
+        "content": f"<p>Controlled Testagram {media_kind} media-ingestion probe {marker}.</p>",
+        "labels": ["testagram-media-ingestion-probe", media_kind],
+    }
+    body, content_type = multipart(metadata, path, mime)
+    endpoint = (
+        f"{BLOGGER_UPLOAD}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts"
+        "?uploadType=multipart&isDraft=true"
+    )
+    created = http_json(endpoint, token, body, content_type)
+    post_id = str(created.get("id") or "")
+    if not post_id:
+        raise RuntimeError(f"{media_kind}: upload response had no Blogger post ID; response keys={sorted(created)}")
+
+    readback_url = (
+        f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/"
+        f"{urllib.parse.quote(post_id, safe='')}?fetchBody=true&fetchImages=true"
+    )
+    readback = http_json(readback_url, token)
+    content = str(readback.get("content") or "")
+    media_urls = blogger_media_urls(content)
+    result = {
+        "kind": media_kind,
+        "postId": post_id,
+        "title": readback.get("title"),
+        "isDraft": bool(readback.get("status") == "DRAFT" or readback.get("published") is None),
+        "readback": True,
+        "bloggerMediaUrls": media_urls,
+        "mediaVerified": bool(media_urls),
+        "postUrl": readback.get("url"),
+        "cleanup": "not requested",
+    }
+    if cleanup:
+        delete_url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}"
+        request = urllib.request.Request(delete_url, headers={"Authorization": f"Bearer {token}"}, method="DELETE")
+        try:
+            with urllib.request.urlopen(request, timeout=30):
+                result["cleanup"] = "draft post deleted; uploaded media retention is controlled by Blogger and was not assumed"
+        except urllib.error.HTTPError as exc:
+            result["cleanup"] = f"draft cleanup failed with HTTP {exc.code}; inspect test blog manually"
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image", type=Path, help="small, non-sensitive test image file")
+    parser.add_argument("--video", type=Path, help="short, non-sensitive test video file")
+    parser.add_argument("--cleanup-posts", action="store_true", help="delete probe draft posts after readback")
+    args = parser.parse_args()
+
+    blog_id = required_env("BLOGGER_TEST_BLOG_ID")
+    if not re.fullmatch(r"\d{5,30}", blog_id):
+        raise RuntimeError("BLOGGER_TEST_BLOG_ID must be a numeric Blogger ID")
+    if blog_id == PRODUCTION_BLOG_ID:
+        raise RuntimeError("Refusing to probe the production Blogger blog; create/use a dedicated test blog")
+
+    if not args.image and not args.video:
+        raise RuntimeError("Supply --image and/or --video")
+    token = access_token()
+    results = []
+    for kind, path in (("image", args.image), ("video", args.video)):
+        if path:
+            results.append(probe(blog_id, token, path, kind, args.cleanup_posts))
+    print(json.dumps({"testBlogId": blog_id, "results": results}, indent=2))
+    if any(not item["mediaVerified"] for item in results):
+        print("MEDIA INGESTION NOT PROVEN: the returned Blogger post did not contain a verified Blogger-hosted media URL.", file=sys.stderr)
+        return 2
+    print("Blogger-hosted media URL readback succeeded for every requested probe.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1)
