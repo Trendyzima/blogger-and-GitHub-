@@ -303,10 +303,10 @@ async function run(r:Request,e:Env):Promise<Response>{
   const answerId=(b.answerId||"").trim(),body=(b.body||"").trim();
   if(!answerId||answerId.length>128||body.length<1||body.length>2000)return json({error:"Answer ID and a 1–2,000 character comment are required"},400);
   if(!generalAudienceTextAllowed(body))return json({error:"This comment is not allowed on Testagram’s general-audience platform"},400);
-  const answer=await e.DB.prepare("SELECT id,user_id FROM answers WHERE id=? AND status='visible'").bind(answerId).first<{id:string;user_id:string}>();if(!answer)return json({error:"Answer not found"},404);
+  const answer=await e.DB.prepare("SELECT id,user_id,question_id FROM answers WHERE id=? AND status='visible'").bind(answerId).first<{id:string;user_id:string;question_id:string}>();if(!answer)return json({error:"Answer not found"},404);
   const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,answer.user_id,answer.user_id,me.id).first();if(blocked)return json({error:"This discussion is unavailable"},403);
   const id=rnd(16);await e.DB.prepare("INSERT INTO answer_comments(id,answer_id,user_id,body) VALUES(?,?,?,?)").bind(id,answerId,me.id,body).run();
-  if(answer.user_id!==me.id)await notifyUser(e,answer.user_id,me.id,"answer_comment",id);
+  if(answer.user_id!==me.id)await notifyUser(e,answer.user_id,me.id,"answer_comment",answer.question_id);
   await notifyMentions(e,me.id,body,id);
   return json({comment:{id,answer_id:answerId,user_id:me.id,body,display_name:me.display_name,avatar_url:me.avatar_url,created_at:new Date().toISOString()},created:true},201);
  }
