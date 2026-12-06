@@ -106,7 +106,7 @@ def run(dry_run=False):
         state=previous.get("status")
         if state not in ("pending","uncertain","manual_review_required","retryable"): continue
         if marker_exists(posts,marker_for(previous.get("job_id",previous["content_id"]))):
-            previous["status"]="published"; previous["published_at"]=utcnow().isoformat().replace("+00:00","Z"); previous["reconciled"]=True
+            previous["status"]="published"; previous["published_at"]=utcnow().isoformat().replace("+00:00","Z"); previous["local_published_date"]=previous.get("local_published_date") or datetime.fromisoformat(previous["created_at"]).astimezone(ZoneInfo("Africa/Nairobi")).strftime("%Y-%m-%d"); previous["reconciled"]=True
             save_ledger(ledger,"chore: reconcile Testagram editorial post")
             print("Reconciled an existing Blogger post; no duplicate created."); return
         if state=="manual_review_required":
@@ -139,7 +139,7 @@ def run(dry_run=False):
     job["attempted_at"]=utcnow().isoformat().replace("+00:00","Z"); job["status"]="uncertain"
     save_ledger(ledger,"chore: mark Testagram editorial attempt")
     blog=urllib.parse.quote(env("BLOGGER_BLOG_ID"),safe="")
-    body={"kind":"blogger#post","title":item["title"],"content":item["content"]+"\n"+marker_for(item["id"]),"labels":item["labels"]}
+    body={"kind":"blogger#post","title":item["title"],"content":item["content"]+"\n"+marker_for(job["job_id"]),"labels":item["labels"]}
     try:
         status,result=http_json(f"{BLOGGER}/blogs/{blog}/posts",json.dumps(body).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"})
         if status not in (200,201) or not result.get("id"): raise RuntimeError("Blogger did not confirm a created post")
