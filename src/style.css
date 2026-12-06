@@ -593,3 +593,66 @@ button:disabled{cursor:not-allowed;opacity:.58}
 .notification-avatar-stack{display:flex;align-items:center;padding-left:5px}.notification-avatar-stack i{width:27px;height:27px;margin-left:-6px;border:2px solid #fff;border-radius:50%;overflow:hidden;background:#eaf0ff;color:#315ee7;display:grid;place-items:center;font-style:normal;font-size:10px}.notification-avatar-stack img{width:100%;height:100%;object-fit:cover}.notification-avatar>img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 
 .notification-popover-avatar .notification-avatar-stack{padding-left:3px}.notification-popover-avatar .notification-avatar-stack i{width:22px;height:22px;margin-left:-5px;font-size:8px}
+
+
+/* Social graph curation: focused member lists and shareable starter packs. */
+.curation-hub{display:grid;gap:18px;padding:4px 0 28px}
+.curation-hero{padding:22px;border:1px solid var(--line,#e7eaf0);border-radius:18px;background:linear-gradient(135deg,#f5f8ff,#fff)}
+.curation-hero h2{font-size:27px;margin:7px 0}.curation-hero p{max-width:680px;color:var(--muted,#697386);line-height:1.6;margin:0}
+.curation-tabs{display:flex;gap:8px;margin-top:20px;border-bottom:1px solid var(--line,#e7eaf0)}
+.curation-tabs button{border:0;background:transparent;padding:11px 14px;color:var(--muted,#697386);font-weight:700;border-bottom:3px solid transparent}
+.curation-tabs button.active{color:var(--brand,#315ee7);border-color:var(--brand,#315ee7)}
+.curation-tabs small{margin-left:5px;color:inherit}
+.curation-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.curation-main{display:grid;gap:15px;min-width:0}
+.curation-create{display:grid;gap:11px;padding:18px;border:1px solid var(--line,#e7eaf0);border-radius:16px;background:#fff}
+.curation-create h3,.curation-section-title h3{margin:0;font-size:17px}
+.curation-create p{margin:0;color:var(--muted,#697386);font-size:13px;line-height:1.5}
+.curation-create label{display:grid;gap:6px;font-size:13px;font-weight:650;color:#344054}
+.curation-create input,.curation-create textarea,.curation-create select,.curation-search input{width:100%;min-width:0;border:1px solid #dce2eb;border-radius:10px;padding:11px 12px;font:inherit;background:#fff;color:#182230}
+.curation-create button,.curation-search form button,.curation-card-actions button,.curation-primary,.curation-signin button{border:0;border-radius:10px;padding:10px 14px;background:#315ee7;color:#fff;font-weight:700}
+.curation-create button:disabled,.curation-search button:disabled,.curation-card button:disabled{opacity:.55}
+.curation-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 2px}
+.curation-section-title span{font-size:12px;color:var(--muted,#697386)}
+.curation-card{display:grid;gap:13px;padding:17px;border:1px solid var(--line,#e7eaf0);border-radius:16px;background:#fff}
+.curation-card-head{display:flex;justify-content:space-between;gap:12px}
+.curation-card-head h3{margin:0 0 5px;font-size:17px}
+.curation-card-head p{margin:0 0 7px;color:#475467;line-height:1.5;font-size:13px}
+.curation-card-head small,.curation-search-result small{color:var(--muted,#697386);font-size:11px}
+.curation-danger{align-self:flex-start;border:1px solid #f1c8c8;background:#fff;color:#b42318;border-radius:9px;padding:7px 10px}
+.curation-member-row{display:flex;align-items:center;gap:0;min-height:32px}
+.curation-avatar{width:31px;height:31px;flex:0 0 31px;display:inline-grid;place-items:center;overflow:hidden;border-radius:50%;background:#eaf0ff;color:#315ee7;font-size:12px;font-weight:750;border:2px solid white;margin-right:-5px}
+.curation-avatar img{width:100%;height:100%;object-fit:cover}
+.curation-more{font-size:11px;color:#475467;margin-left:12px}
+.curation-member-names{font-size:12px;color:#667085;margin-left:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.curation-card-actions{display:flex;gap:8px;flex-wrap:wrap}
+.curation-card-actions button{background:#edf2ff;color:#294fc7;padding:8px 12px}
+.curation-pack-members{display:flex;gap:12px;flex-wrap:wrap}
+.curation-pack-members>span{display:grid;justify-items:center;gap:3px;min-width:65px}
+.curation-pack-members .curation-avatar{margin:0;width:40px;height:40px}
+.curation-pack-members b{font-size:11px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.curation-pack-members small{font-size:10px;color:var(--muted,#697386)}
+.curation-primary{justify-self:start}
+.curation-search{display:grid;gap:8px;padding:12px;border:1px solid var(--line,#e7eaf0);border-radius:13px;background:#f9fafb}
+.curation-search form{display:flex;gap:8px}
+.curation-search form button{white-space:nowrap}
+.curation-search-result{display:flex;align-items:center;gap:10px;padding:8px;background:#fff;border-radius:10px}
+.curation-search-result>span:nth-child(2){display:grid;gap:2px;min-width:0;flex:1}
+.curation-search-result b{font-size:13px}
+.curation-search-result button{border:1px solid #d9e2f5;background:#f4f7ff;color:#294fc7;border-radius:8px;padding:7px 9px;font-size:12px;font-weight:700}
+.curation-selected{display:flex;flex-wrap:wrap;gap:6px}
+.curation-selected button{background:#edf2ff;color:#294fc7;border-radius:999px;padding:6px 9px;font-size:12px}
+.curation-timeline{display:grid;gap:8px;padding:12px;border-radius:12px;background:#f8faff}
+.curation-timeline article{display:grid;gap:3px;padding:9px;border-bottom:1px solid #e6ebf4}
+.curation-timeline a{color:#234fc5;font-weight:650;text-decoration:none}
+.curation-timeline small,.curation-timeline p{color:#667085;font-size:11px}
+.curation-manage-members{border-top:1px solid #edf0f5;padding-top:9px;font-size:12px}
+.curation-manage-members summary{cursor:pointer;font-weight:700}
+.curation-manage-members div{display:flex;justify-content:space-between;gap:8px;padding:7px 0}
+.curation-manage-members button{border:0;background:transparent;color:#b42318}
+.curation-alert{padding:10px 13px;border-radius:10px;background:#eff8ff;color:#175cd3;font-size:13px}
+.curation-alert.error{background:#fef3f2;color:#b42318}
+.curation-empty,.curation-signin{padding:18px;border:1px dashed #cfd7e5;border-radius:14px;color:#667085;background:#fafbff}
+.curation-signin b{color:#182230}.curation-signin p{font-size:13px}
+.curation-signin button{margin-top:6px}
+@media(max-width:600px){.curation-hero{padding:17px}.curation-card{padding:13px}.curation-card-head{align-items:flex-start}.curation-search form{flex-wrap:wrap}.curation-search form button{flex:1}.curation-search-result{flex-wrap:wrap}.curation-search-result button{margin-left:41px}.curation-hero h2{font-size:23px}}
