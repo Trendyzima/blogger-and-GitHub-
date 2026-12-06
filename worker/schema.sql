@@ -357,3 +357,15 @@ CREATE TABLE IF NOT EXISTS muted_keywords(
  PRIMARY KEY(user_id,keyword)
 );
 CREATE INDEX IF NOT EXISTS idx_muted_keywords_user ON muted_keywords(user_id,created_at DESC);
+
+
+-- Threaded discussion on knowledge answers (separate from Blogger post comments).
+CREATE TABLE IF NOT EXISTS answer_comments(
+ id TEXT PRIMARY KEY,
+ answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_answer_comments_answer ON answer_comments(answer_id,status,created_at);
