@@ -179,7 +179,8 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
         "isDraft": bool(readback.get("status") == "DRAFT" or readback.get("published") is None),
         "readback": True,
         "bloggerMediaUrls": media_urls,
-        "mediaVerified": bool(verified_media),\n        "verifiedMedia": verified_media,
+        "mediaVerified": bool(verified_media),
+        "verifiedMedia": verified_media,
         "postUrl": readback.get("url"),
         "cleanup": "not requested",
     }
