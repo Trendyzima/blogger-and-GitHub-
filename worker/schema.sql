@@ -190,6 +190,23 @@ CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
 CREATE TABLE IF NOT EXISTS blogger_post_owners(post_key TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,blogger_post_id TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_blogger_post_owners_owner ON blogger_post_owners(owner_id,created_at DESC);
 
+-- Feed index for Testagram-created posts across each member's connected Blogger blog.
+-- Blogger remains the canonical post/media store; this row is a read-optimized metadata cache.
+CREATE TABLE IF NOT EXISTS blogger_public_posts(
+ post_key TEXT PRIMARY KEY REFERENCES blogger_post_owners(post_key) ON DELETE CASCADE,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL,
+ blogger_post_id TEXT NOT NULL,
+ title TEXT NOT NULL DEFAULT '',
+ content_html TEXT NOT NULL,
+ labels_json TEXT NOT NULL DEFAULT '[]',
+ published_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_published ON blogger_public_posts(published_at DESC,post_key);
+CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_owner ON blogger_public_posts(owner_id,published_at DESC);
+
+
 -- Structured quote-post relationships. Blogger remains the canonical post; D1 records the edge.
 CREATE TABLE IF NOT EXISTS quote_posts(
  quote_post_key TEXT PRIMARY KEY REFERENCES blogger_post_owners(post_key) ON DELETE CASCADE,
