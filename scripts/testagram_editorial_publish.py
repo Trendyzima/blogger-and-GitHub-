@@ -59,7 +59,8 @@ def blogger_posts(token):
     blog=urllib.parse.quote(env("BLOGGER_BLOG_ID"),safe="")
     _,data=http_json(f"{BLOGGER}/blogs/{blog}/posts?maxResults=100&fetchBodies=true&status=live",headers={"Authorization":"Bearer "+token})
     return data.get("items",[])
-def marker_for(item_id): return "<!-- testagram-editorial-id:"+item_id+" -->"
+def marker_for(job_id): return "<!-- testagram-editorial-job:"+job_id+" -->"
+def job_key(content_id,local_slot): return "ta-"+hashlib.sha256((content_id+":"+local_slot).encode()).hexdigest()[:32]
 def marker_exists(posts,marker): return any(marker in (p.get("content") or "") for p in posts)
 def payload_hash(item):
     raw=json.dumps({"title":item["title"],"content":item["content"],"labels":item["labels"]},sort_keys=True,ensure_ascii=False,separators=(",",":"))
@@ -70,7 +71,7 @@ def load_content(today):
         item=json.loads(path.read_text(encoding="utf-8"))
         required=("id","status","approved_by","approved_at","review_after","title","content","labels")
         if not all(k in item for k in required): continue
-        if item["status"]!="approved" or not item.get("editorial_identity_confirmed"): continue
+        if item["status"]!="approved" or not item.get("approved_by","").strip() or not item.get("editorial_identity_confirmed"): continue
         if date.fromisoformat(item["approved_at"])>today or date.fromisoformat(item["review_after"])<today: continue
         if not item["title"].strip() or not item["content"].strip() or len(item["content"])>20000: continue
         if not isinstance(item["labels"],list) or any(not isinstance(x,str) for x in item["labels"]): continue
@@ -79,14 +80,14 @@ def load_content(today):
     return items
 def choose_item(items,ledger,local_date):
     published=[j for j in ledger["jobs"] if j.get("status")=="published"]
-    if sum(j.get("published_at","").startswith(local_date) for j in published)>=3: return None
+    daily=[j for j in published if j.get("local_published_date")==local_date]\n    if len(daily)>=3: return None\n    used_categories={j.get("category") for j in daily}
     if published:
         last=max(datetime.fromisoformat(j["published_at"].replace("Z","+00:00")) for j in published)
         if (utcnow()-last).total_seconds()<4*3600: return None
     used={j.get("content_id") for j in published if (utcnow()-datetime.fromisoformat(j["published_at"].replace("Z","+00:00"))).days<14}
     blocked_status=("pending","uncertain","manual_review_required","retryable","failed_permanent")
     blocked={j.get("content_id") for j in ledger["jobs"] if j.get("status") in blocked_status}
-    eligible=[x for x in items if x["id"] not in used and x["id"] not in blocked]
+    eligible=[x for x in items if x["id"] not in used and x["id"] not in blocked and (x.get("category") or (x["labels"][0] if x["labels"] else "general")) not in used_categories]
     if not eligible: return None
     slot=utcnow().astimezone(ZoneInfo("Africa/Nairobi")).strftime("%Y-%m-%d-%H")
     eligible.sort(key=lambda x:x["id"])
@@ -104,7 +105,7 @@ def run(dry_run=False):
     for previous in ledger["jobs"]:
         state=previous.get("status")
         if state not in ("pending","uncertain","manual_review_required","retryable"): continue
-        if marker_exists(posts,marker_for(previous["content_id"])):
+        if marker_exists(posts,marker_for(previous.get("job_id",previous["content_id"]))):
             previous["status"]="published"; previous["published_at"]=utcnow().isoformat().replace("+00:00","Z"); previous["reconciled"]=True
             save_ledger(ledger,"chore: reconcile Testagram editorial post")
             print("Reconciled an existing Blogger post; no duplicate created."); return
@@ -131,7 +132,7 @@ def run(dry_run=False):
     if job is None:
         item=choose_item(items,ledger,local.strftime("%Y-%m-%d"))
         if not item: print("No due approved editorial item or publishing limit reached."); return
-        job={"content_id":item["id"],"source":item["_path"],"payload_hash":payload_hash(item),"status":"pending","created_at":utcnow().isoformat(),"attempted_at":None}
+        slot=local.strftime("%Y-%m-%d-%H")\n        category=item.get("category") or (item["labels"][0] if item["labels"] else "general")\n        job={"job_id":job_key(item["id"],slot),"content_id":item["id"],"category":category,"local_published_date":local.strftime("%Y-%m-%d"),"source":item["_path"],"payload_hash":payload_hash(item),"status":"pending","created_at":utcnow().isoformat(),"attempted_at":None}
         ledger["jobs"].append(job); ledger["jobs"]=ledger["jobs"][-300:]
         save_ledger(ledger,"chore: reserve Testagram editorial post")
     # Persist attempt before POST. Every retry uses the same content marker.
@@ -142,7 +143,7 @@ def run(dry_run=False):
     try:
         status,result=http_json(f"{BLOGGER}/blogs/{blog}/posts",json.dumps(body).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"})
         if status not in (200,201) or not result.get("id"): raise RuntimeError("Blogger did not confirm a created post")
-        job.update({"status":"published","blogger_post_id":result["id"],"url":result.get("url",""),"published_at":utcnow().isoformat().replace("+00:00","Z")})
+        job.update({"status":"published","local_published_date":job.get("local_published_date",local.strftime("%Y-%m-%d")),"blogger_post_id":result["id"],"url":result.get("url",""),"published_at":utcnow().isoformat().replace("+00:00","Z")})
         save_ledger(ledger,"chore: record Testagram editorial publication")
         print(json.dumps({"status":"published","title":item["title"],"url":result.get("url","")}))
     except HTTPFailure as exc:
