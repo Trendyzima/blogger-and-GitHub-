@@ -8,6 +8,13 @@ No VPS, independent federation service, second member database, or Cloudflare R2
 
 ## Stable identity and discovery
 
+## Public WebFinger route ownership gate
+
+The Worker implements the WebFinger handler, but the public apex discovery route is still owned by the existing `testagram-web` Worker. That route is intentionally fail-closed until the separate federation protocol acceptance gate passes. Do not register the apex or www WebFinger route from this Worker while the legacy route exists: Cloudflare permits only one Worker owner for a route pattern.
+
+The authoritative API Worker is deployed independently on the `api.flixnet.testagram.site` custom domain. Its own WebFinger handler is available there for controlled integration tests, but this does not replace the public `testagram.site` discovery endpoint. The public route handoff must be a separate, reviewed Cloudflare change after protocol acceptance; it must not delete or overwrite the existing route during an ordinary API deployment.
+
+
 A member must explicitly enable federation. New accounts default to disabled. Private Testagram profiles cannot enable public federation.
 
 - WebFinger: `https://testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
