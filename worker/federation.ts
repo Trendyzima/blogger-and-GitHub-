@@ -233,8 +233,8 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
   if (enabled && Number(profile.is_private)) throw new Error("Private profiles cannot enable public federation");
   if (!existing && enabled) {
     const pair = await crypto.subtle.generateKey({ name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256" }, true, ["sign","verify"]) as CryptoKeyPair;
-    const publicKeyPem = pem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY");
-    const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8", pair.privateKey), "PRIVATE KEY");
+    const publicKeyPem = pem(await crypto.subtle.exportKey("spki", pair.publicKey) as ArrayBuffer, "PUBLIC KEY");
+    const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer, "PRIVATE KEY");
     const actor = actorUrl(env, userId);
     await env.DB.prepare(`INSERT INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id)
       VALUES(?,1,?,?,?,?)`).bind(userId, actor, publicKeyPem, await services.encrypt(privateKeyPem), actor + "#main-key").run();
