@@ -58,14 +58,8 @@ jobs:
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
-          npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
-      - name: Test three-repository fusion contract
-        run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
-      - name: Test bounded ActivityPub inbox request bodies
-        run: node --experimental-strip-types tool/test_federation_security.mjs
-      - name: Test immutable ActivityPub actor identity binding
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test immutable ActivityPub actor identity binding
@@ -154,7 +148,7 @@ jobs:
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("publish-qa", "publish-qa-sub", "publish-qa@testagram.site", 1, "Publish QA"))
           db.execute("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)", ("12345678901", "publish-qa", "QA Blog", "https://qa.blogspot.com", "owner"))
           db.execute("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", ("qa-idempotency-key-001", "publish-qa", "12345678901", "payload-hash", "processing", 100, 100))
-          db.execute("UPDATE publish_requests SET status='succeeded',blogger_post_id='post-1',post_url='https://qa.blogspot.com/post-1',response_json='{\"id\":\"post-1\"}' WHERE idempotency_key='qa-idempotency-key-001'")
+          db.execute("UPDATE publish_requests SET status='succeeded',blogger_post_id='post-1',post_url='https://qa.blogspot.com/post-1',response_json='{\\\"id\\\":\\\"post-1\\\"}' WHERE idempotency_key='qa-idempotency-key-001'")
           if db.execute("SELECT status,blogger_post_id FROM publish_requests WHERE idempotency_key='qa-idempotency-key-001'").fetchone() != ("succeeded", "post-1"):
               raise SystemExit("Publishing idempotency result was not persisted.")
           db.execute("UPDATE publish_requests SET status='unknown' WHERE idempotency_key='qa-idempotency-key-001'")
