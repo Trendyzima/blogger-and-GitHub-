@@ -284,10 +284,12 @@ async function run(r:Request,e:Env):Promise<Response>{
 
 
  if(p==="/api/answers/comments"&&r.method==="GET"){
-  const answerId=(u.searchParams.get("answerId")||"").trim();if(!answerId)return json({error:"answerId required"},400);
-  const answer=await e.DB.prepare("SELECT id FROM answers WHERE id=? AND status='visible'").bind(answerId).first();if(!answer)return json({error:"Answer not found"},404);
-  const me=await current(r,e),rows=await e.DB.prepare("SELECT c.id,c.answer_id,c.user_id,c.body,c.created_at,u.display_name,u.avatar_url FROM answer_comments c JOIN users u ON u.id=c.user_id WHERE c.answer_id=? AND c.status='visible' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?)) ORDER BY c.created_at ASC LIMIT 100").bind(answerId,me?.id||"",me?.id||"").all<any>();
-  return json({comments:rows.results||[]});
+  const raw=(u.searchParams.get("answerIds")||u.searchParams.get("answerId")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=128),ids=Array.from(new Set(raw)).slice(0,100);
+  if(!ids.length)return json({error:"answerId or answerIds required"},400);
+  const marks=ids.map(()=>"?").join(","),me=await current(r,e),rows=await e.DB.prepare("SELECT c.id,c.answer_id,c.user_id,c.body,c.created_at,u.display_name,u.avatar_url FROM answer_comments c JOIN users u ON u.id=c.user_id JOIN answers a ON a.id=c.answer_id WHERE c.answer_id IN ("+marks+") AND a.status='visible' AND c.status='visible' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?)) ORDER BY c.created_at ASC LIMIT 500").bind(...ids,me?.id||"",me?.id||"").all<any>();
+  const commentsByAnswer:Record<string,any[]>={};for(const id of ids)commentsByAnswer[id]=[];
+  for(const row of rows.results||[])commentsByAnswer[row.answer_id].push(row);
+  return ids.length===1?json({comments:commentsByAnswer[ids[0]]}):json({commentsByAnswer});
  }
  if(p==="/api/answers/comments"&&(r.method==="POST"||r.method==="DELETE")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
