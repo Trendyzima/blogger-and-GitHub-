@@ -319,8 +319,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
     const replyTarget = typeof note.inReplyTo === "string" ? safeRemoteUrl(note.inReplyTo,"reply target") : "";
     const localPost = replyTarget ? await env.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=?").bind(replyTarget).first<{owner_id:string}>() : null;
     if (localPost) {
-      const ownerFederation = await env.DB.prepare("SELECT enabled FROM federation_accounts WHERE user_id=?").bind(localPost.owner_id).first<{enabled:number}>();
-      if (!ownerFederation?.enabled) return json({ received: true, ignored: true }, 202);
+      const ownerFederation = await env.DB.prepare("SELECT f.enabled,COALESCE(c.is_private,0) AS is_private FROM federation_accounts f LEFT JOIN member_profile_controls c ON c.user_id=f.user_id WHERE f.user_id=?").bind(localPost.owner_id).first<{enabled:number}>();
+      if (!ownerFederation?.enabled || ownerFederation.is_private) return json({ received: true, ignored: true }, 202);
       const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localPost.owner_id,verified.actor.id).first();
       if (blocked) return json({ received: true, ignored: true }, 202);
     }
