@@ -282,68 +282,74 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   const inserted = await env.DB.prepare("INSERT OR IGNORE INTO federation_activities(activity_id,actor_url,activity_type,object_id,payload_json) VALUES(?,?,?,?,?)")
     .bind(activity.id, verified.actor.id, activity.type, typeof activity.object === "string" ? activity.object : activity.object?.id || null, JSON.stringify(activity)).run();
   if (Number(inserted.meta?.changes || 0) !== 1) return json({ received: true, duplicate: true }, 202);
-  if (activity.type === "Follow") {
-    const target = String(activity.object || "");
-    const localAccountRow = await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(target).first<{user_id:string}>();
-    const local = localAccountRow ? await localProfileById(env,localAccountRow.user_id) : null;
-    if (!local || !local.enabled || local.actor_url !== target) return json({ received: true, ignored: true }, 202);
-    const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(local.user_id, verified.actor.id).first();
-    if (blocked) return json({ received: true, ignored: true }, 202);
-    const accepted = !local.is_private && !!local.accept_follow_requests;
-    await env.DB.prepare(`INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url)
-      VALUES(?,?, 'inbound',?,?) ON CONFLICT(local_user_id,remote_actor_url,direction)
-      DO UPDATE SET status=excluded.status,inbox_url=excluded.inbox_url,updated_at=CURRENT_TIMESTAMP`)
-      .bind(local.user_id, verified.actor.id, accepted ? "accepted" : "pending", verified.inbox).run();
-    if (accepted) await queueAccept(env, local, verified.actor, verified.inbox, activity);
-    else await services.notify(local.user_id, null, "federation_follow_request", verified.actor.id);
-  } else if (activity.type === "Accept" || activity.type === "Reject") {
-    const follow = activity.object;
-    const local = await env.DB.prepare("SELECT user_id,actor_url FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(follow.actor).first<{user_id:string;actor_url:string}>();
-    if (local && follow.object === verified.actor.id) {
-      await env.DB.prepare("UPDATE federation_follows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status='pending'")
-        .bind(activity.type === "Accept" ? "accepted" : "rejected",local.user_id,verified.actor.id).run();
-    }
-  } else if (activity.type === "Undo") {
-    const object = activity.object;
-    if (object?.type === "Follow") {
-      const target = String(object.object || "");
-      const local = await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=?").bind(target).first<{user_id:string}>();
-      if (local) await env.DB.prepare("UPDATE federation_follows SET status='undone',updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'").bind(local.user_id, verified.actor.id).run();
-    } else if (object?.type === "Like") {
-      await env.DB.prepare("DELETE FROM federation_remote_likes WHERE actor_url=? AND object_id=?").bind(verified.actor.id, object.object).run();
-    }
-  } else if (activity.type === "Create") {
-    const note = activity.object;
-    if (note.type !== "Note" || !isPublicAddressed(note)) return json({ received: true, ignored: true }, 202);
-    const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1").bind(verified.actor.id).first();
-    const replyTarget = typeof note.inReplyTo === "string" ? safeRemoteUrl(note.inReplyTo,"reply target") : "";
-    const localPost = replyTarget ? await env.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=?").bind(replyTarget).first<{owner_id:string}>() : null;
-    if (localPost) {
-      const ownerFederation = await env.DB.prepare("SELECT f.enabled,COALESCE(c.is_private,0) AS is_private FROM federation_accounts f LEFT JOIN member_profile_controls c ON c.user_id=f.user_id WHERE f.user_id=?").bind(localPost.owner_id).first<{enabled:number;is_private:number}>();
-      if (!ownerFederation?.enabled || ownerFederation.is_private) return json({ received: true, ignored: true }, 202);
-      const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localPost.owner_id,verified.actor.id).first();
+  try {
+    if (activity.type === "Follow") {
+      const target = String(activity.object || "");
+      const localAccountRow = await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(target).first<{user_id:string}>();
+      const local = localAccountRow ? await localProfileById(env,localAccountRow.user_id) : null;
+      if (!local || !local.enabled || local.actor_url !== target) return json({ received: true, ignored: true }, 202);
+      const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(local.user_id, verified.actor.id).first();
       if (blocked) return json({ received: true, ignored: true }, 202);
+      const accepted = !local.is_private && !!local.accept_follow_requests;
+      await env.DB.prepare(`INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url)
+        VALUES(?,?, 'inbound',?,?) ON CONFLICT(local_user_id,remote_actor_url,direction)
+        DO UPDATE SET status=excluded.status,inbox_url=excluded.inbox_url,updated_at=CURRENT_TIMESTAMP`)
+        .bind(local.user_id, verified.actor.id, accepted ? "accepted" : "pending", verified.inbox).run();
+      if (accepted) await queueAccept(env, local, verified.actor, verified.inbox, activity);
+      else await services.notify(local.user_id, null, "federation_follow_request", verified.actor.id);
+    } else if (activity.type === "Accept" || activity.type === "Reject") {
+      const follow = activity.object;
+      const local = await env.DB.prepare("SELECT user_id,actor_url FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(follow.actor).first<{user_id:string;actor_url:string}>();
+      if (local && follow.object === verified.actor.id) {
+        await env.DB.prepare("UPDATE federation_follows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status='pending'")
+          .bind(activity.type === "Accept" ? "accepted" : "rejected",local.user_id,verified.actor.id).run();
+      }
+    } else if (activity.type === "Undo") {
+      const object = activity.object;
+      if (object?.type === "Follow") {
+        const target = String(object.object || "");
+        const local = await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=?").bind(target).first<{user_id:string}>();
+        if (local) await env.DB.prepare("UPDATE federation_follows SET status='undone',updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'").bind(local.user_id, verified.actor.id).run();
+      } else if (object?.type === "Like") {
+        await env.DB.prepare("DELETE FROM federation_remote_likes WHERE actor_url=? AND object_id=?").bind(verified.actor.id, object.object).run();
+      }
+    } else if (activity.type === "Create") {
+      const note = activity.object;
+      if (note.type !== "Note" || !isPublicAddressed(note)) return json({ received: true, ignored: true }, 202);
+      const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1").bind(verified.actor.id).first();
+      const replyTarget = typeof note.inReplyTo === "string" ? safeRemoteUrl(note.inReplyTo,"reply target") : "";
+      const localPost = replyTarget ? await env.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=?").bind(replyTarget).first<{owner_id:string}>() : null;
+      if (localPost) {
+        const ownerFederation = await env.DB.prepare("SELECT f.enabled,COALESCE(c.is_private,0) AS is_private FROM federation_accounts f LEFT JOIN member_profile_controls c ON c.user_id=f.user_id WHERE f.user_id=?").bind(localPost.owner_id).first<{enabled:number;is_private:number}>();
+        if (!ownerFederation?.enabled || ownerFederation.is_private) return json({ received: true, ignored: true }, 202);
+        const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localPost.owner_id,verified.actor.id).first();
+        if (blocked) return json({ received: true, ignored: true }, 202);
+      }
+      if (!followed && !localPost) return json({ received: true, ignored: true }, 202);
+      const published = new Date(note.published || Date.now());
+      if (!Number.isFinite(published.getTime())) return json({ error: "Invalid Note publication date" }, 400);
+      const html = sanitizeHtml(String(note.content || ""));
+      const attachments = attachmentRefs(note);
+      await env.DB.prepare(`INSERT OR IGNORE INTO federation_objects(object_id,actor_url,attributed_to,content_html,content_text,canonical_url,published_at,in_reply_to,visibility,attachments_json)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(note.id, verified.actor.id, verified.actor.id, html, plainText(html),
+        typeof note.url === "string" ? safeRemoteUrl(note.url, "remote post URL") : null,
+        published.toISOString(), replyTarget || null, "public", JSON.stringify(attachments)).run();
+      if (localPost && localPost.owner_id) await services.notify(localPost.owner_id, null, "federation_reply", note.id);
+    } else if (activity.type === "Delete") {
+      const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
+      if (objectId) await env.DB.prepare("UPDATE federation_objects SET deleted=1,content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?").bind(objectId, verified.actor.id).run();
+    } else if (activity.type === "Like") {
+      const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
+      const localObject = objectId ? await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first<{object_id:string}>() : null;
+      if (localObject) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
+    } else if (activity.type === "Announce") {
+      // Boosts are retained as authenticated activities; feed ranking can expose them
+      // without manufacturing local repost rows or engagement.
     }
-    if (!followed && !localPost) return json({ received: true, ignored: true }, 202);
-    const published = new Date(note.published || Date.now());
-    if (!Number.isFinite(published.getTime())) return json({ error: "Invalid Note publication date" }, 400);
-    const html = sanitizeHtml(String(note.content || ""));
-    const attachments = attachmentRefs(note);
-    await env.DB.prepare(`INSERT OR IGNORE INTO federation_objects(object_id,actor_url,attributed_to,content_html,content_text,canonical_url,published_at,in_reply_to,visibility,attachments_json)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(note.id, verified.actor.id, verified.actor.id, html, plainText(html),
-      typeof note.url === "string" ? safeRemoteUrl(note.url, "remote post URL") : null,
-      published.toISOString(), replyTarget || null, "public", JSON.stringify(attachments)).run();
-    if (localPost && localPost.owner_id) await services.notify(localPost.owner_id, null, "federation_reply", note.id);
-  } else if (activity.type === "Delete") {
-    const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-    if (objectId) await env.DB.prepare("UPDATE federation_objects SET deleted=1,content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?").bind(objectId, verified.actor.id).run();
-  } else if (activity.type === "Like") {
-    const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-    const localObject = objectId ? await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first<{object_id:string}>() : null;
-    if (localObject) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
-  } else if (activity.type === "Announce") {
-    // Boosts are retained as authenticated activities; feed ranking can expose them
-    // without manufacturing local repost rows or engagement.
+    } catch (error) {
+    // Do not permanently poison ActivityPub deduplication when a transient DB or notification failure interrupts processing.
+    await env.DB.prepare("DELETE FROM federation_activities WHERE activity_id=? AND actor_url=?").bind(activity.id,verified.actor.id).run();
+    throw error;
   }
   return json({ received: true }, 202);
 }
