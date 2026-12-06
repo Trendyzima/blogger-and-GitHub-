@@ -66,7 +66,7 @@ jobs:
           if orphan != ("retry",):
               raise SystemExit("Deleting a device subscription must preserve its delivery audit row.")
           print("Web Push outbox, per-device retry state, and delivery audit retention passed.")
-                    print("D1 schema parsed successfully; required notification tables exist.")
+          print("D1 schema parsed successfully; required notification tables exist.")
           PY
       - name: Check patch whitespace
         run: git diff --check
