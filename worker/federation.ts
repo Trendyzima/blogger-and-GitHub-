@@ -694,7 +694,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         let remoteUrl = "";
         for (const candidate of [row.url,row.id]) {
           if (!candidate) continue;
-          try { remoteUrl = safeRemoteUrl(String(candidate), "remote post URL"); break; } catch {}
+          try { remoteUrl = safeRemoteUrl(String(candidate), "remote post URL"); break; } catch { remoteUrl = ""; }
         }
         if (!remoteUrl) return [];
         const remoteActorUrl = safeRemoteUrl(String(row.actor_url || ""), "remote actor URL");
