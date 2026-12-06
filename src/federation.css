@@ -3,3 +3,8 @@
 .federation-published{display:grid;gap:9px}.federation-published article{display:grid;gap:5px;padding:10px 0;border-top:1px solid var(--line,#eee)}.federation-published article small{color:var(--muted,#777)}.federation-published article a{width:max-content;color:var(--accent,#3268b2);font-size:13px}
 
 .federation-post-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.federation-post-actions button{border:1px solid var(--line,#ddd);border-radius:999px;padding:7px 12px;background:transparent;color:inherit;cursor:pointer}.federation-post-actions button[aria-pressed="true"]{border-color:var(--accent,#5278d8);font-weight:700}
+
+.federation-key-rotation{display:flex;gap:1rem;align-items:center;justify-content:space-between;margin:1rem 0;padding:1rem;border:1px solid var(--border,#ddd);border-radius:12px}
+.federation-key-rotation>div{display:grid;gap:.35rem;min-width:0}
+.federation-key-rotation small{opacity:.75;line-height:1.45}
+@media(max-width:560px){.federation-key-rotation{align-items:stretch;flex-direction:column}}

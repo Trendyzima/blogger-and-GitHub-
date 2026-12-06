@@ -153,6 +153,9 @@ federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
 assert "federation_actor_key_history" in federation_runtime
 assert "stableActorIdentity:true" in federation_runtime
 assert 'type:"Update",actor:updated.actor_url,object:actor,to:[PUBLIC]' in federation_runtime
+federation_ui = (ROOT / "src/federation.tsx").read_text(encoding="utf-8")
+assert '/api/federation/keys/rotate' in federation_ui
+assert 'window.confirm("Rotate your ActivityPub signing key?' in federation_ui
 assert "LIMIT 9" in federation_runtime
 assert 'rateLimitScoped("federation-key-rotation:"+user.id,2,3600)' in federation_runtime
 assert "profile.key_id || profile.actor_url + "#main-key"" in federation_runtime

@@ -62,6 +62,16 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
   catch(e){setError(e instanceof Error?e.message:"Could not withdraw the shared post")}
   finally{setBusy(false)}
  }
+ async function rotateSigningKey(){
+  if(!window.confirm("Rotate your ActivityPub signing key? Your actor URL and followers stay the same. The previous public key remains available for 30 days while remote servers refresh."))return;
+  setBusy(true);setError("");setMessage("");
+  try{
+   const result=await api<{rotated:boolean;keyId:string;previousKeyAcceptedUntil:string;actorUpdateQueued:number}>("/api/federation/keys/rotate",{method:"POST"});
+   const until=new Date(result.previousKeyAcceptedUntil).toLocaleString();
+   setMessage("Signing key rotated. Your actor identity and followers are unchanged. Previous key remains accepted until "+until+". Actor updates queued for "+result.actorUpdateQueued+" followers.");
+  }catch(e){setError(e instanceof Error?e.message:"Could not rotate the ActivityPub signing key")}
+  finally{setBusy(false)}
+ }
  async function follow(){
   const value=actorUrl.trim();if(!value)return;setBusy(true);setError("");setMessage("");
   try{await api<{pending:boolean;actor:{name?:string;preferredUsername?:string}}>("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:value})});setActorUrl("");setMessage("Follow request sent. It will appear in your following feed after the remote server accepts it.");await refresh()}
@@ -94,6 +104,7 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
    <label className="federation-toggle"><input type="checkbox" checked={settings.enabled} disabled={busy} onChange={e=>void save({enabled:e.target.checked})}/><span><b>Enable my federated identity</b><small>Let people discover and follow your public Testagram profile from Mastodon and other ActivityPub servers.</small></span></label>
    <label className="federation-toggle"><input type="checkbox" checked={settings.acceptFollowRequests} disabled={busy||!settings.enabled} onChange={e=>void save({acceptFollowRequests:e.target.checked})}/><span><b>Automatically accept follow requests</b><small>Turn this off to review incoming remote follow requests individually.</small></span></label>
    {settings.actorUrl&&<div className="federation-actor"><small>Your stable ActivityPub identity</small><code>{settings.actorUrl}</code><button type="button" onClick={()=>{void navigator.clipboard?.writeText(settings.actorUrl||"").then(()=>setMessage("Actor URL copied."))}}>Copy actor URL</button><small>Stable actor identifier. Share your WebFinger handle as username@testagram.site.</small></div>}
+   {settings.enabled&&<div className="federation-key-rotation"><div><b>Signing key security</b><small>Rotate after a suspected key exposure. Your actor URL and follower relationships remain unchanged; remote servers receive an Update and can verify the previous key during a 30-day overlap.</small></div><button type="button" disabled={busy} onClick={()=>void rotateSigningKey()}>Rotate signing key</button></div>}
    <div className="federation-storage"><span>Media binaries: <b>Blogger</b></span><span>Federation metadata: <b>Cloudflare D1</b></span><small>Remote media remains a reference until explicitly imported through Blogger. Testagram does not copy remote media into a competing storage system.</small></div>
    {!settings.enabled&&<p className="federation-note">Federation is off by default. Enabling it does not publish your existing Blogger posts. You choose which posts to share.</p>}
   </>}
