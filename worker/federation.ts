@@ -112,6 +112,28 @@ async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): P
   if (!key || !key.id || !key.publicKeyPem) throw new TypeError("Remote actor has no usable public key");
   return { actor, key, inbox: shared || inbox };
 }
+async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
+  const input = value.trim();
+  let handle = "";
+  if (/^acct:/i.test(input)) {
+    const match = /^acct:([A-Za-z0-9_.-]{1,100})@([A-Za-z0-9.-]{1,253})$/i.exec(input);
+    if (!match) throw new TypeError("Use acct:username@server or a remote profile URL");
+    handle = match[1] + "@" + match[2].toLowerCase();
+  } else {
+    const profileUrl = new URL(safeRemoteUrl(input, "remote profile URL"));
+    const mastodonProfile = /^\/@([A-Za-z0-9_.-]{1,100})\/?$/.exec(profileUrl.pathname);
+    if (mastodonProfile) handle = mastodonProfile[1] + "@" + profileUrl.hostname;
+  }
+  if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"));
+  const domain = handle.split("@")[1];
+  const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + handle);
+  const document = await fetchJson(webfingerUrl, 32768);
+  const links = Array.isArray(document.links) ? document.links : [];
+  const self = links.find((link:any) => link?.rel === "self" && typeof link.href === "string" &&
+    (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
+  if (!self) throw new TypeError("Remote WebFinger did not publish an ActivityPub actor link");
+  return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"));
+}
 async function saveRemoteActor(env: FederationEnv, actor: RemoteActor, key: { id?: string; owner?: string; publicKeyPem?: string }, inbox: string) {
   const url = new URL(actor.id);
   const icon = typeof actor.icon?.url === "string" ? safeRemoteUrl(actor.icon.url, "remote avatar") : null;
@@ -463,15 +485,16 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const actorId = safeRemoteUrl(body.actorUrl,"remote actor URL");
     if (actorId === account.actor_url) return json({ error:"You cannot follow your own actor" },400);
     if (request.method === "POST") {
-      const resolved = await resolveRemoteActor(actorId);
+      const resolved = await resolveActorInput(body.actorUrl);
+      const resolvedActorId = resolved.actor.id;
       await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
-      const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,actorId).first();
+      const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,resolvedActorId).first();
       if (blocked) return json({ error:"This remote account is blocked" },403);
-      const activity = buildFollow({ origin:origin(env),username:account.username,activityId:id("follow"),targetActor:actorId }) as any;
+      const activity = buildFollow({ origin:origin(env),username:account.username,activityId:id("follow"),targetActor:resolvedActorId }) as any;
       await env.DB.prepare(`INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url,follow_activity_json)
         VALUES(?,?,'outbound','pending',?,?) ON CONFLICT(local_user_id,remote_actor_url,direction)
         DO UPDATE SET status='pending',inbox_url=excluded.inbox_url,follow_activity_json=excluded.follow_activity_json,updated_at=CURRENT_TIMESTAMP`)
-        .bind(user.id,actorId,resolved.inbox,JSON.stringify(activity)).run();
+        .bind(user.id,resolvedActorId,resolved.inbox,JSON.stringify(activity)).run();
       await enqueue(env,user.id,activity,resolved.inbox);
       return json({ following:false,pending:true,actor:resolved.actor },202);
     }
