@@ -566,6 +566,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
   }
   if (path === "/api/federation/block" && (request.method === "POST" || request.method === "DELETE")) {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const account = await localAccount(env,user.id);
     const body = await request.json() as { actorUrl?:string };
     if (!body.actorUrl) return json({ error:"actorUrl is required" },400);
     const actorId = safeRemoteUrl(body.actorUrl,"remote actor URL");
