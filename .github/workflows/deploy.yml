@@ -90,8 +90,11 @@ jobs:
             if [[ "$RTYPE" == "A" ]]; then
               for IP in "${DESIRED[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
             fi
-            if [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" || "$RTYPE" == "CNAME" ]] && [[ "$KEEP" != "true" ]]; then
+            if [[ "$RTYPE" == "A" && "$KEEP" != "true" ]]; then
               request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
+            elif [[ "$RTYPE" == "CNAME" ]]; then
+              echo "Unexpected apex CNAME found; refusing destructive DNS cleanup."
+              exit 1
             fi
           done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
           CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
@@ -129,3 +132,50 @@ jobs:
           WWW_VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=CNAME&name=www.testagram.site" "${AUTH[@]}")
           jq -e '.result[]? | select((.content=="trendyzima.github.io" or .content=="trendyzima.github.io.") and .proxied==false)' <<<"$WWW_VERIFY" >/dev/null || { echo "www DNS verification failed"; exit 1; }
           echo "Verified www.testagram.site CNAME to trendyzima.github.io (DNS-only)."
+
+  verify-https:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: dns
+    steps:
+      - name: Verify GitHub Pages certificate and both HTTPS hostnames
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}/pages"
+          CERT_READY=false
+          for attempt in $(seq 1 30); do
+            RESPONSE=$(curl -fsS \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$API") || {
+                echo "Unable to read GitHub Pages configuration. Check Pages API access and repository Pages configuration."
+                exit 1
+              }
+            DOMAIN=$(jq -r '.cname // empty' <<<"$RESPONSE")
+            CERT_STATE=$(jq -r '.https_certificate.state // "unknown"' <<<"$RESPONSE")
+            HTTPS_ENFORCED=$(jq -r '.https_enforced // false' <<<"$RESPONSE")
+            echo "Pages domain=$DOMAIN certificate_state=$CERT_STATE https_enforced=$HTTPS_ENFORCED (attempt $attempt/30)"
+            if [[ "$DOMAIN" == "testagram.site" && "$CERT_STATE" == "approved" && "$HTTPS_ENFORCED" == "true" ]]; then
+              CERT_READY=true
+              break
+            fi
+            if [[ "$attempt" -lt 30 ]]; then sleep 30; fi
+          done
+          if [[ "$CERT_READY" != "true" ]]; then
+            echo "GitHub Pages certificate or Enforce HTTPS is not ready."
+            echo "Expected custom domain: testagram.site; certificate state: approved; https_enforced: true."
+            exit 1
+          fi
+          for HOST in testagram.site www.testagram.site; do
+            echo "Checking trusted HTTPS response for $HOST"
+            curl --fail --silent --show-error --location --max-time 30 \
+              --output /dev/null \
+              --write-out "$HOST final_status=%{http_code} final_url=%{url_effective} tls_verify=%{ssl_verify_result}\n" \
+              "https://$HOST/"
+          done
+          echo "GitHub Pages certificate is approved, HTTPS is enforced, and both production hostnames passed TLS-verified HTTPS requests."
