@@ -17,7 +17,7 @@ Actions Rank is Testagram's scheduled automation and discovery initiative. Runti
 ## Discovery signal contract
 
 - Hashtags are derived from Blogger labels on the currently loaded posts.
-- Topics use English/Swahili-aware stop-word filtering and title phrase extraction.
+- Topics use a bounded English, Swahili, French, and Spanish stop-word list plus adjacent title-phrase extraction. This is lightweight text cleanup, not automatic language detection or translation.
 - Momentum compares the latest three days with the preceding eleven days.
 - Public place trends are derived only from place names explicitly present in public post titles or Blogger labels. They never use GPS, member profile locations, or inferred user location.
 - No likes, views, comments, reposts, or other engagement counters are fabricated or used as substitutes for missing data.
