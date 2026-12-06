@@ -14,7 +14,7 @@ class DiscoveryTests(unittest.TestCase):
   self.assertEqual(data["posts_analyzed"],2)
   self.assertEqual(data["trending_hashtags"][0]["tag"],"Technology")
   self.assertEqual(data["trending_hashtags"][0]["count"],2)
-  self.assertNotIn("likes",data["signals"])
+  self.assertIn("no likes",data["signals"])
  def test_empty_feed_produces_empty_rankings(self):
   data=MODULE.build_snapshot([],datetime(2026,12,6,tzinfo=timezone.utc))
   self.assertEqual(data["trending_hashtags"],[])
