@@ -645,6 +645,90 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/pages/posts"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string;body?:string};const body=(b.body||"").trim();if(!b.pageId||!body||body.length>5000)return json({error:"Page and post (1–5,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This Page post is not allowed on Testagram’s general-audience platform"},400);const member=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first<{role:string}>();if(!member||!["owner","admin","editor"].includes(member.role))return json({error:"Only Page owners and editors can publish"},403);const id=rnd(16);await e.DB.prepare("INSERT INTO page_posts(id,page_id,user_id,body) VALUES(?,?,?,?)").bind(id,b.pageId,me.id,body).run();const followers=await e.DB.prepare("SELECT user_id FROM page_follows WHERE page_id=? AND user_id<>? LIMIT 500").bind(b.pageId,me.id).all<any>();for(const f of followers.results||[])await notifyUser(e,f.user_id,me.id,"page_post",id);await notifyMentions(e,me.id,body,id);return json({post:{id,body,created_at:new Date().toISOString(),user_id:me.id,display_name:me.display_name,avatar_url:me.avatar_url},created:true},201)}
  if(p==="/api/pages/follow"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string};if(!b.pageId)return json({error:"pageId required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first();await e.DB.prepare("INSERT OR IGNORE INTO page_follows(page_id,user_id) VALUES(?,?)").bind(b.pageId,me.id).run();if(!existed){const page=await e.DB.prepare("SELECT owner_id FROM social_pages WHERE id=?").bind(b.pageId).first<any>();if(page)await notifyUser(e,page.owner_id,me.id,"page_follow",b.pageId)}}else await e.DB.prepare("DELETE FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).run();return json({following:r.method==="POST"})}
 
+ if(p==="/api/communities/manage"&&r.method==="PUT"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {communityId?:string;name?:string;description?:string;topic?:string;privacy?:string;guidelines?:string;welcomeMessage?:string;allowQuestions?:boolean;allowMemberPosts?:boolean};
+  if(!b.communityId)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT id,owner_id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();
+  if(!c)return json({error:"Community not found"},404);
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(c.id,me.id).first<any>();
+  if(c.owner_id!==me.id&&role?.role!=="admin")return json({error:"Only the owner or a community admin can change settings"},403);
+  const name=b.name===undefined?null:String(b.name).trim();
+  const description=b.description===undefined?null:String(b.description).trim();
+  const topic=b.topic===undefined?null:String(b.topic).trim();
+  const privacy=b.privacy===undefined?null:String(b.privacy);
+  if(name!==null&&(name.length<3||name.length>80))return json({error:"Community name must be 3–80 characters"},400);
+  if(description!==null&&description.length>1200)return json({error:"Description must be 1,200 characters or fewer"},400);
+  if(topic!==null&&(topic.length<2||topic.length>60))return json({error:"Topic must be 2–60 characters"},400);
+  if(privacy!==null&&!["public","private"].includes(privacy))return json({error:"Privacy must be public or private"},400);
+  await e.DB.prepare("UPDATE communities SET name=COALESCE(?,name),description=COALESCE(?,description),topic=COALESCE(?,topic),privacy=COALESCE(?,privacy),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(name,description,topic,privacy,c.id).run();
+  await e.DB.prepare("INSERT INTO community_settings(community_id,guidelines,welcome_message,allow_questions,allow_member_posts) VALUES(?,?,?,?,?) ON CONFLICT(community_id) DO UPDATE SET guidelines=COALESCE(?,guidelines),welcome_message=COALESCE(?,welcome_message),allow_questions=COALESCE(?,allow_questions),allow_member_posts=COALESCE(?,allow_member_posts),updated_at=CURRENT_TIMESTAMP").bind(c.id,b.guidelines===undefined?"":String(b.guidelines).slice(0,5000),b.welcomeMessage===undefined?"":String(b.welcomeMessage).slice(0,1000),b.allowQuestions===false?0:1,b.allowMemberPosts===false?0:1,b.guidelines===undefined?null:String(b.guidelines).slice(0,5000),b.welcomeMessage===undefined?null:String(b.welcomeMessage).slice(0,1000),b.allowQuestions===undefined?null:(b.allowQuestions?1:0),b.allowMemberPosts===undefined?null:(b.allowMemberPosts?1:0)).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'settings_updated',?)").bind(rnd(16),c.id,me.id,JSON.stringify({privacy:privacy||undefined})).run();
+  const updated=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,s.guidelines,s.welcome_message,s.allow_questions,s.allow_member_posts FROM communities c LEFT JOIN community_settings s ON s.community_id=c.id WHERE c.id=?").bind(c.id).first<any>();
+  return json({community:updated,updated:true});
+ }
+ if(p==="/api/communities/join-requests"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
+  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  const rows=await e.DB.prepare("SELECT j.id,j.user_id,j.created_at,u.display_name,u.avatar_url FROM community_join_requests j JOIN users u ON u.id=j.user_id WHERE j.community_id=? AND j.status='pending' ORDER BY j.created_at ASC LIMIT 100").bind(id).all();
+  return json({requests:rows.results||[]});
+ }
+ if(p==="/api/communities/join-requests"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {requestId?:string;action?:string};
+  if(!b.requestId||!["approve","reject"].includes(b.action||""))return json({error:"requestId and approve/reject action required"},400);
+  const req=await e.DB.prepare("SELECT j.id,j.community_id,j.user_id,j.status,c.owner_id FROM community_join_requests j JOIN communities c ON c.id=j.community_id WHERE j.id=? AND c.status='active'").bind(b.requestId).first<any>();
+  if(!req)return json({error:"Join request not found"},404);
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(req.community_id,me.id).first<any>();
+  if(req.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||""))return json({error:"Moderator access required"},403);
+  if(req.status!=="pending")return json({error:"This request has already been reviewed"},409);
+  if(b.action==="approve"){
+   const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(req.community_id,req.user_id).first();
+   if(banned)return json({error:"This member is banned from the community"},403);
+   await e.DB.prepare("INSERT OR IGNORE INTO community_members(community_id,user_id,role) VALUES(?,?,'member')").bind(req.community_id,req.user_id).run();
+  }
+  await e.DB.prepare("UPDATE community_join_requests SET status=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(b.action==="approve"?"approved":"rejected",me.id,req.id).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id) VALUES(?,?,?,?,?)").bind(rnd(16),req.community_id,me.id,b.action==="approve"?"member_approved":"member_rejected",req.user_id).run();
+  return json({reviewed:true,approved:b.action==="approve"});
+ }
+ if(p==="/api/communities/moderate"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {communityId?:string;action?:string;targetUserId?:string;postId?:string;reason?:string};
+  if(!b.communityId||!b.action)return json({error:"communityId and action required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();
+  if(!c)return json({error:"Community not found"},404);
+  const actor=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();
+  const isOwner=c.owner_id===me.id,isStaff=isOwner||["admin","moderator"].includes(actor?.role||"");
+  if(!isStaff)return json({error:"Moderator access required"},403);
+  const reason=String(b.reason||"").trim().slice(0,500);
+  if(["remove_member","ban_member","unban_member","promote_moderator","demote_moderator"].includes(b.action)){
+   if(!b.targetUserId)return json({error:"targetUserId required"},400);
+   if(b.targetUserId===c.owner_id)return json({error:"The community owner cannot be moderated"},403);
+   if(["promote_moderator","demote_moderator"].includes(b.action)&&!isOwner)return json({error:"Only the owner can change moderator roles"},403);
+   if(b.action==="remove_member")await e.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).run();
+   if(b.action==="ban_member"){await e.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).run();await e.DB.prepare("INSERT INTO community_bans(community_id,user_id,actor_id,reason) VALUES(?,?,?,?) ON CONFLICT(community_id,user_id) DO UPDATE SET actor_id=excluded.actor_id,reason=excluded.reason,expires_at=NULL,created_at=CURRENT_TIMESTAMP").bind(b.communityId,b.targetUserId,me.id,reason).run();}
+   if(b.action==="unban_member")await e.DB.prepare("DELETE FROM community_bans WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).run();
+   if(b.action==="promote_moderator")await e.DB.prepare("UPDATE community_members SET role='moderator' WHERE community_id=? AND user_id=? AND role='member'").bind(b.communityId,b.targetUserId).run();
+   if(b.action==="demote_moderator")await e.DB.prepare("UPDATE community_members SET role='member' WHERE community_id=? AND user_id=? AND role='moderator'").bind(b.communityId,b.targetUserId).run();
+   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,?,?,?)").bind(rnd(16),b.communityId,me.id,b.action,b.targetUserId,JSON.stringify({reason})).run();
+   return json({moderated:true});
+  }
+  if(["remove_post","restore_post","pin_post","unpin_post"].includes(b.action)){
+   if(!b.postId)return json({error:"postId required"},400);
+   const post=await e.DB.prepare("SELECT id,user_id FROM community_posts WHERE id=? AND community_id=?").bind(b.postId,b.communityId).first<any>();
+   if(!post)return json({error:"Community post not found"},404);
+   if(b.action==="remove_post")await e.DB.prepare("INSERT INTO community_post_states(post_id,status,moderated_by,moderation_reason) VALUES(?,'removed',?,?) ON CONFLICT(post_id) DO UPDATE SET status='removed',moderated_by=excluded.moderated_by,moderation_reason=excluded.moderation_reason,updated_at=CURRENT_TIMESTAMP").bind(b.postId,me.id,reason).run();
+   if(b.action==="restore_post")await e.DB.prepare("UPDATE community_post_states SET status='visible',moderated_by=?,moderation_reason='',updated_at=CURRENT_TIMESTAMP WHERE post_id=?").bind(me.id,b.postId).run();
+   if(b.action==="pin_post")await e.DB.prepare("INSERT INTO community_post_states(post_id,pinned_at) VALUES(?,CURRENT_TIMESTAMP) ON CONFLICT(post_id) DO UPDATE SET pinned_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(b.postId).run();
+   if(b.action==="unpin_post")await e.DB.prepare("UPDATE community_post_states SET pinned_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE post_id=?").bind(b.postId).run();
+   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_post_id,details_json) VALUES(?,?,?,?,?,?)").bind(rnd(16),b.communityId,me.id,b.action,b.postId,JSON.stringify({reason})).run();
+   return json({moderated:true});
+  }
+  return json({error:"Unsupported moderation action"},400);
+ }
  if(p==="/api/communities"&&r.method==="GET"){const me=await current(r,e);const rows=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,c.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM community_members m WHERE m.community_id=c.id) AS members,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) THEN 1 ELSE 0 END AS is_member FROM communities c JOIN users u ON u.id=c.owner_id WHERE c.status='active' AND c.privacy='public' ORDER BY members DESC,c.created_at DESC LIMIT 100").bind(me?.id||null,me?.id||null).all();return json({communities:rows.results||[]})}
  if(p==="/api/communities"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {name?:string;description?:string;topic?:string};const name=(b.name||"").trim();if(name.length<3||name.length>80)return json({error:"Community name must be 3–80 characters"},400);const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+rnd(4).toLowerCase();const id=rnd(16);await e.DB.prepare("INSERT INTO communities(id,owner_id,name,slug,description,topic) VALUES(?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,600),(b.topic||"General").slice(0,50)).run();await e.DB.prepare("INSERT INTO community_members(community_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();return json({community:{id,name,slug,description:b.description||"",topic:b.topic||"General",members:1,is_member:1,owner_name:me.display_name},created:true},201)}
  if(p==="/api/communities/members"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {communityId?:string};if(!b.communityId)return json({error:"communityId required"},400);const c=await e.DB.prepare("SELECT id,owner_id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<{id:string;owner_id:string}>();if(!c)return json({error:"Community not found"},404);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO community_members(community_id,user_id) VALUES(?,?)").bind(c.id,me.id).run();else if(c.owner_id!==me.id)await e.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(c.id,me.id).run();return json({joined:r.method==="POST"||c.owner_id===me.id})}
