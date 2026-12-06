@@ -36,7 +36,7 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
   assert.equal(result.places.find((item) => item.place === "Kampala")?.region, "Uganda");
   assert.ok(result.topics.some((item) => item.term === "startup founders" && item.phrase));
   assert.ok(result.topics.some((item) => item.term === "startup funding" && item.phrase));
-  assert.ok(!result.topics.some((item) => item.term === "founders meet"), "stop words must break phrase candidates");
+  assert.ok(!result.topics.some((item) => item.term === "startup and"), "stop words must break phrase candidates");
 }
 
 {
