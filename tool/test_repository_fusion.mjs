@@ -122,4 +122,6 @@ test("Blogger remains the binary media store for registered images and videos", 
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger is the canonical binary store/);
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
 });
