@@ -2,7 +2,7 @@ import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFedera
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
- APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string;
+ APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
  GOOGLE_REDIRECT_URI:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
@@ -235,8 +235,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/api/public/feed"&&r.method==="GET"){
    const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||30)||30));
    const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
-   const blog=(e.BLOGGER_PUBLIC_BLOG_URL||"https://hotladiesprettynyash.blogspot.com").replace(/\/+$/,"");
-   const upstreamUrl=new URL(blog+"/feeds/posts/default");
+   const blogId=(e.BLOGGER_BLOG_ID||"1886380885620318522").trim();
+   if(!/^\d{5,30}$/.test(blogId))return json({error:"The public Blogger blog ID is not configured correctly."},503);
+   const blog=(e.BLOGGER_PUBLIC_BLOG_URL||"").replace(/\/+$/,"");
+   const upstreamUrl=blog?new URL(blog+"/feeds/posts/default"):new URL("https://www.blogger.com/feeds/"+blogId+"/posts/default");
    upstreamUrl.searchParams.set("alt","json");upstreamUrl.searchParams.set("max-results",String(maxResults));upstreamUrl.searchParams.set("start-index",String(startIndex));upstreamUrl.searchParams.set("orderby","published");
    const cache=caches.default,cacheUrl=new URL(r.url);cacheUrl.searchParams.set("__testagram_feed_cache","v1");
    const freshKey=new Request(cacheUrl.toString(),{method:"GET"}),staleUrl=new URL(cacheUrl);staleUrl.searchParams.set("__stale","1");const staleKey=new Request(staleUrl.toString(),{method:"GET"});
