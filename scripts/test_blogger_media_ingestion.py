@@ -106,6 +106,28 @@ def blogger_media_urls(value: str) -> list[str]:
     return sorted({url.rstrip(".,);") for url in candidates if MEDIA_HOST.match(urllib.parse.urlsplit(url).hostname or "")})
 
 
+def verify_media_url(url: str, expected_kind: str) -> dict:
+    request = urllib.request.Request(
+        url,
+        headers={"Range": "bytes=0-4095", "Accept": "*/*", "User-Agent": "Testagram-Blogger-Media-Probe/1.0"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            sample = response.read(4096)
+            final_host = (urllib.parse.urlsplit(response.geturl()).hostname or "").lower()
+            if response.status not in (200, 206) or not sample:
+                raise RuntimeError(f"Media URL returned HTTP {response.status} or an empty body")
+            if not content_type.startswith(expected_kind + "/"):
+                raise RuntimeError(f"Expected {expected_kind} media but Blogger returned Content-Type {content_type or 'missing'}")
+            if not MEDIA_HOST.match(final_host):
+                raise RuntimeError("Media URL redirected outside the verified Blogger media host family")
+            return {"status": response.status, "contentType": content_type, "bytesRead": len(sample), "finalHost": final_host}
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Blogger media readback returned HTTP {exc.code}") from exc
+
+
 def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) -> dict:
     if not path.is_file():
         raise RuntimeError(f"{media_kind}: file does not exist: {path}")
@@ -141,7 +163,15 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
     )
     readback = http_json(readback_url, token)
     content = str(readback.get("content") or "")
-    media_urls = blogger_media_urls(content)
+    image_fields = readback.get("images") if isinstance(readback.get("images"), list) else []
+    image_urls = [str(item.get("url")) for item in image_fields if isinstance(item, dict) and item.get("url")]
+    media_urls = sorted(set(blogger_media_urls(content + " " + " ".join(image_urls))))
+    verified_media = []
+    for media_url in media_urls:
+        try:
+            verified_media.append({"url": media_url, **verify_media_url(media_url, media_kind)})
+        except RuntimeError:
+            continue
     result = {
         "kind": media_kind,
         "postId": post_id,
@@ -149,7 +179,7 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
         "isDraft": bool(readback.get("status") == "DRAFT" or readback.get("published") is None),
         "readback": True,
         "bloggerMediaUrls": media_urls,
-        "mediaVerified": bool(media_urls),
+        "mediaVerified": bool(verified_media),\n        "verifiedMedia": verified_media,
         "postUrl": readback.get("url"),
         "cleanup": "not requested",
     }
