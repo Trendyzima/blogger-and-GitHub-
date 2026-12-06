@@ -39,7 +39,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: b52e97a9b75d95c9b004010f79af07ccb56e5c09"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: a0079e2b9a82cbd2683160b6be67a1e25bf805b7"));
   assert.equal(contract.contract_version, 6);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
