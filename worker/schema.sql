@@ -269,3 +269,44 @@ CREATE TABLE IF NOT EXISTS push_subscriptions(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id,created_at DESC);
+
+
+-- Curated people lists and shareable onboarding starter packs.
+CREATE TABLE IF NOT EXISTS social_lists(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('public','private')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_social_lists_discovery ON social_lists(visibility,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_social_lists_owner ON social_lists(owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS social_list_members(
+ list_id TEXT NOT NULL REFERENCES social_lists(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ added_by TEXT NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(list_id,member_id)
+);
+CREATE INDEX IF NOT EXISTS idx_social_list_members_member ON social_list_members(member_id,list_id);
+CREATE TABLE IF NOT EXISTS starter_packs(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','private')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_starter_packs_discovery ON starter_packs(visibility,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_starter_packs_owner ON starter_packs(owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS starter_pack_members(
+ pack_id TEXT NOT NULL REFERENCES starter_packs(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ position INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(pack_id,member_id)
+);
+CREATE INDEX IF NOT EXISTS idx_starter_pack_members_member ON starter_pack_members(member_id,pack_id);
