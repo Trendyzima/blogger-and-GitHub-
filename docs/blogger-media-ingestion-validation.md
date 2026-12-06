@@ -48,3 +48,17 @@ The current script checks steps 1–4: it fetches each returned Blogger media UR
 ## Architecture after proof
 
 Only after both image and video have passed should the team implement the application bridge. Prefer streaming from the authenticated browser to a short-lived Cloudflare staging object only if direct streaming to the Blogger ingestion endpoint is unsuitable. Bind every staged upload to an authenticated owner, connected blog, upload ID, content hash, declared MIME type and strict byte limit. Expire abandoned uploads; retry idempotently; delete staged bytes only after the Blogger URL has been read back and verified. D1 stores only ownership and media metadata, never binary media.
+
+## Running the isolated GitHub Actions probe
+
+The repository now includes a manual-only workflow at **Actions → Probe Blogger image and video ingestion**. It creates tiny, non-sensitive image and video fixtures on the runner, runs the image and video probes as separate steps, reads each resulting Blogger post back, and independently checks the returned Blogger media URL, MIME type and non-empty byte range.
+
+Before running it:
+
+1. Create a dedicated, non-production Blogger test blog under the same Google account used by the repository's existing `BLOGGER_CLIENT_ID`, `BLOGGER_CLIENT_SECRET` and `BLOGGER_REFRESH_TOKEN` secrets.
+2. Copy the test blog's numeric ID from Blogger settings. Do not use the production blog ID.
+3. Run the workflow manually and enter that test blog ID. Leave draft cleanup enabled unless you specifically need to inspect the draft posts.
+
+The workflow refuses the production blog ID, never runs on pushes or deployments, and does not expose OAuth tokens. Image and video probes use separate steps and both are attempted even if one fails. The workflow succeeds only when both independently pass. If either fails, keep `POST /api/upload` disabled and continue using Blogger's native upload tools.
+
+A successful run is only the first proof stage. Before enabling the application upload bridge, also verify delayed media availability after draft cleanup, browser image rendering, and video playback with byte-range requests. The application must not treat a successful draft-post response alone as proof that the binary asset is durable.
