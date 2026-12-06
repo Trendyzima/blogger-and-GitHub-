@@ -310,3 +310,32 @@ CREATE TABLE IF NOT EXISTS starter_pack_members(
  PRIMARY KEY(pack_id,member_id)
 );
 CREATE INDEX IF NOT EXISTS idx_starter_pack_members_member ON starter_pack_members(member_id,pack_id);
+
+
+-- One-vote-per-member polls attached to canonical Blogger post URLs.
+CREATE TABLE IF NOT EXISTS polls(
+ id TEXT PRIMARY KEY,
+ post_key TEXT NOT NULL UNIQUE,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ question TEXT NOT NULL,
+ ends_at INTEGER NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_polls_ends ON polls(ends_at);
+CREATE TABLE IF NOT EXISTS poll_options(
+ id TEXT PRIMARY KEY,
+ poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+ option_text TEXT NOT NULL,
+ position INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(poll_id,position)
+);
+CREATE INDEX IF NOT EXISTS idx_poll_options_poll ON poll_options(poll_id,position);
+CREATE TABLE IF NOT EXISTS poll_votes(
+ id TEXT PRIMARY KEY,
+ poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+ option_id TEXT NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(poll_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_poll_votes_option ON poll_votes(option_id);
