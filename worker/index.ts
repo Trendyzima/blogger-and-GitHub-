@@ -35,7 +35,7 @@ const te=new TextEncoder();
 function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
 function bloggerApiUrl(path:string,userId:string){const url=new URL("https://www.googleapis.com/blogger/v3/"+(path.startsWith("/")?path.slice(1):path));url.searchParams.set("quotaUser",userId.slice(0,40));return url}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
- const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||ip;
+ const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
  // than spending multiple D1 operations on every incoming request.
  const edge=scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:undefined;
