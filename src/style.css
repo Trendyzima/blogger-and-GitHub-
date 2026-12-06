@@ -741,3 +741,17 @@ button:disabled{cursor:not-allowed;opacity:.58}
 .federated-post-card .post-byline small {
   overflow-wrap: anywhere;
 }
+
+.federated-post-content {
+  margin: 10px 0 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.federated-post-content a {
+  color: inherit;
+  text-decoration: none;
+}
+.federated-post-content a:hover {
+  text-decoration: underline;
+}
