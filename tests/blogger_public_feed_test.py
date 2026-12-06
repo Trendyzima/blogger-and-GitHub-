@@ -1,0 +1,66 @@
+import pathlib
+import sqlite3
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class BloggerPublicFeedTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        cls.frontend = (ROOT / "src/blogger.ts").read_text(encoding="utf-8")
+        cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
+
+    def test_testagram_published_posts_are_indexed_and_feed_cache_invalidated(self):
+        self.assertIn("INSERT INTO blogger_public_posts", self.worker)
+        self.assertIn("String(result.content||b.content)", self.worker)
+        self.assertIn("invalidateBloggerPublicPostsCache(r)", self.worker)
+        self.assertIn('p==="/api/public/posts"', self.worker)
+
+    def test_old_testagram_posts_are_backfilled_from_their_own_blogger_blog(self):
+        self.assertIn("LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key", self.worker)
+        self.assertIn('bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id)', self.worker)
+        self.assertIn('post.status==="DRAFT"', self.worker)
+
+    def test_private_profiles_are_excluded_from_public_post_feed(self):
+        self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)
+
+    def test_home_feed_merges_blogger_and_testagram_owned_posts(self):
+        self.assertIn("loadTestagramPostsPage", self.frontend)
+        self.assertIn("loadBloggerFeedPage(pageSize,1,apiBase)", self.frontend)
+        self.assertIn("unique.set(post.url,post)", self.frontend)
+        self.assertIn('cache:"no-store"', self.frontend)
+
+    def test_public_post_index_schema_and_ordering_index(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS blogger_public_posts", self.schema)
+        self.assertIn("idx_blogger_public_posts_published", self.schema)
+        db = sqlite3.connect(":memory:")
+        db.executescript(self.schema)
+        db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+                   ("public-user", "public-sub", "public@testagram.site", 1, "Public User"))
+        db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+                   ("private-user", "private-sub", "private@testagram.site", 1, "Private User"))
+        db.execute("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)",
+                   ("12345678901", "public-user", "Public", "https://public.blogspot.com", "owner"))
+        db.execute("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)",
+                   ("12345678902", "private-user", "Private", "https://private.blogspot.com", "owner"))
+        db.execute("INSERT INTO member_profile_controls(user_id,is_private) VALUES(?,?)", ("private-user", 1))
+        db.execute("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)",
+                   ("https://public.blogspot.com/p/one.html", "public-user", "12345678901", "1", "Public post"))
+        db.execute("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)",
+                   ("https://private.blogspot.com/p/two.html", "private-user", "12345678902", "2", "Private post"))
+        db.execute("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,published_at) VALUES(?,?,?,?,?,?,?)",
+                   ("https://public.blogspot.com/p/one.html", "public-user", "12345678901", "1", "Public post", "<p>Visible</p>", "2026-12-07T10:00:00Z"))
+        db.execute("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,published_at) VALUES(?,?,?,?,?,?,?)",
+                   ("https://private.blogspot.com/p/two.html", "private-user", "12345678902", "2", "Private post", "<p>Hidden</p>", "2026-12-07T11:00:00Z"))
+        rows = db.execute("""SELECT p.post_key FROM blogger_public_posts p
+            JOIN users u ON u.id=p.owner_id
+            LEFT JOIN member_profile_controls c ON c.user_id=u.id
+            WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC""").fetchall()
+        self.assertEqual(rows, [("https://public.blogspot.com/p/one.html",)])
+        db.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,7 +27,7 @@ export function parseEntry(entry:BloggerEntry):SocialPost{
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
 function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"default"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
+ if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json","cache-control":"no-cache"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
