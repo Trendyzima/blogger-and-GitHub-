@@ -694,7 +694,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         const remoteUrl = safeRemoteUrl(String(row.url || ""), "remote post URL");
         const remoteActorUrl = safeRemoteUrl(String(row.actor_url || ""), "remote actor URL");
         const title = String(row.title || "");
-        const labels = [...new Set(Array.from(title.matchAll(/#([A-Za-z0-9_]{2,64})/g), (match) => match[1].toLowerCase()))].slice(0,12);
+        const labels = [...new Set(Array.from(title.matchAll(/#([A-Za-z0-9_]{2,64})/g), (match) => String(match[1] || "").toLowerCase()).filter(Boolean))].slice(0,12);
         const username = String(row.preferred_username || "unknown").replace(/^@+/, "");
         const domain = String(row.domain || new URL(remoteActorUrl).hostname).toLowerCase();
         return [{
