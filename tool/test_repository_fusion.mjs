@@ -158,3 +158,37 @@ test("Actions Rank cache-first contract remains pinned and enforced", () => {
     "test_worker_level_response_caching_is_enabled"
   ]) assert.ok(scaling.includes(feature), feature);
 });
+
+test("communities enforce private access and provide owner governance and Quora-style Q&A", () => {
+  const schema = read("worker/schema.sql");
+  for (const table of [
+    "community_join_requests", "community_bans", "community_post_states",
+    "community_audit_log", "community_question_links", "community_settings"
+  ]) assert.match(schema, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
+
+  const worker = read("worker/index.ts");
+  for (const contract of [
+    'p==="/api/communities/manage"',
+    'p==="/api/communities/join-requests"',
+    'p==="/api/communities/moderate"',
+    'p==="/api/communities/members"&&r.method==="GET"',
+    'p==="/api/communities/questions"&&r.method==="GET"',
+    'p==="/api/communities/questions"&&r.method==="POST"',
+    'c.privacy==="private"&&!member',
+    "Only the owner can change moderator roles",
+    "community_post_states",
+    "community_audit_log",
+    "community_bans",
+    "Join the private community before answering",
+    "Join the private community before commenting",
+    "Membership required to view this community question",
+    "You cannot moderate another staff member",
+  ]) assert.ok(worker.includes(contract), contract);
+
+  const app = read("src/main.tsx");
+  for (const contract of [
+    "Create a community", "Community guidelines", "Private · approval required",
+    "Manage community", "Join requests", "Questions & answers",
+    "Make moderator", "Ask question"
+  ]) assert.ok(app.includes(contract), contract);
+});

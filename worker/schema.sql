@@ -699,3 +699,67 @@ CREATE TABLE IF NOT EXISTS social_comment_replies(
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent ON social_comment_replies(parent_comment_id,status,created_at ASC);
+
+-- Community operations: private join approvals, moderation state, bans and audit history.
+-- Kept separate from the legacy core tables so this migration is safe to re-run.
+CREATE TABLE IF NOT EXISTS community_join_requests(
+ id TEXT PRIMARY KEY,
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','cancelled')),
+ reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+ reviewed_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(community_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_community_join_requests_queue ON community_join_requests(community_id,status,created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_community_join_requests_user ON community_join_requests(user_id,status,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS community_bans(
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ reason TEXT NOT NULL DEFAULT '',
+ expires_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(community_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_community_bans_expiry ON community_bans(expires_at);
+
+CREATE TABLE IF NOT EXISTS community_post_states(
+ post_id TEXT PRIMARY KEY REFERENCES community_posts(id) ON DELETE CASCADE,
+ status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','removed','locked')),
+ pinned_at TEXT,
+ moderated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+ moderation_reason TEXT,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_community_post_states_status ON community_post_states(status,pinned_at);
+
+CREATE TABLE IF NOT EXISTS community_audit_log(
+ id TEXT PRIMARY KEY,
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+ action TEXT NOT NULL,
+ target_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+ target_post_id TEXT REFERENCES community_posts(id) ON DELETE SET NULL,
+ details_json TEXT NOT NULL DEFAULT '{}',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_community_audit_log_feed ON community_audit_log(community_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS community_question_links(
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(community_id,question_id)
+);
+CREATE INDEX IF NOT EXISTS idx_community_question_links_feed ON community_question_links(community_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS community_settings(
+ community_id TEXT PRIMARY KEY REFERENCES communities(id) ON DELETE CASCADE,
+ guidelines TEXT NOT NULL DEFAULT '',
+ welcome_message TEXT NOT NULL DEFAULT '',
+ allow_questions INTEGER NOT NULL DEFAULT 1 CHECK(allow_questions IN (0,1)),
+ allow_member_posts INTEGER NOT NULL DEFAULT 1 CHECK(allow_member_posts IN (0,1)),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
