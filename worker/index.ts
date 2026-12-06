@@ -1,4 +1,4 @@
-import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
+import { sendWebPush } from "./webpush";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string;
@@ -17,7 +17,7 @@ async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,en
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
  const eventId=rnd(16);if(kind==="like"){
-  const bucket=Math.floor(Date.now()/900000);await e.DB.batch([e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notification_aggregates(id,user_id,kind,entity_key,actor_id,event_count,bucket_start) VALUES(?,?,?,?,?,1,?) ON CONFLICT(user_id,kind,entity_key,bucket_start) DO UPDATE SET actor_id=excluded.actor_id,event_count=notification_aggregates.event_count+1,updated_at=CURRENT_TIMESTAMP,created_at=CURRENT_TIMESTAMP,read_at=NULL").bind(rnd(16),userId,kind,entityKey,actorId,bucket)]);return;
+  const bucket=Math.floor(Date.now()/900000),statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notification_aggregates(id,user_id,kind,entity_key,actor_id,event_count,bucket_start) VALUES(?,?,?,?,?,1,?) ON CONFLICT(user_id,kind,entity_key,bucket_start) DO UPDATE SET actor_id=excluded.actor_id,event_count=notification_aggregates.event_count+1,updated_at=CURRENT_TIMESTAMP,created_at=CURRENT_TIMESTAMP,read_at=NULL").bind(rnd(16),userId,kind,entityKey,actorId,bucket)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);return;
  }
  const statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);
 }
@@ -67,7 +67,6 @@ function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Obj
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
 async function accessToken(userId:string,e:Env){const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();if(!row)throw Error("Reconnect Google to authorize Blogger");const refresh=await decrypt(row.encrypted_refresh_token,e);const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"})});const d=await r.json() as {access_token?:string};if(!d.access_token)throw Error("Google token refresh failed");return d.access_token}
-
 type PushJob={id:string;user_id:string;kind:string;entity_key:string|null};
 type PushDelivery={id:string;job_id:string;subscription_id:string;attempts:number;endpoint:string|null};
 async function dispatchPushJobs(e:Env){
@@ -189,8 +188,8 @@ async function run(r:Request,e:Env):Promise<Response>{
  if(p==="/api/reactions"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first();await e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(me.id,b.postKey).run();if(!existed)await notifyPostOwner(e,me.id,b.postKey,"like",b.postKey)}else await e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();return json({liked:r.method==="POST",count:count?.count||0})}
  if(p==="/api/comments"&&r.method==="GET"){const key=u.searchParams.get("postKey")||"";if(!key)return json({error:"postKey required"},400);const rows=await e.DB.prepare("SELECT c.id,c.body,c.created_at,u.id AS user_id,u.display_name,u.avatar_url FROM social_comments c JOIN users u ON u.id=c.user_id WHERE c.post_key=? AND c.status='visible' ORDER BY c.created_at DESC LIMIT 100").bind(key).all();return json({comments:rows.results||[]})}
  if(p==="/api/comments"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string;body?:string};const body=(b.body||"").trim();if(!b.postKey||b.postKey.length>2048||!body||body.length>2000)return json({error:"Post and comment (1–2,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This reply is not allowed on Testagram’s general-audience platform"},400);const id=rnd(16);await e.DB.prepare("INSERT INTO social_comments(id,user_id,post_key,body) VALUES(?,?,?,?)").bind(id,me.id,b.postKey,body).run();await notifyPostOwner(e,me.id,b.postKey,"comment",id);await notifyMentions(e,me.id,body,id);return json({comment:{id,body,display_name:me.display_name,avatar_url:me.avatar_url},created:true},201)}
- if(p==="/api/push/public-key"&&r.method==="GET"){const configured=!!(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT);return json({publicKey:configured?e.VAPID_PUBLIC_KEY:null,configured})}
- if(p==="/api/push/subscriptions"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as any;const endpoint=String(b.endpoint||"");const p256dh=String(b.keys?.p256dh||""),auth=String(b.keys?.auth||"");try{const parsed=new URL(endpoint);if(parsed.protocol!=="https:"||!isSupportedPushEndpoint(endpoint)||endpoint.length>2048||p256dh.length>256||auth.length>256||!p256dh||!auth)throw Error()}catch{return json({error:"A valid HTTPS push subscription is required"},400)}const id="push_"+rnd(16);await e.DB.prepare("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,user_agent) VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,user_agent=excluded.user_agent,updated_at=CURRENT_TIMESTAMP").bind(id,me.id,endpoint,p256dh,await encryptMessage(auth,e),String(r.headers.get("user-agent")||"").slice(0,300)).run();return json({saved:true})}
+ if(p==="/api/push/public-key"&&r.method==="GET"){return json({publicKey:e.VAPID_PUBLIC_KEY||null,configured:!!e.VAPID_PUBLIC_KEY})}
+ if(p==="/api/push/subscriptions"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as any;const endpoint=String(b.endpoint||"");const p256dh=String(b.keys?.p256dh||""),auth=String(b.keys?.auth||"");try{const parsed=new URL(endpoint);if(parsed.protocol!=="https:"||endpoint.length>2048||p256dh.length>256||auth.length>256||!p256dh||!auth)throw Error()}catch{return json({error:"A valid HTTPS push subscription is required"},400)}const id="push_"+rnd(16);await e.DB.prepare("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,user_agent) VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,user_agent=excluded.user_agent,updated_at=CURRENT_TIMESTAMP").bind(id,me.id,endpoint,p256dh,await encryptMessage(auth,e),String(r.headers.get("user-agent")||"").slice(0,300)).run();return json({saved:true})}
  if(p==="/api/push/subscriptions"&&r.method==="DELETE"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as any;if(typeof b.endpoint!=="string")return json({error:"Subscription endpoint required"},400);await e.DB.prepare("DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?").bind(me.id,b.endpoint).run();return json({removed:true})}
  if(p==="/api/notifications"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const [normal,aggregated,unread,aggregateUnread]=await Promise.all([e.DB.prepare("SELECT n.id,n.kind,n.entity_key,n.actor_id,CASE WHEN n.kind='comment' THEN (SELECT post_key FROM social_comments WHERE id=n.entity_key) WHEN n.kind='answer' OR n.kind='answer_accepted' THEN (SELECT question_id FROM answers WHERE id=n.entity_key) ELSE n.entity_key END AS target_key,n.read_at,n.created_at,u.display_name,u.avatar_url,1 AS event_count,0 AS aggregated,CASE WHEN u.avatar_url IS NULL THEN '[]' ELSE json_array(json_object('name',u.display_name,'avatar_url',u.avatar_url)) END AS actor_avatars FROM notifications n LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? AND (n.actor_id IS NULL OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=n.user_id AND b.blocked_id=n.actor_id) OR (b.blocker_id=n.actor_id AND b.blocked_id=n.user_id))) ORDER BY n.created_at DESC LIMIT 100").bind(me.id).all(),e.DB.prepare("SELECT a.id,a.kind,a.entity_key,a.actor_id,a.entity_key AS target_key,a.read_at,a.created_at,u.display_name,u.avatar_url,a.event_count,1 AS aggregated,COALESCE((SELECT json_group_array(json_object('name',recent.display_name,'avatar_url',recent.avatar_url)) FROM (SELECT ev.actor_id,usr.display_name,usr.avatar_url FROM notification_events ev JOIN users usr ON usr.id=ev.actor_id WHERE ev.user_id=a.user_id AND ev.kind=a.kind AND ev.entity_key=a.entity_key AND ev.created_at>=datetime(a.bucket_start*900,'unixepoch') GROUP BY ev.actor_id,usr.display_name,usr.avatar_url ORDER BY MAX(ev.created_at) DESC LIMIT 3) recent),'[]') AS actor_avatars FROM notification_aggregates a LEFT JOIN users u ON u.id=a.actor_id WHERE a.user_id=? AND (a.actor_id IS NULL OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=a.user_id AND b.blocked_id=a.actor_id) OR (b.blocker_id=a.actor_id AND b.blocked_id=a.user_id))) ORDER BY a.created_at DESC LIMIT 100").bind(me.id).all(),e.DB.prepare("SELECT COUNT(*) AS count FROM notifications n WHERE user_id=? AND read_at IS NULL AND (n.actor_id IS NULL OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=n.user_id AND b.blocked_id=n.actor_id) OR (b.blocker_id=n.actor_id AND b.blocked_id=n.user_id)))").bind(me.id).first<{count:number}>(),e.DB.prepare("SELECT COUNT(*) AS count FROM notification_aggregates a WHERE user_id=? AND read_at IS NULL AND (a.actor_id IS NULL OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=a.user_id AND b.blocked_id=a.actor_id) OR (b.blocker_id=a.actor_id AND b.blocked_id=a.user_id)))").bind(me.id).first<{count:number}>()]);const rows=[...(normal.results||[]),...(aggregated.results||[])].sort((a:any,b:any)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,100);return json({notifications:rows,unread:Number(unread?.count||0)+Number(aggregateUnread?.count||0)})}
  if(p==="/api/notifications/read"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as {notificationId?:string};if(b.notificationId){const [a,n]=await Promise.all([e.DB.prepare("UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND read_at IS NULL").bind(b.notificationId,me.id).run(),e.DB.prepare("UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND read_at IS NULL").bind(b.notificationId,me.id).run()]);return json({read:Number(a.meta?.changes||0)+Number(n.meta?.changes||0)>0})}await e.DB.batch([e.DB.prepare("UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=? AND read_at IS NULL").bind(me.id),e.DB.prepare("UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE user_id=? AND read_at IS NULL").bind(me.id)]);return json({read:true})}
@@ -333,6 +332,34 @@ async function run(r:Request,e:Env):Promise<Response>{
  if(p==="/api/answers"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {questionId?:string;body?:string};const body=(b.body||"").trim();if(!b.questionId||body.length<20||body.length>12000)return json({error:"Answer must be 20–12,000 characters and include a question"},400);if(!generalAudienceTextAllowed(body))return json({error:"This answer is not allowed on Testagram’s general-audience platform"},400);const q=await e.DB.prepare("SELECT user_id,title FROM questions WHERE id=? AND status='open'").bind(b.questionId).first<{user_id:string;title:string}>();if(!q)return json({error:"Question not found"},404);const id=rnd(16);await e.DB.prepare("INSERT INTO answers(id,question_id,user_id,body) VALUES(?,?,?,?)").bind(id,b.questionId,me.id,body).run();if(q.user_id!==me.id)await notifyUser(e,q.user_id,me.id,"answer",id);const watchers=await e.DB.prepare("SELECT user_id FROM question_follows WHERE question_id=? AND user_id<>? AND user_id<>? LIMIT 500").bind(b.questionId,me.id,q.user_id).all<any>();for(const watcher of watchers.results||[])await notifyUser(e,watcher.user_id,me.id,"answer",id);await notifyMentions(e,me.id,body,id);return json({answer:{id,body,display_name:me.display_name,created_at:new Date().toISOString(),score:0,my_vote:0},created:true},201)}
  if(p==="/api/answers/vote"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {answerId?:string;value?:number};if(!b.answerId)return json({error:"answerId required"},400);const a=await e.DB.prepare("SELECT id,user_id FROM answers WHERE id=? AND status='visible'").bind(b.answerId).first<{id:string;user_id:string}>();if(!a)return json({error:"Answer not found"},404);if(a.user_id===me.id)return json({error:"You cannot vote on your own answer"},400);if(r.method==="DELETE")await e.DB.prepare("DELETE FROM answer_votes WHERE answer_id=? AND user_id=?").bind(a.id,me.id).run();else{const value=b.value===-1?-1:1;await e.DB.prepare("INSERT INTO answer_votes(answer_id,user_id,value) VALUES(?,?,?) ON CONFLICT(answer_id,user_id) DO UPDATE SET value=excluded.value,created_at=CURRENT_TIMESTAMP").bind(a.id,me.id,value).run()}const score=await e.DB.prepare("SELECT COALESCE(SUM(value),0) AS score FROM answer_votes WHERE answer_id=?").bind(a.id).first<{score:number}>();return json({vote:r.method==="DELETE"?0:(b.value===-1?-1:1),score:score?.score||0})}
 
+
+ if(p==="/api/answers/comments"&&r.method==="GET"){
+  const raw=(u.searchParams.get("answerIds")||u.searchParams.get("answerId")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=128),ids=Array.from(new Set(raw)).slice(0,100);
+  if(!ids.length)return json({error:"answerId or answerIds required"},400);
+  const marks=ids.map(()=>"?").join(","),me=await current(r,e),rows=await e.DB.prepare("SELECT c.id,c.answer_id,c.user_id,c.body,c.created_at,u.display_name,u.avatar_url FROM answer_comments c JOIN users u ON u.id=c.user_id JOIN answers a ON a.id=c.answer_id WHERE c.answer_id IN ("+marks+") AND a.status='visible' AND c.status='visible' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?)) ORDER BY c.created_at ASC LIMIT 500").bind(...ids,me?.id||"",me?.id||"").all<any>();
+  const commentsByAnswer:Record<string,any[]>={};for(const id of ids)commentsByAnswer[id]=[];
+  for(const row of rows.results||[])commentsByAnswer[row.answer_id].push(row);
+  return ids.length===1?json({comments:commentsByAnswer[ids[0]]}):json({commentsByAnswer});
+ }
+ if(p==="/api/answers/comments"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {answerId?:string;body?:string;commentId?:string};
+  if(r.method==="DELETE"){
+   const commentId=(b.commentId||"").trim();if(!commentId)return json({error:"commentId required"},400);
+   const existing=await e.DB.prepare("SELECT user_id FROM answer_comments WHERE id=?").bind(commentId).first<{user_id:string}>();if(!existing)return json({error:"Comment not found"},404);
+   if(existing.user_id!==me.id&&!isModerator(me,e))return json({error:"You cannot delete this comment"},403);
+   await e.DB.prepare("DELETE FROM answer_comments WHERE id=?").bind(commentId).run();return json({deleted:true});
+  }
+  const answerId=(b.answerId||"").trim(),body=(b.body||"").trim();
+  if(!answerId||answerId.length>128||body.length<1||body.length>2000)return json({error:"Answer ID and a 1–2,000 character comment are required"},400);
+  if(!generalAudienceTextAllowed(body))return json({error:"This comment is not allowed on Testagram’s general-audience platform"},400);
+  const answer=await e.DB.prepare("SELECT id,user_id,question_id FROM answers WHERE id=? AND status='visible'").bind(answerId).first<{id:string;user_id:string;question_id:string}>();if(!answer)return json({error:"Answer not found"},404);
+  const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,answer.user_id,answer.user_id,me.id).first();if(blocked)return json({error:"This discussion is unavailable"},403);
+  const id=rnd(16);await e.DB.prepare("INSERT INTO answer_comments(id,answer_id,user_id,body) VALUES(?,?,?,?)").bind(id,answerId,me.id,body).run();
+  if(answer.user_id!==me.id)await notifyUser(e,answer.user_id,me.id,"answer_comment",answer.question_id);
+  await notifyMentions(e,me.id,body,id);
+  return json({comment:{id,answer_id:answerId,user_id:me.id,body,display_name:me.display_name,avatar_url:me.avatar_url,created_at:new Date().toISOString()},created:true},201);
+ }
  if(p==="/api/questions/follow"&&(r.method==="POST"||r.method==="DELETE"||r.method==="GET")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(r.method==="GET"){const rows=await e.DB.prepare("SELECT question_id FROM question_follows WHERE user_id=?").bind(me.id).all<{question_id:string}>();return json({following:(rows.results||[]).map(x=>x.question_id)})}const b=await r.json() as {questionId?:string};if(!b.questionId)return json({error:"questionId required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO question_follows(question_id,user_id) VALUES(?,?)").bind(b.questionId,me.id).run();else await e.DB.prepare("DELETE FROM question_follows WHERE question_id=? AND user_id=?").bind(b.questionId,me.id).run();return json({following:r.method==="POST"})}
  if(p==="/api/answers/accept"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {answerId?:string};if(!b.answerId)return json({error:"answerId required"},400);const a=await e.DB.prepare("SELECT a.id,a.question_id,a.user_id FROM answers a JOIN questions q ON q.id=a.question_id WHERE a.id=? AND a.status='visible' AND q.user_id=? AND q.status='open'").bind(b.answerId,me.id).first<{id:string;question_id:string;user_id:string}>();if(!a)return json({error:"Only the question author can accept an answer"},403);await e.DB.prepare("INSERT INTO accepted_answers(question_id,answer_id,accepted_by) VALUES(?,?,?) ON CONFLICT(question_id) DO UPDATE SET answer_id=excluded.answer_id,accepted_by=excluded.accepted_by,created_at=CURRENT_TIMESTAMP").bind(a.question_id,a.id,me.id).run();if(a.user_id!==me.id)await notifyUser(e,a.user_id,me.id,"answer_accepted",a.id);return json({accepted:true,answerId:a.id})}
 
@@ -390,6 +417,149 @@ async function run(r:Request,e:Env):Promise<Response>{
    return json({updated:true,feed:{id:feedId,name,description,visibility,rules}});
   }
   return json({error:"Unsupported custom feed operation."},405);
+ }
+
+
+
+ if(p==="/api/mutes"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const [users,keywords]=await Promise.all([
+   e.DB.prepare("SELECT mu.muted_user_id AS id,u.display_name,u.avatar_url,sp.username,sp.blogger_profile_url AS profile_url,mu.created_at FROM muted_users mu JOIN users u ON u.id=mu.muted_user_id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE mu.user_id=? ORDER BY mu.created_at DESC LIMIT 500").bind(me.id).all<any>(),
+   e.DB.prepare("SELECT keyword,created_at FROM muted_keywords WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(me.id).all<any>()
+  ]);
+  return json({users:users.results||[],keywords:keywords.results||[]});
+ }
+ if(p==="/api/mutes"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {userId?:string},userId=(b.userId||"").trim();
+  if(!userId||userId===me.id||userId.length>128)return json({error:"Choose another valid Testagram member."},400);
+  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first();if(!target)return json({error:"Member not found"},404);
+  if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO muted_users(user_id,muted_user_id) VALUES(?,?)").bind(me.id,userId).run();
+  else await e.DB.prepare("DELETE FROM muted_users WHERE user_id=? AND muted_user_id=?").bind(me.id,userId).run();
+  return json({muted:r.method==="POST",userId});
+ }
+ if(p==="/api/mutes/keywords"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {keyword?:string},keyword=(b.keyword||"").trim().toLowerCase();
+  if(keyword.length<2||keyword.length>80)return json({error:"Muted keywords must contain 2–80 characters."},400);
+  if(r.method==="POST"){
+   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM muted_keywords WHERE user_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"You can mute up to 100 keywords."},409);
+   await e.DB.prepare("INSERT OR IGNORE INTO muted_keywords(user_id,keyword) VALUES(?,?)").bind(me.id,keyword).run();
+  }else await e.DB.prepare("DELETE FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword).run();
+  return json({muted:r.method==="POST",keyword});
+ }
+ if(p==="/api/polls"&&r.method==="GET"){
+  const keys=Array.from(new Set((u.searchParams.get("postKeys")||u.searchParams.get("postKey")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100);
+  if(!keys.length)return json({polls:{}});
+  const me=await current(r,e),rows=await e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes,(SELECT v.option_id FROM poll_votes v WHERE v.poll_id=p.id AND v.user_id=?) AS my_vote FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN ("+keys.map(()=>"?").join(",")+") ORDER BY p.created_at DESC,po.position").bind(me?.id||"",...keys).all<any>();
+  const polls:Record<string,any>={};
+  for(const row of rows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const resultsVisible=!!row.my_vote||Number(row.ends_at)<=Math.floor(Date.now()/1000),count=resultsVisible?Number(row.votes||0):0;poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count;}
+  return json({polls});
+ }
+ if(p==="/api/polls"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {postKey?:string;question?:string;options?:string[];durationDays?:number};
+  const postKey=(b.postKey||"").trim(),question=(b.question||"").trim(),rawOptions=Array.isArray(b.options)?b.options:[],options=rawOptions.filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>0);
+  if(!postKey||postKey.length>2048||question.length<3||question.length>140||options.length<2||options.length>4||options.some(x=>x.length>80)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return json({error:"A post, a 3–140 character question and 2–4 distinct options of up to 80 characters are required."},400);
+  const owned=await e.DB.prepare("SELECT post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey,me.id).first();if(!owned)return json({error:"You can only attach a poll to a post you published."},403);
+  const exists=await e.DB.prepare("SELECT 1 FROM polls WHERE post_key=?").bind(postKey).first();if(exists)return json({error:"This post already has a poll."},409);
+  const days=Number.isInteger(b.durationDays)&&Number(b.durationDays)>=1&&Number(b.durationDays)<=30?Number(b.durationDays):7,endsAt=Math.floor(Date.now()/1000)+days*86400,id="poll_"+rnd(16);
+  const writes=[e.DB.prepare("INSERT INTO polls(id,post_key,owner_id,question,ends_at) VALUES(?,?,?,?,?)").bind(id,postKey,me.id,question,endsAt),...options.map((option,index)=>e.DB.prepare("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)").bind("po_"+rnd(16),id,option,index))];
+  await e.DB.batch(writes);
+  return json({created:true,poll:{id,postKey,question,endsAt,ended:false,totalVotes:0,myVote:null,options:options.map((text,index)=>({id:"",text,votes:0,position:index}))}},201);
+ }
+ if(p.startsWith("/api/polls/")&&p.endsWith("/vote")&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),pollId=decodeURIComponent(parts[2]||""),b=await r.json() as {optionId?:string},optionId=(b.optionId||"").trim();
+  if(!pollId||pollId.length>128||!optionId||optionId.length>128)return json({error:"A valid poll and option are required."},400);
+  const poll=await e.DB.prepare("SELECT id,ends_at FROM polls WHERE id=?").bind(pollId).first<{id:string;ends_at:number}>();if(!poll)return json({error:"Poll not found"},404);
+  if(Number(poll.ends_at)<=Math.floor(Date.now()/1000))return json({error:"This poll has closed."},409);
+  const option=await e.DB.prepare("SELECT id FROM poll_options WHERE id=? AND poll_id=?").bind(optionId,pollId).first();if(!option)return json({error:"That option does not belong to this poll."},400);
+  await e.DB.prepare("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_id=excluded.option_id,created_at=CURRENT_TIMESTAMP").bind("vote_"+rnd(16),pollId,optionId,me.id).run();
+  return json({voted:true,pollId,optionId});
+ }
+ if(p==="/api/curation"&&r.method==="GET"){
+  const me=await current(r,e),viewer=me?.id||"";
+  const [listRows,packRows]=await Promise.all([
+   e.DB.prepare("SELECT l.id,l.owner_id,l.name,l.description,l.visibility,l.created_at,u.display_name AS owner_name,(l.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM social_list_members lm WHERE lm.list_id=l.id) AS member_count FROM social_lists l JOIN users u ON u.id=l.owner_id WHERE l.visibility='public' OR l.owner_id=? ORDER BY is_owner DESC,l.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>(),
+   e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.description,p.visibility,p.created_at,u.display_name AS owner_name,(p.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM starter_pack_members pm WHERE pm.pack_id=p.id) AS member_count FROM starter_packs p JOIN users u ON u.id=p.owner_id WHERE p.visibility='public' OR p.owner_id=? ORDER BY is_owner DESC,p.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>()
+  ]);
+  const lists=listRows.results||[],packs=packRows.results||[];
+  const listIds=lists.map((x:any)=>x.id),packIds=packs.map((x:any)=>x.id);
+  const blockFilter="NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";
+  const [listMembers,packMembers]=await Promise.all([
+   listIds.length?e.DB.prepare("SELECT lm.list_id AS parent_id,u.id,u.display_name,u.avatar_url,sprof.username,sprof.blogger_profile_url AS profile_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers FROM social_list_members lm JOIN social_lists sl ON sl.id=lm.list_id JOIN users u ON u.id=lm.member_id LEFT JOIN social_profiles sprof ON sprof.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE lm.list_id IN ("+listIds.map(()=>"?").join(",")+") AND "+blockFilter+" AND (COALESCE(mc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY lm.created_at").bind(...listIds,viewer,viewer,viewer).all<any>():Promise.resolve({results:[] as any[]}),
+   packIds.length?e.DB.prepare("SELECT pm.pack_id AS parent_id,u.id,u.display_name,u.avatar_url,sprof.username,sprof.blogger_profile_url AS profile_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers FROM starter_pack_members pm JOIN starter_packs pk ON pk.id=pm.pack_id JOIN users u ON u.id=pm.member_id LEFT JOIN social_profiles sprof ON sprof.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE pm.pack_id IN ("+packIds.map(()=>"?").join(",")+") AND "+blockFilter+" AND (COALESCE(mc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY pm.position,pm.created_at").bind(...packIds,viewer,viewer,viewer).all<any>():Promise.resolve({results:[] as any[]})
+  ]);
+  const group=(rows:any[],key:string)=>{const out=new Map<string,any[]>();for(const row of rows){const {parent_id,...member}=row;const bucket=out.get(parent_id)||[];bucket.push(member);out.set(parent_id,bucket)}return out};
+  const lm=group(listMembers.results||[],"list_id"),pm=group(packMembers.results||[],"pack_id");
+  return json({lists:lists.map((x:any)=>({...x,members:lm.get(x.id)||[]})),packs:packs.map((x:any)=>({...x,members:pm.get(x.id)||[]}))});
+ }
+ if(p==="/api/lists"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {name?:string;description?:string;visibility?:string};
+  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="public"?"public":"private";
+  if(name.length<2||name.length>60)return json({error:"List name must be 2–60 characters."},400);
+  const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM social_lists WHERE owner_id=?").bind(me.id).first<{n:number}>();
+  if(Number(count?.n||0)>=50)return json({error:"You can create up to 50 lists."},409);
+  const id="list_"+rnd(16);
+  await e.DB.prepare("INSERT INTO social_lists(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)").bind(id,me.id,name,description,visibility).run();
+  return json({created:true,list:{id,owner_id:me.id,name,description,visibility,members:[],member_count:0,is_owner:1}},201);
+ }
+ if(p.startsWith("/api/lists/")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),listId=decodeURIComponent(parts[2]||""),action=parts[3]||"";
+  if(!listId||listId.length>128)return json({error:"Valid list ID required"},400);
+  const list=await e.DB.prepare("SELECT id,owner_id,visibility FROM social_lists WHERE id=?").bind(listId).first<{id:string;owner_id:string;visibility:string}>();
+  if(!list)return json({error:"List not found"},404);
+  if(list.owner_id!==me.id)return json({error:"Only the list owner can change its membership."},403);
+  if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM social_lists WHERE id=? AND owner_id=?").bind(listId,me.id).run();return json({deleted:true})}
+  if(action==="members"&&(r.method==="POST"||r.method==="DELETE")){
+   const b=await r.json() as {userId?:string},userId=(b.userId||"").trim();
+   if(!userId||userId===me.id||userId.length>128)return json({error:"Choose another valid Testagram member."},400);
+   const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first();if(!target)return json({error:"Member not found"},404);
+   const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,userId,userId,me.id).first();if(blocked)return json({error:"This account is unavailable"},403);
+   if(r.method==="POST"){
+    const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM social_list_members WHERE list_id=?").bind(listId).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"A list can contain up to 100 members."},409);
+    await e.DB.prepare("INSERT OR IGNORE INTO social_list_members(list_id,member_id,added_by) VALUES(?,?,?)").bind(listId,userId,me.id).run();
+   }else await e.DB.prepare("DELETE FROM social_list_members WHERE list_id=? AND member_id=?").bind(listId,userId).run();
+   await e.DB.prepare("UPDATE social_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(listId).run();
+   return json({updated:true,added:r.method==="POST"});
+  }
+  return json({error:"Unsupported list operation."},405);
+ }
+ if(p==="/api/starter-packs"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {name?:string;description?:string;visibility?:string;memberIds?:string[]};
+  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="private"?"private":"public",rawIds=Array.isArray(b.memberIds)?b.memberIds:[],ids=Array.from(new Set(rawIds.filter(x=>typeof x==="string"&&x.length>0&&x.length<=128&&x!==me.id))).slice(0,30);
+  if(name.length<3||name.length>60)return json({error:"Starter pack name must be 3–60 characters."},400);
+  if(ids.length<2)return json({error:"A starter pack needs at least two members."},400);
+  const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM starter_packs WHERE owner_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=30)return json({error:"You can create up to 30 starter packs."},409);
+  const marks=ids.map(()=>"?").join(",");
+  const valid=await e.DB.prepare("SELECT u.id FROM users u WHERE u.id IN ("+marks+") AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))").bind(...ids,me.id,me.id).all<{id:string}>();
+  const validIds=(valid.results||[]).map(x=>x.id);if(validIds.length<2)return json({error:"At least two selected members must be available to you."},400);
+  const id="pack_"+rnd(16),writes=[e.DB.prepare("INSERT INTO starter_packs(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)").bind(id,me.id,name,description,visibility),...validIds.map((userId,index)=>e.DB.prepare("INSERT INTO starter_pack_members(pack_id,member_id,position) VALUES(?,?,?)").bind(id,userId,index))];
+  await e.DB.batch(writes);
+  return json({created:true,pack:{id,owner_id:me.id,name,description,visibility,member_count:validIds.length}},201);
+ }
+ if(p.startsWith("/api/starter-packs/")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),packId=decodeURIComponent(parts[2]||""),action=parts[3]||"";
+  if(!packId||packId.length>128)return json({error:"Valid starter pack ID required"},400);
+  const pack=await e.DB.prepare("SELECT id,owner_id,visibility FROM starter_packs WHERE id=?").bind(packId).first<{id:string;owner_id:string;visibility:string}>();
+  if(!pack)return json({error:"Starter pack not found"},404);
+  if(action==="follow"&&r.method==="POST"){
+   if(pack.owner_id===me.id)return json({error:"You already own this starter pack."},409);
+   if(pack.visibility!=="public")return json({error:"This starter pack is private."},403);
+   const members=await e.DB.prepare("SELECT u.id,COALESCE(mc.is_private,0) AS is_private,sp.blogger_profile_url FROM starter_pack_members pm JOIN users u ON u.id=pm.member_id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE pm.pack_id=? AND u.id<>? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY pm.position").bind(packId,me.id,me.id,me.id).all<any>();
+   const available=members.results||[],publicMembers=available.filter((x:any)=>!Number(x.is_private)),skipped=available.length-publicMembers.length,memberIds=publicMembers.map((x:any)=>x.id),existing=memberIds.length?await e.DB.prepare("SELECT followed_id FROM follows WHERE follower_id=? AND followed_id IN ("+memberIds.map(()=>"?").join(",")+")").bind(me.id,...memberIds).all<{followed_id:string}>():{results:[] as {followed_id:string}[]},already=new Set((existing.results||[]).map(x=>x.followed_id)),newIds=memberIds.filter(id=>!already.has(id)),writes:D1PreparedStatement[]=[];
+   for(const member of publicMembers){if(!already.has(member.id))writes.push(e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,member.id));if(member.blogger_profile_url)writes.push(e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,member.blogger_profile_url))}
+   if(writes.length)await e.DB.batch(writes);
+   return json({followed:newIds.length,skipped,alreadyFollowing:already.size});
+  }
+  if(pack.owner_id!==me.id)return json({error:"Only the starter pack owner can delete it."},403);
+  if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM starter_packs WHERE id=? AND owner_id=?").bind(packId,me.id).run();return json({deleted:true})}
+  return json({error:"Unsupported starter pack operation."},405);
  }
  if(p==="/api/feed/rank"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKeys?:string[]};const keys=Array.from(new Set((b.postKeys||[]).filter(x=>typeof x==="string"&&x.length>0&&x.length<=2048))).slice(0,100);if(!keys.length)return json({ranked:[]});const marks=keys.map(()=>"?").join(",");const rows=await e.DB.prepare("SELECT b.post_key AS postKey,b.owner_id AS authorId,b.created_at AS createdAt,(SELECT COUNT(*) FROM reactions r WHERE r.post_key=b.post_key) AS likes,(SELECT COUNT(*) FROM social_comments c WHERE c.post_key=b.post_key AND c.status='visible') AS comments,(SELECT COUNT(*) FROM reposts rp WHERE rp.post_key=b.post_key) AS reposts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=b.owner_id) AS followed,EXISTS(SELECT 1 FROM saved_posts sp WHERE sp.user_id=? AND sp.post_key=b.post_key) AS saved,EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=b.owner_id) OR (ub.blocker_id=b.owner_id AND ub.blocked_id=?)) AS blocked FROM blogger_post_owners b WHERE b.post_key IN ("+marks+")").bind(me.id,me.id,me.id,me.id,...keys).all<any>();const ranked=(rows.results||[]).filter((x:any)=>!x.blocked).map((x:any)=>{const age=Math.max(0,(Date.now()-Date.parse(x.createdAt+"Z"))/3600000),fresh=24/(1+age/12),eng=Math.min(24,Number(x.likes)*1.2+Number(x.comments)*2.2+Number(x.reposts)*2.8);return {...x,score:Math.round((fresh+eng+(Number(x.followed)?18:0)+(Number(x.saved)?5:0))*100)/100}}).sort((a:any,b:any)=>b.score-a.score);return json({ranked,algorithm:"relationship + recency + engagement + saved interest; blocked authors excluded"})}
  if(p==="/api/notifications/preferences"&&(r.method==="GET"||r.method==="POST")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(r.method==="GET"){const row=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(me.id).first<any>();return json({preferences:row||{likes:1,comments:1,follows:1,reposts:1,messages:1,commerce:1}})}const b=await r.json() as Record<string,unknown>,ks=["likes","comments","follows","reposts","messages","commerce"],v=ks.map(k=>b[k]===false||b[k]===0?0:1);await e.DB.prepare("INSERT INTO notification_preferences(user_id,likes,comments,follows,reposts,messages,commerce) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET likes=excluded.likes,comments=excluded.comments,follows=excluded.follows,reposts=excluded.reposts,messages=excluded.messages,commerce=excluded.commerce,updated_at=CURRENT_TIMESTAMP").bind(me.id,...v).run();return json({saved:true,preferences:Object.fromEntries(ks.map((k,i)=>[k,v[i]]))})}
