@@ -30,6 +30,14 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn('scope.startsWith("unified-search")?e.API_RATE_LIMITER', self.worker)
         self.assertIn("blogger_comment_sync_state", self.worker)
 
+    def test_successful_publishing_invalidates_fresh_and_stale_feed_pages(self):
+        self.assertIn("invalidatePublicFeedCache(r)", self.worker)
+        self.assertIn('url.pathname="/api/public/feed"', self.worker)
+        self.assertIn('url.searchParams.set("maxResults","500")', self.worker)
+        self.assertIn('url.searchParams.set("startIndex",String(page*500+1))', self.worker)
+        self.assertIn('stale.searchParams.set("__stale","1")', self.worker)
+        self.assertIn("caches.default.delete(key)", self.worker)
+
     def test_frontend_uses_bounded_edge_feed_pages(self):
         self.assertIn("/api/public/feed?maxResults=", self.blogger)
         self.assertIn('credentials:"omit"', self.blogger)
