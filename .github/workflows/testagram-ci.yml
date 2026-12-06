@@ -22,6 +22,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run Web Push VAPID and endpoint security tests
+        run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Typecheck frontend and Worker
@@ -44,6 +46,8 @@ jobs:
               "notification_events",
               "notification_aggregates",
               "push_subscriptions",
+              "push_jobs",
+              "push_deliveries",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
