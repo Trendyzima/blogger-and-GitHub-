@@ -53,7 +53,7 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  return !blockedLabel&&!blockedText;
 }
 async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string):Promise<{posts:SocialPost[];total:number}>{
- const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json","cache-control":"no-cache"},cache:"no-store"});
+ const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
@@ -73,14 +73,18 @@ export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:S
  if(testagramResult.status==="rejected")console.warn("Testagram-owned feed index unavailable; continuing with Blogger posts",testagramResult.reason);
  const posts=[...first.posts.filter(isGeneralAudiencePost),...testagramFirst.posts.filter(isGeneralAudiencePost)];
  for(let startIndex=pageSize+1;startIndex<=Math.min(first.total,targetCount);startIndex+=pageSize){
-  const page=await loadBloggerFeedPage(pageSize,startIndex,apiBase);
-  if(!page.posts.length)break;
-  posts.push(...page.posts.filter(isGeneralAudiencePost));
+  try{
+   const page=await loadBloggerFeedPage(pageSize,startIndex,apiBase);
+   if(!page.posts.length)break;
+   posts.push(...page.posts.filter(isGeneralAudiencePost));
+  }catch(error){console.warn("Blogger pagination stopped after a source error; retaining retrieved posts",error);break;}
  }
  for(let startIndex=pageSize+1;startIndex<=Math.min(testagramFirst.total,targetCount);startIndex+=pageSize){
-  const page=await loadTestagramPostsPage(pageSize,startIndex,apiBase);
-  if(!page.posts.length)break;
-  posts.push(...page.posts.filter(isGeneralAudiencePost));
+  try{
+   const page=await loadTestagramPostsPage(pageSize,startIndex,apiBase);
+   if(!page.posts.length)break;
+   posts.push(...page.posts.filter(isGeneralAudiencePost));
+  }catch(error){console.warn("Testagram pagination stopped after a source error; retaining retrieved posts",error);break;}
  }
  const unique=new Map<string,SocialPost>();
  for(const post of posts){if(!unique.has(post.url))unique.set(post.url,post)}
