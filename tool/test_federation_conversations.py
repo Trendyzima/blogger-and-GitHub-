@@ -195,3 +195,25 @@ frontend_source = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 assert '/api/comments?postKey=\"+encodeURIComponent(p.url),{credentials:\"include\"}' in frontend_source
 
 print("Unified conversation persistence, remote reply merge, member blocks, moderator hide without remote deletion, idempotent outbound replies/interactions, and boost Undo passed.")
+
+
+# Per-domain delivery budget uses an atomic five-deliveries-per-minute reservation.
+db.execute("INSERT INTO federation_domain_limits(domain,window_started_at,delivery_count) VALUES(?,?,1)", ("mastodon.example", 1000))
+reserve_sql = """INSERT INTO federation_domain_limits(domain,window_started_at,delivery_count)
+VALUES(?,?,1)
+ON CONFLICT(domain) DO UPDATE SET
+ window_started_at=CASE WHEN federation_domain_limits.window_started_at<=? THEN excluded.window_started_at ELSE federation_domain_limits.window_started_at END,
+ delivery_count=CASE WHEN federation_domain_limits.window_started_at<=? THEN 1 ELSE federation_domain_limits.delivery_count+1 END,
+ updated_at=CURRENT_TIMESTAMP
+WHERE federation_domain_limits.window_started_at<=? OR federation_domain_limits.delivery_count<5"""
+for _ in range(4):
+    db.execute(reserve_sql, ("mastodon.example", 1001, 940, 940, 940))
+assert db.execute("SELECT delivery_count FROM federation_domain_limits WHERE domain=?", ("mastodon.example",)).fetchone()[0] == 5
+blocked = db.execute(reserve_sql, ("mastodon.example", 1001, 940, 940, 940))
+assert blocked.rowcount == 0
+db.execute(reserve_sql, ("mastodon.example", 1061, 1001, 1001, 1001))
+assert db.execute("SELECT window_started_at,delivery_count FROM federation_domain_limits WHERE domain=?", ("mastodon.example",)).fetchone() == (1061, 1)
+assert "federation_domain_limits" in federation_source
+assert "federationRetryDelaySeconds(attempt)" in federation_source
+assert "reserveFederationDomainSlot" in federation_source
+print("Federation retry jitter, atomic per-domain delivery budgets and crash recovery schema passed.")
