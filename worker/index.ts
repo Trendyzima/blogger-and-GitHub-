@@ -272,58 +272,58 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
   await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
   await e.DB.prepare("DELETE FROM publish_requests WHERE created_at<? AND status='failed'").bind(now-30*86400).run();
   let attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
-  if(!attempt)return json({error:"Publishing request could not be reserved. Retry with the same key."},503);
+  if(!attempt)return json({error:"Publishing request could not be reserved. Retry with the same key.",publishStatus:"failed"},503);
   if(attempt.owner_id!==me.id||attempt.blog_id!==b.blogId||attempt.payload_hash!==payloadHash)return json({error:"This Idempotency-Key was already used for a different publishing request"},409);
   if(attempt.status==="succeeded"&&attempt.response_json){try{return json(JSON.parse(attempt.response_json))}catch{return json({error:"The saved publishing result is unreadable; contact support before retrying"},500)}}
   if(attempt.status==="processing"&&Number(attempt.updated_at)<now-120){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing' AND updated_at<?").bind(now,idempotencyKey,now-120).run();
    attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   }
-  if(attempt?.status==="unknown")return json({error:"Blogger may have received this post, but Testagram did not confirm the result. Check your Blogger dashboard before taking further action; do not submit a new request with a different key."},409);
-  if(attempt?.status==="processing")return json({error:"This publishing request is already being processed. Retry with the same key shortly."},409);
+  if(attempt?.status==="unknown")return json({error:"Blogger may have received this post, but Testagram did not confirm the result. Check your Blogger dashboard before taking further action; do not submit a new request with a different key.",publishStatus:"unknown"},409);
+  if(attempt?.status==="processing")return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
   if(attempt?.status==="failed"){
    const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
    if(Number(claimed.meta?.changes||0)!==1)return json({error:"This publishing request is changing state. Retry with the same key."},409);
   }
   if(await rateLimited(r,e,"blogger:publish:"+b.blogId,10,60,me.id)){
    await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(now,idempotencyKey).run();
-   return json({error:"Blogger publishing is temporarily rate limited. Your post was not sent; try again shortly."},429);
+   return json({error:"Blogger publishing is temporarily rate limited. Your post was not sent; try again shortly.",publishStatus:"failed"},429);
   }
   let token:string;
   try{token=await accessToken(me.id,e)}catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(now,idempotencyKey).run();
-   return json({error:error instanceof Error?error.message:"Google authorization failed"},502);
+   return json({error:error instanceof Error?error.message:"Google authorization failed",publishStatus:"failed"},502);
   }
   let posted:Response;
   try{
    posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:b.labels,...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000)});
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:"The connection to Blogger ended before the result was confirmed. Retry only with the same Idempotency-Key; do not submit a new post."},502);
+   return json({error:"The connection to Blogger ended before the result was confirmed. Retry only with the same Idempotency-Key; do not submit a new post.",publishStatus:"unknown"},502);
   }
   let responseText="";
   try{responseText=await posted.text()}catch{}
   if(responseText.length>1024*1024){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:"Blogger returned an oversized response; the post result requires reconciliation"},502);
+   return json({error:"Blogger returned an oversized response; the post result requires reconciliation",publishStatus:"unknown"},502);
   }
   let result:any;try{result=JSON.parse(responseText)}catch{result={error:"Blogger returned an unreadable response"}}
   if(!posted.ok){
    const uncertain=posted.status===408||posted.status>=500;
    await e.DB.prepare("UPDATE publish_requests SET status=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status},posted.status===429?429:posted.status>=500?502:posted.status);
+   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed"},posted.status===429?429:posted.status>=500?502:posted.status);
   }
   if(!result.id||(!b.draft&&!result.url)){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:"Blogger accepted a response without the identifiers needed to confirm this post. Do not retry with a new key; reconcile the Blogger post."},502);
+   return json({error:"Blogger accepted a response without the identifiers needed to confirm this post. Do not retry with a new key; reconcile the Blogger post.",publishStatus:"unknown"},502);
   }
-  const responseBody={id:String(result.id),url:result.url||null,title:result.title||b.title,draft:b.draft,published:!b.draft};
+  const responseBody={id:String(result.id),url:result.url||null,title:result.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded"};
   const statements=[];
   if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title));
   statements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND status IN ('processing','unknown')").bind(String(result.id),result.url||null,JSON.stringify(responseBody),Math.floor(Date.now()/1000),idempotencyKey));
   try{await e.DB.batch(statements)}catch(error){
    console.error("Blogger post succeeded but publishing ledger persistence failed",error instanceof Error?error.name:"unknown");
-   return json({error:"Blogger accepted the post, but Testagram could not save the confirmation. Retry only with the same Idempotency-Key; do not create another post."},502);
+   return json({error:"Blogger accepted the post, but Testagram could not save the confirmation. Retry only with the same Idempotency-Key; do not create another post.",publishStatus:"unknown"},502);
   }
   const cacheInvalidation=invalidatePublicFeedCache(r).catch(error=>console.warn("Public Blogger feed cache invalidation failed",error instanceof Error?error.message:"unknown"));
   if(ctx)ctx.waitUntil(cacheInvalidation);else await cacheInvalidation;
