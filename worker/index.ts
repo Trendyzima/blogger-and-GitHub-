@@ -394,7 +394,7 @@ async function run(r:Request,e:Env):Promise<Response>{
  if(p==="/api/starter-packs"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {name?:string;description?:string;visibility?:string;memberIds?:string[]};
-  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="private"?"private":"public",ids=Array.from(new Set((b.memberIds||[]).filter(x=>typeof x==="string"&&x.length>0&&x.length<=128&&x!==me.id))).slice(0,30);
+  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="private"?"private":"public",rawIds=Array.isArray(b.memberIds)?b.memberIds:[],ids=Array.from(new Set(rawIds.filter(x=>typeof x==="string"&&x.length>0&&x.length<=128&&x!==me.id))).slice(0,30);
   if(name.length<3||name.length>60)return json({error:"Starter pack name must be 3–60 characters."},400);
   if(ids.length<2)return json({error:"A starter pack needs at least two members."},400);
   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM starter_packs WHERE owner_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=30)return json({error:"You can create up to 30 starter packs."},409);
@@ -415,11 +415,10 @@ async function run(r:Request,e:Env):Promise<Response>{
    if(pack.owner_id===me.id)return json({error:"You already own this starter pack."},409);
    if(pack.visibility!=="public")return json({error:"This starter pack is private."},403);
    const members=await e.DB.prepare("SELECT u.id,COALESCE(mc.is_private,0) AS is_private,sp.blogger_profile_url FROM starter_pack_members pm JOIN users u ON u.id=pm.member_id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE pm.pack_id=? AND u.id<>? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY pm.position").bind(packId,me.id,me.id,me.id).all<any>();
-   const available=members.results||[],publicMembers=available.filter((x:any)=>!Number(x.is_private)),skipped=available.length-publicMembers.length,writes:D1PreparedStatement[]=[];
-   for(const member of publicMembers){writes.push(e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,member.id));if(member.blogger_profile_url)writes.push(e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,member.blogger_profile_url))}
-   const results=writes.length?await e.DB.batch(writes):[];
-   let changes=0;for(let i=0;i<results.length;i+=1){if(i%2===0||!publicMembers[Math.floor(i/2)]?.blogger_profile_url)changes+=Number(results[i]?.meta?.changes||0)}
-   return json({followed:publicMembers.length,skipped,inserted:changes});
+   const available=members.results||[],publicMembers=available.filter((x:any)=>!Number(x.is_private)),skipped=available.length-publicMembers.length,memberIds=publicMembers.map((x:any)=>x.id),existing=memberIds.length?await e.DB.prepare("SELECT followed_id FROM follows WHERE follower_id=? AND followed_id IN ("+memberIds.map(()=>"?").join(",")+")").bind(me.id,...memberIds).all<{followed_id:string}>():{results:[] as {followed_id:string}[]},already=new Set((existing.results||[]).map(x=>x.followed_id)),newIds=memberIds.filter(id=>!already.has(id)),writes:D1PreparedStatement[]=[];
+   for(const member of publicMembers){if(!already.has(member.id))writes.push(e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,member.id));if(member.blogger_profile_url)writes.push(e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,member.blogger_profile_url))}
+   if(writes.length)await e.DB.batch(writes);
+   return json({followed:newIds.length,skipped,alreadyFollowing:already.size});
   }
   if(pack.owner_id!==me.id)return json({error:"Only the starter pack owner can delete it."},403);
   if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM starter_packs WHERE id=? AND owner_id=?").bind(packId,me.id).run();return json({deleted:true})}
