@@ -109,8 +109,10 @@ def choose_item(items,ledger,local_date):
 
     # Prefer a category not used in the last two posts, but do not starve a small
     # library: fall back to all eligible categories when every category is recent.
-    daily_recent=sorted(daily,key=lambda j:j.get("published_at",""),reverse=True)
-    last_categories={j.get("category") for j in daily_recent[:CATEGORY_ROTATION_WINDOW]}
+    # Category rotation spans calendar boundaries: the previous two successful
+    # editorial posts remain the reference even when they were published yesterday.
+    recent_posts=sorted(published,key=lambda j:j.get("published_at",""),reverse=True)
+    last_categories={j.get("category") for j in recent_posts[:CATEGORY_ROTATION_WINDOW]}
     diverse=[x for x in eligible if item_category(x) not in last_categories]
     if diverse: eligible=diverse
 
