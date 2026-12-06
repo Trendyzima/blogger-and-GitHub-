@@ -29,6 +29,16 @@ async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,u
  publicFeedRefreshes.set(key,task);
  try{return await task}finally{if(publicFeedRefreshes.get(key)===task)publicFeedRefreshes.delete(key)}
 }
+async function invalidatePublicFeedCache(request:Request){
+ const url=new URL(request.url);url.pathname="/api/public/feed";url.search="";
+ const keys:Request[]=[];
+ for(let page=0;page<10;page++){
+  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_feed_cache","v1");
+  keys.push(new Request(url.toString(),{method:"GET"}));
+  const stale=new URL(url);stale.searchParams.set("__stale","1");keys.push(new Request(stale.toString(),{method:"GET"}));
+ }
+ await Promise.all(keys.map(key=>caches.default.delete(key)));
+}
 const te=new TextEncoder();
 // Normalize accidental copy/paste whitespace in the public OAuth client ID.
 // The deployment workflow also normalizes the OAuth secret before installation.
@@ -315,6 +325,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
    console.error("Blogger post succeeded but publishing ledger persistence failed",error instanceof Error?error.name:"unknown");
    return json({error:"Blogger accepted the post, but Testagram could not save the confirmation. Retry only with the same Idempotency-Key; do not create another post."},502);
   }
+  const cacheInvalidation=invalidatePublicFeedCache(r).catch(error=>console.warn("Public Blogger feed cache invalidation failed",error instanceof Error?error.message:"unknown"));
+  if(ctx)ctx.waitUntil(cacheInvalidation);else await cacheInvalidation;
   return json(responseBody,posted.status);
  }
  if(p==="/api/profiles/link"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string};let profileUrl="";try{const x=new URL(b.bloggerProfileUrl||"");const host=x.hostname.toLowerCase(),allowed=["blogger.com","blogspot.com","google.com"].some(d=>host===d||host.endsWith("."+d));if(x.protocol!=="https:"||!allowed||x.username||x.password)throw Error();profileUrl=x.href}catch{return json({error:"A valid HTTPS Blogger or Google profile URL is required"},400)}const username=(b.username||me.display_name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9_]+/g,"").slice(0,24);if(username.length<3)return json({error:"Username must contain at least 3 letters or numbers"},400);const taken=await e.DB.prepare("SELECT 1 FROM social_profiles WHERE username=? AND user_id<>?").bind(username,me.id).first();if(taken)return json({error:"That username is already in use. Choose another one."},409);await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,username=excluded.username,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,username,(b.bio||"").slice(0,280)).run();let website="";if(b.website?.trim()){try{const x=new URL(b.website.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}const location=(b.location||"").trim().slice(0,80);let coverUrl="";if(b.coverUrl?.trim()){try{const x=new URL(b.coverUrl.trim());if(x.protocol!=="https:"||x.username||x.password)throw Error();coverUrl=x.href}catch{return json({error:"Cover image must be a valid HTTPS URL"},400)}}await e.DB.prepare("INSERT INTO member_profile_details(user_id,website,location,cover_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET website=excluded.website,location=excluded.location,cover_url=excluded.cover_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,website,location,coverUrl).run();return json({linked:true,profileUrl,username,bio:(b.bio||"").slice(0,280),website,location,coverUrl},201)}
