@@ -305,8 +305,9 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
   const payloadHash=await digest(JSON.stringify(b)),now=Math.floor(Date.now()/1000);
-  await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
   await e.DB.prepare("DELETE FROM publish_requests WHERE created_at<? AND status='failed'").bind(now-30*86400).run();
+  const reservation=await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?, 'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
+  const ownsReservation=Number(reservation.meta?.changes||0)===1;
   let attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   if(!attempt)return json({error:"Publishing request could not be reserved. Retry with the same key.",publishStatus:"failed"},503);
   if(attempt.owner_id!==me.id||attempt.blog_id!==b.blogId||attempt.payload_hash!==payloadHash)return json({error:"This Idempotency-Key was already used for a different publishing request"},409);
@@ -316,7 +317,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
    attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   }
   if(attempt?.status==="unknown")return json({error:"Blogger may have received this post, but Testagram did not confirm the result. Check your Blogger dashboard before taking further action; do not submit a new request with a different key.",publishStatus:"unknown"},409);
-  if(attempt?.status==="processing")return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
+  if(attempt?.status==="processing"&&!ownsReservation)return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
   if(attempt?.status==="failed"){
    const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
    if(Number(claimed.meta?.changes||0)!==1)return json({error:"This publishing request is changing state. Retry with the same key."},409);

@@ -105,5 +105,18 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('"idempotency-key"', WORKER)
 
 
+    def test_fresh_reservation_owner_is_allowed_to_publish(self):
+        first_claim = self.reserve()
+        duplicate_claim = self.reserve()
+        self.assertEqual(first_claim, 1)
+        self.assertEqual(duplicate_claim, 0)
+        self.assertIn("const ownsReservation=Number(reservation.meta?.changes||0)===1", WORKER)
+        self.assertIn('if(attempt?.status==="processing"&&!ownsReservation)', WORKER)
+
+    def test_failed_key_cleanup_runs_before_new_reservation(self):
+        cleanup = WORKER.index("DELETE FROM publish_requests WHERE created_at<? AND status='failed'")
+        reserve = WORKER.index("INSERT OR IGNORE INTO publish_requests")
+        self.assertLess(cleanup, reserve)
+
 if __name__ == "__main__":
     unittest.main()
