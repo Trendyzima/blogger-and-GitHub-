@@ -11,6 +11,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
     def setUpClass(cls):
         cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         cls.frontend = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+        cls.styles = (ROOT / "src/style.css").read_text(encoding="utf-8")
         cls.blogger = (ROOT / "src/blogger.ts").read_text(encoding="utf-8")
         cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
         cls.wrangler = tomllib.loads((ROOT / "wrangler.toml").read_text(encoding="utf-8"))
@@ -123,6 +124,25 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn('document.visibilityState==="visible")void refreshNotifications()},60000)', self.frontend)
         self.assertIn('document.visibilityState!=="visible")return;void load()', self.frontend)
         self.assertIn("},15000)", self.frontend)
+
+
+    def test_x_style_profile_sidebar_and_screen_navigation(self):
+        self.assertIn("sidebar-profile-card", self.frontend)
+        self.assertIn("openMemberProfile(accountUser.id)", self.frontend)
+        self.assertIn('navigatePage("communities")', self.frontend)
+        self.assertIn('navigatePage("questions")', self.frontend)
+        self.assertIn('navigatePage("marketplace")', self.frontend)
+        self.assertIn(".sidebar-profile-card{", self.styles)
+        self.assertIn("grid-template-columns:minmax(210px,240px) minmax(0,690px)", self.styles)
+
+    def test_short_video_feed_has_vertical_snap_active_playback_and_sound_control(self):
+        self.assertIn("IntersectionObserver", self.frontend)
+        self.assertIn("muted={videoMuted}", self.frontend)
+        self.assertIn("setVideoMuted(v=>!v)", self.frontend)
+        self.assertIn('onDoubleClick={()=>void toggleLike(p)}', self.frontend)
+        self.assertIn("scroll-snap-type:y mandatory", self.styles)
+        self.assertIn("scroll-snap-stop:always", self.styles)
+        self.assertIn("height:calc(100dvh - 122px)", self.styles)
 
 
 if __name__ == "__main__":
