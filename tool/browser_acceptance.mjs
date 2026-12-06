@@ -92,6 +92,21 @@ try {
   await desktop.locator(".profile-page").waitFor({ timeout: 10000 });
   await desktop.screenshot({ path: path.join(out, "desktop-profile-navigation.png"), fullPage: true });
 
+  // Composer acceptance: accessible dialog, readable controls, type switching and character feedback.
+  await desktop.locator(".composer-button").first().click();
+  const composer = desktop.getByRole("dialog", { name: /Create a post/i });
+  await composer.waitFor({ timeout: 10000 });
+  assert.equal(await composer.getByRole("button", { name: "Quick post" }).count(), 1, "Quick post mode should be discoverable");
+  const composerBody = composer.locator(".compose-label textarea").first();
+  await composerBody.fill("A comfortable composer should make writing feel simple.");
+  assert.match(await composer.locator(".compose-count").innerText(), /58\\s*\\/\\s*5,000 characters/, "Character count should update while typing");
+  await composer.getByRole("button", { name: "Article / blog" }).click();
+  assert.equal(await composer.locator(".compose-label textarea").count(), 1, "Article mode should retain a single focused writing field");
+  await composer.getByRole("button", { name: "Video" }).click();
+  assert.ok(await composer.getByText("Video caption / description").count(), "Video mode should explain the caption field");
+  await composer.getByRole("button", { name: "Close composer" }).click();
+  await composer.waitFor({ state: "detached", timeout: 5000 });
+
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   capturePageErrors(mobile);
   await installFixtures(mobile);
@@ -111,6 +126,25 @@ try {
   await mobile.locator(".menu-toggle").click();
   await mobile.locator(".sidebar-drawer.open").waitFor({ timeout: 5000 });
   await mobile.locator(".drawer-head button").click();
+
+  // Touch composer acceptance at a narrow Android-sized viewport.
+  await mobile.locator(".mobile-create").click();
+  const mobileComposer = mobile.getByRole("dialog", { name: /Create a post/i });
+  await mobileComposer.waitFor({ timeout: 10000 });
+  const mobileComposerMetrics = await mobileComposer.evaluate(el => {
+    const fields = [...el.querySelectorAll("input:not([type=checkbox]),textarea,select")];
+    return {
+      width: Math.round(el.getBoundingClientRect().width),
+      documentWidth: document.documentElement.scrollWidth,
+      smallestFieldFont: Math.min(...fields.map(field => parseFloat(getComputedStyle(field).fontSize))),
+      smallestActionHeight: Math.min(...[...el.querySelectorAll(".compose-footer button,.modal-close")].map(button => button.getBoundingClientRect().height)),
+    };
+  });
+  assert.ok(mobileComposerMetrics.documentWidth <= mobileComposerMetrics.width + 1, "Mobile composer must not overflow horizontally");
+  assert.ok(mobileComposerMetrics.smallestFieldFont >= 16, "Mobile composer fields must remain at least 16px");
+  assert.ok(mobileComposerMetrics.smallestActionHeight >= 40, "Composer actions must remain touch friendly");
+  await mobile.screenshot({ path: path.join(out, "mobile-composer.png"), fullPage: true });
+  await mobileComposer.getByRole("button", { name: "Close composer" }).click();
   await mobile.locator(".sidebar-drawer.open").waitFor({ state: "detached", timeout: 1500 }).catch(async () => {
     const stillOpen = await mobile.locator(".sidebar-drawer.open").count();
     assert.equal(stillOpen, 0, "Mobile navigation drawer should close");
