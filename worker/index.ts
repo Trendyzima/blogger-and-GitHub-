@@ -5,14 +5,28 @@ interface Env {
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
  GOOGLE_REDIRECT_URI:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
+ API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding;
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
+type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
+type CachedBloggerToken={value:string;expiresAt:number};
+const bloggerTokenCache=new Map<string,CachedBloggerToken>();
+const bloggerTokenRefreshes=new Map<string,Promise<string>>();
 const te=new TextEncoder();
 // Normalize accidental copy/paste whitespace in the public OAuth client ID.
 // The deployment workflow also normalizes the OAuth secret before installation.
 // APP_CRYPTO_SECRET is the persistent root for sessions and encrypted tokens; keep it stable across OAuth rotations.
 function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
-async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number){const ip=r.headers.get("CF-Connecting-IP")||"unknown";const bucket=await digest(scope+"|"+ip);const now=Math.floor(Date.now()/1000),windowStart=Math.floor(now/windowSeconds)*windowSeconds;await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit}
+async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number){
+ const ip=r.headers.get("CF-Connecting-IP")||"unknown";
+ // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
+ // than spending multiple D1 operations on every incoming request.
+ const edge=scope.startsWith("write:")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:undefined;
+ if(edge&&windowSeconds===60){const result=await edge.limit({key:await digest(scope+"|"+ip)});return !result.success}
+ const bucket=await digest(scope+"|"+ip),now=Math.floor(Date.now()/1000),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
+ await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
+ const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
+}
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
@@ -67,7 +81,25 @@ function cors(r:Request,e:Env):Record<string,string>{
 function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
-async function accessToken(userId:string,e:Env){const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();if(!row)throw Error("Reconnect Google to authorize Blogger");const refresh=await decrypt(row.encrypted_refresh_token,e);const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"})});const d=await r.json() as {access_token?:string};if(!d.access_token)throw Error("Google token refresh failed");return d.access_token}
+async function accessToken(userId:string,e:Env){
+ const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
+ const inFlight=bloggerTokenRefreshes.get(userId);if(inFlight)return inFlight;
+ const refreshPromise=(async()=>{
+  const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();
+  if(!row)throw Error("Reconnect Google to authorize Blogger");
+  const refresh=await decrypt(row.encrypted_refresh_token,e);
+  const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
+  const d=await r.json() as {access_token?:string;expires_in?:number;error?:string};
+  if(!r.ok||!d.access_token)throw Error("Google token refresh failed"+(d.error?": "+d.error:""));
+  const lifetime=Math.max(60,Math.min(Number(d.expires_in)||3600,3600));
+  bloggerTokenCache.set(userId,{value:d.access_token,expiresAt:Date.now()+lifetime*1000});
+  // Keep isolate memory bounded when many Blogger owners use the same Worker.
+  if(bloggerTokenCache.size>5000){for(const [key,value] of bloggerTokenCache){if(value.expiresAt<=Date.now()||bloggerTokenCache.size>4500)bloggerTokenCache.delete(key);if(bloggerTokenCache.size<=4500)break}}
+  return d.access_token;
+ })();
+ bloggerTokenRefreshes.set(userId,refreshPromise);
+ try{return await refreshPromise}finally{if(bloggerTokenRefreshes.get(userId)===refreshPromise)bloggerTokenRefreshes.delete(userId)}
+}
 
 function bloggerCommentText(html:string){return String(html||"").replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().slice(0,10000)}
 async function syncBloggerNativeComments(e:Env,userId:string,postKey:string){
