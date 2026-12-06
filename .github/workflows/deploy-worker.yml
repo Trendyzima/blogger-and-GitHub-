@@ -365,8 +365,8 @@ jobs:
             [[ "$STATUS" == "200" ]] || { echo "Public Blogger feed expected HTTP 200; received $STATUS"; exit 1; }
             jq -e '.feed and (.feed | type == "object")' "/tmp/testagram-feed-$attempt.json" >/dev/null || { echo "Public feed response did not contain a Blogger feed object."; exit 1; }
           done
-          CF_STATUS=$(awk -F': ' 'tolower($1)=="cf-cache-status"{gsub("\\r","",$2);print toupper($2);exit}' /tmp/testagram-feed-headers-2)
-          APP_STATUS=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{gsub("\\r","",$2);print toupper($2);exit}' /tmp/testagram-feed-headers-2)
+          CF_STATUS=$(awk -F': ' 'tolower($1)=="cf-cache-status"{print toupper($2);exit}' /tmp/testagram-feed-headers-2 | tr -d '\r')
+          APP_STATUS=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{print toupper($2);exit}' /tmp/testagram-feed-headers-2 | tr -d '\r')
           if [[ "$CF_STATUS" != "HIT" && "$APP_STATUS" != "HIT" && "$APP_STATUS" != "STALE" ]]; then
             echo "Second public-feed request was not identified as a cache hit (CF=$CF_STATUS, Testagram=$APP_STATUS)."
             cat /tmp/testagram-feed-headers-2
