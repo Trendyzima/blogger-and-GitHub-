@@ -511,6 +511,7 @@ CREATE TABLE IF NOT EXISTS federation_objects(
  received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_objects_feed ON federation_objects(actor_url,deleted,published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_objects_replies ON federation_objects(in_reply_to,deleted,visibility,published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_federation_objects_discovery ON federation_objects(visibility,deleted,published_at DESC,actor_url);
 CREATE INDEX IF NOT EXISTS idx_federation_objects_reply ON federation_objects(in_reply_to,published_at);
 
@@ -580,6 +581,7 @@ CREATE TABLE IF NOT EXISTS federation_local_objects(
  UNIQUE(user_id,post_key)
 );
 CREATE INDEX IF NOT EXISTS idx_federation_local_objects_user ON federation_local_objects(user_id,published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_local_objects_post ON federation_local_objects(post_key,object_id,canonical_url);
 
 
 -- Federated replies and interactions are metadata only; Blogger remains the canonical post/media store.
@@ -592,6 +594,7 @@ CREATE TABLE IF NOT EXISTS federation_local_replies(
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_local_replies_post ON federation_local_replies(post_key,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_local_replies_object ON federation_local_replies(post_key,object_id);
 CREATE TABLE IF NOT EXISTS federation_local_interactions(
  local_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  object_id TEXT NOT NULL,
