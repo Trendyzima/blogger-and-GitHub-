@@ -80,7 +80,9 @@ def load_content(today):
     return items
 def choose_item(items,ledger,local_date):
     published=[j for j in ledger["jobs"] if j.get("status")=="published"]
-    daily=[j for j in published if j.get("local_published_date")==local_date]\n    if len(daily)>=3: return None\n    used_categories={j.get("category") for j in daily}
+    daily=[j for j in published if j.get("local_published_date")==local_date]
+    if len(daily)>=3: return None
+    used_categories={j.get("category") for j in daily}
     if published:
         last=max(datetime.fromisoformat(j["published_at"].replace("Z","+00:00")) for j in published)
         if (utcnow()-last).total_seconds()<4*3600: return None
@@ -132,7 +134,9 @@ def run(dry_run=False):
     if job is None:
         item=choose_item(items,ledger,local.strftime("%Y-%m-%d"))
         if not item: print("No due approved editorial item or publishing limit reached."); return
-        slot=local.strftime("%Y-%m-%d-%H")\n        category=item.get("category") or (item["labels"][0] if item["labels"] else "general")\n        job={"job_id":job_key(item["id"],slot),"content_id":item["id"],"category":category,"local_published_date":local.strftime("%Y-%m-%d"),"source":item["_path"],"payload_hash":payload_hash(item),"status":"pending","created_at":utcnow().isoformat(),"attempted_at":None}
+        slot=local.strftime("%Y-%m-%d-%H")
+        category=item.get("category") or (item["labels"][0] if item["labels"] else "general")
+        job={"job_id":job_key(item["id"],slot),"content_id":item["id"],"category":category,"local_published_date":local.strftime("%Y-%m-%d"),"source":item["_path"],"payload_hash":payload_hash(item),"status":"pending","created_at":utcnow().isoformat(),"attempted_at":None}
         ledger["jobs"].append(job); ledger["jobs"]=ledger["jobs"][-300:]
         save_ledger(ledger,"chore: reserve Testagram editorial post")
     # Persist attempt before POST. Every retry uses the same content marker.
