@@ -21,7 +21,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("cache.match(freshKey)", self.worker)
         self.assertIn("cache.match(staleKey)", self.worker)
         self.assertIn("ctx.waitUntil(refreshPublicFeed", self.worker)
-        self.assertIn('cacheTtl:60,cacheEverything:true', self.worker)
+        self.assertIn('cacheTtlByStatus:{"200-299":60,"400-599":0},cacheEverything:true', self.worker)
         self.assertIn("AbortSignal.timeout(8000)", self.worker)
         self.assertIn("stale-if-error=3600", self.worker)
 
