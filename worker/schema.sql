@@ -642,3 +642,17 @@ CREATE TABLE IF NOT EXISTS federation_moderation(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_moderation_action ON federation_moderation(action,updated_at DESC);
+
+
+-- Member-controlled external profile links (maximum five enforced by the Worker).
+CREATE TABLE IF NOT EXISTS member_profile_links(
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 48),
+ url TEXT NOT NULL CHECK(length(url) BETWEEN 9 AND 2048),
+ position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 4),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(user_id,url),
+ UNIQUE(user_id,position)
+);
+CREATE INDEX IF NOT EXISTS idx_member_profile_links_user ON member_profile_links(user_id,position);
