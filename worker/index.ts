@@ -645,6 +645,36 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/pages/posts"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string;body?:string};const body=(b.body||"").trim();if(!b.pageId||!body||body.length>5000)return json({error:"Page and post (1–5,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This Page post is not allowed on Testagram’s general-audience platform"},400);const member=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first<{role:string}>();if(!member||!["owner","admin","editor"].includes(member.role))return json({error:"Only Page owners and editors can publish"},403);const id=rnd(16);await e.DB.prepare("INSERT INTO page_posts(id,page_id,user_id,body) VALUES(?,?,?,?)").bind(id,b.pageId,me.id,body).run();const followers=await e.DB.prepare("SELECT user_id FROM page_follows WHERE page_id=? AND user_id<>? LIMIT 500").bind(b.pageId,me.id).all<any>();for(const f of followers.results||[])await notifyUser(e,f.user_id,me.id,"page_post",id);await notifyMentions(e,me.id,body,id);return json({post:{id,body,created_at:new Date().toISOString(),user_id:me.id,display_name:me.display_name,avatar_url:me.avatar_url},created:true},201)}
  if(p==="/api/pages/follow"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string};if(!b.pageId)return json({error:"pageId required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first();await e.DB.prepare("INSERT OR IGNORE INTO page_follows(page_id,user_id) VALUES(?,?)").bind(b.pageId,me.id).run();if(!existed){const page=await e.DB.prepare("SELECT owner_id FROM social_pages WHERE id=?").bind(b.pageId).first<any>();if(page)await notifyUser(e,page.owner_id,me.id,"page_follow",b.pageId)}}else await e.DB.prepare("DELETE FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).run();return json({following:r.method==="POST"})}
 
+ if(p==="/api/communities/members"&&r.method==="GET"){
+  const me=await current(r,e),id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT id,owner_id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();if(!c)return json({error:"Community not found"},404);
+  const member=me?await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>():null;
+  if(c.privacy==="private"&&!member)return json({error:"Membership required"},403);
+  const rows=await e.DB.prepare("SELECT m.user_id,m.role,m.created_at,u.display_name,u.avatar_url,CASE WHEN m.user_id=? THEN 1 ELSE 0 END AS is_self FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END,m.created_at ASC LIMIT 200").bind(c.owner_id,id).all();
+  return json({members:rows.results||[],canManage:c.owner_id===me?.id||["admin","moderator"].includes(member?.role||"")});
+ }
+ if(p==="/api/communities/questions"&&r.method==="GET"){
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const me=await current(r,e),c=await e.DB.prepare("SELECT privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();if(!c)return json({error:"Community not found"},404);
+  const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first():null;
+  if(c.privacy==="private"&&!member)return json({error:"Membership required"},403);
+  const rows=await e.DB.prepare("SELECT q.id,q.title,q.body,q.topics,q.created_at,u.id AS user_id,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM answers a WHERE a.question_id=q.id AND a.status='visible') AS answers,(SELECT COALESCE(SUM(v.value),0) FROM answers a JOIN answer_votes v ON v.answer_id=a.id WHERE a.question_id=q.id AND v.value=1) AS upvotes FROM community_question_links l JOIN questions q ON q.id=l.question_id JOIN users u ON u.id=q.user_id WHERE l.community_id=? AND q.status='open' ORDER BY answers DESC,q.created_at DESC LIMIT 100").bind(id).all();
+  return json({questions:rows.results||[]});
+ }
+ if(p==="/api/communities/questions"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {communityId?:string;title?:string;body?:string;topics?:string};
+  const title=(b.title||"").trim(),body=(b.body||"").trim(),topics=(b.topics||"").split(",").map(x=>x.trim().replace(/^#/,"")).filter(Boolean).slice(0,8).join(",");
+  if(!b.communityId||title.length<12||title.length>240||body.length>5000)return json({error:"Community, question title (12–240 characters) and optional details (up to 5,000) are required"},400);
+  if(!generalAudienceTextAllowed(title+" "+body))return json({error:"This question is not allowed on Testagram’s general-audience platform"},400);
+  const c=await e.DB.prepare("SELECT id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
+  const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();if(!member)return json({error:"Join this community before asking a question"},403);
+  const settings=await e.DB.prepare("SELECT allow_questions FROM community_settings WHERE community_id=?").bind(b.communityId).first<any>();if(settings?.allow_questions===0)return json({error:"Questions are currently disabled by this community"},403);
+  const id=rnd(16);await e.DB.prepare("INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)").bind(id,me.id,title,body,topics).run();
+  await e.DB.prepare("INSERT INTO community_question_links(community_id,question_id) VALUES(?,?)").bind(b.communityId,id).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action) VALUES(?,?,?,'question_asked')").bind(rnd(16),b.communityId,me.id).run();
+  return json({question:{id,title,body,topics,user_id:me.id,display_name:me.display_name,answers:0,created_at:new Date().toISOString()},created:true},201);
+ }
  if(p==="/api/communities/manage"&&r.method==="PUT"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {communityId?:string;name?:string;description?:string;topic?:string;privacy?:string;guidelines?:string;welcomeMessage?:string;allowQuestions?:boolean;allowMemberPosts?:boolean};
