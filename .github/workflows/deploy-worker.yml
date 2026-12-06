@@ -262,8 +262,15 @@ jobs:
           }
           const moderationWrite = await request("/api/moderation/reports", { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
           if (moderationWrite.status !== 403) throw new Error("Moderation review writes must deny non-moderators with HTTP 403");
-          const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "POST" } });
+          const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "PATCH", "Access-Control-Request-Headers": "content-type,x-csrf-token" } });
           if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) throw new Error("Allowed-origin CORS preflight failed");
+          const methods = preflight.headers.get("access-control-allow-methods") || "";
+          if (!methods.includes("PUT") || !methods.includes("PATCH") || !methods.includes("DELETE")) throw new Error("CORS must advertise every supported write method");
+          const allowedHeaders = (preflight.headers.get("access-control-allow-headers") || "").toLowerCase();
+          if (!allowedHeaders.includes("content-type") || !allowedHeaders.includes("x-csrf-token")) throw new Error("CORS preflight did not allow the required request headers");
+          if (preflight.headers.get("access-control-allow-credentials") !== "true") throw new Error("Credentialed CORS must be enabled for the trusted app origin");
+          const rejectedPreflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-unauthorized-header" } });
+          if (rejectedPreflight.headers.get("access-control-allow-origin")) throw new Error("CORS must not authorize unapproved request headers");
           const blocked = await request("/api/reports", { method: "POST", headers: { "Origin": "https://attacker.example", "Content-Type": "application/json" }, body: "{}" });
           if (blocked.status !== 403) throw new Error("Disallowed-origin write must return HTTP 403; got " + blocked.status);
           console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
