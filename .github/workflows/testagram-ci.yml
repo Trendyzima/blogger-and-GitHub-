@@ -43,6 +43,8 @@ jobs:
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test immutable ActivityPub actor identity binding
         run: node --experimental-strip-types tool/test_federation_identity.mjs
+      - name: Test ActivityPub delivery backoff and domain throttling
+        run: node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
       - name: Run pinned ActivityPub protocol conformance tests
         run: npm test --prefix federation-protocol
       - name: Typecheck frontend and Worker
@@ -84,6 +86,7 @@ jobs:
               "federation_objects",
               "federation_local_objects",
               "federation_delivery_jobs",
+              "federation_domain_limits",
               "federation_remote_likes",
               "federation_remote_blocks",
               "federation_local_replies",
