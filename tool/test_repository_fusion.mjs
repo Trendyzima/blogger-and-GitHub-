@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(path, "utf8");
+const federationCommit = "327b080ced600d8e0af0958f4367f42062b47c62";
+
+test("main runtime pins one exact federation protocol commit everywhere", () => {
+  const pkg = JSON.parse(read("package.json"));
+  const dependency = pkg.dependencies?.["@testagram/federation"];
+  assert.equal(
+    dependency,
+    `https://github.com/Trendyzima/federation/archive/${federationCommit}.tar.gz`
+  );
+  const workflow = read(".github/workflows/testagram-ci.yml");
+  assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
+  assert.match(workflow, /npm test --prefix federation-protocol/);
+});
+
+test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
+  const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
+  assert.equal(contract.source_repository, "Trendyzima/blogger-and-GitHub-");
+  assert.equal(contract.source_branch, "main");
+  assert.equal(contract.companion_role, "cross-repository-contract-and-ci");
+  assert.equal(contract.runtime_owned_by_source, true);
+  for (const prohibited of [
+    "worker runtime",
+    "Testagram API endpoints",
+    "database migrations or direct database access",
+    "VPS or always-on deployment",
+    "production credentials or publishing secrets"
+  ]) assert.ok(contract.prohibited_capabilities.includes(prohibited), prohibited);
+
+  const readme = read("actions-rank-contract/README.md");
+  assert.match(readme, /runtime is not duplicated here/i);
+  assert.match(readme, /authoritative application repository/i);
+  assert.match(readme, /No VPS/i);
+  const workflow = read(".github/workflows/testagram-ci.yml");
+  assert.match(workflow, /repository: Trendyzima\/actions-rank/);
+  assert.match(workflow, /path: actions-rank-contract/);
+  assert.match(workflow, /persist-credentials: false/);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 724d5cbdc08f2ecd47d5afbcc12a6a7796b2b503"));
+});
+
+test("pinned federation checkout is the protocol library, not a second service", () => {
+  const pkg = JSON.parse(read("federation-protocol/package.json"));
+  assert.equal(pkg.name, "@testagram/federation");
+  assert.equal(pkg.private, false);
+  assert.equal(pkg.scripts.test, "node --test");
+  assert.equal(pkg.scripts.check, "node --check src/index.js && node --test");
+  const readme = read("federation-protocol/README.md");
+  assert.match(readme, /sole authoritative Testagram production runtime/i);
+  assert.match(readme, /separately deployed API/i);
+  assert.match(readme, /actions-rank/i);
+  const protocol = read("federation-protocol/src/index.js");
+  for (const symbol of [
+    "buildActor", "buildNote", "buildCreate", "buildFollow",
+    "buildAcceptFollow", "validateInboundActivity", "verifyHttpSignature"
+  ]) assert.ok(protocol.includes(`export function ${symbol}`) || protocol.includes(`export async function ${symbol}`), symbol);
+});
