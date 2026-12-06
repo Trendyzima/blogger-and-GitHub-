@@ -18,8 +18,8 @@ async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,u
  const task=(async()=>{
   const upstream=await fetch(upstreamUrl,{headers:{accept:"application/json"},redirect:"follow",signal:AbortSignal.timeout(8000),cf:{cacheTtlByStatus:{"200-299":60,"400-599":0},cacheEverything:true}});
   if(!upstream.ok)throw Error("Blogger public feed returned HTTP "+upstream.status);
-  const body=await upstream.text();if(body.length>8*1024*1024)throw Error("Blogger public feed exceeded the response size limit");
-  const parsed=JSON.parse(body) as {feed?:unknown};if(!parsed||typeof parsed!=="object"||!("feed" in parsed))throw Error("Blogger returned an invalid public feed");
+  const body=await upstream.text();if(body.length>16*1024*1024)throw Error("Blogger public feed exceeded the response size limit");
+  if(!body.trimStart().startsWith("{")||!/"feed"\\s*:/.test(body))throw Error("Blogger returned an invalid public feed");
   const fresh=new Response(body,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30, stale-while-revalidate=300, stale-if-error=3600","cloudflare-cdn-cache-control":"public, max-age=60, stale-while-revalidate=300, stale-if-error=3600","vary":"Origin","x-content-type-options":"nosniff"}});
   const stale=new Response(body,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
   await Promise.all([cache.put(freshKey,fresh.clone()),cache.put(staleKey,stale)]);
