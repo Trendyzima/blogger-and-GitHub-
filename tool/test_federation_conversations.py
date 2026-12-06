@@ -99,4 +99,32 @@ runtime_docs = (ROOT / "docs/FEDERATION_RUNTIME.md").read_text(encoding="utf-8")
 assert "does not expose comment insertion" in runtime_docs
 assert "does not support a custom author" in runtime_docs
 
+# Native Blogger comments are a separate, read-only source with stable source IDs.
+blogger_rows = db.execute("PRAGMA table_info(blogger_native_comments)").fetchall()
+assert {row[1] for row in blogger_rows} >= {
+    "source_id", "blog_id", "blogger_post_id", "post_key", "blogger_comment_id",
+    "parent_comment_id", "author_id", "author_name", "author_url", "body_text",
+    "published_at", "source_status", "last_seen_token"
+}
+db.execute("INSERT INTO blogger_native_comments(source_id,blog_id,blogger_post_id,post_key,blogger_comment_id,author_id,author_name,body_text,last_seen_token) VALUES(?,?,?,?,?,?,?,?,?)",
+           ("blogger:blog-1:1:c-1", "blog-1", "1", "https://testagram.site/post/1", "c-1", "blogger-author-9", "Blogger Author", "Native Blogger reply", "sync-a"))
+db.execute("INSERT OR IGNORE INTO blogger_native_comments(source_id,blog_id,blogger_post_id,post_key,blogger_comment_id,author_id,author_name,body_text,last_seen_token) VALUES(?,?,?,?,?,?,?,?,?)",
+           ("blogger:blog-1:1:c-1", "blog-1", "1", "https://testagram.site/post/1", "c-1", "blogger-author-9", "Blogger Author", "Native Blogger reply", "sync-b"))
+assert db.execute("SELECT COUNT(*) FROM blogger_native_comments WHERE post_key=?", ("https://testagram.site/post/1",)).fetchone()[0] == 1
+assert db.execute("SELECT user_id FROM social_comments WHERE id='comment-1'").fetchone()[0] == "local-replier"
+assert db.execute("SELECT author_id FROM blogger_native_comments WHERE source_id='blogger:blog-1:1:c-1'").fetchone()[0] == "blogger-author-9"
+
+worker_source = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+assert 'status","live"' in worker_source
+assert 'maxResults","100"' in worker_source
+assert 'fetchBodies","true"' in worker_source
+assert 'view","AUTHOR"' in worker_source
+assert 'bytes>1024*1024' in worker_source
+assert 'page<3' in worker_source
+assert "source_status='unavailable'" in worker_source
+assert "blogger_native_comments" in worker_source
+assert 'rateLimited(r,e,"blogger-comments:"+me.id,12,60)' in worker_source
+assert "source_id TEXT PRIMARY KEY" in (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
+assert 'c.source==="blogger"?" · Blogger"' in (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+
 print("Unified conversation persistence, remote reply merge, member blocks, moderator hide without remote deletion, idempotent outbound replies/interactions, and boost Undo passed.")

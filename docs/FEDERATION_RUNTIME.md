@@ -68,6 +68,16 @@ The integration contract is:
 
 References: https://developers.google.com/blogger/docs/3.0/reference/comments and https://developers.google.com/blogger/docs/2.0/developers_guide_protocol.
 
+## Blogger-native comments: read-only import implemented
+
+The comments endpoint now reconciles published Blogger-native comments for a post when its connected Blogger owner is signed in. It uses the Blogger API v3 comments.list endpoint with status=live, author-level view, and bounded pagination (at most three pages of 100 comments per refresh). Responses are capped at 1 MiB per page and parsed as strict UTF-8. Refreshes are rate-limited per owner.
+
+Imported comments live only in blogger_native_comments, keyed by a deterministic source ID and a unique (blog_id, blogger_post_id, blogger_comment_id) constraint. Repeated refreshes update the same row rather than duplicate it. A complete scan marks comments no longer returned by Blogger as unavailable; partial scans never infer deletion. Native author IDs, display names, profile URLs, timestamps and parent comment IDs are retained. HTML is reduced to plain text before it reaches the Testagram comment renderer.
+
+The existing social_comments table remains the authoritative Testagram-authored ledger; ActivityPub replies remain their own source. Blogger comments are never copied into either table, cannot be edited or deleted from Testagram, and are displayed with a Blogger source label. A signed-in Blogger owner refreshes the source; other viewers see the last reconciled cache. If upstream refresh fails, cached comments remain available and the local/federated conversation still loads.
+
+This is a read-only integration. Blogger's v3 API exposes comment list/get and moderation/deletion methods, but no insert method. Testagram therefore does not attempt to write member replies into Blogger.
+
 ## Media storage contract
 
 Blogger remains the canonical media binary store. D1 stores metadata and references only.

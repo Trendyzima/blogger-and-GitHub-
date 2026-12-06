@@ -24,6 +24,27 @@ CREATE TABLE IF NOT EXISTS profile_follows(follower_id TEXT NOT NULL REFERENCES 
 CREATE INDEX IF NOT EXISTS idx_profile_follows_target ON profile_follows(profile_url,created_at DESC);
 CREATE TABLE IF NOT EXISTS social_comments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_social_comments_post ON social_comments(post_key,status,created_at DESC);
+
+-- Read-only mirror of native Blogger comments. Never merges identities into social_comments.
+CREATE TABLE IF NOT EXISTS blogger_native_comments(
+ source_id TEXT PRIMARY KEY,
+ blog_id TEXT NOT NULL,
+ blogger_post_id TEXT NOT NULL,
+ post_key TEXT NOT NULL,
+ blogger_comment_id TEXT NOT NULL,
+ parent_comment_id TEXT,
+ author_id TEXT,
+ author_name TEXT NOT NULL DEFAULT 'Blogger reader',
+ author_url TEXT,
+ body_text TEXT NOT NULL,
+ published_at TEXT,
+ updated_at TEXT,
+ source_status TEXT NOT NULL DEFAULT 'published',
+ last_seen_token TEXT NOT NULL,
+ imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(blog_id,blogger_post_id,blogger_comment_id)
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_native_comments_post ON blogger_native_comments(post_key,source_status,published_at DESC);
 CREATE TABLE IF NOT EXISTS direct_messages(id TEXT PRIMARY KEY,sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,read_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,CHECK(sender_id<>recipient_id));
 CREATE INDEX IF NOT EXISTS idx_direct_messages_thread ON direct_messages(sender_id,recipient_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_direct_messages_inbox ON direct_messages(recipient_id,created_at DESC);
