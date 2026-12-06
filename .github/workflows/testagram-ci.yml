@@ -44,12 +44,60 @@ jobs:
               "notification_events",
               "notification_aggregates",
               "push_subscriptions",
+              "social_lists",
+              "social_list_members",
+              "starter_packs",
+              "starter_pack_members",
+              "polls",
+              "poll_options",
+              "poll_votes",
+              "muted_users",
+              "muted_keywords",
+              "answer_comments",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
-          print("D1 schema parsed successfully; required notification tables exist.")
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("curation-owner", "curation-owner-sub", "owner@qa.testagram.site", 1, "Curation Owner"))
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("curation-member", "curation-member-sub", "member@qa.testagram.site", 1, "Curation Member"))
+          db.execute("INSERT INTO social_lists(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)", ("list-qa", "curation-owner", "QA List", "Schema smoke test", "private"))
+          db.execute("INSERT INTO social_list_members(list_id,member_id,added_by) VALUES(?,?,?)", ("list-qa", "curation-member", "curation-owner"))
+          db.execute("INSERT INTO starter_packs(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)", ("pack-qa", "curation-owner", "QA Pack", "Schema smoke test", "public"))
+          db.execute("INSERT INTO starter_pack_members(pack_id,member_id,position) VALUES(?,?,?)", ("pack-qa", "curation-member", 0))
+          if db.execute("SELECT COUNT(*) FROM social_list_members WHERE list_id='list-qa'").fetchone()[0] != 1:
+              raise SystemExit("Social list membership did not persist.")
+          if db.execute("SELECT COUNT(*) FROM starter_pack_members WHERE pack_id='pack-qa'").fetchone()[0] != 1:
+              raise SystemExit("Starter pack membership did not persist.")
+          db.execute("DELETE FROM social_lists WHERE id='list-qa'")
+          if db.execute("SELECT COUNT(*) FROM social_list_members WHERE list_id='list-qa'").fetchone()[0] != 0:
+              raise SystemExit("Deleting a list must cascade to its memberships.")
+          db.execute("INSERT INTO polls(id,post_key,owner_id,question,ends_at) VALUES(?,?,?,?,?)", ("poll-qa", "https://testagram.site/qa-poll", "curation-owner", "Which feature next?", 2000000000))
+          db.execute("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)", ("option-qa-1", "poll-qa", "Polls", 0))
+          db.execute("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)", ("option-qa-2", "poll-qa", "Feeds", 1))
+          db.execute("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?)", ("vote-qa", "poll-qa", "option-qa-1", "curation-member"))
+          db.execute("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_id=excluded.option_id", ("vote-qa-revote", "poll-qa", "option-qa-2", "curation-member"))
+          vote = db.execute("SELECT COUNT(*),MAX(option_id) FROM poll_votes WHERE poll_id='poll-qa' AND user_id='curation-member'").fetchone()
+          if vote != (1, "option-qa-2"):
+              raise SystemExit("Poll must preserve one current vote per member and allow changing the vote.")
+          db.execute("DELETE FROM polls WHERE id='poll-qa'")
+          if db.execute("SELECT COUNT(*) FROM poll_votes WHERE poll_id='poll-qa'").fetchone()[0] != 0:
+              raise SystemExit("Deleting a poll must cascade to its options and votes.")
+          db.execute("INSERT INTO muted_users(user_id,muted_user_id) VALUES(?,?)", ("curation-owner", "curation-member"))
+          db.execute("INSERT INTO muted_keywords(user_id,keyword) VALUES(?,?)", ("curation-owner", "spoilers"))
+          if db.execute("SELECT COUNT(*) FROM muted_users WHERE user_id='curation-owner'").fetchone()[0] != 1:
+              raise SystemExit("Muted account preference did not persist.")
+          if db.execute("SELECT COUNT(*) FROM muted_keywords WHERE user_id='curation-owner' AND keyword='spoilers'").fetchone()[0] != 1:
+              raise SystemExit("Muted keyword preference did not persist.")
+          db.execute("INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)", ("question-qa", "curation-owner", "How does Testagram work?", "A sample knowledge question for schema verification.", "testing"))
+          db.execute("INSERT INTO answers(id,question_id,user_id,body) VALUES(?,?,?,?)", ("answer-qa", "question-qa", "curation-member", "A sample answer with enough detail for the database schema test."))
+          db.execute("INSERT INTO answer_comments(id,answer_id,user_id,body) VALUES(?,?,?,?)", ("answer-comment-qa", "answer-qa", "curation-owner", "This is a useful clarification."))
+          if db.execute("SELECT COUNT(*) FROM answer_comments WHERE answer_id='answer-qa'").fetchone()[0] != 1:
+              raise SystemExit("Knowledge answer comments did not persist.")
+          db.execute("DELETE FROM answers WHERE id='answer-qa'")
+          if db.execute("SELECT COUNT(*) FROM answer_comments WHERE id='answer-comment-qa'").fetchone()[0] != 0:
+              raise SystemExit("Deleting an answer must cascade to its comments.")
+          print("D1 schema parsed; lists, starter packs, polls, mutes, and threaded answer discussions passed persistence checks.")
           PY
       - name: Check patch whitespace
         run: git diff --check
