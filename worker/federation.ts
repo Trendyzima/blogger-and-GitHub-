@@ -575,7 +575,16 @@ export async function handleFederationRequest(request: Request, env: FederationE
       env.DB.prepare("DELETE FROM federation_actor_key_history WHERE user_id=? AND expires_at<=CURRENT_TIMESTAMP").bind(user.id)
     ]);
     const updated = await localAccount(env,user.id);
-    return json({ rotated:true,actorUrl:updated.actor_url,keyId:updated.key_id,previousKeyAcceptedUntil:new Date(Date.now()+30*86400000).toISOString(),stableActorIdentity:true });
+    let actorUpdateQueued=0;
+    try {
+      const profile=await localProfileById(env,user.id);
+      if(profile){
+        const actor=await actorDocument(env,profile);
+        const activity={"@context":"https://www.w3.org/ns/activitystreams",id:origin(env)+"/ap/activities/"+id("update"),type:"Update",actor:updated.actor_url,object:actor,to:[PUBLIC]};
+        actorUpdateQueued=await deliverToFollowers(env,user.id,activity);
+      }
+    } catch { actorUpdateQueued=0; }
+    return json({ rotated:true,actorUrl:updated.actor_url,keyId:updated.key_id,previousKeyAcceptedUntil:new Date(Date.now()+30*86400000).toISOString(),stableActorIdentity:true,actorUpdateQueued });
   }
   if (path === "/api/federation/follow" && (request.method === "POST" || request.method === "DELETE")) {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
