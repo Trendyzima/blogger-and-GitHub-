@@ -41,3 +41,11 @@ namespace_id = "73002"
 [ratelimits.simple]
 limit = 60
 period = 60
+
+[[ratelimits]]
+name = "BLOGGER_RATE_LIMITER"
+namespace_id = "73003"
+
+[ratelimits.simple]
+limit = 20
+period = 60
