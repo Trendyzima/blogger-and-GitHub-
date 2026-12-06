@@ -923,3 +923,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .member-profile-page .member-profile-main h2{font-size:20px}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none!important}}
+
+
+/* On-device creator watch history. */
+.video-history-panel{padding:20px}
+.video-history-list{display:grid;gap:0}
+.video-history-row{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid #edf0f6}
+.video-history-thumb{width:116px;height:76px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:11px;background:#10182d;color:#fff;text-decoration:none}
+.video-history-thumb img{width:100%;height:100%;object-fit:cover}
+.video-history-row>div{display:grid;gap:6px;min-width:0}
+.video-history-row b{font-size:13px;color:#1d2941;overflow-wrap:anywhere}
+.video-history-row small{font-size:11px;color:#7a879d}
+.video-history-row>div>a{font-size:11px;font-weight:750;color:#405ff0;text-decoration:none}
+.video-history-row>div>a:hover{text-decoration:underline}
+@media(max-width:560px){.video-history-panel{padding:15px}.video-history-row{gap:10px}.video-history-thumb{width:94px;height:66px}}
