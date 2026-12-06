@@ -530,7 +530,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const body = await request.json() as { actorUrl?:string; decision?:string };
     if (!body.actorUrl || !["accept","reject"].includes(body.decision||"")) return json({ error:"actorUrl and an accept/reject decision are required" },400);
     const account = await localAccount(env,user.id);
-    if (!account?.enabled) return json({ error:"Enable federation first" },409);
+    if (!account?.enabled || account.is_private) return json({ error:"Federation must be enabled on a public profile to accept remote follows" },409);
     const pending = await env.DB.prepare("SELECT inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound' AND status='pending'").bind(user.id,body.actorUrl).first<{inbox_url:string}>();
     if (!pending) return json({ error:"Pending follow request not found" },404);
     const followRow = await env.DB.prepare("SELECT payload_json FROM federation_activities WHERE actor_url=? AND activity_type='Follow' AND json_extract(payload_json,'$.object.object')=? ORDER BY received_at DESC LIMIT 1").bind(body.actorUrl,account.actor_url).first<{payload_json:string}>();
