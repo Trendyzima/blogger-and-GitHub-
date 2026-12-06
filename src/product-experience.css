@@ -113,3 +113,12 @@ button:disabled{cursor:not-allowed}
 .testagram-quote-card a:hover,.post-detail-quote a:hover{text-decoration:underline}
 .post-detail-quote{margin:13px 0 16px;padding:15px 17px}
 @media(max-width:720px){.testagram-quote-card,.post-detail-quote{padding:11px 12px;border-radius:10px}}
+
+
+.compose-quote-preview{display:grid;gap:7px;margin:4px 0 14px;padding:13px 15px;border:1px solid #dfe6f6;border-left:3px solid #536cf0;border-radius:13px;background:#f8faff}
+.compose-quote-preview>div{display:flex;justify-content:space-between;align-items:center}
+.compose-quote-preview>div span{font-size:8px;letter-spacing:1.2px;font-weight:900;color:#7484ae}
+.compose-quote-preview>div button{border:0;background:transparent;color:#7b879c;font-size:9px;font-weight:800;cursor:pointer}
+.compose-quote-preview>b{font-size:12px;line-height:1.5;color:#263653;overflow-wrap:anywhere}
+.compose-quote-preview>small{font-size:9px;color:#7d8aa0}
+.compose-quote-preview>a{font-size:10px;color:#405ff0;font-weight:800;text-decoration:none}
