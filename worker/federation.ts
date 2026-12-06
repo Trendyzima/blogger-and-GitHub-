@@ -28,6 +28,7 @@ interface FederationServices {
   accessToken: (userId: string) => Promise<string>;
   notify: (userId: string, actorId: string | null, kind: string, entityKey: string) => Promise<void>;
   rateLimit?: () => Promise<boolean>;
+  rateLimitScoped?: (scope:string,limit:number,windowSeconds:number) => Promise<boolean>;
 }
 interface LocalProfile {
   user_id: string; username: string; display_name: string; bio: string;
@@ -262,7 +263,7 @@ async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   actor.followers = profile.actor_url + "/followers";
   actor.following = profile.actor_url + "/following";
   actor.endpoints = { sharedInbox: origin(env) + "/inbox" };
-  const retired = await env.DB.prepare("SELECT key_id,public_key_pem FROM federation_actor_key_history WHERE user_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY created_at DESC LIMIT 5").bind(profile.user_id).all<{key_id:string;public_key_pem:string}>();
+  const retired = await env.DB.prepare("SELECT key_id,public_key_pem FROM federation_actor_key_history WHERE user_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY created_at DESC LIMIT 9").bind(profile.user_id).all<{key_id:string;public_key_pem:string}>();
   actor.publicKey = [
     { id: profile.key_id || profile.actor_url + "#main-key", owner: profile.actor_url, publicKeyPem: profile.public_key_pem },
     ...(retired.results || []).map(key => ({ id:key.key_id, owner:profile.actor_url, publicKeyPem:key.public_key_pem }))
@@ -563,6 +564,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const account = await localAccount(env,user.id);
     if (!account?.enabled || account.is_private) return json({ error:"Enable federation on a public profile before rotating its signing key" },409);
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-key-rotation:"+user.id,2,3600)) return json({ error:"Signing keys can be rotated at most twice per hour" },429);
     const pair = await crypto.subtle.generateKey({ name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256" }, true, ["sign","verify"]) as CryptoKeyPair;
     const publicKeyPem = pem(await crypto.subtle.exportKey("spki",pair.publicKey) as ArrayBuffer,"PUBLIC KEY");
     const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8",pair.privateKey) as ArrayBuffer,"PRIVATE KEY");

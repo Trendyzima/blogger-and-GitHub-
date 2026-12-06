@@ -80,7 +80,11 @@ This is a read-only integration. Blogger's v3 API exposes comment list/get and m
 
 ## Actor signing-key rotation
 
-The actor URL remains stable across key rotation. The rotate endpoint generates a fresh RSA-2048 key pair, encrypts the new private key with the existing account encryption service, moves the old public key into federation_actor_key_history, and switches outbound signing to the new key ID. Actor documents publish the current key plus up to five unexpired retired public keys for a 30-day overlap so inbound signatures created before rotation can still be verified. Retired private keys are not retained. The endpoint requires an authenticated owner session and an enabled, public federation account; Google account recovery remains the authentication/recovery authority.
+The actor URL remains stable across key rotation. The rotate endpoint generates a fresh RSA-2048 key pair, encrypts the new private key with the existing account encryption service, moves the old public key into federation_actor_key_history, and switches outbound signing to the new key ID. Actor documents publish the current key plus up to nine unexpired retired public keys for a 30-day overlap so inbound signatures created before rotation can still be verified. Retired private keys are not retained. The endpoint requires an authenticated owner session and an enabled, public federation account, and is limited to two rotations per account/IP per hour. Google account recovery remains the authentication/recovery authority.
+
+## Blogger binary-upload verification
+
+The live Blogger v3 discovery document was inspected at https://blogger.googleapis.com/$discovery/rest?version=v3. Its blogger.posts.insert method declares a Post JSON request and response, but does not declare supportsMediaUpload or a mediaUpload configuration. The generated Java client exposes generic inherited uploadType/uploadProtocol setters, but those generic methods are not proof that this specific Blogger method accepts binary media. The API Explorer and method reference document post insertion, not a standalone binary media upload. Therefore remote media import remains blocked pending a verified Blogger-supported binary upload endpoint or a real isolated test proving the upload produces a reusable Blogger-hosted URL. Do not send remote binaries to an assumed /upload endpoint or create hidden draft posts as a workaround.
 
 ## Media storage contract
 
