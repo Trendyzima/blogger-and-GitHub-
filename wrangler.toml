@@ -17,3 +17,6 @@ database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
 # The existing BLOGGER_CLIENT_SECRET is the root for HKDF-derived session and
 # refresh-token keys. Rotating it later requires a token-encryption migration.
+
+[triggers]
+crons = ["* * * * *"]

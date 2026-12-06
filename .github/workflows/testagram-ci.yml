@@ -22,6 +22,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run Web Push VAPID and endpoint security tests
+        run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Typecheck frontend and Worker
@@ -44,6 +46,8 @@ jobs:
               "notification_events",
               "notification_aggregates",
               "push_subscriptions",
+              "push_jobs",
+              "push_deliveries",
               "social_lists",
               "social_list_members",
               "starter_packs",
@@ -59,6 +63,17 @@ jobs:
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("push-qa", "push-qa-sub", "push-qa@testagram.site", 1, "Push QA"))
+          db.execute("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth) VALUES(?,?,?,?,?)", ("push-device-qa", "push-qa", "https://fcm.googleapis.com/fcm/send/qa", "public-key", "encrypted-auth"))
+          db.execute("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)", ("push-job-qa", "push-qa", "message", "thread-qa"))
+          db.execute("INSERT INTO push_deliveries(id,job_id,subscription_id) VALUES(?,?,?)", ("push-delivery-qa", "push-job-qa", "push-device-qa"))
+          db.execute("UPDATE push_deliveries SET status='retry',attempts=1,next_attempt_at=123 WHERE id='push-delivery-qa'")
+          if db.execute("SELECT status,attempts,next_attempt_at FROM push_deliveries WHERE id='push-delivery-qa'").fetchone() != ("retry", 1, 123):
+              raise SystemExit("Web Push retry ledger did not persist its state.")
+          db.execute("DELETE FROM push_subscriptions WHERE id='push-device-qa'")
+          if db.execute("SELECT status FROM push_deliveries WHERE id='push-delivery-qa'").fetchone() != ("retry",):
+              raise SystemExit("Deleting a device must preserve the delivery audit row.")
+          print("Web Push outbox, retry state and delivery audit retention passed.")
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("curation-owner", "curation-owner-sub", "owner@qa.testagram.site", 1, "Curation Owner"))
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("curation-member", "curation-member-sub", "member@qa.testagram.site", 1, "Curation Member"))
           db.execute("INSERT INTO social_lists(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)", ("list-qa", "curation-owner", "QA List", "Schema smoke test", "private"))

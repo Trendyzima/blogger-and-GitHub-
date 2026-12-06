@@ -158,6 +158,28 @@ jobs:
           else
             echo "Daraja secrets are not configured; STK Push stays disabled and COD remains available."
           fi
+      - name: Configure optional Web Push VAPID credentials
+        shell: bash
+        env:
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+          TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT || 'mailto:admin@testagram.site' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            echo "Web Push keys are not configured; preserving any existing Worker VAPID credentials."
+            exit 0
+          fi
+          [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]] || { echo "VAPID private key is present but public key is missing; no secrets changed."; exit 1; }
+          [[ -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || { echo "VAPID public key is present but private key is missing; no secrets changed."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || { echo "VAPID public key has an invalid base64url P-256 format."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "VAPID private key has an invalid base64url P-256 format."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]] || { echo "VAPID subject must be a mailto: or HTTPS contact URI."; exit 1; }
+          node --experimental-strip-types tool/validate_vapid_keys.mjs
+          printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | npx wrangler secret put VAPID_PUBLIC_KEY
+          printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | npx wrangler secret put VAPID_PRIVATE_KEY
+          printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
+          echo "Installed validated Web Push VAPID credentials without printing key material."
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
       - name: Verify Worker health and OAuth start redirect
