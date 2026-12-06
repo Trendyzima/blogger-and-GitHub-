@@ -46,6 +46,42 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         ):
             self.assertIn(index, self.schema)
 
+    def test_combined_engagement_query_returns_counts_and_viewer_state(self):
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.executescript(self.schema)
+        db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            ("qa-user", "qa-sub", "qa@testagram.site", 1, "QA"),
+        )
+        db.executemany(
+            "INSERT INTO reactions(user_id,post_key,reaction) VALUES(?,?,?)",
+            [("qa-user", "post-a", "like"), ("other-user", "post-a", "like")],
+        )
+        db.execute("INSERT INTO reposts(user_id,post_key) VALUES(?,?)", ("qa-user", "post-a"))
+        marks = "?,?"
+        sql = (
+            "SELECT 'like' AS kind,post_key,COUNT(*) AS count,0 AS mine FROM reactions "
+            "WHERE reaction='like' AND post_key IN (" + marks + ") GROUP BY post_key "
+            "UNION ALL SELECT 'repost' AS kind,post_key,COUNT(*) AS count,0 AS mine FROM reposts "
+            "WHERE post_key IN (" + marks + ") GROUP BY post_key "
+            "UNION ALL SELECT 'liked' AS kind,post_key,0 AS count,1 AS mine FROM reactions "
+            "WHERE user_id=? AND post_key IN (" + marks + ") "
+            "UNION ALL SELECT 'reposted' AS kind,post_key,0 AS count,1 AS mine FROM reposts "
+            "WHERE user_id=? AND post_key IN (" + marks + ")"
+        )
+        args = ("post-a", "post-b", "post-a", "post-b", "qa-user",
+                "post-a", "post-b", "qa-user", "post-a", "post-b")
+        rows = db.execute(sql, args).fetchall()
+        result = {(kind, post_key): (count, mine) for kind, post_key, count, mine in rows}
+        self.assertEqual(result[("like", "post-a")], (2, 0))
+        self.assertEqual(result[("repost", "post-a")], (1, 0))
+        self.assertEqual(result[("liked", "post-a")], (0, 1))
+        self.assertEqual(result[("reposted", "post-a")], (0, 1))
+        self.assertNotIn(("like", "post-b"), result)
+        db.close()
+
     def test_worker_level_response_caching_is_enabled(self):
         self.assertTrue(self.wrangler.get("cache", {}).get("enabled"))
         self.assertGreaterEqual(
