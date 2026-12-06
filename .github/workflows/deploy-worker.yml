@@ -158,6 +158,28 @@ jobs:
           else
             echo "Daraja secrets are not configured; STK Push stays disabled and COD remains available."
           fi
+      - name: Configure optional Web Push VAPID credentials
+        shell: bash
+        env:
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+          TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY$TESTAGRAM_VAPID_PRIVATE_KEY$TESTAGRAM_VAPID_SUBJECT" ]]; then
+            echo "Web Push VAPID credentials are not all configured; existing Worker credentials are preserved."
+            exit 0
+          fi
+          for name in TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY TESTAGRAM_VAPID_SUBJECT; do
+            [[ -n "${!name}" ]] || { echo "Incomplete Web Push configuration: $name is missing. No VAPID secret was changed."; exit 1; }
+          done
+          [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || { echo "VAPID public key must be a base64url P-256 uncompressed point."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "VAPID private key must be a base64url 32-byte P-256 scalar."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]] || { echo "VAPID subject must be a mailto: or HTTPS contact URI."; exit 1; }
+          printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | npx wrangler secret put VAPID_PUBLIC_KEY
+          printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | npx wrangler secret put VAPID_PRIVATE_KEY
+          printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
+          echo "Installed Web Push VAPID credentials without printing their values."
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
       - name: Verify Worker health and OAuth start redirect
