@@ -1,13 +1,9 @@
 name: Refresh Testagram Discovery
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/testagram_discovery.py"
-      - "src/discovery-panel.tsx"
-      - "public/discovery/**"
-      - ".github/workflows/refresh-discovery.yml"
+  workflow_run:
+    workflows: ["Build and deploy Testagram Social"]
+    types: [completed]
   schedule:
     - cron: "23 5,7,9,11,13,15,17 * * *"
   workflow_dispatch:
@@ -26,7 +22,7 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
