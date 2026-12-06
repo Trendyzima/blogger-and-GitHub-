@@ -73,7 +73,7 @@ The product must remain Testagram-owned and preserve the authoritative productio
 ### 6. Creator, media and commerce
 
 - Creator studio for quick posts, articles, video, drafts, scheduling, revision history and cross-posting to connected Blogger blogs.
-- Media pipeline with upload authorization, MIME/size validation, image resizing, video transcoding, thumbnails, captions, alt text, CDN delivery and deletion propagation.
+- Blogger-first media pipeline: originals and supported image/video uploads remain in Blogger; D1 stores secondary references and metadata (owner, blog, Blogger URL, MIME type, size, dimensions, duration, alt text/caption and post association); Workers validate registrations and edge-cache Blogger-hosted media. Do not persist duplicate originals in R2 or another object store. Any future media transformations must preserve Blogger as the canonical original and be reviewed against Blogger's actual capabilities.
 - Human review and automated media classification for safety; text-only screening is not a visual moderation system.
 - Marketplace seller onboarding, seller verification, product editing, stock, carts, orders, delivery tracking, refunds and audit trails.
 - M-Pesa STK Push with callback authentication, amount/phone/receipt reconciliation and provider-side confirmation before marking paid.
@@ -123,7 +123,7 @@ Work follows Build → Integrate → Run → Fix → Verify. Ship coherent verti
 
 ### Phase E — Media and creator economy
 
-1. Ship secure media upload and processing pipeline.
+1. Improve the Blogger-native upload and media-registration workflow, including secure URL validation, image/video metadata, alt text, captions, post association and edge-cache behavior. Do not introduce a competing binary store.
 2. Add captions, accessibility, moderation and reliable playback.
 3. Finish creator subscriptions and ledger-backed payouts.
 4. Complete M-Pesa, seller operations, delivery and refund provider reconciliation.
