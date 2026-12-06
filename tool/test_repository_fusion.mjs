@@ -141,6 +141,6 @@ test("API-host WebFinger supports controlled interoperability without taking ove
   assert.match(federation, /api\\.flixnet\\.testagram\\.site/);
   assert.match(federation, /subjectDomain/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
-  assert.match(runtime, /acct:user@api\\.flixnet\\.testagram\\.site/);
+  assert.match(runtime, /acct:user@api\.flixnet\.testagram\.site/);
   assert.match(runtime, /testagram-web/);
 });
