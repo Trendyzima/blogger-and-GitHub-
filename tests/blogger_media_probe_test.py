@@ -1,11 +1,13 @@
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 
 from scripts.test_blogger_media_ingestion import (
     blogger_media_urls,
     multipart,
     validate_test_blog_id,
+    verify_media_url,
 )
 
 
@@ -37,6 +39,22 @@ class BloggerMediaProbeTests(unittest.TestCase):
         self.assertIn(b"Content-Type: image/jpeg", body)
         self.assertIn(payload, body)
         self.assertTrue(body.endswith(b"--" + boundary + b"--\r\n"))
+
+    @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
+    def test_verifies_media_bytes_and_expected_content_type(self, urlopen):
+        response = MagicMock()
+        response.status = 206
+        response.headers = {"Content-Type": "image/jpeg"}
+        response.geturl.return_value = "https://blogger.googleusercontent.com/img/a/test.jpg"
+        response.read.return_value = b"jpeg-data"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        urlopen.return_value = response
+        result = verify_media_url("https://blogger.googleusercontent.com/img/a/test.jpg", "image")
+        self.assertEqual(result["contentType"], "image/jpeg")
+        self.assertEqual(result["bytesRead"], len(b"jpeg-data"))
+        with self.assertRaisesRegex(RuntimeError, "Expected video"):
+            verify_media_url("https://blogger.googleusercontent.com/img/a/test.jpg", "video")
 
     def test_only_recognizes_blogger_media_hosts(self):
         urls = blogger_media_urls(
