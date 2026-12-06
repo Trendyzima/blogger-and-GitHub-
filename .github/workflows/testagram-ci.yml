@@ -70,6 +70,30 @@ jobs:
         run: npm run typecheck
       - name: Build production frontend and Worker types
         run: npm run build
+      - name: Install Playwright Chromium for responsive browser acceptance
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Run real Chromium desktop and mobile acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/testagram-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4173/ >/dev/null
+          TESTAGRAM_PREVIEW_URL=http://127.0.0.1:4173/ node tool/browser_acceptance.mjs
+      - name: Upload responsive browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testagram-browser-acceptance
+          path: artifacts/browser-acceptance/
+          if-no-files-found: ignore
       - name: Validate D1 schema with SQLite
         shell: bash
         run: |
