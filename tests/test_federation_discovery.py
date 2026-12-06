@@ -132,7 +132,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
                 published=(self.now - timedelta(seconds=index)).isoformat(),
             )
 
-        rows = self.query()
+        rows = self.run_query()
         busy_rows = [row for row in rows if row["actor_url"] == actor]
         crowded_rows = [row for row in rows if row["domain"] == "crowded.example"]
         duplicate_rows = [row for row in rows if row["url"] == "https://same.example/post/1"]
