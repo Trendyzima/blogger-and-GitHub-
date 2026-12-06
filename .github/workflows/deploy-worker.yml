@@ -228,16 +228,12 @@ jobs:
       - name: Deploy Cloudflare Worker
         shell: bash
         env:
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
-          if [[ -n "$BLOGGER_BLOG_ID" ]]; then
-            [[ "$BLOGGER_BLOG_ID" =~ ^[0-9]{5,30}$ ]] || { echo "BLOGGER_BLOG_ID must be a numeric Blogger ID."; exit 1; }
-            npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
-          else
-            echo "::warning::BLOGGER_BLOG_ID is not configured; the Worker and frontend will use the same documented fallback ID."
-            npx wrangler deploy
-          fi
+          BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
+          echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
+          npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
       - name: Verify Worker health and OAuth start redirect
         shell: bash
         env:
