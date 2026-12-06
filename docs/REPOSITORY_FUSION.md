@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI also checks out a pinned Actions Rank contract and asserts its ownership boundaries. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `5dc51defa269bab6559a82a2b2aa40279f38cedc` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
