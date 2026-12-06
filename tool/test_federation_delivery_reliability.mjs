@@ -15,7 +15,7 @@ test("delivery retries use capped exponential backoff with bounded jitter", () =
 test("delivery throttling keys are normalized remote hostnames", () => {
   assert.equal(federationDeliveryDomain("https://Mastodon.Example/inbox"), "mastodon.example");
   assert.equal(federationDeliveryDomain("https://social.example:443/inbox"), "social.example");
-  assert.throws(() => federationDeliveryDomain("http://mastodon.example/inbox"), /HTTPS/);
+  assert.throws(() => federationDeliveryDomain("http://mastodon.example/inbox"), /Unsafe|HTTPS/);
   assert.throws(() => federationDeliveryDomain("https://127.0.0.1/inbox"), /reserved|Private/i);
   assert.throws(() => federationDeliveryDomain("https://mastodon.example:8443/inbox"), /port/i);
 });
