@@ -39,6 +39,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /repository: Trendyzima\\/actions-rank\\n\\s+ref: 724d5cbdc08f2ecd47d5afbcc12a6a7796b2b503/);
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
