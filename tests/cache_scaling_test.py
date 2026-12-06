@@ -147,3 +147,25 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_profile_editor_uses_registered_blogger_media_and_preview(self):
+        self.assertIn("profileCoverAssets", self.frontend) if "profileCoverAssets" in self.frontend else self.assertIn('mediaAssets.filter(a=>a.mime_type.startsWith("image/"))', self.frontend)
+        self.assertIn("profile-cover-picker", self.frontend)
+        self.assertIn("profile-cover-preview", self.frontend)
+        self.assertIn("Blogger’s Media Manager", self.frontend)
+        self.assertIn("profileCoverUrl", self.frontend)
+
+    def test_video_player_uses_blogger_thumbnail_and_records_local_playback_history(self):
+        self.assertIn("poster={poster}", self.frontend)
+        self.assertIn('localStorage.getItem("testagram:video-history")', self.frontend)
+        self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
+        self.assertIn("onPlay={()=>playbackRef.current?.()}", self.frontend)
+
+    def test_world_class_visual_system_has_responsive_profile_and_focus_states(self):
+        self.assertIn("--accent:#405ff0", self.styles)
+        self.assertIn(".profile-edit-form{", self.styles)
+        self.assertIn(".profile-cover-preview{", self.styles)
+        self.assertIn("backdrop-filter:blur(18px)", self.styles)
+        self.assertIn("@media(max-width:720px)", self.styles)
+        self.assertIn("button:focus-visible", self.styles)
