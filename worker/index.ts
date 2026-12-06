@@ -59,7 +59,7 @@ function allowedOrigin(origin:string,e:Env):boolean{
  if(!origin||origin==="null")return false;
  let normalized:string;try{normalized=new URL(origin).origin}catch{return false}
  let configured="";try{configured=new URL(e.APP_ORIGIN).origin}catch{}
- return normalized===configured||normalized==="https://testagram.site"||normalized==="https://www.testagram.site"||normalized==="http://localhost:5173";
+ return normalized===configured||normalized==="https://testagram.site"||normalized==="https://www.testagram.site";
 }
 function cors(r:Request,e:Env):Record<string,string>{
  const origin=r.headers.get("Origin")||"";
