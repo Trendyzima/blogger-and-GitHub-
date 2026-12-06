@@ -516,3 +516,44 @@ CREATE TABLE IF NOT EXISTS federation_local_objects(
  UNIQUE(user_id,post_key)
 );
 CREATE INDEX IF NOT EXISTS idx_federation_local_objects_user ON federation_local_objects(user_id,published_at DESC);
+
+
+-- Federated replies and interactions are metadata only; Blogger remains the canonical post/media store.
+CREATE TABLE IF NOT EXISTS federation_local_replies(
+ id TEXT PRIMARY KEY,
+ object_id TEXT NOT NULL UNIQUE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ post_key TEXT NOT NULL,
+ activity_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_local_replies_post ON federation_local_replies(post_key,created_at DESC);
+CREATE TABLE IF NOT EXISTS federation_local_interactions(
+ local_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ object_id TEXT NOT NULL,
+ interaction_type TEXT NOT NULL CHECK(interaction_type IN ('Like','Announce')),
+ activity_id TEXT NOT NULL UNIQUE,
+ activity_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(local_user_id,object_id,interaction_type)
+);
+CREATE INDEX IF NOT EXISTS idx_federation_local_interactions_user ON federation_local_interactions(local_user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS federation_remote_announces(
+ activity_id TEXT PRIMARY KEY,
+ actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
+ object_id TEXT NOT NULL REFERENCES federation_objects(object_id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_remote_announces_actor ON federation_remote_announces(actor_url,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_remote_announces_object ON federation_remote_announces(object_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS federation_moderation(
+ object_id TEXT PRIMARY KEY REFERENCES federation_objects(object_id) ON DELETE CASCADE,
+ moderator_id TEXT NOT NULL REFERENCES users(id),
+ report_id TEXT REFERENCES reports(id) ON DELETE SET NULL,
+ action TEXT NOT NULL CHECK(action IN ('hidden')),
+ reason TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_moderation_action ON federation_moderation(action,updated_at DESC);

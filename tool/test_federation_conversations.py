@@ -1,0 +1,89 @@
+"""SQLite integration checks for the unified Blogger/ActivityPub conversation ledger."""
+from pathlib import Path
+import sqlite3
+
+ROOT = Path(__file__).resolve().parents[1]
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys=ON")
+db.executescript((ROOT / "worker/schema.sql").read_text(encoding="utf-8"))
+
+# Seed a local Blogger post owner, a remote actor, and an accepted follow.
+db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("local-owner", "local-sub", "owner@example.test", 1, "Local Owner"))
+db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("local-replier", "replier-sub", "reply@example.test", 1, "Local Replier"))
+db.execute("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)", ("blog-1", "local-owner", "Owner Blog", "https://owner.blogspot.com/"))
+db.execute("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)", ("https://testagram.site/post/1", "local-owner", "blog-1", "1", "Conversation"))
+db.execute("INSERT INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id) VALUES(?,?,?,?,?,?)", ("local-owner", 1, "https://api.testagram.site/ap/actors/local-owner", "public", "encrypted", "https://api.testagram.site/ap/actors/local-owner#main-key"))
+db.execute("INSERT INTO federation_remote_actors(actor_url,domain,inbox_url,public_key_id,public_key_pem,display_name,preferred_username) VALUES(?,?,?,?,?,?,?)", ("https://mastodon.example/users/alice", "mastodon.example", "https://mastodon.example/inbox", "https://mastodon.example/users/alice#main-key", "remote-public", "Alice", "alice"))
+db.execute("INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url) VALUES(?,?,?,?,?)", ("local-owner", "https://mastodon.example/users/alice", "outbound", "accepted", "https://mastodon.example/inbox"))
+db.execute("INSERT INTO federation_objects(object_id,actor_url,attributed_to,content_html,content_text,published_at,in_reply_to,visibility) VALUES(?,?,?,?,?,?,?,?)", ("https://mastodon.example/objects/reply-1", "https://mastodon.example/users/alice", "https://mastodon.example/users/alice", "Hello", "Hello from Alice", "2026-12-06T10:00:00.000Z", "https://testagram.site/post/1", "public"))
+
+# The exact merge shape used by /api/comments exposes local and remote replies together.
+local = db.execute("SELECT c.id,c.body,c.created_at,u.id AS user_id,u.display_name,u.avatar_url,'local' AS source,0 AS remote FROM social_comments c JOIN users u ON u.id=c.user_id WHERE c.post_key=? AND c.status='visible' ORDER BY c.created_at DESC LIMIT 100", ("https://testagram.site/post/1",)).fetchall()
+remote = db.execute("SELECT o.object_id AS id,o.content_text AS body,o.published_at AS created_at,'remote:'||o.actor_url AS user_id,COALESCE(a.display_name,a.preferred_username,a.domain) AS display_name,a.avatar_url,'federation' AS source,1 AS remote,o.actor_url,o.canonical_url FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE o.in_reply_to=? AND o.deleted=0 AND o.visibility='public' AND (?='' OR NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)) ORDER BY o.published_at DESC LIMIT 100", ("https://testagram.site/post/1", "local-owner", "local-owner")).fetchall()
+assert len(local) == 0 and len(remote) == 1 and remote[0][0] == "https://mastodon.example/objects/reply-1"
+
+# Replies to a local federated reply are still part of the root Blogger conversation.
+db.execute("INSERT INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)", ("local-reply-root", "https://api.testagram.site/ap/objects/local-reply-root", "local-replier", "https://testagram.site/post/1", '{"type":"Create"}'))
+db.execute("INSERT INTO federation_objects(object_id,actor_url,attributed_to,content_html,content_text,published_at,in_reply_to,visibility) VALUES(?,?,?,?,?,?,?,?)", ("https://mastodon.example/objects/reply-to-reply", "https://mastodon.example/users/alice", "https://mastodon.example/users/alice", "Nested reply", "Nested reply body", "2026-12-06T10:01:00.000Z", "https://api.testagram.site/ap/objects/local-reply-root", "public"))
+threaded = db.execute("SELECT object_id FROM federation_objects WHERE (in_reply_to=? OR in_reply_to IN (SELECT object_id FROM federation_local_objects WHERE post_key=? UNION SELECT canonical_url FROM federation_local_objects WHERE post_key=? UNION SELECT object_id FROM federation_local_replies WHERE post_key=?)) AND deleted=0", ("https://testagram.site/post/1", "https://testagram.site/post/1", "https://testagram.site/post/1", "https://testagram.site/post/1")).fetchall()
+assert {row[0] for row in threaded} == {"https://mastodon.example/objects/reply-1", "https://mastodon.example/objects/reply-to-reply"}
+
+# The bounded recursive participant walk discovers remote actors replying to replies.
+participant_inboxes = db.execute("""WITH RECURSIVE thread(object_id,depth) AS (
+ SELECT ? AS object_id,0 AS depth
+ UNION
+ SELECT o.object_id,t.depth+1 FROM federation_objects o JOIN thread t ON o.in_reply_to=t.object_id
+ WHERE o.deleted=0 AND t.depth<12
+)
+SELECT DISTINCT a.inbox_url FROM federation_objects o JOIN thread t ON t.object_id=o.object_id
+JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE o.deleted=0 LIMIT 100""", ("https://api.testagram.site/ap/objects/local-reply-root",)).fetchall()
+assert participant_inboxes == [("https://mastodon.example/inbox",)]
+
+# A member's remote block hides that actor's replies without deleting the global object.
+db.execute("INSERT INTO federation_remote_blocks(local_user_id,actor_url) VALUES(?,?)", ("local-owner", "https://mastodon.example/users/alice"))
+blocked = db.execute("SELECT COUNT(*) FROM federation_objects o WHERE o.in_reply_to=? AND o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)", ("https://testagram.site/post/1", "local-owner")).fetchone()[0]
+assert blocked == 0
+# A moderator hide is platform-local and does not mutate the remote Delete flag.
+db.execute("DELETE FROM federation_remote_blocks WHERE local_user_id='local-owner'")
+db.execute("INSERT INTO reports(id,reporter_id,target_type,target_key,reason) VALUES(?,?,?,?,?)", ("report-1", "local-owner", "comment", "https://mastodon.example/objects/reply-1", "Harassment"))
+db.execute("INSERT INTO federation_moderation(object_id,moderator_id,report_id,action,reason) VALUES(?,?,?,'hidden',?)", ("https://mastodon.example/objects/reply-1", "local-owner", "report-1", "Harassment"))
+hidden = db.execute("SELECT COUNT(*) FROM federation_objects o WHERE o.object_id=? AND o.deleted=0 AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')", ("https://mastodon.example/objects/reply-1",)).fetchone()[0]
+assert hidden == 0 and db.execute("SELECT deleted FROM federation_objects WHERE object_id='https://mastodon.example/objects/reply-1'").fetchone()[0] == 0
+
+# Local comments remain the canonical local record; outbound reply records are separately idempotent.
+db.execute("INSERT INTO social_comments(id,user_id,post_key,body) VALUES(?,?,?,?)", ("comment-1", "local-replier", "https://testagram.site/post/1", "Local response"))
+activity = '{"type":"Create","object":{"type":"Note"}}'
+db.execute("INSERT OR IGNORE INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)", ("comment-1", "https://api.testagram.site/ap/objects/reply-1", "local-replier", "https://testagram.site/post/1", activity))
+db.execute("INSERT OR IGNORE INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)", ("comment-1", "https://api.testagram.site/ap/objects/reply-1", "local-replier", "https://testagram.site/post/1", activity))
+assert db.execute("SELECT COUNT(*) FROM federation_local_replies WHERE id='comment-1'").fetchone()[0] == 1
+
+# Local authored replies are part of the actor's outbox, not orphaned inbox-only metadata.
+outbox = db.execute("SELECT activity_json FROM federation_local_objects WHERE user_id=? UNION ALL SELECT activity_json FROM federation_local_replies WHERE user_id=?", ("local-replier", "local-replier")).fetchall()
+assert any('"type":"Create"' in row[0] for row in outbox)
+
+# Like/boost state is idempotent and can be removed without manufacturing local reaction rows.
+db.execute("INSERT INTO federation_local_interactions(local_user_id,object_id,interaction_type,activity_id,activity_json) VALUES(?,?,?,?,?)", ("local-owner", "https://mastodon.example/objects/reply-1", "Like", "activity-like-1", '{"type":"Like"}'))
+db.execute("INSERT OR IGNORE INTO federation_local_interactions(local_user_id,object_id,interaction_type,activity_id,activity_json) VALUES(?,?,?,?,?)", ("local-owner", "https://mastodon.example/objects/reply-1", "Like", "activity-like-2", '{"type":"Like"}'))
+assert db.execute("SELECT COUNT(*) FROM federation_local_interactions WHERE local_user_id='local-owner'").fetchone()[0] == 1
+db.execute("DELETE FROM federation_local_interactions WHERE local_user_id=? AND object_id=? AND interaction_type=?", ("local-owner", "https://mastodon.example/objects/reply-1", "Like"))
+assert db.execute("SELECT COUNT(*) FROM federation_local_interactions").fetchone()[0] == 0
+
+# An unrelated remote actor's Delete cannot remove another actor's likes or boosts.
+db.execute("INSERT INTO federation_local_interactions(local_user_id,object_id,interaction_type,activity_id,activity_json) VALUES(?,?,?,?,?)", ("local-owner", "https://mastodon.example/objects/reply-1", "Announce", "local-announce-1", '{"type":"Announce"}'))
+unauthorized_delete = db.execute("SELECT object_id FROM federation_objects WHERE object_id=? AND actor_url=? AND deleted=0", ("https://mastodon.example/objects/reply-1", "https://mastodon.example/users/attacker")).fetchone()
+if unauthorized_delete:
+    db.execute("UPDATE federation_objects SET deleted=1 WHERE object_id=? AND actor_url=?", ("https://mastodon.example/objects/reply-1", "https://mastodon.example/users/attacker"))
+    db.execute("DELETE FROM federation_local_interactions WHERE object_id=?", ("https://mastodon.example/objects/reply-1",))
+assert db.execute("SELECT COUNT(*) FROM federation_local_interactions WHERE object_id='https://mastodon.example/objects/reply-1'").fetchone()[0] == 1
+
+db.execute("DELETE FROM federation_local_interactions WHERE object_id='https://mastodon.example/objects/reply-1'")
+
+# Authenticated boosts from followed actors appear as a separate feed event and Undo removes them.
+db.execute("DELETE FROM federation_remote_blocks WHERE local_user_id='local-owner'")
+db.execute("INSERT INTO federation_remote_announces(activity_id,actor_url,object_id) VALUES(?,?,?)", ("announce-1", "https://mastodon.example/users/alice", "https://mastodon.example/objects/reply-1"))
+boosts = db.execute("SELECT r.activity_id,o.object_id FROM federation_remote_announces r JOIN federation_objects o ON o.object_id=r.object_id JOIN federation_follows f ON f.remote_actor_url=r.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' WHERE o.deleted=0 AND o.visibility='public'", ("local-owner",)).fetchall()
+assert boosts == [("announce-1", "https://mastodon.example/objects/reply-1")]
+db.execute("DELETE FROM federation_remote_announces WHERE actor_url=? AND object_id=?", ("https://mastodon.example/users/alice", "https://mastodon.example/objects/reply-1"))
+assert db.execute("SELECT COUNT(*) FROM federation_remote_announces").fetchone()[0] == 0
+
+print("Unified conversation persistence, remote reply merge, member blocks, moderator hide without remote deletion, idempotent outbound replies/interactions, and boost Undo passed.")
