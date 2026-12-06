@@ -25,9 +25,9 @@ def main():
     approved=sum(x.get("status")=="approved" for x in content)
     manual=sum(j.get("status")=="manual_review_required" for j in ledger["jobs"])
     retryable=sum(j.get("status")=="retryable" for j in ledger["jobs"])
-    lines=["# Testagram weekly automation intelligence","",f"Generated: {now.isoformat()}","", "## Editorial publishing (last 7 days)",f"- Confirmed published posts: {len(recent)}",f"- Approved content drafts: {approved}",f"- Awaiting human editorial review: {pending}",f"- Jobs requiring manual reconciliation: {manual}",f"- Rate-limited jobs waiting for safe retry: {retryable}","","## Published categories"]
+    lines=["# Testagram weekly automation intelligence","",f"Generated: {now.isoformat()}","","## Editorial publishing (last 7 days)",f"- Confirmed published posts: {len(recent)}",f"- Approved content drafts: {approved}",f"- Awaiting human editorial review: {pending}",f"- Jobs requiring manual reconciliation: {manual}",f"- Rate-limited jobs waiting for safe retry: {retryable}","","## Published categories"]
     lines += [f"- {name}: {count}" for name,count in categories.most_common()] or ["- No confirmed editorial posts in this period."]
-    lines += ["","## Safety","- The publisher uses the existing Blogger publishing integration and a Git-versioned ledger.","- No direct production database access or new Testagram API endpoints.","- No synthetic likes, comments, reposts, views, followers or member impersonation.",""]
+    lines += ["","## Safety","- Scheduled publishing uses the existing Blogger integration and a Git-versioned ledger.","- No direct production database access or new Testagram API endpoints.","- No synthetic engagement or member impersonation.",""]
     out=ROOT/"reports"/"weekly-intelligence.md"; out.parent.mkdir(parents=True,exist_ok=True); out.write_text("\n".join(lines),encoding="utf-8")
     print(f"Generated weekly operational report: {out.relative_to(ROOT)}")
 if __name__=="__main__": main()
