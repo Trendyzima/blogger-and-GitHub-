@@ -127,4 +127,7 @@ assert 'rateLimited(r,e,"blogger-comments:"+me.id,12,60)' in worker_source
 assert "source_id TEXT PRIMARY KEY" in (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
 assert 'c.source==="blogger"?" · Blogger"' in (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 
+frontend_source = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+assert '/api/comments?postKey=\"+encodeURIComponent(p.url),{credentials:\"include\"}' in frontend_source
+
 print("Unified conversation persistence, remote reply merge, member blocks, moderator hide without remote deletion, idempotent outbound replies/interactions, and boost Undo passed.")
