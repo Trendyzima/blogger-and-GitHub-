@@ -235,7 +235,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/api/public/feed"&&r.method==="GET"){
    const maxResults=Math.max(1,Math.min(100,Number(u.searchParams.get("maxResults")||30)||30));
    const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
-   const blog=(e.BLOGGER_PUBLIC_BLOG_URL||"https://hotladiesprettynyash.blogspot.com").replace(/\\/+$/,"");
+   const blog=(e.BLOGGER_PUBLIC_BLOG_URL||"https://hotladiesprettynyash.blogspot.com").replace(/\/+$/,"");
    const upstreamUrl=new URL(blog+"/feeds/posts/default");
    upstreamUrl.searchParams.set("alt","json");upstreamUrl.searchParams.set("max-results",String(maxResults));upstreamUrl.searchParams.set("start-index",String(startIndex));upstreamUrl.searchParams.set("orderby","published");
    const cache=caches.default,cacheUrl=new URL(r.url);cacheUrl.searchParams.set("__testagram_feed_cache","v1");
