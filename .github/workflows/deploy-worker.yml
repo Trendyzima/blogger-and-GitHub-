@@ -163,7 +163,7 @@ jobs:
         env:
           TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
           TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
-          TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT }}
+          TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT || 'mailto:admin@testagram.site' }}
         run: |
           set -euo pipefail
           if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY$TESTAGRAM_VAPID_PRIVATE_KEY$TESTAGRAM_VAPID_SUBJECT" ]]; then
