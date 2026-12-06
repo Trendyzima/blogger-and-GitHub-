@@ -52,7 +52,7 @@ def http_json(url: str, token: str, data: bytes | None = None, content_type: str
 
 def validate_test_blog_id(value: str) -> str:
     blog_id = value.strip()
-    if not re.fullmatch(r"\\d{5,30}", blog_id):
+    if not re.fullmatch(r"\d{5,30}", blog_id):
         raise RuntimeError("BLOGGER_TEST_BLOG_ID must be a numeric Blogger ID")
     if blog_id == PRODUCTION_BLOG_ID:
         raise RuntimeError("Refusing to probe the production Blogger blog; create/use a dedicated test blog")
