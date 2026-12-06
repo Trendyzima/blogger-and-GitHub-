@@ -1,0 +1,50 @@
+name: Refresh Testagram Discovery
+
+on:
+  schedule:
+    - cron: "23 5,7,9,11,13,15,17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout authoritative Testagram repository
+        uses: actions/checkout@v4
+      - name: Build fresh discovery signals from the public Blogger feed
+        run: |
+          python3 scripts/testagram_discovery.py --check
+          python3 scripts/testagram_discovery.py
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and build Testagram with fresh discovery data
+        run: npm run build
+        env:
+          VITE_FLIXNET_API_URL: https://api.flixnet.testagram.site
+          VITE_BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+      - name: Add custom domain file
+        run: cp CNAME dist/CNAME
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy refreshed Testagram discovery experience
+        id: deployment
+        uses: actions/deploy-pages@v4
