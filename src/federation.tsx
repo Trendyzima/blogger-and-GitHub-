@@ -4,6 +4,7 @@ import "./federation.css";
 const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
 type FederationSettings = { enabled:boolean; acceptFollowRequests:boolean; actorUrl:string|null; mediaStorage:string; metadataStorage:string };
 type FollowRequest = { remote_actor_url:string; display_name:string; preferred_username:string; domain:string; avatar_url:string|null; created_at:string };
+type PublishedPost = { post_key:string; object_id:string; canonical_url:string; published_at:string };
 type RemotePost = { object_id:string; actor_url:string; content_text:string; canonical_url:string|null; published_at:string; in_reply_to:string|null; likes:number; display_name:string; preferred_username:string; domain:string; attachments:Array<{type:string;mediaType:string;name:string;storage:string;importRequired:boolean}> };
 async function api<T>(path:string,init:RequestInit={}):Promise<T>{
  const response=await fetch(API_BASE+path,{...init,credentials:"include",headers:{"content-type":"application/json",...(init.headers||{})}});
@@ -17,6 +18,7 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
  const [settings,setSettings]=React.useState<FederationSettings|null>(null);
  const [requests,setRequests]=React.useState<FollowRequest[]>([]);
  const [posts,setPosts]=React.useState<RemotePost[]>([]);
+ const [publishedPosts,setPublishedPosts]=React.useState<PublishedPost[]>([]);
  const [actorUrl,setActorUrl]=React.useState("");
  const [postKey,setPostKey]=React.useState("");
  const [busy,setBusy]=React.useState(false);
@@ -27,12 +29,13 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
   if(!signedIn)return;
   setLoading(true);setError("");
   try{
-   const [s,r,f]=await Promise.all([
+   const [s,r,f,p]=await Promise.all([
     api<FederationSettings>("/api/federation/settings"),
     api<{requests:FollowRequest[]}>("/api/federation/follow-requests"),
-    api<{posts:RemotePost[]}>("/api/federation/feed?limit=30")
+    api<{posts:RemotePost[]}>("/api/federation/feed?limit=30"),
+    api<{posts:PublishedPost[]}>("/api/federation/published")
    ]);
-   setSettings(s);setRequests(r.requests||[]);setPosts(f.posts||[]);
+   setSettings(s);setRequests(r.requests||[]);setPosts(f.posts||[]);setPublishedPosts(p.posts||[]);
   }catch(e){setError(e instanceof Error?e.message:"Could not load Fediverse settings")}
   finally{setLoading(false)}
  },[signedIn]);
@@ -51,6 +54,12 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
    const result=await api<{published:boolean;alreadyPublished?:boolean}>("/api/federation/publish",{method:"POST",body:JSON.stringify({postKey:value})});
    setMessage(result.alreadyPublished?"This Blogger post has already been shared.":"Your Blogger post was shared with your accepted Fediverse followers.");setPostKey("");
   }catch(e){setError(e instanceof Error?e.message:"Could not share this Blogger post")}
+  finally{setBusy(false)}
+ }
+ async function unpublish(postKey:string){
+  setBusy(true);setError("");setMessage("");
+  try{await api("/api/federation/unpublish",{method:"POST",body:JSON.stringify({postKey})});setPublishedPosts(v=>v.filter(p=>p.post_key!==postKey));setMessage("The post was withdrawn from your Fediverse outbox and Delete activities were queued for followers.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not withdraw the shared post")}
   finally{setBusy(false)}
  }
  async function follow(){
@@ -84,6 +93,7 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
   </>}
   {settings?.enabled&&<>
    <div className="federation-publish-form"><h4>Share one of your Blogger posts</h4><form onSubmit={e=>{e.preventDefault();void publish()}}><input type="url" value={postKey} onChange={e=>setPostKey(e.target.value)} placeholder="Paste your published Blogger post URL" required/><button type="submit" disabled={busy||!postKey.trim()}>Share publicly</button></form><small>Only a live post owned by your connected Blogger account can be shared. Existing posts are never exported automatically. Images remain hosted by Blogger.</small></div>
+   <div className="federation-published"><h4>Your shared Blogger posts</h4>{publishedPosts.length?publishedPosts.map(p=><article key={p.post_key}><a href={p.canonical_url} target="_blank" rel="noreferrer">Open published post ↗</a><small>Shared {ago(p.published_at)}</small><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void unpublish(p.post_key)}>Withdraw from Fediverse</button></article>):<p className="federation-empty">You have not shared any Blogger posts yet.</p>}</div>
    <div className="federation-follow-form"><h4>Follow a remote account</h4><form onSubmit={e=>{e.preventDefault();void follow()}}><input type="text" value={actorUrl} onChange={e=>setActorUrl(e.target.value)} placeholder="@username@mastodon.social or profile URL" required/><button type="submit" disabled={busy||!actorUrl.trim()}>Follow</button></form><small>Paste an actor profile URL. The remote server controls whether your request is accepted.</small></div>
    <div className="federation-follow-requests"><h4>Incoming follow requests <span>{requests.length}</span></h4>{requests.length?requests.map(r=><article key={r.remote_actor_url}><div><b>{r.display_name||r.preferred_username||"Remote member"}</b><small>@{r.preferred_username}@{r.domain}</small></div><button type="button" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"accept")}>Accept</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"reject")}>Decline</button></article>):<p className="federation-empty">No pending remote follow requests.</p>}</div>
    <div className="federation-feed"><div className="federation-feed-heading"><h4>Following · Fediverse posts</h4><span>{posts.length} loaded</span></div>{posts.length?posts.map(p=><article className="federation-post" key={p.object_id}><div className="federation-post-byline"><b>{p.display_name||p.preferred_username}</b><small>@{p.preferred_username}@{p.domain} · {ago(p.published_at)}</small></div><p>{p.content_text||"Shared a federated post."}</p>{p.in_reply_to&&<small>Reply to a conversation</small>}{p.attachments?.length>0&&<small>{p.attachments.length} remote attachment(s) · import to Blogger before local hosting</small>}{p.canonical_url&&<a href={p.canonical_url} target="_blank" rel="noreferrer">Open original post ↗</a>}<button type="button" className="federation-secondary" disabled={busy} onClick={()=>void block(p.actor_url)}>Block remote account</button></article>):<p className="federation-empty">Follow an account to start building your federated feed. Remote posts appear here after the account accepts your follow.</p>}</div>
