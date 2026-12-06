@@ -22,6 +22,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run Testagram automation unit and safety tests
+        run: python3 -m unittest discover -s tests -p '*_test.py' -v
       - name: Run Web Push VAPID and endpoint security tests
         run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Install dependencies
