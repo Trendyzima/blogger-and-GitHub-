@@ -172,6 +172,12 @@ jobs:
           fi
           [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]] || { echo "VAPID private key is present but public key is missing; no secrets changed."; exit 1; }
           [[ -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || { echo "VAPID public key is present but private key is missing; no secrets changed."; exit 1; }
+          # GitHub secret values may be pasted with CR/LF line endings. Normalize only
+          # transport whitespace; keep strict key lengths and cryptographic pair validation.
+          TESTAGRAM_VAPID_PUBLIC_KEY=$(printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | tr -d '\r\n')
+          TESTAGRAM_VAPID_PRIVATE_KEY=$(printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | tr -d '\r\n')
+          TESTAGRAM_VAPID_SUBJECT=$(printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          export TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY TESTAGRAM_VAPID_SUBJECT
           [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || { echo "VAPID public key has an invalid base64url P-256 format."; exit 1; }
           [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "VAPID private key has an invalid base64url P-256 format."; exit 1; }
           [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]] || { echo "VAPID subject must be a mailto: or HTTPS contact URI."; exit 1; }
