@@ -92,8 +92,11 @@ try {
   await desktop.locator(".profile-page").waitFor({ timeout: 10000 });
   await desktop.screenshot({ path: path.join(out, "desktop-profile-navigation.png"), fullPage: true });
 
+  // Return from profile navigation to the feed before using its feed-only composer entry point.
+  await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await desktop.locator(".composer-button").waitFor({ state: "visible", timeout: 10000 });
   // Composer acceptance: accessible dialog, readable controls, type switching and character feedback.
-  await desktop.locator(".composer-button").first().click();
+  await desktop.locator(".composer-button").click();
   const composer = desktop.getByRole("dialog", { name: /Create a post/i });
   await composer.waitFor({ timeout: 10000 });
   const focusCycle = await composer.evaluate(el => {
