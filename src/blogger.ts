@@ -53,7 +53,7 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  return !blockedLabel&&!blockedText;
 }
 async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string):Promise<{posts:SocialPost[];total:number}>{
- const response=await fetch(apiBase.replace(/\\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+ const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json","cache-control":"no-cache"},cache:"no-store"});
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
