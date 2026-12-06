@@ -300,7 +300,13 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   if (!account || !account.enabled || account.is_private) throw new Error("Enable federation on a public profile first");
   const owner = await env.DB.prepare("SELECT blog_id,blogger_post_id,post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey, user.id).first<any>();
   if (!owner) throw new Error("Only a Blogger post owned by your account can be federated");
+  const existing = await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string}>();
+  if (existing) return { published:false, alreadyPublished:true, objectId:existing.object_id };
   const token = await services.accessToken(user.id);
+  const blogResponse = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}?view=ADMIN`, { headers:{authorization:"Bearer "+token}, signal:AbortSignal.timeout(10000) });
+  if (!blogResponse.ok) throw new Error("Blogger could not verify the connected blog visibility");
+  const blog = await blogResponse.json() as any;
+  if (blog.isPrivate === true) throw new Error("Private Blogger blogs cannot be federated publicly");
   const response = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}/posts/${encodeURIComponent(owner.blogger_post_id)}?fetchBody=true`, {
     headers: { authorization: "Bearer " + token }, signal: AbortSignal.timeout(10000)
   });
@@ -322,8 +328,9 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
     } catch { return []; }
   });
   const activity = buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }) as any;
-  await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
+  const stored = await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
     VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(note)).run();
+  if (Number(stored.meta?.changes||0)!==1) return { published:false, alreadyPublished:true, objectId:note.id };
   await deliverToFollowers(env, user.id, activity);
   return { published: true, objectId: note.id, recipientsQueued: true, mediaStorage: "blogger" };
 }
@@ -415,6 +422,45 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (!body.postKey || body.postKey.length > 2048) return json({ error:"postKey is required" },400);
     try { return json(await publishLocalPost(env,user,body.postKey,services),201); }
     catch (error) { return json({ error:error instanceof Error?error.message:"Unable to federate post" },409); }
+  }
+  if (path === "/api/federation/follow-requests" && request.method === "GET") {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const rows = await env.DB.prepare(`SELECT f.remote_actor_url,f.created_at,a.display_name,a.preferred_username,a.domain,a.avatar_url
+      FROM federation_follows f JOIN federation_remote_actors a ON a.actor_url=f.remote_actor_url
+      WHERE f.local_user_id=? AND f.direction='inbound' AND f.status='pending' ORDER BY f.created_at DESC LIMIT 100`).bind(user.id).all<any>();
+    return json({ requests:rows.results||[] });
+  }
+  if (path === "/api/federation/follow-requests/respond" && request.method === "POST") {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const body = await request.json() as { actorUrl?:string; decision?:string };
+    if (!body.actorUrl || !["accept","reject"].includes(body.decision||"")) return json({ error:"actorUrl and an accept/reject decision are required" },400);
+    const account = await localAccount(env,user.id);
+    if (!account?.enabled) return json({ error:"Enable federation first" },409);
+    const pending = await env.DB.prepare("SELECT inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound' AND status='pending'").bind(user.id,body.actorUrl).first<{inbox_url:string}>();
+    if (!pending) return json({ error:"Pending follow request not found" },404);
+    const followRow = await env.DB.prepare("SELECT payload_json FROM federation_activities WHERE actor_url=? AND activity_type='Follow' AND object_id=? ORDER BY received_at DESC LIMIT 1").bind(body.actorUrl,account.actor_url).first<{payload_json:string}>();
+    if (!followRow) return json({ error:"Original signed Follow activity is unavailable" },409);
+    const original = JSON.parse(followRow.payload_json);
+    const activity = { "@context":"https://www.w3.org/ns/activitystreams",
+      id:origin(env)+"/ap/activities/"+id(body.decision==="accept"?"accept":"reject"),
+      type:body.decision==="accept"?"Accept":"Reject",actor:account.actor_url,object:original };
+    await enqueue(env,user.id,activity,pending.inbox_url);
+    await env.DB.prepare("UPDATE federation_follows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'").bind(body.decision==="accept"?"accepted":"rejected",user.id,body.actorUrl).run();
+    return json({ decision:body.decision,queued:true });
+  }
+  if (path === "/api/federation/unpublish" && request.method === "POST") {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const body = await request.json() as { postKey?:string };
+    if (!body.postKey) return json({ error:"postKey is required" },400);
+    const account = await localAccount(env,user.id);
+    if (!account?.enabled) return json({ error:"Enable federation first" },409);
+    const item = await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,body.postKey).first<{object_id:string}>();
+    if (!item) return json({ error:"This post has not been federated" },404);
+    const activity = { "@context":"https://www.w3.org/ns/activitystreams",id:origin(env)+"/ap/activities/"+id("delete"),
+      type:"Delete",actor:account.actor_url,object:item.object_id,to:[PUBLIC] };
+    await deliverToFollowers(env,user.id,activity);
+    await env.DB.prepare("DELETE FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,body.postKey).run();
+    return json({ deleted:true,deliveryQueued:true });
   }
   if (path === "/api/federation/block" && (request.method === "POST" || request.method === "DELETE")) {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
