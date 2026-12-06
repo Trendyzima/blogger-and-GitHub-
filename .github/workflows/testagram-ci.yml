@@ -54,6 +54,8 @@ jobs:
           set -euo pipefail
           sed -i 's/REPLACE-WITH-D1-DATABASE-ID/00000000000000000000000000000000/' wrangler.toml
           npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
+      - name: Check bounded public-feed benchmark syntax
+        run: node --check tool/benchmark_public_feed.mjs
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Test bounded ActivityPub inbox request bodies
@@ -129,7 +131,7 @@ jobs:
           missing_indexes = sorted(required_indexes - existing_indexes)
           if missing_indexes:
               raise SystemExit("Missing high-volume query indexes: " + ", ".join(missing_indexes))
-          reaction_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT post_key,COUNT(*) FROM reactions WHERE reaction='like' AND post_key IN ('qa-a','qa-b') GROUP BY post_key"))
+          reaction_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT post_key,COUNT(*) FROM reactions WHERE reaction='like' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key", ('["qa-a","qa-b"]',)))
           if "idx_reactions_post" not in reaction_plan:
               raise SystemExit("Batched reaction counts must use idx_reactions_post.")
           reply_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT object_id FROM federation_objects WHERE in_reply_to='qa-post' AND deleted=0 AND visibility='public' ORDER BY published_at DESC LIMIT 100"))

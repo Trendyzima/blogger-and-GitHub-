@@ -39,6 +39,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
 
     def test_engagement_reads_are_batched_and_indexed(self):
         self.assertIn('p==="/api/feed/engagement"', self.worker)
+        self.assertIn("json_each(?)", self.worker)
         self.assertIn("setReactionState(d.reactions||{})", self.frontend)
         self.assertIn("setRepostState(d.reposts||{})", self.frontend)
         self.assertIn("setPollState(d.polls||{})", self.frontend)
@@ -69,19 +70,20 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
             [("qa-user", "post-a", "like"), ("other-user", "post-a", "like")],
         )
         db.execute("INSERT INTO reposts(user_id,post_key) VALUES(?,?)", ("qa-user", "post-a"))
-        marks = "?,?"
+        keys = ["post-a", "post-b"]
         sql = (
+            "WITH requested(post_key) AS (SELECT value FROM json_each(?)) "
             "SELECT 'like' AS kind,post_key,COUNT(*) AS count,0 AS mine FROM reactions "
-            "WHERE reaction='like' AND post_key IN (" + marks + ") GROUP BY post_key "
+            "WHERE reaction='like' AND post_key IN (SELECT post_key FROM requested) GROUP BY post_key "
             "UNION ALL SELECT 'repost' AS kind,post_key,COUNT(*) AS count,0 AS mine FROM reposts "
-            "WHERE post_key IN (" + marks + ") GROUP BY post_key "
+            "WHERE post_key IN (SELECT post_key FROM requested) GROUP BY post_key "
             "UNION ALL SELECT 'liked' AS kind,post_key,0 AS count,1 AS mine FROM reactions "
-            "WHERE user_id=? AND post_key IN (" + marks + ") "
+            "WHERE user_id=? AND post_key IN (SELECT post_key FROM requested) "
             "UNION ALL SELECT 'reposted' AS kind,post_key,0 AS count,1 AS mine FROM reposts "
-            "WHERE user_id=? AND post_key IN (" + marks + ")"
+            "WHERE user_id=? AND post_key IN (SELECT post_key FROM requested)"
         )
-        args = ("post-a", "post-b", "post-a", "post-b", "qa-user",
-                "post-a", "post-b", "qa-user", "post-a", "post-b")
+        args = (json.dumps(keys), "qa-user", "qa-user")
+        self.assertEqual(sql.count("?"), 3, "The batched engagement query must stay below D1's 100 bind-parameter ceiling.")
         rows = db.execute(sql, args).fetchall()
         result = {(kind, post_key): (count, mine) for kind, post_key, count, mine in rows}
         self.assertEqual(result[("like", "post-a")], (2, 0))
