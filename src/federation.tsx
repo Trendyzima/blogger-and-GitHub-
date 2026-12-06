@@ -51,7 +51,8 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
    setMessage(result.alreadyPublished?"This Blogger post has already been shared.":"Your Blogger post was shared with your accepted Fediverse followers.");setPostKey("");
   }catch(e){setError(e instanceof Error?e.message:"Could not share this Blogger post")}
   finally{setBusy(false)}
- }n async function follow(){
+ }
+ async function follow(){
   const value=actorUrl.trim();if(!value)return;setBusy(true);setError("");setMessage("");
   try{await api<{pending:boolean;actor:{name?:string;preferredUsername?:string}}>("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:value})});setActorUrl("");setMessage("Follow request sent. It will appear in your following feed after the remote server accepts it.");await refresh()}
   catch(e){setError(e instanceof Error?e.message:"Could not follow that remote account")}
