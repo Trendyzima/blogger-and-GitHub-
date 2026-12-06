@@ -94,3 +94,15 @@ Testagram uses one server-owned notification pipeline for follows and follow req
 
 ## Continuous integration
 Pull requests targeting `main` and pushes to `main` run `.github/workflows/testagram-ci.yml`. The credential-free CI checks frontend and Worker TypeScript, builds the production frontend, and executes the D1 schema in SQLite. It does not deploy production resources.
+
+
+## GitHub Actions discovery and editorial automation
+
+The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required.
+
+- **Trending and hashtag discovery:** scheduled GitHub Actions analyze the existing public Blogger feed, create a static discovery snapshot, build the app and deploy it to GitHub Pages. The Trending and Hashtags screens display recent hashtags and rising topic terms.
+- **Editorial publishing:** scheduled GitHub Actions select only human-approved entries from `content/editorial/` and publish through the existing Blogger OAuth integration. The global and publishing-specific switches default OFF.
+- **Weekly intelligence:** produces a downloadable artifact from public post labels and title terms.
+- **Safety:** no direct D1/SQL/VPS access, no fake engagement, no member impersonation, Nairobi-local publishing windows, daily limits, content cooldowns and conservative duplicate reconciliation.
+
+See [Actions Rank integration and operations](docs/ACTIONS_RANK_INTEGRATION.md). To enable publishing, verify the existing Blogger OAuth secrets belong to the clearly identified Testagram Editorial account, approve content explicitly, then set `TESTAGRAM_AUTOMATION_ENABLED` and `TESTAGRAM_EDITORIAL_PUBLISHING_ENABLED` in repository Actions Variables. Both remain disabled otherwise.
