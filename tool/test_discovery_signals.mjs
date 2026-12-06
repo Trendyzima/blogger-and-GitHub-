@@ -52,6 +52,15 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
 }
 
 {
+  const base = [{ title: "Kenya community innovation", labels: ["Kenya"], published: ago(1) }];
+  const ordinary = rankDiscoverySignals(base, now);
+  const personalized = rankDiscoverySignals([{ ...base[0], personalized: true, source: "federation" }], now);
+  assert.equal(personalized.tags[0]?.count, ordinary.tags[0]?.count, "personalization must not inflate public volume");
+  assert.ok(personalized.tags[0]?.score > ordinary.tags[0]?.score, "followed-network posts receive a modest ranking boost");
+  assert.ok(personalized.topics.find((item) => item.term === "kenya")?.score > ordinary.topics.find((item) => item.term === "kenya")?.score);
+}
+
+{
   const result = rankDiscoverySignals(
     [{ title: "One quiet update", labels: [], published: ago(1) }],
     now,

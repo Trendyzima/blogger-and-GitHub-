@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
+import { bindStableActorIdentity, buildStableUndo } from "../worker/federation.ts";
+
+const federationOrigin = "https://api.flixnet.testagram.site";
+const stableActorUrl = federationOrigin + "/ap/actors/user_immutable_123";
+const legacyActorUrl = federationOrigin + "/@trendy";
+
+test("published Create uses the immutable Testagram actor everywhere", () => {
+  const note = buildNote({
+    origin: federationOrigin,
+    username: "trendy",
+    postId: "blog-1-post-1",
+    content: "<p>Testagram post</p>",
+    published: "2026-12-06T10:00:00.000Z",
+    canonicalUrl: "https://example.blogspot.com/2026/12/post.html"
+  });
+  const create = bindStableActorIdentity(
+    buildCreate({ origin: federationOrigin, username: "trendy", activityId: "create-1", note }),
+    stableActorUrl
+  );
+
+  assert.equal(create.actor, stableActorUrl);
+  assert.equal(create.object.attributedTo, stableActorUrl);
+  assert.deepEqual(create.cc, [stableActorUrl + "/followers"]);
+  assert.deepEqual(create.object.cc, [stableActorUrl + "/followers"]);
+  assert.deepEqual(create.to, [ "https://www.w3.org/ns/activitystreams#Public" ]);
+});
+
+test("outbound Follow uses the immutable Testagram actor", () => {
+  const follow = bindStableActorIdentity(
+    buildFollow({
+      origin: federationOrigin,
+      username: "trendy",
+      activityId: "follow-1",
+      targetActor: "https://mastodon.example/users/alice"
+    }),
+    stableActorUrl
+  );
+  assert.equal(follow.actor, stableActorUrl);
+  assert.equal(follow.object, "https://mastodon.example/users/alice");
+});
+
+test("Undo preserves the exact actor identity used by the original activity", () => {
+  const stableFollow = {
+    id: federationOrigin + "/ap/activities/follow-2",
+    type: "Follow",
+    actor: stableActorUrl,
+    object: "https://mastodon.example/users/alice"
+  };
+  const undo = buildStableUndo({
+    federationOrigin, stableActorUrl, username: "trendy",
+    activityId: "undo-2", originalActivity: stableFollow
+  });
+  assert.equal(undo.actor, stableActorUrl);
+  assert.equal(undo.object, stableFollow);
+
+  const legacyFollow = { ...stableFollow, actor: legacyActorUrl };
+  const legacyUndo = buildStableUndo({
+    federationOrigin, stableActorUrl, username: "trendy",
+    activityId: "undo-legacy", originalActivity: legacyFollow
+  });
+  assert.equal(legacyUndo.actor, legacyActorUrl);
+
+  assert.throws(() => buildStableUndo({
+    federationOrigin, stableActorUrl, username: "trendy",
+    activityId: "undo-forged",
+    originalActivity: { ...stableFollow, actor: "https://evil.example/actors/mallory" }
+  }), /owned by this Testagram account/);
+});

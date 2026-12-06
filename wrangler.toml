@@ -2,10 +2,15 @@ name = "flixnet-api"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
-routes = [{ pattern = "api.flixnet.testagram.site", custom_domain = true }]
+routes = [
+  { pattern = "api.flixnet.testagram.site", custom_domain = true },
+  { pattern = "testagram.site/.well-known/webfinger*", zone_name = "testagram.site" },
+  { pattern = "www.testagram.site/.well-known/webfinger*", zone_name = "testagram.site" }
+]
 
 [vars]
 APP_ORIGIN = "https://testagram.site"
+FEDERATION_ORIGIN = "https://api.flixnet.testagram.site"
 APP_BASE_PATH = "/"
 GOOGLE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/google/callback"
 SESSION_TTL_SECONDS = "604800"

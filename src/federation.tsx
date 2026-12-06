@@ -1,0 +1,119 @@
+import React from "react";
+import "./federation.css";
+
+const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
+type FederationSettings = { enabled:boolean; acceptFollowRequests:boolean; actorUrl:string|null; mediaStorage:string; metadataStorage:string };
+type FollowRequest = { remote_actor_url:string; display_name:string; preferred_username:string; domain:string; avatar_url:string|null; created_at:string };
+type PublishedPost = { post_key:string; object_id:string; canonical_url:string; published_at:string };
+type RemotePost = { object_id:string; actor_url:string; content_text:string; canonical_url:string|null; published_at:string; in_reply_to:string|null; likes:number; liked?:number; boosted?:number; kind?:string; boosted_by?:string; boost_activity_id?:string; boosted_at?:string; display_name:string; preferred_username:string; domain:string; attachments:Array<{type:string;mediaType:string;name:string;storage:string;importRequired:boolean}> };
+async function api<T>(path:string,init:RequestInit={}):Promise<T>{
+ const response=await fetch(API_BASE+path,{...init,credentials:"include",headers:{"content-type":"application/json",...(init.headers||{})}});
+ const data=await response.json().catch(()=>({error:"The server returned an unreadable response"}));
+ if(!response.ok)throw new Error(data.error||"Federation request failed");
+ return data as T;
+}
+function ago(value:string){const time=new Date(value).getTime();if(!Number.isFinite(time))return "Recently";const minutes=Math.max(1,Math.floor((Date.now()-time)/60000));return minutes<60?minutes+"m ago":minutes<1440?Math.floor(minutes/60)+"h ago":Math.floor(minutes/1440)+"d ago";}
+
+export function FederationPanel({signedIn}:{signedIn:boolean}){
+ const [settings,setSettings]=React.useState<FederationSettings|null>(null);
+ const [requests,setRequests]=React.useState<FollowRequest[]>([]);
+ const [posts,setPosts]=React.useState<RemotePost[]>([]);
+ const [publishedPosts,setPublishedPosts]=React.useState<PublishedPost[]>([]);
+ const [actorUrl,setActorUrl]=React.useState("");
+ const [postKey,setPostKey]=React.useState("");
+ const [busy,setBusy]=React.useState(false);
+ const [loading,setLoading]=React.useState(false);
+ const [message,setMessage]=React.useState("");
+ const [error,setError]=React.useState("");
+ const refresh=React.useCallback(async()=>{
+  if(!signedIn)return;
+  setLoading(true);setError("");
+  try{
+   const [s,r,f,p]=await Promise.all([
+    api<FederationSettings>("/api/federation/settings"),
+    api<{requests:FollowRequest[]}>("/api/federation/follow-requests"),
+    api<{posts:RemotePost[]}>("/api/federation/feed?limit=30"),
+    api<{posts:PublishedPost[]}>("/api/federation/published")
+   ]);
+   setSettings(s);setRequests(r.requests||[]);setPosts(f.posts||[]);setPublishedPosts(p.posts||[]);
+  }catch(e){setError(e instanceof Error?e.message:"Could not load Fediverse settings")}
+  finally{setLoading(false)}
+ },[signedIn]);
+ React.useEffect(()=>{void refresh()},[refresh]);
+ async function save(next:Partial<FederationSettings>){
+  if(!settings)return;setBusy(true);setError("");setMessage("");
+  try{
+   const updated=await api<FederationSettings>("/api/federation/settings",{method:"POST",body:JSON.stringify({enabled:next.enabled??settings.enabled,acceptFollowRequests:next.acceptFollowRequests??settings.acceptFollowRequests})});
+   setSettings(updated);setMessage(updated.enabled?"Fediverse sharing is enabled. Your existing posts were not automatically published.":"Fediverse sharing is disabled; revocation activities have been queued.");
+  }catch(e){setError(e instanceof Error?e.message:"Could not save federation settings")}
+  finally{setBusy(false)}
+ }
+ async function publish(){
+  const value=postKey.trim();if(!value)return;setBusy(true);setError("");setMessage("");
+  try{
+   const result=await api<{published:boolean;alreadyPublished?:boolean}>("/api/federation/publish",{method:"POST",body:JSON.stringify({postKey:value})});
+   setMessage(result.alreadyPublished?"This Blogger post has already been shared.":"Your Blogger post was shared with your accepted Fediverse followers.");setPostKey("");
+  }catch(e){setError(e instanceof Error?e.message:"Could not share this Blogger post")}
+  finally{setBusy(false)}
+ }
+ async function unpublish(postKey:string){
+  setBusy(true);setError("");setMessage("");
+  try{await api("/api/federation/unpublish",{method:"POST",body:JSON.stringify({postKey})});setPublishedPosts(v=>v.filter(p=>p.post_key!==postKey));setMessage("The post was withdrawn from your Fediverse outbox and Delete activities were queued for followers.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not withdraw the shared post")}
+  finally{setBusy(false)}
+ }
+ async function rotateSigningKey(){
+  if(!window.confirm("Rotate your ActivityPub signing key? Your actor URL and followers stay the same. The previous public key remains available for 30 days while remote servers refresh."))return;
+  setBusy(true);setError("");setMessage("");
+  try{
+   const result=await api<{rotated:boolean;keyId:string;previousKeyAcceptedUntil:string;actorUpdateQueued:number}>("/api/federation/keys/rotate",{method:"POST"});
+   const until=new Date(result.previousKeyAcceptedUntil).toLocaleString();
+   setMessage("Signing key rotated. Your actor identity and followers are unchanged. Previous key remains accepted until "+until+". Actor updates queued for "+result.actorUpdateQueued+" followers.");
+  }catch(e){setError(e instanceof Error?e.message:"Could not rotate the ActivityPub signing key")}
+  finally{setBusy(false)}
+ }
+ async function follow(){
+  const value=actorUrl.trim();if(!value)return;setBusy(true);setError("");setMessage("");
+  try{await api<{pending:boolean;actor:{name?:string;preferredUsername?:string}}>("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:value})});setActorUrl("");setMessage("Follow request sent. It will appear in your following feed after the remote server accepts it.");await refresh()}
+  catch(e){setError(e instanceof Error?e.message:"Could not follow that remote account")}
+  finally{setBusy(false)}
+ }
+ async function decide(actor:string,decision:"accept"|"reject"){
+  setBusy(true);setError("");
+  try{await api("/api/federation/follow-requests/respond",{method:"POST",body:JSON.stringify({actorUrl:actor,decision})});setRequests(v=>v.filter(x=>x.remote_actor_url!==actor));setMessage(decision==="accept"?"Remote follow accepted.":"Remote follow declined.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not update follow request")}
+  finally{setBusy(false)}
+ }
+ async function interact(objectId:string,type:"Like"|"Announce",active:boolean){
+  setBusy(true);setError("");setMessage("");
+  try{await api("/api/federation/interactions",{method:active?"DELETE":"POST",body:JSON.stringify({objectId,type})});setPosts(v=>v.map(p=>p.object_id===objectId?{...p,...(type==="Like"?{liked:active?0:1,likes:Math.max(0,Number(p.likes||0)+(active?-1:1))}:{boosted:active?0:1})}:p));}
+  catch(e){setError(e instanceof Error?e.message:"Could not update federated interaction")}
+  finally{setBusy(false)}
+ }
+ async function block(actor:string){
+  setBusy(true);setError("");
+  try{await api("/api/federation/block",{method:"POST",body:JSON.stringify({actorUrl:actor})});setPosts(v=>v.filter(x=>x.actor_url!==actor&&x.boosted_by!==actor));setMessage("Remote account blocked and removed from your followed feed.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not block remote account")}
+  finally{setBusy(false)}
+ }
+ if(!signedIn)return <div className="federation-panel"><h3>Fediverse connection</h3><p>Sign in to connect Testagram with Mastodon, Misskey and other ActivityPub platforms.</p></div>;
+ return <section className="federation-panel">
+  <div className="federation-heading"><div><h3>Fediverse · ActivityPub</h3><p>Connect your Testagram identity to compatible social networks.</p></div><button type="button" onClick={()=>void refresh()} disabled={loading||busy}>{loading?"Refreshing…":"Refresh"}</button></div>
+  {error&&<p className="federation-error" role="alert">{error}</p>}{message&&<p className="federation-message" role="status">{message}</p>}
+  {settings&&<>
+   <label className="federation-toggle"><input type="checkbox" checked={settings.enabled} disabled={busy} onChange={e=>void save({enabled:e.target.checked})}/><span><b>Enable my federated identity</b><small>Let people discover and follow your public Testagram profile from Mastodon and other ActivityPub servers.</small></span></label>
+   <label className="federation-toggle"><input type="checkbox" checked={settings.acceptFollowRequests} disabled={busy||!settings.enabled} onChange={e=>void save({acceptFollowRequests:e.target.checked})}/><span><b>Automatically accept follow requests</b><small>Turn this off to review incoming remote follow requests individually.</small></span></label>
+   {settings.actorUrl&&<div className="federation-actor"><small>Your stable ActivityPub identity</small><code>{settings.actorUrl}</code><button type="button" onClick={()=>{void navigator.clipboard?.writeText(settings.actorUrl||"").then(()=>setMessage("Actor URL copied."))}}>Copy actor URL</button><small>Stable actor identifier. Share your WebFinger handle as username@testagram.site.</small></div>}
+   {settings.enabled&&<div className="federation-key-rotation"><div><b>Signing key security</b><small>Rotate after a suspected key exposure. Your actor URL and follower relationships remain unchanged; remote servers receive an Update and can verify the previous key during a 30-day overlap.</small></div><button type="button" disabled={busy} onClick={()=>void rotateSigningKey()}>Rotate signing key</button></div>}
+   <div className="federation-storage"><span>Media binaries: <b>Blogger</b></span><span>Federation metadata: <b>Cloudflare D1</b></span><small>Remote media remains a reference until explicitly imported through Blogger. Testagram does not copy remote media into a competing storage system.</small></div>
+   {!settings.enabled&&<p className="federation-note">Federation is off by default. Enabling it does not publish your existing Blogger posts. You choose which posts to share.</p>}
+  </>}
+  {settings?.enabled&&<>
+   <div className="federation-publish-form"><h4>Share one of your Blogger posts</h4><form onSubmit={e=>{e.preventDefault();void publish()}}><input type="url" value={postKey} onChange={e=>setPostKey(e.target.value)} placeholder="Paste your published Blogger post URL" required/><button type="submit" disabled={busy||!postKey.trim()}>Share publicly</button></form><small>Only a live post owned by your connected Blogger account can be shared. Existing posts are never exported automatically. Images remain hosted by Blogger.</small></div>
+   <div className="federation-published"><h4>Your shared Blogger posts</h4>{publishedPosts.length?publishedPosts.map(p=><article key={p.post_key}><a href={p.canonical_url} target="_blank" rel="noreferrer">Open published post ↗</a><small>Shared {ago(p.published_at)}</small><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void unpublish(p.post_key)}>Withdraw from Fediverse</button></article>):<p className="federation-empty">You have not shared any Blogger posts yet.</p>}</div>
+   <div className="federation-follow-form"><h4>Follow a remote account</h4><form onSubmit={e=>{e.preventDefault();void follow()}}><input type="text" value={actorUrl} onChange={e=>setActorUrl(e.target.value)} placeholder="@username@mastodon.social or profile URL" required/><button type="submit" disabled={busy||!actorUrl.trim()}>Follow</button></form><small>Paste an actor profile URL. The remote server controls whether your request is accepted.</small></div>
+   <div className="federation-follow-requests"><h4>Incoming follow requests <span>{requests.length}</span></h4>{requests.length?requests.map(r=><article key={r.remote_actor_url}><div><b>{r.display_name||r.preferred_username||"Remote member"}</b><small>@{r.preferred_username}@{r.domain}</small></div><button type="button" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"accept")}>Accept</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"reject")}>Decline</button></article>):<p className="federation-empty">No pending remote follow requests.</p>}</div>
+   <div className="federation-feed"><div className="federation-feed-heading"><h4>Following · Fediverse posts</h4><span>{posts.length} loaded</span></div>{posts.length?posts.map(p=><article className="federation-post" key={p.kind==="boost"?p.object_id+":"+(p.boost_activity_id||p.boosted_by||"boost"):p.object_id+":post"}>{p.kind==="boost"&&<small>Boosted by {p.boosted_by||"a followed account"} · {ago(p.boosted_at||p.published_at)}</small>}<div className="federation-post-byline"><b>{p.display_name||p.preferred_username}</b><small>@{p.preferred_username}@{p.domain} · {ago(p.published_at)}</small></div><p>{p.content_text||"Shared a federated post."}</p>{p.in_reply_to&&<small>Reply to a conversation</small>}{p.attachments?.length>0&&<small>{p.attachments.length} remote attachment(s) · import to Blogger before local hosting</small>}{p.canonical_url&&<a href={p.canonical_url} target="_blank" rel="noreferrer">Open original post ↗</a>}<div className="federation-post-actions"><button type="button" disabled={busy} aria-pressed={!!p.liked} onClick={()=>void interact(p.object_id,"Like",!!p.liked)}>{p.liked?"Liked":"Like"} · {p.likes||0}</button><button type="button" disabled={busy} aria-pressed={!!p.boosted} onClick={()=>void interact(p.object_id,"Announce",!!p.boosted)}>{p.boosted?"Boosted":"Boost"}</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void block(p.actor_url)}>Block remote account</button></div></article>):<p className="federation-empty">Follow an account to start building your federated feed. Remote posts appear here after the account accepts your follow.</p>}</div>
+  </>}
+ </section>;
+}

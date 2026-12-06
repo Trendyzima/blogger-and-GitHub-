@@ -1,0 +1,115 @@
+# Testagram ActivityPub runtime
+
+## Production ownership
+
+The only Testagram production runtime is this repository's Cloudflare Worker and D1 database. The `federation` repository is a pinned protocol library and conformance suite. `actions-rank` remains GitHub-Actions-only orchestration and contract validation.
+
+No VPS, independent federation service, second member database, or Cloudflare R2 media bucket is introduced.
+
+## Stable identity and discovery
+
+A member must explicitly enable federation. New accounts default to disabled. Private Testagram profiles cannot enable public federation.
+
+- WebFinger: `https://testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
+- WebFinger alias: `https://www.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
+- Actor: `https://api.flixnet.testagram.site/ap/actors/{immutable-user-id}`
+- Inbox: `{actor}/inbox`
+- Outbox: `{actor}/outbox`
+- Followers: `{actor}/followers`
+- Following: `{actor}/following`
+- Shared inbox: `https://api.flixnet.testagram.site/inbox`
+
+Actor IDs are based on the immutable Testagram user ID, not the mutable username. WebFinger resolves the current username to that stable actor. Each enabled account has an RSA keypair; the private key is encrypted with the existing Worker encryption root and is never returned by the API.
+
+## Implemented runtime routes
+
+- `GET /.well-known/webfinger`: public discovery of enabled, public profiles.
+- `GET /ap/actors/{id}`: ActivityPub actor document and public key.
+- `GET /ap/actors/{id}/followers` and `following`: remote relationship collections.
+- `GET /ap/actors/{id}/outbox`: local objects explicitly shared to the Fediverse.
+- `POST /inbox` and actor inbox: authenticated inbound ActivityPub activities.
+- `GET /api/federation/settings`, `POST /api/federation/settings`: member opt-in and follow-request preference.
+- `POST /api/federation/follow`, `DELETE /api/federation/follow`: remote follow and undo. Follow discovery accepts ActivityPub actor URLs, Mastodon-style profile URLs, `@user@domain`, and `acct:user@domain` through WebFinger.
+- `GET /api/federation/follow-requests`, `POST /api/federation/follow-requests/respond`: review inbound follow requests.
+- `POST /api/federation/block`, `DELETE /api/federation/block`: per-member remote actor blocks.
+- `POST /api/federation/publish`: explicitly share a member-owned, live Blogger post.
+- `POST /api/federation/unpublish`: queue remote Delete activities for an explicitly shared post.
+- `GET /api/federation/feed`: authenticated posts and boosts from remote actors the member follows.
+- `POST`/`DELETE /api/federation/interactions`: send or Undo a Like or Announce for an available post from an accepted followed account. Interaction state is per local member and remote object; delivery uses the durable outbox.
+
+The Settings screen exposes federation opt-in, follow-request preferences, remote follow, incoming request review, blocking, and a separate remote feed.
+
+## Activity and delivery behavior
+
+Inbound requests are bounded by payload size and rate limits. HTTP Signatures and body Digest are verified against a fetched actor key; the key must be owned by the signed actor. Activity IDs are deduplicated using the authenticated actor plus activity ID, preventing one remote server from pre-claiming another actor’s ID. If processing fails after the dedupe claim, the claim is released so a sender retry can be processed. Public Notes are accepted only from followed remote actors or when they reply to a local Blogger post. Remote HTML is sanitized and exposed as text to the initial feed API; it is not rendered as trusted markup. A reply to a local Blogger post generates a Testagram notification and is retained in the federation metadata store. The existing `/api/comments` read now merges visible local Blogger-thread comments with public, non-deleted ActivityPub replies keyed by the same canonical Blogger post URL. Remote comments retain their ActivityPub object ID and actor URL, are labelled as federated, and are filtered against the viewing member's remote-actor blocks and moderator hide decisions. Reports use the existing Testagram `/api/reports` and moderator review queue; resolving a report for a remote comment hides that object from Testagram conversations and the federated feed without pretending the remote server issued a Delete or erasing the object for other members. Local comments on an explicitly federated post are also published as ActivityPub Create/Note replies when the commenting member has federation enabled; delivery is queued to that member's accepted followers and remote participants discovered through a bounded recursive walk of the conversation thread (maximum depth 12 and 100 unique inboxes). Local comment creation remains successful if federation delivery cannot be queued.
+
+Outbound activities are signed using RSA-SHA256. Durable D1 delivery jobs are claimed atomically, recover abandoned `sending` rows after five minutes, retry with capped exponential backoff plus jitter, and eventually move to dead-letter state. A shared D1 per-domain budget limits each remote host to five delivery attempts per rolling minute across concurrent Worker cron invocations. A remote server outage does not block local Blogger publishing. Local Like and Announce interactions are stored idempotently and their removal queues an Undo of the original activity. Deleting a local comment removes its local row and queues a federated Delete for its corresponding reply object and its bounded remote reply subtree. Inbound Delete marks the remote object deleted, clears its remote likes and boosts, and queues Undo for local likes/boosts against that object. Blocking or unfollowing a remote actor also queues Undo for the member's outstanding interactions and removes the actor's posts and boosts from the member's feed. Disabling federation queues Undo for outstanding remote interactions before the account is revoked. Inbound Announce activities are retained only when sent by a followed actor and reference an existing, public, non-deleted remote object; Undo removes the corresponding boost from the feed.
+
+A local post is eligible only when:
+- the member has enabled federation;
+- the member profile is public;
+- the post is owned by that member in the existing Blogger post-owner ledger;
+- Blogger confirms the connected blog is not private;
+- Blogger confirms the post is LIVE and supplies its canonical HTTPS URL.
+
+Publishing is explicit and idempotent. Existing member posts are not automatically exported.
+
+When federation is disabled or a profile becomes private, the Worker stops new federation, queues Delete activities for previously shared objects, queues Undo activities for outbound follows, and allows only those revocation activities to drain.
+
+## Blogger-native comment reconciliation decision
+
+Testagram's `social_comments` rows remain the canonical local conversation records. The Blogger API v3 Comments resource supports listing, reading, approving, deleting and removing content, but its documented method matrix does not expose comment insertion. The legacy Blogger Data API documents comment creation only for the authenticated blog owner and explicitly does not support a custom author. Therefore, mirroring arbitrary Testagram member replies into Blogger would misattribute authorship and is not an acceptable synchronization strategy.
+
+The integration contract is:
+- never copy a Testagram member comment into Blogger under the blog owner's identity;
+- preserve the D1 comment ID and ActivityPub object ID as separate, stable identities;
+- a future Blogger-to-Testagram import may be read-only, must retain Blogger's native comment ID, author, status and timestamps, and must use a unique `(blog_id, post_id, comment_id)` mapping to prevent duplicates;
+- moderation or deletion in either system must not silently rewrite the other system's authorship or state.
+
+References: https://developers.google.com/blogger/docs/3.0/reference/comments and https://developers.google.com/blogger/docs/2.0/developers_guide_protocol.
+
+## Blogger-native comments: read-only import implemented
+
+The comments endpoint now reconciles published Blogger-native comments for a post when its connected Blogger owner is signed in. It uses the Blogger API v3 comments.list endpoint with status=live, author-level view, and bounded pagination (at most three pages of 100 comments per refresh). Responses are capped at 1 MiB per page and parsed as strict UTF-8. Refreshes are rate-limited to six per owner per minute, and each fetched page is committed to D1 as a batch.
+
+Imported comments live only in blogger_native_comments, keyed by a deterministic source ID and a unique (blog_id, blogger_post_id, blogger_comment_id) constraint. Repeated refreshes update the same row rather than duplicate it. A complete scan marks comments no longer returned by Blogger as unavailable; partial scans never infer deletion. Native author IDs, display names, profile URLs, timestamps and parent comment IDs are retained. HTML is reduced to plain text before it reaches the Testagram comment renderer.
+
+The existing social_comments table remains the authoritative Testagram-authored ledger; ActivityPub replies remain their own source. Blogger comments are never copied into either table, cannot be edited or deleted from Testagram, and are displayed with a Blogger source label. A signed-in Blogger owner refreshes the source; other viewers see the last reconciled cache. If upstream refresh fails, cached comments remain available and the local/federated conversation still loads.
+
+This is a read-only integration. Blogger's v3 API exposes comment list/get and moderation/deletion methods, but no insert method. Testagram therefore does not attempt to write member replies into Blogger.
+
+## Actor signing-key rotation
+
+The actor URL remains stable across key rotation. The rotate endpoint generates a fresh RSA-2048 key pair, encrypts the new private key with the existing account encryption service, moves the old public key into federation_actor_key_history, and switches outbound signing to the new key ID. Actor documents publish the current key plus up to nine unexpired retired public keys for a 30-day overlap so inbound signatures created before rotation can still be verified. Retired private keys are not retained. After switching keys, Testagram queues an ActivityPub Update containing the refreshed actor document to accepted followers so remote caches can refresh proactively. The endpoint requires an authenticated owner session and an enabled, public federation account, and is limited to two rotations per account/IP per hour. Google account recovery remains the authentication/recovery authority.
+
+## Federated public discovery
+
+A signed-in user can load up to 100 public federated posts into organic discovery. The Worker only admits root posts from actors followed by at least one Testagram member, within a 30-day window. It suppresses moderator-hidden and deleted objects, blocked actors for the current user, empty/oversized text, canonical-URL duplicates, and prolific actors beyond four candidate posts each and domains beyond twenty candidate posts each. Muted keywords are applied in the client before suggestions and result cards are shown. Hashtags are extracted from public text; the existing topic/phrase/place ranker analyzes that text alongside Blogger titles and labels. Posts from accounts the current user follows receive a modest 15% ranking-weight boost without inflating public counts. Unified search also returns matching federated public posts. The personalized home feed remains separate and unchanged.
+
+## Blogger binary-upload verification
+
+The live Blogger v3 discovery document was inspected at https://blogger.googleapis.com/$discovery/rest?version=v3. Its blogger.posts.insert method declares a Post JSON request and response, but does not declare supportsMediaUpload or a mediaUpload configuration. The generated Java client exposes generic inherited uploadType/uploadProtocol setters, but those generic methods are not proof that this specific Blogger method accepts binary media. The API Explorer and method reference document post insertion, not a standalone binary media upload. Therefore remote media import remains blocked pending a verified Blogger-supported binary upload endpoint or a real isolated test proving the upload produces a reusable Blogger-hosted URL. Do not send remote binaries to an assumed /upload endpoint or create hidden draft posts as a workaround.
+
+## Media storage contract
+
+Blogger remains the canonical media binary store. D1 stores metadata and references only.
+
+- Local Testagram media must first be uploaded through Blogger's native media workflow.
+- The existing `media_assets` registry stores owner, blog, Blogger URL, filename, MIME type, dimensions, duration and alt text.
+- The current registration and proxy implementation supports Blogger-hosted image formats (JPEG, PNG, GIF, WebP and AVIF). Do not assume video/audio upload support until the Blogger-hosted URL and delivery path are verified for those types.
+- Local federated Blogger posts include only image attachments whose URLs match Blogger media hosts.
+- Remote ActivityPub attachments are retained as remote-reference metadata and are not embedded or presented as Blogger-hosted media. A future import must upload to Blogger and verify the resulting Blogger URL before it can become a local media asset.
+- No media bytes are written to D1, GitHub, Cloudflare R2 or a VPS.
+
+## Security and release gates
+
+The current runtime rejects HTTP, URL credentials, private/reserved IP literals, nonstandard ports, unsafe hostnames, redirects and inbox hosts that differ from the remote actor host. Remote JSON responses and inbound ActivityPub request bodies are byte-limited while streaming; oversized streams are cancelled before full buffering, invalid or mismatched Content-Length values are rejected, and JSON uses fatal UTF-8 decoding. Inbox rate limiting runs before body consumption. This reduces memory-exhaustion and SSRF exposure but does not provide DNS-resolution pinning against a malicious public hostname that changes its DNS answer. Production-wide federation should remain opt-in and limited until Cloudflare egress behavior and DNS-rebinding defenses have been independently tested.
+
+Additional work before broad release:
+- add moderator restore and richer per-reply author controls; remote reply reporting and resolved-report hiding now use the existing Testagram moderation queue;
+- key rotation and account recovery;
+- DNS-rebinding/egress security review and interoperability testing against live Mastodon/Misskey instances;
+- remote-media import to Blogger, including supported video/audio formats and verified Blogger delivery;
+- integration tests using a real Cloudflare D1 preview and Worker staging deployment.
+
+The GitHub PR build does not deploy the Worker or change production routes. Deployment occurs only through the authoritative repository's existing main-branch Worker deployment workflow after merge.

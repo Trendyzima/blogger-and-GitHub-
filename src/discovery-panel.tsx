@@ -20,7 +20,7 @@ export function DiscoveryInsights({
           <span className="eyebrow">TRENDING DISCOVERY</span>
           <h3>What the community is discussing</h3>
           <p>
-            Suggestions use public post titles and Blogger labels already loaded in Testagram.
+            Suggestions combine public Blogger posts with moderated public Fediverse posts already known to Testagram.
             Topic momentum compares the latest three days with the previous eleven.
           </p>
         </div>
@@ -69,7 +69,7 @@ export function DiscoveryInsights({
         </div>
       </div>
       <footer className="discovery-footer">
-        Analyzed {posts.length} loaded posts. Place signals come only from public titles and labels—not GPS or private profile locations. Personalized feed ranking and member preferences stay in Testagram&apos;s existing Worker.
+        Analyzed {posts.length} public posts. Followed-network posts receive a modest relevance boost; blocked actors, duplicates and moderator-hidden posts are excluded upstream. Place signals come only from public text and labels—not GPS or private profile locations. Personalized feed ranking and member preferences stay in Testagram&apos;s existing Worker.
       </footer>
     </section>
   );

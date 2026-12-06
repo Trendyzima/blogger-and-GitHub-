@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { federationDeliveryDomain, federationRetryDelaySeconds } from "../worker/federation.ts";
+
+test("delivery retries use capped exponential backoff with bounded jitter", () => {
+  assert.equal(federationRetryDelaySeconds(1, () => 0), 30);
+  assert.equal(federationRetryDelaySeconds(1, () => 1), 36);
+  assert.equal(federationRetryDelaySeconds(2, () => 0), 60);
+  assert.equal(federationRetryDelaySeconds(2, () => 1), 72);
+  assert.equal(federationRetryDelaySeconds(100, () => 1), 21600);
+  assert.ok(federationRetryDelaySeconds(3, () => 0.5) >= 120);
+  assert.ok(federationRetryDelaySeconds(3, () => 0.5) <= 144);
+});
+
+test("delivery throttling keys are normalized remote hostnames", () => {
+  assert.equal(federationDeliveryDomain("https://Mastodon.Example/inbox"), "mastodon.example");
+  assert.equal(federationDeliveryDomain("https://social.example:443/inbox"), "social.example");
+  assert.throws(() => federationDeliveryDomain("http://mastodon.example/inbox"), /Unsafe|HTTPS/);
+  assert.throws(() => federationDeliveryDomain("https://127.0.0.1/inbox"), /reserved|Private/i);
+  assert.throws(() => federationDeliveryDomain("https://mastodon.example:8443/inbox"), /port/i);
+});
