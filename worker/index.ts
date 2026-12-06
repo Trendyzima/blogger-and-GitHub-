@@ -16,7 +16,7 @@ const publicFeedRefreshes=new Map<string,Promise<Response>>();
 async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,upstreamUrl:string):Promise<Response>{
  const key=freshKey.url,existing=publicFeedRefreshes.get(key);if(existing)return existing;
  const task=(async()=>{
-  const upstream=await fetch(upstreamUrl,{headers:{accept:"application/json"},redirect:"follow",signal:AbortSignal.timeout(8000)});
+  const upstream=await fetch(upstreamUrl,{headers:{accept:"application/json"},redirect:"follow",signal:AbortSignal.timeout(8000),cf:{cacheTtl:60,cacheEverything:true}});
   if(!upstream.ok)throw Error("Blogger public feed returned HTTP "+upstream.status);
   const body=await upstream.text();if(body.length>8*1024*1024)throw Error("Blogger public feed exceeded the response size limit");
   const parsed=JSON.parse(body) as {feed?:unknown};if(!parsed||typeof parsed!=="object"||!("feed" in parsed))throw Error("Blogger returned an invalid public feed");
