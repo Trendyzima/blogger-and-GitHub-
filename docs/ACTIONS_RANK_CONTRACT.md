@@ -2,26 +2,27 @@
 
 ## Purpose
 
-Actions Rank is the name for Testagram's scheduled automation and discovery intelligence. It is not a standalone service. All runtime implementation is fused into `Trendyzima/blogger-and-GitHub-`.
+Actions Rank is Testagram's scheduled automation and discovery initiative. Runtime is fused into the authoritative application repository, `Trendyzima/blogger-and-GitHub-`. This companion repository exists only for its integration contract, contributor documentation, and a CI guard that prevents a second runtime from appearing.
 
 ## Component boundaries
 
 | Component | Owns | Must not do |
 |---|---|---|
-| Testagram frontend | Discovery signals over posts already loaded in the client | Fetch a second feed or expose private data |
+| Testagram frontend | Discovery signals over public posts already loaded in the client | Fetch a second feed or expose private data |
 | Existing Worker | Authenticated social APIs and personalized feed ranking | Delegate member-specific ranking to scheduled jobs |
 | Blogger | Canonical public posts and media | Become a source for synthetic member activity |
-| GitHub Actions | Scheduled editorial execution, read-only health, weekly report, CI | Run a VPS, access D1/PostgreSQL, or create a new API |
-| `actions-rank` repository | Integration contract and contributor pointer | Host duplicate production workflows or credentials |
+| GitHub Actions in Testagram repo | Scheduled editorial execution, read-only health, weekly report, CI | Run a VPS, access D1/PostgreSQL, or create a new API |
+| This `actions-rank` repository | Integration contract, contributor pointer, contract CI | Host a production frontend, Worker, API, database, publisher, or deployment |
 
 ## Discovery signal contract
 
 - Hashtags are derived from Blogger labels on the currently loaded posts.
-- Topic terms are derived from unique words in post titles, with stop words and numeric-only terms excluded.
-- Hashtag ranking weights recency rather than raw volume alone.
-- Topic momentum compares posts from the last three days with the preceding eleven days.
+- Topics use English/Swahili-aware stop-word filtering and title phrase extraction.
+- Momentum compares the latest three days with the preceding eleven days.
+- Public place trends are derived only from place names explicitly present in public post titles or Blogger labels. They never use GPS, member profile locations, or inferred user location.
 - No likes, views, comments, reposts, or other engagement counters are fabricated or used as substitutes for missing data.
-- All suggestions link back into existing hashtag filtering or unified search.
+- All suggestions route into existing hashtag filtering or unified search.
+- Personalized feed ranking remains in the existing Testagram Worker and continues to honor member-specific relationships and preferences.
 
 ## Editorial safety contract
 
@@ -38,4 +39,6 @@ Actions Rank is the name for Testagram's scheduled automation and discovery inte
 
 - `Trendyzima/blogger-and-GitHub-` is the only repository authorized to deploy `testagram.site` and `www.testagram.site`.
 - Runtime changes are reviewed and verified there through automation tests, frontend/Worker CI, build, and deployment checks.
-- `actions-rank` remains documentation-only. It must never acquire a second publisher, API, database, or production deployment.
+- The machine-readable companion contract is maintained in [actions-rank/integration-contract.json](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json).
+- The companion repository's CI checks ownership and rejects application/Worker/API/database/deployment runtime files.
+- This repository remains documentation-and-CI-only. It must never acquire a second publisher, API, database, or production deployment.
