@@ -19,7 +19,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         )
         if not match:
             raise AssertionError("Could not extract the exact federation discovery SQL from worker/federation.ts")
-        cls.query = match.group(1)
+        cls.query_sql_text = match.group(1)
 
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
@@ -71,12 +71,8 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
             (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to),
         )
 
-    def query(self, limit=100):
-        return self.db.execute(self.query_sql, ("member-1", "member-1", limit)).fetchall()
-
-    @property
-    def query_sql(self):
-        return type(self).query
+    def run_query(self, limit=100):
+        return self.db.execute(self.query_sql_text, ("member-1", "member-1", limit)).fetchall()
 
     def test_only_public_recent_root_posts_from_trusted_enabled_actors_are_returned(self):
         good = self.add_actor("good", "good.example", personalized=True)
@@ -101,7 +97,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.add_post("stale-post", stale, published=(self.now - timedelta(days=31)).isoformat())
         self.add_post("disabled-post", disabled)
 
-        rows = self.query()
+        rows = self.run_query()
         ids = {row["id"] for row in rows}
         self.assertIn("good-post", ids)
         self.assertNotIn("untrusted-post", ids)
@@ -153,7 +149,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
                 f"limited-{index}", actor,
                 published=(self.now - timedelta(minutes=index)).isoformat(),
             )
-        self.assertEqual(len(self.query(limit=2)), 2)
+        self.assertEqual(len(self.run_query(limit=2)), 2)
 
 
 if __name__ == "__main__":
