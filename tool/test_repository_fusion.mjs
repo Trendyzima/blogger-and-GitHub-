@@ -21,7 +21,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   assert.equal(contract.source_repository, "Trendyzima/blogger-and-GitHub-");
   assert.equal(contract.source_branch, "main");
-  assert.equal(contract.companion_role, "documentation-and-ci");
+  assert.equal(contract.companion_role, "cross-repository-contract-and-ci");
   assert.equal(contract.runtime_owned_by_source, true);
   for (const prohibited of [
     "worker runtime",
