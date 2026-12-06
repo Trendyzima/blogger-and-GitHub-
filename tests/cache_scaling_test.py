@@ -42,7 +42,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("draftSelectedImages", self.frontend)
         self.assertIn("uniqueImageUrls.length>10", self.frontend)
         self.assertIn("uniqueImageUrls.map(url=>", self.frontend)
-        self.assertIn('mimeType:mediaAssets.find(asset=>asset.media_url===imageUrl)?.mime_type', self.frontend)
+        self.assertIn('mimeType:asset?.mime_type||"image/jpeg"', self.frontend)
         self.assertIn('asset?.alt_text||""', self.frontend)
 
     def test_frontend_uses_bounded_edge_feed_pages(self):
