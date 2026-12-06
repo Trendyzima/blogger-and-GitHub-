@@ -49,7 +49,7 @@ const PLACES: Array<{ place: string; region: string; aliases: string[] }> = [
   { place: "Kenya", region: "East Africa", aliases: ["kenya"] },
   { place: "Kampala", region: "Uganda", aliases: ["kampala"] },
   { place: "Uganda", region: "East Africa", aliases: ["uganda"] },
-  { place: "Dar es Salaam", region: "Tanzania", aliases: ["dar es salaam", "dar"] },
+  { place: "Dar es Salaam", region: "Tanzania", aliases: ["dar es salaam"] },
   { place: "Arusha", region: "Tanzania", aliases: ["arusha"] },
   { place: "Dodoma", region: "Tanzania", aliases: ["dodoma"] },
   { place: "Tanzania", region: "East Africa", aliases: ["tanzania"] },
