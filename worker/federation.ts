@@ -51,7 +51,7 @@ const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.flixnet.testagram.site";
   return new URL(requireHttpsUrl(value, "federation origin")).origin;
 };
-const actorUrl = (env: FederationEnv, username: string) => origin(env) + "/@" + encodeURIComponent(username);
+const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 const pem = (bytes: ArrayBuffer, label: string) => {
   const raw = btoa(String.fromCharCode(...new Uint8Array(bytes)));
   return `-----BEGIN ${label}-----\n${raw.match(/.{1,64}/g)?.join("\n") || raw}\n-----END ${label}-----`;
@@ -153,6 +153,10 @@ async function localProfile(env: FederationEnv, username: string): Promise<Local
     LEFT JOIN federation_accounts f ON f.user_id=u.id
     WHERE lower(p.username)=lower(?) LIMIT 1`).bind(username).first<LocalProfile>();
 }
+async function localProfileById(env: FederationEnv, userId: string): Promise<LocalProfile | null> {
+  const sql = "SELECT u.id AS user_id,p.username,u.display_name,p.bio,COALESCE(c.is_private,0) AS is_private,COALESCE(f.enabled,0) AS enabled,COALESCE(f.actor_url,'') AS actor_url,COALESCE(f.public_key_pem,'') AS public_key_pem,COALESCE(f.private_key_encrypted,'') AS private_key_encrypted,COALESCE(f.key_id,'') AS key_id,COALESCE(f.accept_follow_requests,1) AS accept_follow_requests FROM users u JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN federation_accounts f ON f.user_id=u.id WHERE u.id=? LIMIT 1";
+  return env.DB.prepare(sql).bind(userId).first<LocalProfile>();
+}
 async function localAccount(env: FederationEnv, userId: string) {
   return env.DB.prepare(`SELECT f.*,p.username,p.bio,u.display_name,COALESCE(c.is_private,0) AS is_private
     FROM federation_accounts f JOIN social_profiles p ON p.user_id=f.user_id
@@ -193,7 +197,7 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
     const pair = await crypto.subtle.generateKey({ name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256" }, true, ["sign","verify"]);
     const publicKeyPem = pem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY");
     const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8", pair.privateKey), "PRIVATE KEY");
-    const actor = actorUrl(env, profile.username);
+    const actor = actorUrl(env, userId);
     await env.DB.prepare(`INSERT INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id)
       VALUES(?,1,?,?,?,?)`).bind(userId, actor, publicKeyPem, await services.encrypt(privateKeyPem), actor + "#main-key").run();
   } else if (existing) {
@@ -239,8 +243,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   if (Number(inserted.meta?.changes || 0) !== 1) return json({ received: true, duplicate: true }, 202);
   if (activity.type === "Follow") {
     const target = String(activity.object || "");
-    const username = decodeURIComponent(new URL(target).pathname.replace(/^\/@/, ""));
-    const local = await localProfile(env, username);
+    const localAccountRow = await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(target).first<{user_id:string}>();
+    const local = localAccountRow ? await localProfileById(env,localAccountRow.user_id) : null;
     if (!local || !local.enabled || local.actor_url !== target) return json({ received: true, ignored: true }, 202);
     const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(local.user_id, verified.actor.id).first();
     if (blocked) return json({ received: true, ignored: true }, 202);
@@ -346,9 +350,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ subject: `acct:${profile.username}@testagram.site`, aliases: [profile.actor_url],
       links: [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }] }, 200, "application/jrd+json");
   }
-  const actorMatch = /^\/@([A-Za-z0-9_][A-Za-z0-9_.-]{1,63})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
+  const actorMatch = /^\\/ap\\/actors\\/([A-Za-z0-9_-]{8,128})(?:\\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
-    const profile = await localProfile(env, actorMatch[1]);
+    const profile = await localProfileById(env, actorMatch[1]);
     if (!profile || !profile.enabled || profile.is_private) return json({ error: "Actor not found" }, 404);
     const actor = await actorDocument(env, profile);
     const collection = actorMatch[2];
@@ -365,7 +369,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ "@context":"https://www.w3.org/ns/activitystreams", id:profile.actor_url+"/outbox", type:"OrderedCollection",
       totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, 200, ACTIVITY_JSON);
   }
-  if ((path === "/inbox" || /^\/@[A-Za-z0-9_][A-Za-z0-9_.-]{1,63}\/inbox$/.test(path)) && request.method === "POST") {
+  if ((path === "/inbox" || /^\\/ap\\/actors\\/[A-Za-z0-9_-]{8,128}\\/inbox$/.test(path)) && request.method === "POST") {
     return processInbound(env, request, services);
   }
   if (path === "/api/federation/settings" && request.method === "GET") {
