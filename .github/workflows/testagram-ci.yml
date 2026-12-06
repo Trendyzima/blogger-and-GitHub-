@@ -229,11 +229,24 @@ jobs:
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/testagram-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          READY=0
           for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$PREVIEW_PID" 2>/dev/null; then
+              echo "Vite preview exited before becoming ready."
+              cat /tmp/testagram-preview.log
+              exit 1
+            fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:4173/ >/dev/null
+          if [ "$READY" -ne 1 ]; then
+            echo "Vite preview did not become ready within 80 seconds."
+            cat /tmp/testagram-preview.log
+            exit 1
+          fi
           TESTAGRAM_PREVIEW_URL=http://127.0.0.1:4173/ node tool/browser_acceptance.mjs
       - name: Upload responsive browser screenshots
         if: always()
