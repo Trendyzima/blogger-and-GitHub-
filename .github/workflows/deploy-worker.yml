@@ -166,6 +166,9 @@ jobs:
           TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT || 'mailto:admin@testagram.site' }}
         run: |
           set -euo pipefail
+          # Normalize copied base64/base64url secrets without logging key material.
+          TESTAGRAM_VAPID_PUBLIC_KEY=$(printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | tr -d '[:space:]' | tr '+/' '-_' | sed 's/=*$//')
+          TESTAGRAM_VAPID_PRIVATE_KEY=$(printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | tr -d '[:space:]' | tr '+/' '-_' | sed 's/=*$//')
           if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
             echo "Web Push keys are not configured; preserving any existing Worker VAPID credentials."
             exit 0
