@@ -11,12 +11,22 @@ concurrency:
   group: testagram-automation-tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  python-tests:
+  automation-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Validate automation Python
         run: |
           python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_weekly_intelligence.py scripts/testagram_automation_health.py
           python3 -m unittest discover -s tests -p '*_test.py' -v
+      - name: Test discovery ranking and momentum
+        run: node --experimental-strip-types tool/test_discovery_signals.mjs
+      - name: Validate editorial queue and publishing ledger
+        run: python3 scripts/testagram_automation_health.py
