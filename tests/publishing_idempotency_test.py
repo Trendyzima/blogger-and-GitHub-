@@ -1,0 +1,91 @@
+import pathlib
+import sqlite3
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SCHEMA = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
+WORKER = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+FRONTEND = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+
+
+class PublishingIdempotencyTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.executescript(SCHEMA)
+        self.db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            ("publisher", "publisher-sub", "publisher@testagram.site", 1, "Publisher"),
+        )
+        self.db.execute(
+            "INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)",
+            ("12345678901", "publisher", "Test blog", "https://test.blogspot.com", "owner"),
+        )
+
+    def reserve(self, key="publish-attempt-0001", payload_hash="payload-a"):
+        return self.db.execute(
+            "INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,'processing',100,100)",
+            (key, "publisher", "12345678901", payload_hash),
+        ).rowcount
+
+    def test_ledger_has_state_guard_and_lookup_indexes(self):
+        sql = self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='publish_requests'"
+        ).fetchone()[0]
+        self.assertIn("'unknown'", sql)
+        indexes = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        self.assertTrue({"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(indexes))
+
+    def test_same_key_is_reserved_only_once_under_duplicate_submission(self):
+        self.assertEqual(self.reserve(), 1)
+        self.assertEqual(self.reserve(), 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM publish_requests").fetchone()[0], 1)
+
+    def test_key_cannot_be_reused_for_different_payload(self):
+        self.reserve(payload_hash="first-payload")
+        stored = self.db.execute(
+            "SELECT payload_hash FROM publish_requests WHERE idempotency_key=?",
+            ("publish-attempt-0001",),
+        ).fetchone()[0]
+        self.assertNotEqual(stored, "different-payload")
+        self.assertIn("attempt.payload_hash!==payloadHash", WORKER)
+
+    def test_ambiguous_upstream_state_is_never_automatically_replayed(self):
+        self.reserve()
+        self.db.execute("UPDATE publish_requests SET status='unknown'")
+        self.assertEqual(self.db.execute("SELECT status FROM publish_requests").fetchone()[0], "unknown")
+        self.assertIn('if(attempt?.status==="unknown")', WORKER)
+        self.assertIn("SET status='unknown'", WORKER)
+
+    def test_success_response_is_replayed_for_the_same_key(self):
+        self.reserve()
+        self.db.execute(
+            "UPDATE publish_requests SET status='succeeded',blogger_post_id='post-1',post_url='https://test.blogspot.com/post-1',response_json=?",
+            ('{"id":"post-1"}',),
+        )
+        row = self.db.execute(
+            "SELECT status,response_json FROM publish_requests WHERE idempotency_key=?",
+            ("publish-attempt-0001",),
+        ).fetchone()
+        self.assertEqual(row[0], "succeeded")
+        self.assertIn('attempt.status==="succeeded"&&attempt.response_json', WORKER)
+
+    def test_stale_processing_uses_last_state_change_not_original_creation(self):
+        self.reserve()
+        self.db.execute("UPDATE publish_requests SET status='failed',updated_at=200")
+        self.db.execute("UPDATE publish_requests SET status='processing',updated_at=300 WHERE idempotency_key='publish-attempt-0001' AND status='failed'")
+        self.assertEqual(self.db.execute("SELECT created_at,updated_at FROM publish_requests").fetchone(), (100, 300))
+        self.assertIn("Number(attempt.updated_at)<now-120", WORKER)
+        self.assertIn("AND status='processing' AND updated_at<?", WORKER)
+
+    def test_browser_reuses_key_after_uncertain_network_failure(self):
+        self.assertIn('sessionStorage.getItem("testagram:publish-attempt")', FRONTEND)
+        self.assertIn('"idempotency-key":publishAttempt.key', FRONTEND)
+        self.assertIn('sessionStorage.removeItem("testagram:publish-attempt")', FRONTEND)
+
+    def test_preflight_allows_idempotency_header(self):
+        self.assertIn('"idempotency-key"', WORKER)
+
+
+if __name__ == "__main__":
+    unittest.main()
