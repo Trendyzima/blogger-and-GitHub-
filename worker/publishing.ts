@@ -6,6 +6,7 @@ export type BloggerPostInput = {
   draft: boolean;
   quoteOf?: string;
   quoteOfTitle?: string;
+  quoteOfAuthor?: string;
 };
 
 const ALLOWED_TAGS = new Set([
@@ -78,11 +79,14 @@ export function validateBloggerPostInput(value: unknown): { ok: true; value: Blo
   if (input.draft !== undefined && typeof input.draft !== "boolean") return { ok: false, error: "Draft must be true or false" };
   let quoteOf: string | undefined;
   let quoteOfTitle: string | undefined;
+  let quoteOfAuthor: string | undefined;
   if (input.quoteOf !== undefined) {
     if (typeof input.quoteOf !== "string" || input.quoteOf.length > 2048) return { ok: false, error: "Quoted post URL is invalid" };
     try { const target = new URL(input.quoteOf); if (!["https:","http:"].includes(target.protocol) || target.username || target.password) throw Error(); quoteOf = target.href; } catch { return { ok: false, error: "Quoted post must have a valid HTTP or HTTPS URL" }; }
     if (typeof input.quoteOfTitle !== "string" || !input.quoteOfTitle.trim() || input.quoteOfTitle.trim().length > 300) return { ok: false, error: "Quoted post title must contain 1–300 characters" };
     quoteOfTitle = input.quoteOfTitle.trim();
-  } else if (input.quoteOfTitle !== undefined) return { ok: false, error: "Quoted post URL is required" };
-  return { ok: true, value: { blogId, title, content, labels, draft: input.draft === true, quoteOf, quoteOfTitle } };
+    if (typeof input.quoteOfAuthor !== "string" || !input.quoteOfAuthor.trim() || input.quoteOfAuthor.trim().length > 160) return { ok: false, error: "Quoted post author must contain 1–160 characters" };
+    quoteOfAuthor = input.quoteOfAuthor.trim();
+  } else if (input.quoteOfTitle !== undefined || input.quoteOfAuthor !== undefined) return { ok: false, error: "Quoted post URL is required" };
+  return { ok: true, value: { blogId, title, content, labels, draft: input.draft === true, quoteOf, quoteOfTitle, quoteOfAuthor } };
 }
