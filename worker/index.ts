@@ -128,7 +128,7 @@ async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))retu
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
 const CORS_METHODS=["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"];
-const CORS_HEADERS=["content-type","authorization","x-requested-with","x-csrf-token","idempotency-key"];
+const CORS_HEADERS=["content-type","authorization","cache-control","x-requested-with","x-csrf-token","idempotency-key"];
 function allowedOrigin(origin:string,e:Env):boolean{
  if(!origin||origin==="null")return false;
  let normalized:string;try{normalized=new URL(origin).origin}catch{return false}
