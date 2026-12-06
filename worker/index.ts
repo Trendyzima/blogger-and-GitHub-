@@ -342,6 +342,34 @@ async function run(r:Request,e:Env):Promise<Response>{
  }
 
 
+
+ if(p==="/api/mutes"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const [users,keywords]=await Promise.all([
+   e.DB.prepare("SELECT mu.muted_user_id AS id,u.display_name,u.avatar_url,sp.username,sp.blogger_profile_url AS profile_url,mu.created_at FROM muted_users mu JOIN users u ON u.id=mu.muted_user_id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE mu.user_id=? ORDER BY mu.created_at DESC LIMIT 500").bind(me.id).all<any>(),
+   e.DB.prepare("SELECT keyword,created_at FROM muted_keywords WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(me.id).all<any>()
+  ]);
+  return json({users:users.results||[],keywords:keywords.results||[]});
+ }
+ if(p==="/api/mutes"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {userId?:string},userId=(b.userId||"").trim();
+  if(!userId||userId===me.id||userId.length>128)return json({error:"Choose another valid Testagram member."},400);
+  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first();if(!target)return json({error:"Member not found"},404);
+  if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO muted_users(user_id,muted_user_id) VALUES(?,?)").bind(me.id,userId).run();
+  else await e.DB.prepare("DELETE FROM muted_users WHERE user_id=? AND muted_user_id=?").bind(me.id,userId).run();
+  return json({muted:r.method==="POST",userId});
+ }
+ if(p==="/api/mutes/keywords"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {keyword?:string},keyword=(b.keyword||"").trim().toLowerCase();
+  if(keyword.length<2||keyword.length>80)return json({error:"Muted keywords must contain 2–80 characters."},400);
+  if(r.method==="POST"){
+   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM muted_keywords WHERE user_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"You can mute up to 100 keywords."},409);
+   await e.DB.prepare("INSERT OR IGNORE INTO muted_keywords(user_id,keyword) VALUES(?,?)").bind(me.id,keyword).run();
+  }else await e.DB.prepare("DELETE FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword).run();
+  return json({muted:r.method==="POST",keyword});
+ }
  if(p==="/api/polls"&&r.method==="GET"){
   const keys=Array.from(new Set((u.searchParams.get("postKeys")||u.searchParams.get("postKey")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100);
   if(!keys.length)return json({polls:{}});
