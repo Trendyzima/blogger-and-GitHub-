@@ -340,6 +340,91 @@ async function run(r:Request,e:Env):Promise<Response>{
   }
   return json({error:"Unsupported custom feed operation."},405);
  }
+
+ if(p==="/api/curation"&&r.method==="GET"){
+  const me=await current(r,e),viewer=me?.id||"";
+  const [listRows,packRows]=await Promise.all([
+   e.DB.prepare("SELECT l.id,l.owner_id,l.name,l.description,l.visibility,l.created_at,u.display_name AS owner_name,(l.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM social_list_members lm WHERE lm.list_id=l.id) AS member_count FROM social_lists l JOIN users u ON u.id=l.owner_id WHERE l.visibility='public' OR l.owner_id=? ORDER BY is_owner DESC,l.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>(),
+   e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.description,p.visibility,p.created_at,u.display_name AS owner_name,(p.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM starter_pack_members pm WHERE pm.pack_id=p.id) AS member_count FROM starter_packs p JOIN users u ON u.id=p.owner_id WHERE p.visibility='public' OR p.owner_id=? ORDER BY is_owner DESC,p.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>()
+  ]);
+  const lists=listRows.results||[],packs=packRows.results||[];
+  const listIds=lists.map((x:any)=>x.id),packIds=packs.map((x:any)=>x.id);
+  const blockFilter="NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";
+  const [listMembers,packMembers]=await Promise.all([
+   listIds.length?e.DB.prepare("SELECT lm.list_id AS parent_id,u.id,u.display_name,u.avatar_url,sp.username,sp.blogger_profile_url AS profile_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers FROM social_list_members lm JOIN users u ON u.id=lm.member_id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE lm.list_id IN ("+listIds.map(()=>"?").join(",")+") AND "+blockFilter+" ORDER BY lm.created_at").bind(...listIds,viewer,viewer).all<any>():Promise.resolve({results:[] as any[]}),
+   packIds.length?e.DB.prepare("SELECT pm.pack_id AS parent_id,u.id,u.display_name,u.avatar_url,sp.username,sp.blogger_profile_url AS profile_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers FROM starter_pack_members pm JOIN users u ON u.id=pm.member_id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE pm.pack_id IN ("+packIds.map(()=>"?").join(",")+") AND "+blockFilter+" ORDER BY pm.position,pm.created_at").bind(...packIds,viewer,viewer).all<any>():Promise.resolve({results:[] as any[]})
+  ]);
+  const group=(rows:any[],key:string)=>{const out=new Map<string,any[]>();for(const row of rows){const {parent_id,...member}=row;const bucket=out.get(parent_id)||[];bucket.push(member);out.set(parent_id,bucket)}return out};
+  const lm=group(listMembers.results||[],"list_id"),pm=group(packMembers.results||[],"pack_id");
+  return json({lists:lists.map((x:any)=>({...x,members:lm.get(x.id)||[]})),packs:packs.map((x:any)=>({...x,members:pm.get(x.id)||[]}))});
+ }
+ if(p==="/api/lists"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {name?:string;description?:string;visibility?:string};
+  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="public"?"public":"private";
+  if(name.length<2||name.length>60)return json({error:"List name must be 2–60 characters."},400);
+  const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM social_lists WHERE owner_id=?").bind(me.id).first<{n:number}>();
+  if(Number(count?.n||0)>=50)return json({error:"You can create up to 50 lists."},409);
+  const id="list_"+rnd(16);
+  await e.DB.prepare("INSERT INTO social_lists(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)").bind(id,me.id,name,description,visibility).run();
+  return json({created:true,list:{id,owner_id:me.id,name,description,visibility,members:[],member_count:0,is_owner:1}},201);
+ }
+ if(p.startsWith("/api/lists/")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),listId=decodeURIComponent(parts[2]||""),action=parts[3]||"";
+  if(!listId||listId.length>128)return json({error:"Valid list ID required"},400);
+  const list=await e.DB.prepare("SELECT id,owner_id,visibility FROM social_lists WHERE id=?").bind(listId).first<{id:string;owner_id:string;visibility:string}>();
+  if(!list)return json({error:"List not found"},404);
+  if(list.owner_id!==me.id)return json({error:"Only the list owner can change its membership."},403);
+  if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM social_lists WHERE id=? AND owner_id=?").bind(listId,me.id).run();return json({deleted:true})}
+  if(action==="members"&&(r.method==="POST"||r.method==="DELETE")){
+   const b=await r.json() as {userId?:string},userId=(b.userId||"").trim();
+   if(!userId||userId===me.id||userId.length>128)return json({error:"Choose another valid Testagram member."},400);
+   const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first();if(!target)return json({error:"Member not found"},404);
+   const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,userId,userId,me.id).first();if(blocked)return json({error:"This account is unavailable"},403);
+   if(r.method==="POST"){
+    const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM social_list_members WHERE list_id=?").bind(listId).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"A list can contain up to 100 members."},409);
+    await e.DB.prepare("INSERT OR IGNORE INTO social_list_members(list_id,member_id,added_by) VALUES(?,?,?)").bind(listId,userId,me.id).run();
+   }else await e.DB.prepare("DELETE FROM social_list_members WHERE list_id=? AND member_id=?").bind(listId,userId).run();
+   await e.DB.prepare("UPDATE social_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(listId).run();
+   return json({updated:true,added:r.method==="POST"});
+  }
+  return json({error:"Unsupported list operation."},405);
+ }
+ if(p==="/api/starter-packs"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {name?:string;description?:string;visibility?:string;memberIds?:string[]};
+  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="private"?"private":"public",ids=Array.from(new Set((b.memberIds||[]).filter(x=>typeof x==="string"&&x.length>0&&x.length<=128&&x!==me.id))).slice(0,30);
+  if(name.length<3||name.length>60)return json({error:"Starter pack name must be 3–60 characters."},400);
+  if(ids.length<2)return json({error:"A starter pack needs at least two members."},400);
+  const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM starter_packs WHERE owner_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=30)return json({error:"You can create up to 30 starter packs."},409);
+  const marks=ids.map(()=>"?").join(",");
+  const valid=await e.DB.prepare("SELECT u.id FROM users u WHERE u.id IN ("+marks+") AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))").bind(...ids,me.id,me.id).all<{id:string}>();
+  const validIds=(valid.results||[]).map(x=>x.id);if(validIds.length<2)return json({error:"At least two selected members must be available to you."},400);
+  const id="pack_"+rnd(16),writes=[e.DB.prepare("INSERT INTO starter_packs(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)").bind(id,me.id,name,description,visibility),...validIds.map((userId,index)=>e.DB.prepare("INSERT INTO starter_pack_members(pack_id,member_id,position) VALUES(?,?,?)").bind(id,userId,index))];
+  await e.DB.batch(writes);
+  return json({created:true,pack:{id,owner_id:me.id,name,description,visibility,member_count:validIds.length}},201);
+ }
+ if(p.startsWith("/api/starter-packs/")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),packId=decodeURIComponent(parts[2]||""),action=parts[3]||"";
+  if(!packId||packId.length>128)return json({error:"Valid starter pack ID required"},400);
+  const pack=await e.DB.prepare("SELECT id,owner_id,visibility FROM starter_packs WHERE id=?").bind(packId).first<{id:string;owner_id:string;visibility:string}>();
+  if(!pack)return json({error:"Starter pack not found"},404);
+  if(action==="follow"&&r.method==="POST"){
+   if(pack.owner_id===me.id)return json({error:"You already own this starter pack."},409);
+   if(pack.visibility!=="public")return json({error:"This starter pack is private."},403);
+   const members=await e.DB.prepare("SELECT u.id,COALESCE(mc.is_private,0) AS is_private,sp.blogger_profile_url FROM starter_pack_members pm JOIN users u ON u.id=pm.member_id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id LEFT JOIN social_profiles sp ON sp.user_id=u.id WHERE pm.pack_id=? AND u.id<>? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY pm.position").bind(packId,me.id,me.id,me.id).all<any>();
+   const available=members.results||[],publicMembers=available.filter((x:any)=>!Number(x.is_private)),skipped=available.length-publicMembers.length,writes:D1PreparedStatement[]=[];
+   for(const member of publicMembers){writes.push(e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,member.id));if(member.blogger_profile_url)writes.push(e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,member.blogger_profile_url))}
+   const results=writes.length?await e.DB.batch(writes):[];
+   let changes=0;for(let i=0;i<results.length;i+=1){if(i%2===0||!publicMembers[Math.floor(i/2)]?.blogger_profile_url)changes+=Number(results[i]?.meta?.changes||0)}
+   return json({followed:publicMembers.length,skipped,inserted:changes});
+  }
+  if(pack.owner_id!==me.id)return json({error:"Only the starter pack owner can delete it."},403);
+  if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM starter_packs WHERE id=? AND owner_id=?").bind(packId,me.id).run();return json({deleted:true})}
+  return json({error:"Unsupported starter pack operation."},405);
+ }
  if(p==="/api/feed/rank"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKeys?:string[]};const keys=Array.from(new Set((b.postKeys||[]).filter(x=>typeof x==="string"&&x.length>0&&x.length<=2048))).slice(0,100);if(!keys.length)return json({ranked:[]});const marks=keys.map(()=>"?").join(",");const rows=await e.DB.prepare("SELECT b.post_key AS postKey,b.owner_id AS authorId,b.created_at AS createdAt,(SELECT COUNT(*) FROM reactions r WHERE r.post_key=b.post_key) AS likes,(SELECT COUNT(*) FROM social_comments c WHERE c.post_key=b.post_key AND c.status='visible') AS comments,(SELECT COUNT(*) FROM reposts rp WHERE rp.post_key=b.post_key) AS reposts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=b.owner_id) AS followed,EXISTS(SELECT 1 FROM saved_posts sp WHERE sp.user_id=? AND sp.post_key=b.post_key) AS saved,EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=b.owner_id) OR (ub.blocker_id=b.owner_id AND ub.blocked_id=?)) AS blocked FROM blogger_post_owners b WHERE b.post_key IN ("+marks+")").bind(me.id,me.id,me.id,me.id,...keys).all<any>();const ranked=(rows.results||[]).filter((x:any)=>!x.blocked).map((x:any)=>{const age=Math.max(0,(Date.now()-Date.parse(x.createdAt+"Z"))/3600000),fresh=24/(1+age/12),eng=Math.min(24,Number(x.likes)*1.2+Number(x.comments)*2.2+Number(x.reposts)*2.8);return {...x,score:Math.round((fresh+eng+(Number(x.followed)?18:0)+(Number(x.saved)?5:0))*100)/100}}).sort((a:any,b:any)=>b.score-a.score);return json({ranked,algorithm:"relationship + recency + engagement + saved interest; blocked authors excluded"})}
  if(p==="/api/notifications/preferences"&&(r.method==="GET"||r.method==="POST")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(r.method==="GET"){const row=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(me.id).first<any>();return json({preferences:row||{likes:1,comments:1,follows:1,reposts:1,messages:1,commerce:1}})}const b=await r.json() as Record<string,unknown>,ks=["likes","comments","follows","reposts","messages","commerce"],v=ks.map(k=>b[k]===false||b[k]===0?0:1);await e.DB.prepare("INSERT INTO notification_preferences(user_id,likes,comments,follows,reposts,messages,commerce) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET likes=excluded.likes,comments=excluded.comments,follows=excluded.follows,reposts=excluded.reposts,messages=excluded.messages,commerce=excluded.commerce,updated_at=CURRENT_TIMESTAMP").bind(me.id,...v).run();return json({saved:true,preferences:Object.fromEntries(ks.map((k,i)=>[k,v[i]]))})}
  async function mpesaToken(){const base=e.MPESA_ENV==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";if(!e.MPESA_CONSUMER_KEY||!e.MPESA_CONSUMER_SECRET||!e.MPESA_SHORTCODE||!e.MPESA_PASSKEY||!e.MPESA_CALLBACK_URL||!e.MPESA_CALLBACK_TOKEN)throw Error("M-Pesa Daraja credentials and callback URL are not configured.");const callback=new URL(e.MPESA_CALLBACK_URL);if(callback.searchParams.get("token")!==e.MPESA_CALLBACK_TOKEN)throw Error("M-Pesa callback URL token does not match MPESA_CALLBACK_TOKEN.");const auth=btoa(e.MPESA_CONSUMER_KEY+":"+e.MPESA_CONSUMER_SECRET);const tr=await fetch(base+"/oauth/v1/generate?grant_type=client_credentials",{headers:{authorization:"Basic "+auth}});const td=await tr.json() as any;if(!tr.ok||!td.access_token)throw Error("Safaricom token request failed.");return {base,token:td.access_token}}
