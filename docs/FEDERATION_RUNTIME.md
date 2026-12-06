@@ -78,6 +78,10 @@ The existing social_comments table remains the authoritative Testagram-authored 
 
 This is a read-only integration. Blogger's v3 API exposes comment list/get and moderation/deletion methods, but no insert method. Testagram therefore does not attempt to write member replies into Blogger.
 
+## Actor signing-key rotation
+
+The actor URL remains stable across key rotation. The rotate endpoint generates a fresh RSA-2048 key pair, encrypts the new private key with the existing account encryption service, moves the old public key into federation_actor_key_history, and switches outbound signing to the new key ID. Actor documents publish the current key plus up to five unexpired retired public keys for a 30-day overlap so inbound signatures created before rotation can still be verified. Retired private keys are not retained. The endpoint requires an authenticated owner session and an enabled, public federation account; Google account recovery remains the authentication/recovery authority.
+
 ## Media storage contract
 
 Blogger remains the canonical media binary store. D1 stores metadata and references only.

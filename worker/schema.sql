@@ -434,6 +434,16 @@ CREATE TABLE IF NOT EXISTS federation_accounts(
 );
 CREATE INDEX IF NOT EXISTS idx_federation_accounts_enabled ON federation_accounts(enabled,actor_url);
 
+-- Retired actor public keys remain discoverable during a bounded signature rollover.
+CREATE TABLE IF NOT EXISTS federation_actor_key_history(
+ key_id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ public_key_pem TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_federation_actor_key_history_user ON federation_actor_key_history(user_id,expires_at);
+
 CREATE TABLE IF NOT EXISTS federation_remote_actors(
  actor_url TEXT PRIMARY KEY,
  preferred_username TEXT NOT NULL DEFAULT '',

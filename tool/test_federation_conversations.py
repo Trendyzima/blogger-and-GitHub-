@@ -99,6 +99,17 @@ runtime_docs = (ROOT / "docs/FEDERATION_RUNTIME.md").read_text(encoding="utf-8")
 assert "does not expose comment insertion" in runtime_docs
 assert "does not support a custom author" in runtime_docs
 
+# Actor key rollover retains previous public keys without changing the actor URL.
+key_history_columns = {row[1] for row in db.execute("PRAGMA table_info(federation_actor_key_history)").fetchall()}
+assert {"key_id", "user_id", "public_key_pem", "expires_at"} <= key_history_columns
+db.execute("INSERT INTO federation_actor_key_history(key_id,user_id,public_key_pem,expires_at) VALUES(?,?,?,datetime('now','+30 days'))",
+           ("https://api.testagram.site/ap/actors/local-owner#old-key", "local-owner", "old-public-key"))
+assert db.execute("SELECT COUNT(*) FROM federation_actor_key_history WHERE user_id='local-owner' AND expires_at>CURRENT_TIMESTAMP").fetchone()[0] == 1
+federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
+assert "federation_actor_key_history" in federation_runtime
+assert "stableActorIdentity:true" in federation_runtime
+assert "profile.key_id || profile.actor_url + "#main-key"" in federation_runtime
+
 # Native Blogger comments are a separate, read-only source with stable source IDs.
 blogger_rows = db.execute("PRAGMA table_info(blogger_native_comments)").fetchall()
 assert {row[1] for row in blogger_rows} >= {

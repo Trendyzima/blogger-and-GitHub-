@@ -262,7 +262,11 @@ async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   actor.followers = profile.actor_url + "/followers";
   actor.following = profile.actor_url + "/following";
   actor.endpoints = { sharedInbox: origin(env) + "/inbox" };
-  actor.publicKey = { id: profile.actor_url + "#main-key", owner: profile.actor_url, publicKeyPem: profile.public_key_pem };
+  const retired = await env.DB.prepare("SELECT key_id,public_key_pem FROM federation_actor_key_history WHERE user_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY created_at DESC LIMIT 5").bind(profile.user_id).all<{key_id:string;public_key_pem:string}>();
+  actor.publicKey = [
+    { id: profile.key_id || profile.actor_url + "#main-key", owner: profile.actor_url, publicKeyPem: profile.public_key_pem },
+    ...(retired.results || []).map(key => ({ id:key.key_id, owner:profile.actor_url, publicKeyPem:key.public_key_pem }))
+  ];
   return actor;
 }
 async function revokeFederationAccount(env: FederationEnv, userId: string, account: any) {
@@ -554,6 +558,22 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const updated = await localAccount(env,user.id);
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
+  }
+  if (path === "/api/federation/keys/rotate" && request.method === "POST") {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const account = await localAccount(env,user.id);
+    if (!account?.enabled || account.is_private) return json({ error:"Enable federation on a public profile before rotating its signing key" },409);
+    const pair = await crypto.subtle.generateKey({ name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256" }, true, ["sign","verify"]) as CryptoKeyPair;
+    const publicKeyPem = pem(await crypto.subtle.exportKey("spki",pair.publicKey) as ArrayBuffer,"PUBLIC KEY");
+    const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8",pair.privateKey) as ArrayBuffer,"PRIVATE KEY");
+    const nextKeyId = account.actor_url + "#" + id("key");
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO federation_actor_key_history(key_id,user_id,public_key_pem,expires_at) VALUES(?,?,?,datetime('now','+30 days'))").bind(account.key_id,user.id,account.public_key_pem),
+      env.DB.prepare("UPDATE federation_accounts SET public_key_pem=?,private_key_encrypted=?,key_id=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND key_id=?").bind(publicKeyPem,await services.encrypt(privateKeyPem),nextKeyId,user.id,account.key_id),
+      env.DB.prepare("DELETE FROM federation_actor_key_history WHERE user_id=? AND expires_at<=CURRENT_TIMESTAMP").bind(user.id)
+    ]);
+    const updated = await localAccount(env,user.id);
+    return json({ rotated:true,actorUrl:updated.actor_url,keyId:updated.key_id,previousKeyAcceptedUntil:new Date(Date.now()+30*86400000).toISOString(),stableActorIdentity:true });
   }
   if (path === "/api/federation/follow" && (request.method === "POST" || request.method === "DELETE")) {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
