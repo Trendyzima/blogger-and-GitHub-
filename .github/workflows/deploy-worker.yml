@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in custom_feeds custom_feed_follows media_assets rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items notification_preferences notification_events notification_aggregates push_subscriptions seller_verifications market_payments market_delivery_events market_refunds; do
+          for table in custom_feeds custom_feed_follows media_assets rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items notification_preferences notification_events notification_aggregates push_subscriptions seller_verifications market_payments market_delivery_events market_refunds social_lists social_list_members starter_packs starter_pack_members polls poll_options poll_votes muted_users muted_keywords answer_comments; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
@@ -166,21 +166,20 @@ jobs:
           TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT || 'mailto:admin@testagram.site' }}
         run: |
           set -euo pipefail
-          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY$TESTAGRAM_VAPID_PRIVATE_KEY$TESTAGRAM_VAPID_SUBJECT" ]]; then
-            echo "Web Push VAPID credentials are not all configured; existing Worker credentials are preserved."
+          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            echo "Web Push keys are not configured; preserving any existing Worker VAPID credentials."
             exit 0
           fi
-          for name in TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY TESTAGRAM_VAPID_SUBJECT; do
-            [[ -n "${!name}" ]] || { echo "Incomplete Web Push configuration: $name is missing. No VAPID secret was changed."; exit 1; }
-          done
-          [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || { echo "VAPID public key must be a base64url P-256 uncompressed point."; exit 1; }
-          [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "VAPID private key must be a base64url 32-byte P-256 scalar."; exit 1; }
+          [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]] || { echo "VAPID private key is present but public key is missing; no secrets changed."; exit 1; }
+          [[ -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || { echo "VAPID public key is present but private key is missing; no secrets changed."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || { echo "VAPID public key has an invalid base64url P-256 format."; exit 1; }
+          [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "VAPID private key has an invalid base64url P-256 format."; exit 1; }
           [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]] || { echo "VAPID subject must be a mailto: or HTTPS contact URI."; exit 1; }
           node --experimental-strip-types tool/validate_vapid_keys.mjs
           printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | npx wrangler secret put VAPID_PUBLIC_KEY
           printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | npx wrangler secret put VAPID_PRIVATE_KEY
           printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
-          echo "Installed Web Push VAPID credentials without printing their values."
+          echo "Installed validated Web Push VAPID credentials without printing key material."
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
       - name: Verify Worker health and OAuth start redirect
@@ -257,6 +256,15 @@ jobs:
           if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
           const feeds = await request("/api/custom-feeds");
           if (feeds.status !== 200 || !Array.isArray((await feeds.json()).feeds)) throw new Error("Public custom-feed directory must return HTTP 200");
+          const mutes = await request("/api/mutes");
+          if (mutes.status !== 401) throw new Error("Private mute settings must require authentication");
+          const curation = await request("/api/curation");
+          const curationData = await curation.json();
+          if (curation.status !== 200 || !Array.isArray(curationData.lists) || !Array.isArray(curationData.packs)) throw new Error("Public curation directory must return lists and packs arrays");
+          const answerComments = await request("/api/answers/comments?answerId=missing");
+          if (answerComments.status !== 404) throw new Error("Answer comment lookup must return 404 for a missing answer");
+          const polls = await request("/api/polls");
+          if (polls.status !== 200 || typeof (await polls.json()).polls !== "object") throw new Error("Public poll lookup must return HTTP 200 with a polls object");
           const market = await request("/api/market/products");
           if (market.status !== 200 || !Array.isArray((await market.json()).products)) throw new Error("Public Marketplace catalog must return HTTP 200 with products array");
           const search = await request("/api/search?q=testagram");
@@ -279,7 +287,7 @@ jobs:
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
-          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status"]) {
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status", "/api/lists", "/api/starter-packs", "/api/polls", "/api/mutes", "/api/mutes/keywords", "/api/answers/comments"]) {
             const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
           }
