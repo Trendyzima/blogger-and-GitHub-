@@ -89,7 +89,7 @@ try {
   assert.equal(videoBeforeScroll, 0, "Off-screen video should not mount its player before entering view");
   assert.equal(videoAfterScrollAway, 0, "Video player should unmount after scrolling out of view");
   await desktop.locator("article.post-card").first().locator(".post-avatar-button").click();
-  await desktop.locator(".active-profile-banner").waitFor({ timeout: 10000 });
+  await desktop.locator(".member-profile-page").waitFor({ timeout: 10000 });
   await desktop.screenshot({ path: path.join(out, "desktop-profile-navigation.png"), fullPage: true });
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
