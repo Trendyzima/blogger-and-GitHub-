@@ -369,3 +369,30 @@ CREATE TABLE IF NOT EXISTS answer_comments(
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_answer_comments_answer ON answer_comments(answer_id,status,created_at);
+
+-- Durable Web Push outbox. Payloads are intentionally generic: private message/post
+-- content is never sent to a third-party push service.
+CREATE TABLE IF NOT EXISTS push_jobs(
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL,
+ entity_key TEXT,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','processing','completed','partial','no_subscribers')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_push_jobs_pending ON push_jobs(status,created_at);
+CREATE TABLE IF NOT EXISTS push_deliveries(
+ id TEXT PRIMARY KEY,
+ job_id TEXT NOT NULL REFERENCES push_jobs(id) ON DELETE CASCADE,
+ subscription_id TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sending','retry','delivered','expired','dead')),
+ attempts INTEGER NOT NULL DEFAULT 0,
+ next_attempt_at INTEGER NOT NULL DEFAULT 0,
+ last_status INTEGER,
+ last_error TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(job_id,subscription_id)
+);
+CREATE INDEX IF NOT EXISTS idx_push_deliveries_due ON push_deliveries(status,next_attempt_at,created_at);
