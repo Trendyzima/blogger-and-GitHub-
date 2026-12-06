@@ -14,7 +14,7 @@ concurrency:
 jobs:
   validate:
     name: Typecheck, build and validate D1 schema
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,6 +58,14 @@ jobs:
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
+          npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
+      - name: Test three-repository fusion contract
+        run: node --experimental-strip-types tool/test_repository_fusion.mjs
+      - name: Test safe Blogger publishing payloads
+        run: node --experimental-strip-types tool/test_publishing_safety.mjs
+      - name: Test bounded ActivityPub inbox request bodies
+        run: node --experimental-strip-types tool/test_federation_security.mjs
+      - name: Test immutable ActivityPub actor identity binding
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test immutable ActivityPub actor identity binding
@@ -114,6 +122,8 @@ jobs:
               "federation_remote_announces",
               "federation_moderation",
               "blogger_comment_sync_state",
+              "publish_requests",
+              "quote_posts",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
@@ -126,8 +136,11 @@ jobs:
               "idx_federation_objects_replies",
               "idx_federation_local_objects_post",
               "idx_federation_local_replies_object",
+              "idx_quote_posts_original",
           }
           existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+          if not {"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(existing_indexes):
+              raise SystemExit("Publishing idempotency ledger indexes are missing.")
           missing_indexes = sorted(required_indexes - existing_indexes)
           if missing_indexes:
               raise SystemExit("Missing high-volume query indexes: " + ", ".join(missing_indexes))
@@ -138,6 +151,15 @@ jobs:
           if "idx_federation_objects_replies" not in reply_plan:
               raise SystemExit("Federated conversation reads must use idx_federation_objects_replies.")
           print("High-volume engagement and federation conversation indexes passed query-plan checks.")
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("publish-qa", "publish-qa-sub", "publish-qa@testagram.site", 1, "Publish QA"))
+          db.execute("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)", ("12345678901", "publish-qa", "QA Blog", "https://qa.blogspot.com", "owner"))
+          db.execute("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", ("qa-idempotency-key-001", "publish-qa", "12345678901", "payload-hash", "processing", 100, 100))
+          db.execute("UPDATE publish_requests SET status='succeeded',blogger_post_id='post-1',post_url='https://qa.blogspot.com/post-1',response_json='{\"id\":\"post-1\"}' WHERE idempotency_key='qa-idempotency-key-001'")
+          if db.execute("SELECT status,blogger_post_id FROM publish_requests WHERE idempotency_key='qa-idempotency-key-001'").fetchone() != ("succeeded", "post-1"):
+              raise SystemExit("Publishing idempotency result was not persisted.")
+          db.execute("UPDATE publish_requests SET status='unknown' WHERE idempotency_key='qa-idempotency-key-001'")
+          if db.execute("SELECT status FROM publish_requests WHERE idempotency_key='qa-idempotency-key-001'").fetchone() != ("unknown",):
+              raise SystemExit("Ambiguous publishing state must remain explicit and non-replayable.")
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("push-qa", "push-qa-sub", "push-qa@testagram.site", 1, "Push QA"))
           db.execute("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth) VALUES(?,?,?,?,?)", ("push-device-qa", "push-qa", "https://fcm.googleapis.com/fcm/send/qa", "public-key", "encrypted-auth"))
           db.execute("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)", ("push-job-qa", "push-qa", "message", "thread-qa"))
@@ -204,5 +226,42 @@ jobs:
           print("Blogger comment sync lease enforces one-minute failure cooldown and five-minute successful cache TTL.")
           print("D1 schema parsed; lists, starter packs, polls, mutes, and threaded answer discussions passed persistence checks.")
           PY
+      - name: Install Playwright Chromium for responsive browser acceptance
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Run real Chromium desktop and mobile acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/testagram-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$PREVIEW_PID" 2>/dev/null; then
+              echo "Vite preview exited before becoming ready."
+              cat /tmp/testagram-preview.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Vite preview did not become ready within 80 seconds."
+            cat /tmp/testagram-preview.log
+            exit 1
+          fi
+          TESTAGRAM_PREVIEW_URL=http://127.0.0.1:4173/ node tool/browser_acceptance.mjs
+      - name: Upload responsive browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testagram-browser-acceptance
+          path: artifacts/browser-acceptance/
+          if-no-files-found: ignore
       - name: Check patch whitespace
         run: git diff --check
