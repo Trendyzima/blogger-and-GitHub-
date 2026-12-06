@@ -4,8 +4,6 @@ import {
   buildNote,
   buildCreate,
   buildFollow,
-  buildUndo,
-  buildAcceptFollow,
   signHttpRequest,
   verifyHttpSignature,
   parseSignatureHeader,
@@ -53,6 +51,38 @@ const origin = (env: FederationEnv) => {
   return new URL(requireHttpsUrl(value, "federation origin")).origin;
 };
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
+
+// Bind protocol-library activities to the immutable actor URL owned by the Worker.
+// The library's convenience builders use /@username; Testagram's public actor ID is
+// /ap/actors/{immutable-user-id}. Keep actor, attribution and follower addressing aligned.
+export function bindStableActorIdentity(activity: any, stableActorUrl: string) {
+  const bound = { ...activity, actor: stableActorUrl };
+  if (bound.type === "Create" && bound.object && bound.object.type === "Note") {
+    bound.object = { ...bound.object, attributedTo: stableActorUrl, cc: [stableActorUrl + "/followers"] };
+    if (Array.isArray(bound.cc)) bound.cc = [stableActorUrl + "/followers"];
+  }
+  return bound;
+}
+
+// Undo must use the same actor identifier as the original activity. Accept the
+// former username alias only for legacy rows created before stable-ID binding.
+export function buildStableUndo({ federationOrigin, stableActorUrl, username, activityId, originalActivity }: {
+  federationOrigin: string; stableActorUrl: string; username: string; activityId: string; originalActivity: any;
+}) {
+  const base = new URL(requireHttpsUrl(federationOrigin, "federation origin")).origin;
+  const legacyActorUrl = base + "/@" + encodeURIComponent(username);
+  if (!originalActivity || !["Follow", "Like", "Announce"].includes(originalActivity.type) ||
+      ![stableActorUrl, legacyActorUrl].includes(originalActivity.actor)) {
+    throw new TypeError("Undo must reference an activity owned by this Testagram account");
+  }
+  return {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: base + "/ap/activities/" + encodeURIComponent(activityId),
+    type: "Undo",
+    actor: originalActivity.actor,
+    object: originalActivity
+  };
+}
 const pem = (bytes: ArrayBuffer, label: string) => {
   const raw = btoa(String.fromCharCode(...new Uint8Array(bytes)));
   return `-----BEGIN ${label}-----\n${raw.match(/.{1,64}/g)?.join("\n") || raw}\n-----END ${label}-----`;
@@ -288,7 +318,7 @@ async function revokeFederationAccount(env: FederationEnv, userId: string, accou
   for (const follow of outbound.results||[]) {
     if (!follow.follow_activity_json) continue;
     try {
-      const undo = buildUndo({origin:origin(env),username:account.username,activityId:id('undo'),originalActivity:JSON.parse(follow.follow_activity_json)}) as any;
+      const undo = buildStableUndo({federationOrigin:origin(env),stableActorUrl:account.actor_url,username:account.username,activityId:id('undo'),originalActivity:JSON.parse(follow.follow_activity_json)});
       await enqueue(env,userId,undo,follow.inbox_url);
     } catch { /* malformed legacy follow state is retained for audit; no unsafe activity is emitted */ }
   }
@@ -519,7 +549,9 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
       return [{ type: "Image", mediaType: "image/*", url: parsed.href }];
     } catch { return []; }
   });
-  const activity = buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }) as any;
+  note.attributedTo = account.actor_url;
+  note.cc = [account.actor_url + "/followers"];
+  const activity = bindStableActorIdentity(buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }), account.actor_url);
   const stored = await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
     VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(activity)).run();
   if (Number(stored.meta?.changes||0)!==1) return { published:false, alreadyPublished:true, objectId:note.id };
@@ -621,7 +653,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
       const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,resolvedActorId).first();
       if (blocked) return json({ error:"This remote account is blocked" },403);
-      const activity = buildFollow({ origin:origin(env),username:account.username,activityId:id("follow"),targetActor:resolvedActorId }) as any;
+      const activity = bindStableActorIdentity(buildFollow({ origin:origin(env),username:account.username,activityId:id("follow"),targetActor:resolvedActorId }), account.actor_url);
       await env.DB.prepare(`INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url,follow_activity_json)
         VALUES(?,?,'outbound','pending',?,?) ON CONFLICT(local_user_id,remote_actor_url,direction)
         DO UPDATE SET status='pending',inbox_url=excluded.inbox_url,follow_activity_json=excluded.follow_activity_json,updated_at=CURRENT_TIMESTAMP`)
@@ -639,7 +671,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     await env.DB.prepare("DELETE FROM federation_local_interactions WHERE local_user_id=? AND object_id IN (SELECT object_id FROM federation_objects WHERE actor_url=?)").bind(user.id,actorId).run();
     if (prior.follow_activity_json) {
-      const undo = buildUndo({ origin:origin(env),username:account.username,activityId:id("undo"),originalActivity:JSON.parse(prior.follow_activity_json) }) as any;
+      const undo = buildStableUndo({federationOrigin:origin(env),stableActorUrl:account.actor_url,username:account.username,activityId:id("undo"),originalActivity:JSON.parse(prior.follow_activity_json)});
       await enqueue(env,user.id,undo,prior.inbox_url);
     }
     await env.DB.prepare("DELETE FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'").bind(user.id,actorId).run();
@@ -723,7 +755,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       await env.DB.prepare("DELETE FROM federation_local_interactions WHERE local_user_id=? AND object_id IN (SELECT object_id FROM federation_objects WHERE actor_url=?)").bind(user.id,actorId).run();
       const outbound = await env.DB.prepare("SELECT inbox_url,follow_activity_json FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status IN ('pending','accepted')").bind(user.id,actorId).first<any>();
       if (outbound?.follow_activity_json) {
-        const undo = buildUndo({origin:origin(env),username:account.username,activityId:id("undo"),originalActivity:JSON.parse(outbound.follow_activity_json)}) as any;
+        const undo = buildStableUndo({federationOrigin:origin(env),stableActorUrl:account.actor_url,username:account.username,activityId:id("undo"),originalActivity:JSON.parse(outbound.follow_activity_json)});
         await enqueue(env,user.id,undo,outbound.inbox_url);
       }
       await env.DB.batch([
