@@ -26,6 +26,15 @@ CREATE TABLE IF NOT EXISTS social_comments(id TEXT PRIMARY KEY,user_id TEXT NOT 
 CREATE INDEX IF NOT EXISTS idx_social_comments_post ON social_comments(post_key,status,created_at DESC);
 
 -- Read-only mirror of native Blogger comments. Never merges identities into social_comments.
+-- Per-post reconciliation lease: comments page views must not fan out to Blogger.
+CREATE TABLE IF NOT EXISTS blogger_comment_sync_state(
+ post_key TEXT PRIMARY KEY,
+ last_attempt_at INTEGER NOT NULL DEFAULT 0,
+ last_success_at INTEGER NOT NULL DEFAULT 0,
+ status TEXT NOT NULL DEFAULT 'never',
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_comment_sync_attempt ON blogger_comment_sync_state(last_attempt_at);
 CREATE TABLE IF NOT EXISTS blogger_native_comments(
  source_id TEXT PRIMARY KEY,
  blog_id TEXT NOT NULL,
