@@ -41,6 +41,15 @@ class EditorialSafetyTests(unittest.TestCase):
   items=[{"id":"c","category":"community","labels":[]},{"id":"d","category":"questions","labels":[]}]
   with patch.object(MODULE,"utcnow",return_value=now):
    self.assertEqual(MODULE.choose_item(items,ledger,"2026-12-06")["category"],"questions")
+ def test_category_rotation_uses_previous_posts_across_day_boundary(self):
+  now=datetime(2026,12,6,5,17,tzinfo=timezone.utc)
+  ledger={"jobs":[
+   {"status":"published","published_at":(now-timedelta(hours=2)).isoformat(),"local_published_date":"2026-12-06","content_id":"a","category":"community"},
+   {"status":"published","published_at":(now-timedelta(hours=26)).isoformat(),"local_published_date":"2026-12-05","content_id":"b","category":"learning"}
+  ]}
+  items=[{"id":"c","category":"community","labels":[]},{"id":"d","category":"learning","labels":[]},{"id":"e","category":"questions","labels":[]}]
+  with patch.object(MODULE,"utcnow",return_value=now):
+   self.assertEqual(MODULE.choose_item(items,ledger,"2026-12-06")["category"],"questions")
  def test_daily_limit_is_six(self):
   now=datetime(2026,12,6,18,0,tzinfo=timezone.utc)
   jobs=[{"status":"published","published_at":(now-timedelta(hours=i+3)).isoformat(),"local_published_date":"2026-12-06","content_id":str(i),"category":str(i)} for i in range(6)]
