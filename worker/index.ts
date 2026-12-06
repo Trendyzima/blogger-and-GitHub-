@@ -287,18 +287,13 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
    const keys=Array.from(new Set((u.searchParams.get("postKeys")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100);
    if(!keys.length)return json({reactions:{},reposts:{},polls:{}});
    const marks=keys.map(()=>"?").join(","),me=await current(r,e);
-   const [likes,reposts,liked,reposted,pollRows]=await Promise.all([
-    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reactions WHERE reaction='like' AND post_key IN ("+marks+") GROUP BY post_key").bind(...keys).all<{post_key:string;count:number}>(),
-    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reposts WHERE post_key IN ("+marks+") GROUP BY post_key").bind(...keys).all<{post_key:string;count:number}>(),
-    me?e.DB.prepare("SELECT post_key FROM reactions WHERE user_id=? AND post_key IN ("+marks+")").bind(me.id,...keys).all<{post_key:string}>():Promise.resolve({results:[] as Array<{post_key:string}>}),
-    me?e.DB.prepare("SELECT post_key FROM reposts WHERE user_id=? AND post_key IN ("+marks+")").bind(me.id,...keys).all<{post_key:string}>():Promise.resolve({results:[] as Array<{post_key:string}>}),
+   const [engagementRows,pollRows]=await Promise.all([
+    e.DB.prepare("SELECT 'like' AS kind,post_key,COUNT(*) AS count,0 AS mine FROM reactions WHERE reaction='like' AND post_key IN ("+marks+") GROUP BY post_key UNION ALL SELECT 'repost' AS kind,post_key,COUNT(*) AS count,0 AS mine FROM reposts WHERE post_key IN ("+marks+") GROUP BY post_key UNION ALL SELECT 'liked' AS kind,post_key,0 AS count,1 AS mine FROM reactions WHERE user_id=? AND post_key IN ("+marks+") UNION ALL SELECT 'reposted' AS kind,post_key,0 AS count,1 AS mine FROM reposts WHERE user_id=? AND post_key IN ("+marks+")").bind(...keys,...keys,me?.id||"",...keys,me?.id||"",...keys).all<{kind:string;post_key:string;count:number;mine:number}>(),
     e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes,(SELECT v.option_id FROM poll_votes v WHERE v.poll_id=p.id AND v.user_id=?) AS my_vote FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN ("+marks+") ORDER BY p.created_at DESC,po.position").bind(me?.id||"",...keys).all<any>()
    ]);
-   const likedSet=new Set((liked.results||[]).map(x=>x.post_key)),repostedSet=new Set((reposted.results||[]).map(x=>x.post_key));
    const reactions:Record<string,{count:number;liked:boolean}>={},repostsMap:Record<string,{count:number;reposted:boolean}>={};
-   for(const key of keys){reactions[key]={count:0,liked:likedSet.has(key)};repostsMap[key]={count:0,reposted:repostedSet.has(key)}}
-   for(const row of likes.results||[])reactions[row.post_key]={count:Number(row.count),liked:likedSet.has(row.post_key)};
-   for(const row of reposts.results||[])repostsMap[row.post_key]={count:Number(row.count),reposted:repostedSet.has(row.post_key)};
+   for(const key of keys){reactions[key]={count:0,liked:false};repostsMap[key]={count:0,reposted:false}}
+   for(const row of engagementRows.results||[]){if(row.kind==="like")reactions[row.post_key].count=Number(row.count);else if(row.kind==="repost")repostsMap[row.post_key].count=Number(row.count);else if(row.kind==="liked")reactions[row.post_key].liked=true;else if(row.kind==="reposted")repostsMap[row.post_key].reposted=true}
    const polls:Record<string,any>={};
    for(const row of pollRows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const visible=!!row.my_vote||Number(row.ends_at)<=Math.floor(Date.now()/1000),count=visible?Number(row.votes||0):0;poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count}
    return json({reactions,reposts:repostsMap,polls});
