@@ -44,12 +44,29 @@ jobs:
               "notification_events",
               "notification_aggregates",
               "push_subscriptions",
+              "social_lists",
+              "social_list_members",
+              "starter_packs",
+              "starter_pack_members",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
-          print("D1 schema parsed successfully; required notification tables exist.")
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("curation-owner", "curation-owner-sub", "owner@qa.testagram.site", 1, "Curation Owner"))
+          db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("curation-member", "curation-member-sub", "member@qa.testagram.site", 1, "Curation Member"))
+          db.execute("INSERT INTO social_lists(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)", ("list-qa", "curation-owner", "QA List", "Schema smoke test", "private"))
+          db.execute("INSERT INTO social_list_members(list_id,member_id,added_by) VALUES(?,?,?)", ("list-qa", "curation-member", "curation-owner"))
+          db.execute("INSERT INTO starter_packs(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)", ("pack-qa", "curation-owner", "QA Pack", "Schema smoke test", "public"))
+          db.execute("INSERT INTO starter_pack_members(pack_id,member_id,position) VALUES(?,?,?)", ("pack-qa", "curation-member", 0))
+          if db.execute("SELECT COUNT(*) FROM social_list_members WHERE list_id='list-qa'").fetchone()[0] != 1:
+              raise SystemExit("Social list membership did not persist.")
+          if db.execute("SELECT COUNT(*) FROM starter_pack_members WHERE pack_id='pack-qa'").fetchone()[0] != 1:
+              raise SystemExit("Starter pack membership did not persist.")
+          db.execute("DELETE FROM social_lists WHERE id='list-qa'")
+          if db.execute("SELECT COUNT(*) FROM social_list_members WHERE list_id='list-qa'").fetchone()[0] != 0:
+              raise SystemExit("Deleting a list must cascade to its memberships.")
+          print("D1 schema parsed; notification, social list, and starter pack persistence checks passed.")
           PY
       - name: Check patch whitespace
         run: git diff --check
