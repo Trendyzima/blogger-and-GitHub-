@@ -24,6 +24,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn('cacheTtlByStatus:{"200-299":60,"400-599":0},cacheEverything:true', self.worker)
         self.assertIn("AbortSignal.timeout(8000)", self.worker)
         self.assertIn("stale-if-error=3600", self.worker)
+        self.assertIn('rateLimited(r,e,"blogger:comments",10,60,me.id)', self.worker)
+        self.assertIn("blogger_comment_sync_state", self.worker)
 
     def test_frontend_uses_bounded_edge_feed_pages(self):
         self.assertIn("/api/public/feed?maxResults=", self.blogger)
