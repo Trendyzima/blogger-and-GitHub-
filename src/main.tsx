@@ -12,6 +12,7 @@ import { FederatedDiscoveryCard } from "./federated-feed-card";
 import { FederationPanel } from "./federation";
 import { ProfileLinksEditor, SuggestedPeopleRail, PostDetail } from "./product-experience";
 import "./product-experience.css";
+import "./composer-usability.css";
 const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"";
 
 type FeedView = "latest" | "following" | "media" | "saved";
