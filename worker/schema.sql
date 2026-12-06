@@ -271,6 +271,105 @@ CREATE TABLE IF NOT EXISTS push_subscriptions(
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id,created_at DESC);
 
 
+-- Curated people lists and shareable onboarding starter packs.
+CREATE TABLE IF NOT EXISTS social_lists(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('public','private')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_social_lists_discovery ON social_lists(visibility,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_social_lists_owner ON social_lists(owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS social_list_members(
+ list_id TEXT NOT NULL REFERENCES social_lists(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ added_by TEXT NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(list_id,member_id)
+);
+CREATE INDEX IF NOT EXISTS idx_social_list_members_member ON social_list_members(member_id,list_id);
+CREATE TABLE IF NOT EXISTS starter_packs(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','private')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_starter_packs_discovery ON starter_packs(visibility,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_starter_packs_owner ON starter_packs(owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS starter_pack_members(
+ pack_id TEXT NOT NULL REFERENCES starter_packs(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ position INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(pack_id,member_id)
+);
+CREATE INDEX IF NOT EXISTS idx_starter_pack_members_member ON starter_pack_members(member_id,pack_id);
+
+
+-- One-vote-per-member polls attached to canonical Blogger post URLs.
+CREATE TABLE IF NOT EXISTS polls(
+ id TEXT PRIMARY KEY,
+ post_key TEXT NOT NULL UNIQUE,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ question TEXT NOT NULL,
+ ends_at INTEGER NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_polls_ends ON polls(ends_at);
+CREATE TABLE IF NOT EXISTS poll_options(
+ id TEXT PRIMARY KEY,
+ poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+ option_text TEXT NOT NULL,
+ position INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(poll_id,position)
+);
+CREATE INDEX IF NOT EXISTS idx_poll_options_poll ON poll_options(poll_id,position);
+CREATE TABLE IF NOT EXISTS poll_votes(
+ id TEXT PRIMARY KEY,
+ poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+ option_id TEXT NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(poll_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_poll_votes_option ON poll_votes(option_id);
+
+
+-- Member mutes and per-account keyword filters are private to each member.
+CREATE TABLE IF NOT EXISTS muted_users(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ muted_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,muted_user_id),
+ CHECK(user_id<>muted_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_muted_users_target ON muted_users(muted_user_id,user_id);
+CREATE TABLE IF NOT EXISTS muted_keywords(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ keyword TEXT NOT NULL CHECK(length(keyword)>=2 AND length(keyword)<=80),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,keyword)
+);
+CREATE INDEX IF NOT EXISTS idx_muted_keywords_user ON muted_keywords(user_id,created_at DESC);
+
+
+-- Threaded discussion on knowledge answers (separate from Blogger post comments).
+CREATE TABLE IF NOT EXISTS answer_comments(
+ id TEXT PRIMARY KEY,
+ answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_answer_comments_answer ON answer_comments(answer_id,status,created_at);
+
 -- Durable Web Push outbox. Payloads are intentionally generic: private message/post
 -- content is never sent to a third-party push service.
 CREATE TABLE IF NOT EXISTS push_jobs(
