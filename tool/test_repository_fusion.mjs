@@ -115,8 +115,8 @@ test("Blogger remains the binary media store for registered images and videos", 
     "duration_seconds",
     "location:asset.media_url",
     "storage_provider='blogger'",
-    "Direct binary uploads are disabled",
-    "Blogger API v3 does not expose a supported media-upload method",
+    "Direct binary uploads are gated pending a controlled test",
+    "Blogger multipart media-ingestion support",
     "ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET",
   ]) assert.ok(worker.includes(required), required);
 
