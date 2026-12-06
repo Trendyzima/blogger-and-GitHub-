@@ -26,7 +26,7 @@ Set repository Actions Variables:
 
 Both are OFF unless explicitly configured. Set the existing Blogger secrets only when they belong to the Testagram Editorial Blogger account: `BLOGGER_BLOG_ID`, `BLOGGER_CLIENT_ID`, `BLOGGER_CLIENT_SECRET`, `BLOGGER_REFRESH_TOKEN`.
 
-New content begins in `pending_review`. A human must approve it and confirm the editorial identity before it can be scheduled. The script enforces three posts per Nairobi day, a four-hour minimum gap, an 08:00–21:00 EAT window and a 14-day content cooldown. It never creates artificial likes, comments, reposts, views or followers.
+New content begins in `pending_review`. A human must approve it and confirm the editorial identity before it can be scheduled. The script enforces three posts per Nairobi day, at most one post per category per day, a four-hour minimum gap, an 08:00–21:00 EAT window and a 14-day content cooldown. Each publishing slot receives a unique marker, and the daily ceiling is counted in Nairobi local time. It never creates artificial likes, comments, reposts, views or followers.
 
 An ambiguous Blogger write is reconciled by a unique content marker. The workflow will not blindly retry an uncertain write. Check the Blogger dashboard and the Git-versioned ledger before manually resolving it.
 
