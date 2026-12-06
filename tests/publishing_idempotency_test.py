@@ -83,6 +83,13 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('"idempotency-key":publishAttempt.key', FRONTEND)
         self.assertIn('sessionStorage.removeItem("testagram:publish-attempt")', FRONTEND)
 
+    def test_media_attachments_register_through_one_bounded_d1_batch(self):
+        self.assertIn('p==="/api/media/batch"', WORKER)
+        self.assertIn("readBoundedRequestBody(r,64*1024)", WORKER)
+        self.assertIn("items.length>11", WORKER)
+        self.assertIn("await e.DB.batch(statements)", WORKER)
+        self.assertIn('API_BASE+"/api/media/batch"', FRONTEND)
+
     def test_preflight_allows_idempotency_header(self):
         self.assertIn('"idempotency-key"', WORKER)
 
