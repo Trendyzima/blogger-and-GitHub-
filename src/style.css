@@ -1031,3 +1031,6 @@ p,.post-copy,.member-bio,.member-profile-page .member-post-list article p,
 .community-member-row button{border:1px solid var(--line);border-radius:999px;padding:7px 10px;background:var(--card);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
 .community-member-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .community-qa .question-list-item{margin-top:10px}
+.community-post-actions{display:flex;gap:7px;margin:8px 0}
+.community-post-actions button{border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.community-post-actions button:hover{border-color:var(--accent);color:var(--accent)}
