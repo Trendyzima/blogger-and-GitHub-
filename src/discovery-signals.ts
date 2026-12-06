@@ -198,3 +198,18 @@ export function rankDiscoverySignals(
 
   return { tags: rankedTags, topics: rankedTopics, places: rankedPlaces };
 }
+
+/** Recommend tags from the already-loaded public feed, excluding tags already selected. */
+export function suggestComposerHashtags(
+  posts: DiscoveryPost[],
+  selected: string[],
+  limit = 8,
+): RankedTag[] {
+  const existing = new Set(
+    selected.map((tag) => tag.replace(/^#/, "").trim().toLocaleLowerCase()).filter(Boolean),
+  );
+  const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.min(20, Math.floor(limit))) : 8;
+  return rankDiscoverySignals(posts).tags
+    .filter((item) => !existing.has(item.tag.toLocaleLowerCase()))
+    .slice(0, safeLimit);
+}
