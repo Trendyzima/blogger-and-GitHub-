@@ -105,6 +105,7 @@ jobs:
               "federation_local_interactions",
               "federation_remote_announces",
               "federation_moderation",
+              "blogger_comment_sync_state",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
