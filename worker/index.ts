@@ -401,7 +401,7 @@ async function run(r:Request,e:Env):Promise<Response>{
   if(!keys.length)return json({polls:{}});
   const me=await current(r,e),rows=await e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes,(SELECT v.option_id FROM poll_votes v WHERE v.poll_id=p.id AND v.user_id=?) AS my_vote FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN ("+keys.map(()=>"?").join(",")+") ORDER BY p.created_at DESC,po.position").bind(me?.id||"",...keys).all<any>();
   const polls:Record<string,any>={};
-  for(const row of rows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const count=Number(row.votes||0);poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count;}
+  for(const row of rows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const resultsVisible=!!row.my_vote||Number(row.ends_at)<=Math.floor(Date.now()/1000),count=resultsVisible?Number(row.votes||0):0;poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count;}
   return json({polls});
  }
  if(p==="/api/polls"&&r.method==="POST"){
