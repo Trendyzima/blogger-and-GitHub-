@@ -339,3 +339,21 @@ CREATE TABLE IF NOT EXISTS poll_votes(
  UNIQUE(poll_id,user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_poll_votes_option ON poll_votes(option_id);
+
+
+-- Member mutes and per-account keyword filters are private to each member.
+CREATE TABLE IF NOT EXISTS muted_users(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ muted_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,muted_user_id),
+ CHECK(user_id<>muted_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_muted_users_target ON muted_users(muted_user_id,user_id);
+CREATE TABLE IF NOT EXISTS muted_keywords(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ keyword TEXT NOT NULL CHECK(length(keyword)>=2 AND length(keyword)<=80),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,keyword)
+);
+CREATE INDEX IF NOT EXISTS idx_muted_keywords_user ON muted_keywords(user_id,created_at DESC);
