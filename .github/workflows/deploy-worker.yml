@@ -352,5 +352,18 @@ jobs:
           if (rejectedPreflight.headers.get("access-control-allow-origin")) throw new Error("CORS must not authorize unapproved request headers");
           const blocked = await request("/api/reports", { method: "POST", headers: { "Origin": "https://attacker.example", "Content-Type": "application/json" }, body: "{}" });
           if (blocked.status !== 403) throw new Error("Disallowed-origin write must return HTTP 403; got " + blocked.status);
+          const feedPath = "/api/public/feed?maxResults=5&startIndex=1";
+          const feedFirst = await request(feedPath, { headers: { "Origin": origin, "Accept": "application/json" } });
+          const feedFirstData = await feedFirst.json();
+          if (feedFirst.status !== 200 || !feedFirstData.feed || !Array.isArray(feedFirstData.feed.entry)) throw new Error("Public Blogger edge feed must return a valid Atom JSON feed.");
+          if (feedFirst.headers.get("access-control-allow-origin") !== origin) throw new Error("Public Blogger edge feed must return the trusted CORS origin.");
+          const feedSecond = await request(feedPath, { headers: { "Origin": origin, "Accept": "application/json" } });
+          const feedSecondData = await feedSecond.json();
+          if (feedSecond.status !== 200 || !feedSecondData.feed || !Array.isArray(feedSecondData.feed.entry)) throw new Error("Repeated public Blogger edge feed request returned an invalid response.");
+          const cacheState = feedSecond.headers.get("x-testagram-cache");
+          if (!["HIT", "STALE"].includes(cacheState)) throw new Error("Repeated public Blogger edge feed request did not reuse cached data; cache state was " + (cacheState || "missing"));
+          const feedCacheControl = feedSecond.headers.get("cache-control") || "";
+          if (!feedCacheControl.includes("public")) throw new Error("Public Blogger feed cache policy is missing.");
+          console.log("Public Blogger feed JSON, trusted CORS, repeat-request cache reuse and public cache headers passed. Cache state: " + cacheState);
           console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
           NODE
