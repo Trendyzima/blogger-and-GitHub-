@@ -49,7 +49,7 @@ test("VAPID key-pair validation rejects a mismatched public/private pair", async
   const b = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw", a.publicKey));
   const privateJwk = await crypto.subtle.exportKey("jwk", b.privateKey);
-  await assert.rejects(() => validateVapidKeyPair(b64url(publicBytes), privateJwk.d, "mailto:security@testagram.site"), /do not match/);
+  await assert.rejects(() => validateVapidKeyPair(b64url(publicBytes), privateJwk.d, "mailto:security@testagram.site"), /Invalid or mismatched VAPID key pair/);
 });
 
 test("sender refuses untrusted endpoints before network access", async () => {
