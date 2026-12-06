@@ -744,6 +744,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         a.display_name,a.preferred_username,a.domain,
         EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
         ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
+        ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
         ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
       FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
       WHERE o.deleted=0 AND o.visibility='public' AND o.in_reply_to IS NULL
@@ -753,7 +754,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
     )
-    SELECT * FROM candidates WHERE actor_rank<=4 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,limit).all<any>();
+    SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,limit).all<any>();
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);

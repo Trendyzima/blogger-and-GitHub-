@@ -54,6 +54,7 @@ discovery_sql = """WITH candidates AS (
  SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,
  EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
  ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
+ ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
  ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
  FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
  WHERE o.deleted=0 AND o.visibility='public' AND o.in_reply_to IS NULL AND length(trim(o.content_text)) BETWEEN 24 AND 5000
@@ -61,7 +62,7 @@ discovery_sql = """WITH candidates AS (
  AND EXISTS(SELECT 1 FROM federation_follows trust WHERE trust.remote_actor_url=o.actor_url AND trust.direction='outbound' AND trust.status='accepted')
  AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
  AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
-) SELECT * FROM candidates WHERE actor_rank<=4 AND duplicate_rank=1"""
+) SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1"""
 discovered = db.execute(discovery_sql, ("local-owner", "local-owner")).fetchall()
 assert len(discovered) <= 4
 assert all(row[0] != "discovery-hidden" and row[0] != "discovery-reply" for row in discovered)
@@ -70,7 +71,11 @@ assert all(row[5] == 1 for row in discovered)
 federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
 assert '/api/federation/discovery' in federation_runtime
 assert 'ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url' in federation_runtime
-assert 'actor_rank<=4 AND duplicate_rank=1' in federation_runtime
+assert 'actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1' in federation_runtime
+assert 'PARTITION BY a.domain' in federation_runtime
+search_runtime = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+assert "federatedPosts:federatedPosts.results||[]" in search_runtime
+assert "domain_rank<=20" in search_runtime
 frontend_discovery = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 assert '/api/federation/discovery?limit=100' in frontend_discovery
 assert 'searchResults.federatedPosts' in frontend_discovery

@@ -272,6 +272,7 @@ async function run(r:Request,e:Env):Promise<Response>{
       a.display_name AS author,a.preferred_username,a.domain,o.actor_url,'federation' AS source,
       EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
       ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
+      ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
       ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
     FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
     WHERE o.deleted=0 AND o.visibility='public' AND o.in_reply_to IS NULL AND length(trim(o.content_text)) BETWEEN 24 AND 5000
@@ -279,7 +280,7 @@ async function run(r:Request,e:Env):Promise<Response>{
       AND EXISTS(SELECT 1 FROM federation_follows trust WHERE trust.remote_actor_url=o.actor_url AND trust.direction='outbound' AND trust.status='accepted')
       AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
       AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
-  ) SELECT * FROM candidates WHERE actor_rank<=4 AND duplicate_rank=1 ORDER BY created_at DESC LIMIT 12`).bind(me?.id||"",like,me?.id||"").all();
+  ) SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY created_at DESC LIMIT 12`).bind(me?.id||"",like,me?.id||"").all();
   const pagePosts=await e.DB.prepare("SELECT p.id,p.body AS title,p.created_at,u.id AS user_id,u.display_name,u.avatar_url,'page' AS source FROM page_posts p JOIN users u ON u.id=p.user_id WHERE p.status='visible' AND p.body LIKE ? ESCAPE '\\' AND NOT EXISTS(SELECT 1 FROM user_blocks x WHERE (x.blocker_id=? AND x.blocked_id=u.id) OR (x.blocker_id=u.id AND x.blocked_id=?)) ORDER BY p.created_at DESC LIMIT 20").bind(like,me?.id||"",me?.id||"").all();
   const communityPosts=await e.DB.prepare("SELECT p.id,p.body AS title,p.created_at,u.id AS user_id,u.display_name,u.avatar_url,c.id AS community_id,c.name AS community_name,'community' AS source FROM community_posts p JOIN users u ON u.id=p.user_id JOIN communities c ON c.id=p.community_id WHERE c.status='active' AND c.privacy='public' AND p.body LIKE ? ESCAPE '\\' AND NOT EXISTS(SELECT 1 FROM user_blocks x WHERE (x.blocker_id=? AND x.blocked_id=u.id) OR (x.blocker_id=u.id AND x.blocked_id=?)) ORDER BY p.created_at DESC LIMIT 20").bind(like,me?.id||"",me?.id||"").all();
   const communities=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,u.display_name AS owner_name,(SELECT COUNT(*) FROM community_members m WHERE m.community_id=c.id) AS members FROM communities c JOIN users u ON u.id=c.owner_id WHERE c.status='active' AND c.privacy='public' AND (c.name LIKE ? ESCAPE '\\' OR c.description LIKE ? ESCAPE '\\' OR c.topic LIKE ? ESCAPE '\\') ORDER BY members DESC LIMIT 20").bind(like,like,like).all();
