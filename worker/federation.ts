@@ -543,6 +543,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
     await env.DB.prepare("UPDATE federation_follows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'").bind(body.decision==="accept"?"accepted":"rejected",user.id,body.actorUrl).run();
     return json({ decision:body.decision,queued:true });
   }
+  if (path === "/api/federation/published" && request.method === "GET") {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const rows = await env.DB.prepare("SELECT post_key,object_id,canonical_url,published_at FROM federation_local_objects WHERE user_id=? ORDER BY published_at DESC LIMIT 100").bind(user.id).all<any>();
+    return json({ posts:rows.results||[] });
+  }
   if (path === "/api/federation/unpublish" && request.method === "POST") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const body = await request.json() as { postKey?:string };
