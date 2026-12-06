@@ -1,6 +1,6 @@
 import React from "react";
 import "./discovery.css";
-import { rankDiscoverySignals, type DiscoveryPost } from "./discovery-signals";
+import { rankDiscoverySignals, suggestComposerHashtags, type DiscoveryPost } from "./discovery-signals";
 
 export function DiscoveryInsights({
   posts,
@@ -72,5 +72,34 @@ export function DiscoveryInsights({
         Analyzed {posts.length} public posts. Followed-network posts receive a modest relevance boost; blocked actors, duplicates and moderator-hidden posts are excluded upstream. Place signals come only from public text and labels—not GPS or private profile locations. Personalized feed ranking and member preferences stay in Testagram&apos;s existing Worker.
       </footer>
     </section>
+  );
+}
+
+
+export function ComposerHashtagSuggestions({
+  posts,
+  selected,
+  onSelect,
+}: {
+  posts: DiscoveryPost[];
+  selected: string[];
+  onSelect: (tag: string) => void;
+}) {
+  const suggestions = React.useMemo(
+    () => suggestComposerHashtags(posts, selected),
+    [posts, selected],
+  );
+  if (!suggestions.length) return null;
+  return (
+    <div className="compose-hashtag-suggestions" aria-label="Suggested hashtags">
+      <span>Suggested from recent community posts</span>
+      <div>
+        {suggestions.map((item) => (
+          <button type="button" key={item.tag} onClick={() => onSelect(item.tag)} aria-label={`Add hashtag ${item.tag}`}>
+            + #{item.tag}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
