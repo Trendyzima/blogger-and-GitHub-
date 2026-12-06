@@ -396,3 +396,109 @@ CREATE TABLE IF NOT EXISTS push_deliveries(
  UNIQUE(job_id,subscription_id)
 );
 CREATE INDEX IF NOT EXISTS idx_push_deliveries_due ON push_deliveries(status,next_attempt_at,created_at);
+
+
+-- ActivityPub federation state. Original media binaries remain in Blogger;
+-- D1 stores identity, relationship, activity, delivery and attachment metadata only.
+CREATE TABLE IF NOT EXISTS federation_accounts(
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+ actor_url TEXT NOT NULL UNIQUE,
+ public_key_pem TEXT NOT NULL,
+ private_key_encrypted TEXT NOT NULL,
+ key_id TEXT NOT NULL UNIQUE,
+ accept_follow_requests INTEGER NOT NULL DEFAULT 1 CHECK(accept_follow_requests IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_accounts_enabled ON federation_accounts(enabled,actor_url);
+
+CREATE TABLE IF NOT EXISTS federation_remote_actors(
+ actor_url TEXT PRIMARY KEY,
+ preferred_username TEXT NOT NULL DEFAULT '',
+ domain TEXT NOT NULL,
+ inbox_url TEXT NOT NULL,
+ shared_inbox_url TEXT,
+ public_key_id TEXT NOT NULL,
+ public_key_pem TEXT NOT NULL,
+ display_name TEXT NOT NULL DEFAULT '',
+ summary TEXT NOT NULL DEFAULT '',
+ avatar_url TEXT,
+ fetched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1))
+);
+CREATE INDEX IF NOT EXISTS idx_federation_remote_actors_domain ON federation_remote_actors(domain);
+
+CREATE TABLE IF NOT EXISTS federation_follows(
+ local_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ remote_actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
+ direction TEXT NOT NULL CHECK(direction IN ('inbound','outbound')),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected','undone')),
+ inbox_url TEXT NOT NULL,
+ follow_activity_json TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(local_user_id,remote_actor_url,direction)
+);
+CREATE INDEX IF NOT EXISTS idx_federation_follows_remote ON federation_follows(remote_actor_url,direction,status);
+CREATE INDEX IF NOT EXISTS idx_federation_follows_local ON federation_follows(local_user_id,direction,status,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS federation_activities(
+ activity_id TEXT PRIMARY KEY,
+ actor_url TEXT NOT NULL,
+ activity_type TEXT NOT NULL,
+ object_id TEXT,
+ received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_federation_activities_actor ON federation_activities(actor_url,received_at DESC);
+
+CREATE TABLE IF NOT EXISTS federation_objects(
+ object_id TEXT PRIMARY KEY,
+ actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
+ attributed_to TEXT NOT NULL,
+ content_html TEXT NOT NULL DEFAULT '',
+ content_text TEXT NOT NULL DEFAULT '',
+ canonical_url TEXT,
+ published_at TEXT NOT NULL,
+ in_reply_to TEXT,
+ visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','followers')),
+ deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0,1)),
+ attachments_json TEXT NOT NULL DEFAULT '[]',
+ received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_objects_feed ON federation_objects(actor_url,deleted,published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_objects_reply ON federation_objects(in_reply_to,published_at);
+
+CREATE TABLE IF NOT EXISTS federation_delivery_jobs(
+ id TEXT PRIMARY KEY,
+ local_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ activity_id TEXT NOT NULL,
+ inbox_url TEXT NOT NULL,
+ payload_json TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sending','retry','delivered','dead')),
+ attempts INTEGER NOT NULL DEFAULT 0,
+ next_attempt_at INTEGER NOT NULL DEFAULT 0,
+ last_status INTEGER,
+ last_error TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(activity_id,inbox_url)
+);
+CREATE INDEX IF NOT EXISTS idx_federation_delivery_due ON federation_delivery_jobs(status,next_attempt_at,created_at);
+
+CREATE TABLE IF NOT EXISTS federation_remote_likes(
+ object_id TEXT NOT NULL,
+ actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
+ activity_id TEXT NOT NULL UNIQUE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(object_id,actor_url)
+);
+CREATE INDEX IF NOT EXISTS idx_federation_remote_likes_object ON federation_remote_likes(object_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS federation_remote_blocks(
+ local_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(local_user_id,actor_url)
+);
