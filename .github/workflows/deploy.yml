@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      reconcile_dns:
+        description: "Reconcile apex/www DNS only after reviewing the authoritative hosting target"
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -55,7 +61,7 @@ jobs:
       # cannot be granted through workflow-level permissions. Configure the
       # domain once in Settings > Pages; this workflow only deploys the site.
   dns:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.reconcile_dns == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: deploy
     steps:
@@ -134,10 +140,10 @@ jobs:
           echo "Verified www.testagram.site CNAME to trendyzima.github.io (DNS-only)."
 
   verify-https:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success' && (needs.dns.result == 'success' || needs.dns.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: dns
+    needs: [deploy, dns]
     steps:
       - name: Verify GitHub Pages certificate and both HTTPS hostnames
         shell: bash
