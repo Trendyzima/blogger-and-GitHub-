@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { webcrypto } from "node:crypto";
 globalThis.crypto = webcrypto;
-const { createVapidToken, isSupportedPushEndpoint, sendWebPush } = await import("../worker/webpush.ts");
+const { createVapidToken, isSupportedPushEndpoint, sendWebPush, validateVapidKeyPair } = await import("../worker/webpush.ts");
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
 const decode = (part) => Buffer.from(part, "base64url");
 
@@ -43,6 +43,15 @@ test("sender uses VAPID authorization and sends no private payload", async () =>
     assert.match(captured.init.headers.authorization, /^vapid t=.+, k=/);
     assert.equal(captured.init.headers.ttl, "86400");
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("VAPID key-pair validation rejects a mismatched public/private pair", async () => {
+  const a = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const b = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw", a.publicKey));
+  const privateJwk = await crypto.subtle.exportKey("jwk", b.privateKey);
+  await assert.rejects(() => validateVapidKeyPair(b64url(publicBytes), privateJwk.d, "mailto:security@testagram.site"), /do not match/);
 });
 
 test("sender refuses untrusted endpoints before network access", async () => {
