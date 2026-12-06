@@ -32,3 +32,8 @@ New editorial items start as `pending_review`. A human must set `status: approve
 ## Companion repository contract
 
 The companion repository is [`Trendyzima/actions-rank`](https://github.com/Trendyzima/actions-rank). Its machine-readable ownership contract is [`integration-contract.json`](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json), and its CI rejects duplicate runtime files. It must not gain a separate scheduler, API, database connection, VPS deployment, or independent publishing credentials. Any runtime change belongs here and must pass this repository's CI.
+
+
+## Fediverse protocol ownership
+
+See [`FEDERATION_INTEGRATION.md`](./FEDERATION_INTEGRATION.md) for the ActivityPub contract and production activation gates. `federation` is a protocol library, not a second Worker or database. This repository owns identity, visibility, moderation, inbox/outbox routes, D1 state and delivery. Production federation remains disabled until those runtime pieces are implemented and verified.
