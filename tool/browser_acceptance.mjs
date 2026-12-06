@@ -108,7 +108,7 @@ try {
   assert.equal(await composer.getByRole("button", { name: "Quick post" }).count(), 1, "Quick post mode should be discoverable");
   const composerBody = composer.locator(".compose-label textarea").first();
   await composerBody.fill("A comfortable composer should make writing feel simple.");
-  assert.match(await composer.locator(".compose-count").innerText(), /\\d+\\s*\\/\\s*5,000 characters/, "Character count should update while typing");
+  assert.match(await composer.locator(".compose-count").innerText(), /\d+\s*\/\s*5,000 characters/, "Character count should update while typing");
   await composer.getByRole("button", { name: "Article / blog" }).click();
   assert.equal(await composer.locator(".compose-label textarea").count(), 1, "Article mode should retain a single focused writing field");
   await composer.getByRole("button", { name: "Video" }).click();
