@@ -519,7 +519,7 @@ CREATE TABLE IF NOT EXISTS federation_delivery_jobs(
 );
 CREATE INDEX IF NOT EXISTS idx_federation_delivery_due ON federation_delivery_jobs(status,next_attempt_at,created_at);
 
--- Per-remote-host delivery budget, shared across concurrent Worker cron invocations.
+-- Legacy fixed-window limiter retained for in-place upgrades; runtime uses the rolling timestamp ledger below.
 CREATE TABLE IF NOT EXISTS federation_domain_limits(
  domain TEXT PRIMARY KEY,
  window_started_at INTEGER NOT NULL,
@@ -527,6 +527,17 @@ CREATE TABLE IF NOT EXISTS federation_domain_limits(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_domain_limits_updated ON federation_domain_limits(updated_at);
+
+-- Individual attempt timestamps make the 60-second host budget truly sliding.
+-- A single INSERT ... SELECT reservation is atomic across concurrent D1 cron invocations.
+CREATE TABLE IF NOT EXISTS federation_domain_delivery_attempts(
+ domain TEXT NOT NULL,
+ attempted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_federation_domain_delivery_attempts_domain_time
+ ON federation_domain_delivery_attempts(domain,attempted_at);
+CREATE INDEX IF NOT EXISTS idx_federation_domain_delivery_attempts_time
+ ON federation_domain_delivery_attempts(attempted_at);
 
 CREATE TABLE IF NOT EXISTS federation_remote_likes(
  object_id TEXT NOT NULL,
