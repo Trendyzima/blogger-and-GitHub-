@@ -97,3 +97,26 @@ test("federated discovery is authenticated, bounded and moderation-aware", () =>
   const deployment = read(".github/workflows/deploy-worker.yml");
   assert.match(deployment, /\/api\/federation\/discovery\?limit=1/);
 });
+
+
+test("Blogger remains the binary media store for registered images and videos", () => {
+  const worker = read("worker/index.ts");
+  for (const required of [
+    'mediaType?:"image"|"video"',
+    'mediaType==="video"?"video/mp4":"image/jpeg"',
+    "video/webm",
+    "duration_seconds",
+    "location:asset.media_url",
+    "storage_provider='blogger'",
+    "Direct binary uploads are disabled",
+    "Blogger API v3 does not expose a supported media-upload method",
+  ]) assert.ok(worker.includes(required), required);
+
+  const main = read("src/main.tsx");
+  const publish = main.slice(main.indexOf("const publishPost="), main.indexOf("const votePoll="));
+  assert.match(publish, /mediaType:"video"/);
+  assert.match(publish, /bloggerVideoHost/);
+  assert.doesNotMatch(publish, /youtube\.com|youtu\.be/);
+  assert.match(main, /Your registered Blogger media/);
+  assert.match(main, /duration_seconds/);
+});
