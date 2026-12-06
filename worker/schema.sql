@@ -499,6 +499,7 @@ CREATE TABLE IF NOT EXISTS federation_objects(
  received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_objects_feed ON federation_objects(actor_url,deleted,published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_objects_discovery ON federation_objects(visibility,deleted,published_at DESC,actor_url);
 CREATE INDEX IF NOT EXISTS idx_federation_objects_reply ON federation_objects(in_reply_to,published_at);
 
 CREATE TABLE IF NOT EXISTS federation_delivery_jobs(

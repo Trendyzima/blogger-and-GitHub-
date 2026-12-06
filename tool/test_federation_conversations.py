@@ -39,6 +39,45 @@ SELECT DISTINCT a.inbox_url FROM federation_objects o JOIN thread t ON t.object_
 JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE o.deleted=0 LIMIT 100""", ("https://api.testagram.site/ap/objects/local-reply-root",)).fetchall()
 assert participant_inboxes == [("https://mastodon.example/inbox",)]
 
+# Public federated discovery deduplicates canonical URLs, caps prolific actors, excludes replies and moderator-hidden objects.
+for n in range(6):
+    db.execute("INSERT INTO federation_objects(object_id,actor_url,attributed_to,content_text,canonical_url,published_at,in_reply_to,visibility) VALUES(?,?,?,?,?,datetime('now',?),NULL,'public')",
+               (f"discovery-{n}", "https://mastodon.example/users/alice", "https://mastodon.example/users/alice",
+                f"Kenya community innovation update #{n+2} for readers", "https://mastodon.example/@alice/duplicate" if n in (0,1) else f"https://mastodon.example/@alice/{n}", f"-{n} minutes"))
+db.execute("INSERT INTO federation_objects(object_id,actor_url,attributed_to,content_text,published_at,in_reply_to,visibility) VALUES(?,?,?,?,datetime('now'),?,'public')",
+           ("discovery-reply", "https://mastodon.example/users/alice", "https://mastodon.example/users/alice", "Kenya reply should not trend", "https://testagram.site/post/1"))
+db.execute("INSERT INTO federation_objects(object_id,actor_url,attributed_to,content_text,published_at,in_reply_to,visibility) VALUES(?,?,?,?,datetime('now'),NULL,'public')",
+           ("discovery-hidden", "https://mastodon.example/users/alice", "https://mastodon.example/users/alice", "Hidden content should not trend"))
+db.execute("INSERT INTO federation_moderation(object_id,moderator_id,action,reason) VALUES(?,?,?,?)",
+           ("discovery-hidden", "local-owner", "hidden", "moderator review"))
+discovery_sql = """WITH candidates AS (
+ SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,
+ EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+ ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
+ ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
+ FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
+ WHERE o.deleted=0 AND o.visibility='public' AND o.in_reply_to IS NULL AND length(trim(o.content_text)) BETWEEN 24 AND 5000
+ AND datetime(o.published_at)>=datetime('now','-30 days') AND a.disabled=0
+ AND EXISTS(SELECT 1 FROM federation_follows trust WHERE trust.remote_actor_url=o.actor_url AND trust.direction='outbound' AND trust.status='accepted')
+ AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
+ AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
+) SELECT * FROM candidates WHERE actor_rank<=4 AND duplicate_rank=1"""
+discovered = db.execute(discovery_sql, ("local-owner", "local-owner")).fetchall()
+assert len(discovered) <= 4
+assert all(row[0] != "discovery-hidden" and row[0] != "discovery-reply" for row in discovered)
+assert len([row for row in discovered if row[3] == "https://mastodon.example/@alice/duplicate"]) == 1
+assert all(row[5] == 1 for row in discovered)
+federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
+assert '/api/federation/discovery' in federation_runtime
+assert 'ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url' in federation_runtime
+assert 'actor_rank<=4 AND duplicate_rank=1' in federation_runtime
+frontend_discovery = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+assert '/api/federation/discovery?limit=100' in frontend_discovery
+assert 'searchResults.federatedPosts' in frontend_discovery
+assert 'posts={discoveryPosts}' in frontend_discovery
+discovery_module = (ROOT / "src/discovery-signals.ts").read_text(encoding="utf-8")
+assert 'post.personalized ? 1.15 : 1' in discovery_module
+
 # A member's remote block hides that actor's replies without deleting the global object.
 db.execute("INSERT INTO federation_remote_blocks(local_user_id,actor_url) VALUES(?,?)", ("local-owner", "https://mastodon.example/users/alice"))
 blocked = db.execute("SELECT COUNT(*) FROM federation_objects o WHERE o.in_reply_to=? AND o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)", ("https://testagram.site/post/1", "local-owner")).fetchone()[0]

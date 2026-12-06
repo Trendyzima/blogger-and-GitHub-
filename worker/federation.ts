@@ -735,6 +735,32 @@ export async function handleFederationRequest(request: Request, env: FederationE
     await env.DB.prepare("DELETE FROM federation_local_interactions WHERE local_user_id=? AND object_id=? AND interaction_type=?").bind(user.id,objectId,type).run();
     return json({ active:false,queued:true });
   }
+  if (path === "/api/federation/discovery" && request.method === "GET") {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-discovery:"+user.id,30,60)) return json({error:"Discovery is busy. Please retry shortly."},429);
+    const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")||60)));
+    const rows=await env.DB.prepare(`WITH candidates AS (
+      SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,
+        a.display_name,a.preferred_username,a.domain,
+        EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+        ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
+        ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
+      FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
+      WHERE o.deleted=0 AND o.visibility='public' AND o.in_reply_to IS NULL
+        AND length(trim(o.content_text)) BETWEEN 24 AND 5000
+        AND datetime(o.published_at)>=datetime('now','-30 days') AND a.disabled=0
+        AND EXISTS(SELECT 1 FROM federation_follows trust WHERE trust.remote_actor_url=o.actor_url AND trust.direction='outbound' AND trust.status='accepted')
+        AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
+        AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
+    )
+    SELECT * FROM candidates WHERE actor_rank<=4 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,limit).all<any>();
+    const posts=(rows.results||[]).map(x=>{
+      const text=String(x.content_text||"").slice(0,5000);
+      const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
+      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id};
+    });
+    return json({posts});
+  }
   if (path === "/api/federation/feed" && request.method === "GET") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const limit = Math.max(1,Math.min(50,Number(url.searchParams.get("limit")||20)));

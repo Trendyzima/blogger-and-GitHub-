@@ -2,6 +2,8 @@ export type DiscoveryPost = {
   title: string;
   labels: string[];
   published?: string;
+  personalized?: boolean;
+  source?: "blogger" | "federation";
 };
 
 export type RankedTag = { tag: string; count: number; score: number };
@@ -96,15 +98,15 @@ export function rankDiscoverySignals(
 ): { tags: RankedTag[]; topics: RankedTopic[]; places: RankedPlace[] } {
   const tags = new Map<string, RankedTag>();
   const topics = new Map<string, {
-    term: string; count: number; recent: number; previous: number; older: number; phrase: boolean;
+    term: string; count: number; recent: number; previous: number; older: number; score: number; phrase: boolean;
   }>();
   const places = new Map<string, {
-    place: string; region: string; count: number; recent: number; previous: number; older: number;
+    place: string; region: string; count: number; recent: number; previous: number; older: number; score: number;
   }>();
 
   for (const post of posts) {
     const age = ageInDays(post.published, now);
-    const recencyWeight = Math.exp(-age / 10);
+    const recencyWeight = Math.exp(-age / 10) * (post.personalized ? 1.15 : 1);
     const title = normalize(post.title || "");
     const normalizedLabels = (post.labels || []).map((label) => normalize(String(label).replace(/^#/, "")));
     const sourceText = [title, ...normalizedLabels].filter(Boolean).join(" ");
@@ -135,12 +137,12 @@ export function rankDiscoverySignals(
 
     for (const [term, phrase] of terms) {
       const current = topics.get(term) || {
-        term, count: 0, recent: 0, previous: 0, older: 0, phrase,
+        term, count: 0, recent: 0, previous: 0, older: 0, score: 0, phrase,
       };
       current.count += 1;
-      if (age <= 3) current.recent += 1;
-      else if (age <= 14) current.previous += 1;
-      else if (age <= 30) current.older += 1;
+      if (age <= 3) { current.recent += 1; current.score += 2 * (post.personalized ? 1.15 : 1); }
+      else if (age <= 14) { current.previous += 1; current.score += 0.35 * (post.personalized ? 1.15 : 1); }
+      else if (age <= 30) { current.older += 1; current.score += 0.05 * (post.personalized ? 1.15 : 1); }
       topics.set(term, current);
     }
 
@@ -151,12 +153,12 @@ export function rankDiscoverySignals(
       if (matchedPlaces.has(key)) continue;
       matchedPlaces.add(key);
       const current = places.get(key) || {
-        place: entry.place, region: entry.region, count: 0, recent: 0, previous: 0, older: 0,
+        place: entry.place, region: entry.region, count: 0, recent: 0, previous: 0, older: 0, score: 0,
       };
       current.count += 1;
-      if (age <= 3) current.recent += 1;
-      else if (age <= 14) current.previous += 1;
-      else if (age <= 30) current.older += 1;
+      if (age <= 3) { current.recent += 1; current.score += 2 * (post.personalized ? 1.15 : 1); }
+      else if (age <= 14) { current.previous += 1; current.score += 0.35 * (post.personalized ? 1.15 : 1); }
+      else if (age <= 30) { current.older += 1; current.score += 0.05 * (post.personalized ? 1.15 : 1); }
       places.set(key, current);
     }
   }
@@ -169,7 +171,7 @@ export function rankDiscoverySignals(
     .map((item) => ({
       term: item.term,
       count: item.count,
-      score: item.recent * 2 + item.previous * 0.35 + item.older * 0.05,
+      score: item.score,
       rising: risingSignal(item.recent, item.previous),
       phrase: item.phrase,
     }))
@@ -185,7 +187,7 @@ export function rankDiscoverySignals(
       place: item.place,
       region: item.region,
       count: item.count,
-      score: item.recent * 2 + item.previous * 0.35 + item.older * 0.05,
+      score: item.score,
       rising: risingSignal(item.recent, item.previous),
     }))
     .sort((a, b) =>
