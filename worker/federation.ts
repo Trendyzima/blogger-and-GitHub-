@@ -58,6 +58,7 @@ const pem = (bytes: ArrayBuffer, label: string) => {
 };
 function safeRemoteUrl(value: string, label: string): string {
   const url = new URL(requireHttpsUrl(value, label));
+  if (url.username || url.password) throw new TypeError("Remote URLs must not contain credentials");
   const host = url.hostname.toLowerCase();
   if (url.port && url.port !== "443") throw new TypeError("Unsafe remote port");
   const parts = host.split(".");
@@ -85,11 +86,36 @@ async function fetchJson(urlValue: string, maxBytes = 65536): Promise<any> {
   if (!response.ok) throw new Error(`Remote server returned HTTP ${response.status}`);
   const type = (response.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("json")) throw new TypeError("Remote actor did not return JSON");
-  const length = Number(response.headers.get("content-length") || 0);
-  if (length > maxBytes) throw new TypeError("Remote response is too large");
-  const text = await response.text();
-  if (te.encode(text).byteLength > maxBytes) throw new TypeError("Remote response is too large");
-  return JSON.parse(text);
+  const lengthHeader = response.headers.get("content-length");
+  if (lengthHeader !== null) {
+    const length = Number(lengthHeader);
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
+      await response.body?.cancel();
+      throw new TypeError("Remote response has an invalid or excessive Content-Length");
+    }
+  }
+  if (!response.body) throw new TypeError("Remote response has no body");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("Remote response exceeded its byte limit");
+        throw new TypeError("Remote response is too large");
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
 }
 function keyFromActor(actor: RemoteActor, keyId: string) {
   const keys = Array.isArray(actor.publicKey) ? actor.publicKey : actor.publicKey ? [actor.publicKey] : [];

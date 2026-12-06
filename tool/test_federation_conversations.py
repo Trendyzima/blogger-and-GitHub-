@@ -86,4 +86,17 @@ assert boosts == [("announce-1", "https://mastodon.example/objects/reply-1")]
 db.execute("DELETE FROM federation_remote_announces WHERE actor_url=? AND object_id=?", ("https://mastodon.example/users/alice", "https://mastodon.example/objects/reply-1"))
 assert db.execute("SELECT COUNT(*) FROM federation_remote_announces").fetchone()[0] == 0
 
+# Remote discovery fetches must reject credential-bearing URLs and enforce the byte cap while streaming.
+federation_source = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
+assert "url.username || url.password" in federation_source
+assert "response.body.getReader()" in federation_source
+assert "total > maxBytes" in federation_source
+assert 'reader.cancel("Remote response exceeded its byte limit")' in federation_source
+assert 'new TextDecoder("utf-8", { fatal: true, ignoreBOM: false })' in federation_source
+
+# Do not falsely mirror member replies as the Blogger blog owner's identity.
+runtime_docs = (ROOT / "docs/FEDERATION_RUNTIME.md").read_text(encoding="utf-8")
+assert "does not expose comment insertion" in runtime_docs
+assert "does not support a custom author" in runtime_docs
+
 print("Unified conversation persistence, remote reply merge, member blocks, moderator hide without remote deletion, idempotent outbound replies/interactions, and boost Undo passed.")

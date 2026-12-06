@@ -56,6 +56,18 @@ Publishing is explicit and idempotent. Existing member posts are not automatical
 
 When federation is disabled or a profile becomes private, the Worker stops new federation, queues Delete activities for previously shared objects, queues Undo activities for outbound follows, and allows only those revocation activities to drain.
 
+## Blogger-native comment reconciliation decision
+
+Testagram's `social_comments` rows remain the canonical local conversation records. The Blogger API v3 Comments resource supports listing, reading, approving, deleting and removing content, but its documented method matrix does not expose comment insertion. The legacy Blogger Data API documents comment creation only for the authenticated blog owner and explicitly does not support a custom author. Therefore, mirroring arbitrary Testagram member replies into Blogger would misattribute authorship and is not an acceptable synchronization strategy.
+
+The integration contract is:
+- never copy a Testagram member comment into Blogger under the blog owner's identity;
+- preserve the D1 comment ID and ActivityPub object ID as separate, stable identities;
+- a future Blogger-to-Testagram import may be read-only, must retain Blogger's native comment ID, author, status and timestamps, and must use a unique `(blog_id, post_id, comment_id)` mapping to prevent duplicates;
+- moderation or deletion in either system must not silently rewrite the other system's authorship or state.
+
+References: https://developers.google.com/blogger/docs/3.0/reference/comments and https://developers.google.com/blogger/docs/2.0/developers_guide_protocol.
+
 ## Media storage contract
 
 Blogger remains the canonical media binary store. D1 stores metadata and references only.
@@ -69,7 +81,7 @@ Blogger remains the canonical media binary store. D1 stores metadata and referen
 
 ## Security and release gates
 
-The current runtime rejects HTTP, credentials in URLs, private/reserved IP literals, nonstandard ports, unsafe hostnames, redirects and inbox hosts that differ from the remote actor host. This reduces SSRF exposure but does not yet provide DNS-resolution pinning against a malicious public hostname that changes its DNS answer. Production-wide federation should remain opt-in and limited until Cloudflare egress behavior and DNS-rebinding defenses have been independently tested.
+The current runtime rejects HTTP, URL credentials, private/reserved IP literals, nonstandard ports, unsafe hostnames, redirects and inbox hosts that differ from the remote actor host. Remote JSON responses are now byte-limited while streaming, reject invalid or excessive Content-Length values, and use fatal UTF-8 decoding. This reduces memory-exhaustion and SSRF exposure but does not provide DNS-resolution pinning against a malicious public hostname that changes its DNS answer. Production-wide federation should remain opt-in and limited until Cloudflare egress behavior and DNS-rebinding defenses have been independently tested.
 
 Additional work before broad release:
 - add moderator restore and richer per-reply author controls; remote reply reporting and resolved-report hiding now use the existing Testagram moderation queue;
