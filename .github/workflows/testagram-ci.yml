@@ -111,6 +111,25 @@ jobs:
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
+          required_indexes = {
+              "idx_reactions_post",
+              "idx_reposts_post",
+              "idx_poll_votes_poll_user",
+              "idx_federation_objects_replies",
+              "idx_federation_local_objects_post",
+              "idx_federation_local_replies_object",
+          }
+          existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+          missing_indexes = sorted(required_indexes - existing_indexes)
+          if missing_indexes:
+              raise SystemExit("Missing high-volume query indexes: " + ", ".join(missing_indexes))
+          reaction_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT post_key,COUNT(*) FROM reactions WHERE reaction='like' AND post_key IN ('qa-a','qa-b') GROUP BY post_key"))
+          if "idx_reactions_post" not in reaction_plan:
+              raise SystemExit("Batched reaction counts must use idx_reactions_post.")
+          reply_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT object_id FROM federation_objects WHERE in_reply_to='qa-post' AND deleted=0 AND visibility='public' ORDER BY published_at DESC LIMIT 100"))
+          if "idx_federation_objects_replies" not in reply_plan:
+              raise SystemExit("Federated conversation reads must use idx_federation_objects_replies.")
+          print("High-volume engagement and federation conversation indexes passed query-plan checks.")
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("push-qa", "push-qa-sub", "push-qa@testagram.site", 1, "Push QA"))
           db.execute("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth) VALUES(?,?,?,?,?)", ("push-device-qa", "push-qa", "https://fcm.googleapis.com/fcm/send/qa", "public-key", "encrypted-auth"))
           db.execute("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)", ("push-job-qa", "push-qa", "message", "thread-qa"))
