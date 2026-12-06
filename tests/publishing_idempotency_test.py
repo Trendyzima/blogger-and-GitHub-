@@ -79,9 +79,10 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("AND status='processing' AND updated_at<?", WORKER)
 
     def test_browser_reuses_key_after_uncertain_network_failure(self):
-        self.assertIn('sessionStorage.getItem("testagram:publish-attempt")', FRONTEND)
+        self.assertIn('localStorage.getItem(publishStorageKey)', FRONTEND)
         self.assertIn('"idempotency-key":publishAttempt.key', FRONTEND)
-        self.assertIn('sessionStorage.removeItem("testagram:publish-attempt")', FRONTEND)
+        self.assertIn('localStorage.setItem(publishStorageKey,JSON.stringify(publishAttempt))', FRONTEND)
+        self.assertIn('localStorage.removeItem(publishStorageKey)', FRONTEND)
 
     def test_media_attachments_register_through_one_bounded_d1_batch(self):
         self.assertIn('p==="/api/media/batch"', WORKER)
