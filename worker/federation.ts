@@ -645,6 +645,78 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
+  if (path === "/api/federation/discovery" && request.method === "GET") {
+    const user = await services.current();
+    if (!user) return json({ error:"Sign in required" },401);
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-discovery:"+user.id,30,60)) {
+      return json({ error:"Federated discovery is refreshing too quickly. Please wait a moment." },429);
+    }
+    const requestedLimit = Number(url.searchParams.get("limit") || 24);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(100,Math.max(1,Math.floor(requestedLimit))) : 24;
+    const rows = await env.DB.prepare(`WITH candidates AS (
+      SELECT o.object_id AS id,
+        COALESCE(NULLIF(o.canonical_url,''),o.object_id) AS url,
+        o.content_text AS title,
+        o.published_at AS published,
+        COALESCE(NULLIF(a.display_name,''),NULLIF(a.preferred_username,''),a.domain) AS author,
+        a.preferred_username,
+        a.domain,
+        o.actor_url,
+        EXISTS(SELECT 1 FROM federation_follows mine
+          WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url
+            AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+        ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
+        ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
+        ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id)
+          ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
+      FROM federation_objects o
+      JOIN federation_remote_actors a ON a.actor_url=o.actor_url
+      WHERE o.deleted=0
+        AND o.visibility='public'
+        AND o.in_reply_to IS NULL
+        AND length(trim(o.content_text)) BETWEEN 24 AND 5000
+        AND datetime(o.published_at)>=datetime('now','-30 days')
+        AND a.disabled=0
+        AND EXISTS(SELECT 1 FROM federation_follows trust
+          WHERE trust.remote_actor_url=o.actor_url
+            AND trust.direction='outbound' AND trust.status='accepted')
+        AND NOT EXISTS(SELECT 1 FROM federation_moderation m
+          WHERE m.object_id=o.object_id AND m.action='hidden')
+        AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b
+          WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
+    )
+    SELECT * FROM candidates
+    WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1
+    ORDER BY published DESC,id DESC
+    LIMIT ?`).bind(user.id,user.id,limit).all<any>();
+    const posts = (rows.results || []).flatMap((row) => {
+      try {
+        const remoteUrl = safeRemoteUrl(String(row.url || ""), "remote post URL");
+        const remoteActorUrl = safeRemoteUrl(String(row.actor_url || ""), "remote actor URL");
+        const title = String(row.title || "");
+        const labels = [...new Set(Array.from(title.matchAll(/#([A-Za-z0-9_]{2,64})/g), (match) => match[1].toLowerCase()))].slice(0,12);
+        const username = String(row.preferred_username || "unknown").replace(/^@+/, "");
+        const domain = String(row.domain || new URL(remoteActorUrl).hostname).toLowerCase();
+        return [{
+          id: String(row.id || remoteUrl),
+          title,
+          labels,
+          published: String(row.published || ""),
+          personalized: !!Number(row.personalized),
+          source: "federation" as const,
+          actorUrl: remoteActorUrl,
+          author: String(row.author || username || domain),
+          handle: "@"+username+"@"+domain,
+          url: remoteUrl
+        }];
+      } catch {
+        return [];
+      }
+    });
+    const response = json({ posts, count:posts.length, limit });
+    response.headers.set("cache-control","private, no-store");
+    return response;
+  }
   if (path === "/api/federation/keys/rotate" && request.method === "POST") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const account = await localAccount(env,user.id);
