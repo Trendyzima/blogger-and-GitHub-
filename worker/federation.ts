@@ -369,8 +369,11 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
       if (objectId) await env.DB.prepare("UPDATE federation_objects SET deleted=1,content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?").bind(objectId, verified.actor.id).run();
     } else if (activity.type === "Like") {
       const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-      const localObject = objectId ? await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first<{object_id:string}>() : null;
-      if (localObject) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
+      const localObject = objectId ? await env.DB.prepare("SELECT object_id,user_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first<{object_id:string;user_id:string}>() : null;
+      if (localObject) {
+        const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localObject.user_id,verified.actor.id).first();
+        if (!blocked) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
+      }
     } else if (activity.type === "Announce") {
       // Boosts are retained as authenticated activities; feed ranking can expose them
       // without manufacturing local repost rows or engagement.
@@ -560,11 +563,19 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (!body.actorUrl) return json({ error:"actorUrl is required" },400);
     const actorId = safeRemoteUrl(body.actorUrl,"remote actor URL");
     if (request.method === "POST") {
-      const resolved = await resolveRemoteActor(actorId);
-      await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
+      const known = await env.DB.prepare("SELECT actor_url FROM federation_remote_actors WHERE actor_url=?").bind(actorId).first();
+      if (!known) {
+        const resolved = await resolveRemoteActor(actorId);
+        await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
+      }
+      const outbound = await env.DB.prepare("SELECT inbox_url,follow_activity_json FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status IN ('pending','accepted')").bind(user.id,actorId).first<any>();
+      if (outbound?.follow_activity_json) {
+        const undo = buildUndo({origin:origin(env),username:account.username,activityId:id("undo"),originalActivity:JSON.parse(outbound.follow_activity_json)}) as any;
+        await enqueue(env,user.id,undo,outbound.inbox_url);
+      }
       await env.DB.batch([
         env.DB.prepare("INSERT OR IGNORE INTO federation_remote_blocks(local_user_id,actor_url) VALUES(?,?)").bind(user.id,actorId),
-        env.DB.prepare("DELETE FROM federation_follows WHERE local_user_id=? AND remote_actor_url=?").bind(user.id,actorId)
+        env.DB.prepare("UPDATE federation_follows SET status='undone',updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=?").bind(user.id,actorId)
       ]);
       return json({ blocked:true });
     }
