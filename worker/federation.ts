@@ -313,8 +313,12 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
     const note = activity.object;
     if (note.type !== "Note" || !isPublicAddressed(note)) return json({ received: true, ignored: true }, 202);
     const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1").bind(verified.actor.id).first();
-    const replyTarget = typeof note.inReplyTo === "string" ? note.inReplyTo : "";
+    const replyTarget = typeof note.inReplyTo === "string" ? safeRemoteUrl(note.inReplyTo,"reply target") : "";
     const localPost = replyTarget ? await env.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=?").bind(replyTarget).first<{owner_id:string}>() : null;
+    if (localPost) {
+      const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localPost.owner_id,verified.actor.id).first();
+      if (blocked) return json({ received: true, ignored: true }, 202);
+    }
     if (!followed && !localPost) return json({ received: true, ignored: true }, 202);
     const published = new Date(note.published || Date.now());
     if (!Number.isFinite(published.getTime())) return json({ error: "Invalid Note publication date" }, 400);
@@ -330,7 +334,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
     if (objectId) await env.DB.prepare("UPDATE federation_objects SET deleted=1,content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?").bind(objectId, verified.actor.id).run();
   } else if (activity.type === "Like") {
     const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-    if (objectId) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(objectId, verified.actor.id, activity.id).run();
+    const localObject = objectId ? await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first() : null;
+    if (localObject) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(objectId, verified.actor.id, activity.id).run();
   } else if (activity.type === "Announce") {
     // Boosts are retained as authenticated activities; feed ranking can expose them
     // without manufacturing local repost rows or engagement.
