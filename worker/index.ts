@@ -120,7 +120,7 @@ async function dispatchPushJobs(e:Env){
 async function run(r:Request,e:Env):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(r,e)});
- const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey)});if(federationResponse)return federationResponse;
+ const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;
  if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"";if(p!=="/api/market/payments/callback"&&!allowedOrigin(origin,e))return json({error:"Request origin is not allowed"},403)}
  if(p==="/auth/google/start"&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
