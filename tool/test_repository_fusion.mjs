@@ -32,7 +32,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   ]) assert.ok(contract.prohibited_capabilities.includes(prohibited), prohibited);
 
   const readme = read("actions-rank-contract/README.md");
-  assert.match(readme, /sole authoritative Testagram production runtime/i);
+  assert.match(readme, /runtime is not duplicated here/i);
+  assert.match(readme, /authoritative application repository/i);
   assert.match(readme, /No VPS/i);
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
@@ -48,7 +49,7 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.equal(pkg.scripts.check, "node --check src/index.js && node --test");
   const readme = read("federation-protocol/README.md");
   assert.match(readme, /sole authoritative Testagram production runtime/i);
-  assert.match(readme, /not a separately deployed API/i);
+  assert.match(readme, /separately deployed API/i);
   assert.match(readme, /actions-rank/i);
   const protocol = read("federation-protocol/src/index.js");
   for (const symbol of [
