@@ -115,9 +115,10 @@ async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): P
 async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
   const input = value.trim();
   let handle = "";
-  if (/^acct:/i.test(input)) {
-    const match = /^acct:([A-Za-z0-9_.-]{1,100})@([A-Za-z0-9.-]{1,253})$/i.exec(input);
-    if (!match) throw new TypeError("Use acct:username@server or a remote profile URL");
+  if (/^acct:/i.test(input) || /^@?[A-Za-z0-9_.-]{1,100}@[A-Za-z0-9.-]{1,253}$/.test(input)) {
+    const normalized = input.replace(/^acct:/i,"").replace(/^@/,"");
+    const match = /^([A-Za-z0-9_.-]{1,100})@([A-Za-z0-9.-]{1,253})$/i.exec(normalized);
+    if (!match) throw new TypeError("Use @username@server, acct:username@server, or a remote profile URL");
     handle = match[1] + "@" + match[2].toLowerCase();
   } else {
     const profileUrl = new URL(safeRemoteUrl(input, "remote profile URL"));
