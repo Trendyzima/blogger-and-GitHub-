@@ -114,6 +114,7 @@ test("Blogger remains the binary media store for registered images and videos", 
     "storage_provider='blogger'",
     "Direct binary uploads are disabled",
     "Blogger API v3 does not expose a supported media-upload method",
+    "ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET",
   ]) assert.ok(worker.includes(required), required);
 
   const main = read("src/main.tsx");
@@ -128,4 +129,5 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
+  assert.ok(read("tests/media_metadata_test.py").includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
 });
