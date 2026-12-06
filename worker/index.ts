@@ -341,6 +341,37 @@ async function run(r:Request,e:Env):Promise<Response>{
   return json({error:"Unsupported custom feed operation."},405);
  }
 
+
+ if(p==="/api/polls"&&r.method==="GET"){
+  const keys=Array.from(new Set((u.searchParams.get("postKeys")||u.searchParams.get("postKey")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100);
+  if(!keys.length)return json({polls:{}});
+  const me=await current(r,e),rows=await e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes,(SELECT v.option_id FROM poll_votes v WHERE v.poll_id=p.id AND v.user_id=?) AS my_vote FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN ("+keys.map(()=>"?").join(",")+") ORDER BY p.created_at DESC,po.position").bind(me?.id||"",...keys).all<any>();
+  const polls:Record<string,any>={};
+  for(const row of rows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const count=Number(row.votes||0);poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count;}
+  return json({polls});
+ }
+ if(p==="/api/polls"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {postKey?:string;question?:string;options?:string[];durationDays?:number};
+  const postKey=(b.postKey||"").trim(),question=(b.question||"").trim(),rawOptions=Array.isArray(b.options)?b.options:[],options=Array.from(new Set(rawOptions.filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>0).map(x=>x.slice(0,80))));
+  if(!postKey||postKey.length>2048||question.length<3||question.length>140||options.length<2||options.length>4)return json({error:"A post, a 3–140 character question and 2–4 distinct options are required."},400);
+  const owned=await e.DB.prepare("SELECT post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey,me.id).first();if(!owned)return json({error:"You can only attach a poll to a post you published."},403);
+  const exists=await e.DB.prepare("SELECT 1 FROM polls WHERE post_key=?").bind(postKey).first();if(exists)return json({error:"This post already has a poll."},409);
+  const days=Number.isInteger(b.durationDays)&&Number(b.durationDays)>=1&&Number(b.durationDays)<=30?Number(b.durationDays):7,endsAt=Math.floor(Date.now()/1000)+days*86400,id="poll_"+rnd(16);
+  const writes=[e.DB.prepare("INSERT INTO polls(id,post_key,owner_id,question,ends_at) VALUES(?,?,?,?,?)").bind(id,postKey,me.id,question,endsAt),...options.map((option,index)=>e.DB.prepare("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)").bind("po_"+rnd(16),id,option,index))];
+  await e.DB.batch(writes);
+  return json({created:true,poll:{id,postKey,question,endsAt,ended:false,totalVotes:0,myVote:null,options:options.map((text,index)=>({id:"",text,votes:0,position:index}))}},201);
+ }
+ if(p.startsWith("/api/polls/")&&p.endsWith("/vote")&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),pollId=decodeURIComponent(parts[2]||""),b=await r.json() as {optionId?:string},optionId=(b.optionId||"").trim();
+  if(!pollId||pollId.length>128||!optionId||optionId.length>128)return json({error:"A valid poll and option are required."},400);
+  const poll=await e.DB.prepare("SELECT id,ends_at FROM polls WHERE id=?").bind(pollId).first<{id:string;ends_at:number}>();if(!poll)return json({error:"Poll not found"},404);
+  if(Number(poll.ends_at)<=Math.floor(Date.now()/1000))return json({error:"This poll has closed."},409);
+  const option=await e.DB.prepare("SELECT id FROM poll_options WHERE id=? AND poll_id=?").bind(optionId,pollId).first();if(!option)return json({error:"That option does not belong to this poll."},400);
+  await e.DB.prepare("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_id=excluded.option_id,created_at=CURRENT_TIMESTAMP").bind("vote_"+rnd(16),pollId,optionId,me.id).run();
+  return json({voted:true,pollId,optionId});
+ }
  if(p==="/api/curation"&&r.method==="GET"){
   const me=await current(r,e),viewer=me?.id||"";
   const [listRows,packRows]=await Promise.all([
