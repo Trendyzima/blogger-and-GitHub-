@@ -103,7 +103,7 @@ Blogger remains the canonical media binary store. D1 stores metadata and referen
 
 ## Security and release gates
 
-The current runtime rejects HTTP, URL credentials, private/reserved IP literals, nonstandard ports, unsafe hostnames, redirects and inbox hosts that differ from the remote actor host. Remote JSON responses are now byte-limited while streaming, reject invalid or excessive Content-Length values, and use fatal UTF-8 decoding. This reduces memory-exhaustion and SSRF exposure but does not provide DNS-resolution pinning against a malicious public hostname that changes its DNS answer. Production-wide federation should remain opt-in and limited until Cloudflare egress behavior and DNS-rebinding defenses have been independently tested.
+The current runtime rejects HTTP, URL credentials, private/reserved IP literals, nonstandard ports, unsafe hostnames, redirects and inbox hosts that differ from the remote actor host. Remote JSON responses and inbound ActivityPub request bodies are byte-limited while streaming; oversized streams are cancelled before full buffering, invalid or mismatched Content-Length values are rejected, and JSON uses fatal UTF-8 decoding. Inbox rate limiting runs before body consumption. This reduces memory-exhaustion and SSRF exposure but does not provide DNS-resolution pinning against a malicious public hostname that changes its DNS answer. Production-wide federation should remain opt-in and limited until Cloudflare egress behavior and DNS-rebinding defenses have been independently tested.
 
 Additional work before broad release:
 - add moderator restore and richer per-reply author controls; remote reply reporting and resolved-report hiding now use the existing Testagram moderation queue;

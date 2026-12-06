@@ -346,15 +346,37 @@ async function queueAccept(env: FederationEnv, local: LocalProfile, remote: Remo
   };
   await enqueue(env, local.user_id, activity, remoteInbox);
 }
+export async function readBoundedRequestBody(request: Request, maxBytes = MAX_ACTIVITY_BYTES): Promise<Uint8Array> {
+  const header=request.headers.get("content-length");
+  let declared:number|null=null;
+  if(header!==null){
+    if(!/^\d+$/.test(header)){await request.body?.cancel();throw new TypeError("Invalid Content-Length")}
+    declared=Number(header);
+    if(!Number.isSafeInteger(declared)||declared<0||declared>maxBytes){await request.body?.cancel();throw new RangeError("Activity is too large")}
+  }
+  if(!request.body)return new Uint8Array();
+  const reader=request.body.getReader(),chunks:Uint8Array[]=[];let total=0;
+  try{
+    while(true){
+      const part=await reader.read();if(part.done)break;
+      total+=part.value.byteLength;
+      if(total>maxBytes){await reader.cancel("Activity exceeded the byte limit");throw new RangeError("Activity is too large")}
+      chunks.push(part.value);
+    }
+  }finally{reader.releaseLock()}
+  if(declared!==null&&declared!==total)throw new TypeError("Content-Length does not match the received body");
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+  return bytes;
+}
 async function processInbound(env: FederationEnv, request: Request, services: FederationServices) {
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > MAX_ACTIVITY_BYTES) return json({ error: "Activity is too large" }, 413);
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength > MAX_ACTIVITY_BYTES) return json({ error: "Activity is too large" }, 413);
   if (services.rateLimit && await services.rateLimit()) return json({ error: "Federation inbox rate limit exceeded" },429);
+  let bytes:Uint8Array;
+  try{bytes=await readBoundedRequestBody(request,MAX_ACTIVITY_BYTES)}
+  catch{return json({error:"Activity body exceeds its byte limit or has an invalid Content-Length"},413)}
   const verified = await resolveSignedActor(request, bytes);
   let activity: any;
-  try { activity = JSON.parse(new TextDecoder().decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
+  try { activity = JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
   try { validateInboundActivity(activity); } catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid activity" }, 400); }
   if (activity.actor !== verified.actor.id) return json({ error: "Signed actor does not match activity actor" }, 401);
   if (activity.type === "Create" && activity.object?.type === "Note") {

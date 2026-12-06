@@ -135,6 +135,9 @@ federation_source = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
 assert "url.username || url.password" in federation_source
 assert "response.body.getReader()" in federation_source
 assert "total > maxBytes" in federation_source
+assert "readBoundedRequestBody" in federation_source
+assert 'reader.cancel("Activity exceeded the byte limit")' in federation_source
+assert "Content-Length does not match the received body" in federation_source
 assert 'reader.cancel("Remote response exceeded its byte limit")' in federation_source
 assert 'new TextDecoder("utf-8", { fatal: true, ignoreBOM: false })' in federation_source
 
