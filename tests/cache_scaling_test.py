@@ -55,6 +55,10 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
             "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
             ("qa-user", "qa-sub", "qa@testagram.site", 1, "QA"),
         )
+        db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            ("other-user", "other-sub", "other@testagram.site", 1, "Other"),
+        )
         db.executemany(
             "INSERT INTO reactions(user_id,post_key,reaction) VALUES(?,?,?)",
             [("qa-user", "post-a", "like"), ("other-user", "post-a", "like")],
