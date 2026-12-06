@@ -123,7 +123,7 @@ assert 'bytes>1024*1024' in worker_source
 assert 'page<3' in worker_source
 assert "source_status='unavailable'" in worker_source
 assert "blogger_native_comments" in worker_source
-assert 'rateLimited(r,e,"blogger-comments:"+me.id,12,60)' in worker_source
+assert 'rateLimited(r,e,"blogger-comments:"+me.id,6,60)' in worker_source
 assert "source_id TEXT PRIMARY KEY" in (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
 assert 'c.source==="blogger"?" · Blogger"' in (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 

@@ -70,7 +70,7 @@ References: https://developers.google.com/blogger/docs/3.0/reference/comments an
 
 ## Blogger-native comments: read-only import implemented
 
-The comments endpoint now reconciles published Blogger-native comments for a post when its connected Blogger owner is signed in. It uses the Blogger API v3 comments.list endpoint with status=live, author-level view, and bounded pagination (at most three pages of 100 comments per refresh). Responses are capped at 1 MiB per page and parsed as strict UTF-8. Refreshes are rate-limited per owner.
+The comments endpoint now reconciles published Blogger-native comments for a post when its connected Blogger owner is signed in. It uses the Blogger API v3 comments.list endpoint with status=live, author-level view, and bounded pagination (at most three pages of 100 comments per refresh). Responses are capped at 1 MiB per page and parsed as strict UTF-8. Refreshes are rate-limited to six per owner per minute, and each fetched page is committed to D1 as a batch.
 
 Imported comments live only in blogger_native_comments, keyed by a deterministic source ID and a unique (blog_id, blogger_post_id, blogger_comment_id) constraint. Repeated refreshes update the same row rather than duplicate it. A complete scan marks comments no longer returned by Blogger as unavailable; partial scans never infer deletion. Native author IDs, display names, profile URLs, timestamps and parent comment IDs are retained. HTML is reduced to plain text before it reaches the Testagram comment renderer.
 
