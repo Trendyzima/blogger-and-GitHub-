@@ -350,7 +350,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ subject: `acct:${profile.username}@testagram.site`, aliases: [profile.actor_url],
       links: [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }] }, 200, "application/jrd+json");
   }
-  const actorMatch = /^\\/ap\\/actors\\/([A-Za-z0-9_-]{8,128})(?:\\/(inbox|outbox|followers|following))?$/.exec(path);
+  const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
     const profile = await localProfileById(env, actorMatch[1]);
     if (!profile || !profile.enabled || profile.is_private) return json({ error: "Actor not found" }, 404);
@@ -369,7 +369,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ "@context":"https://www.w3.org/ns/activitystreams", id:profile.actor_url+"/outbox", type:"OrderedCollection",
       totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, 200, ACTIVITY_JSON);
   }
-  if ((path === "/inbox" || /^\\/ap\\/actors\\/[A-Za-z0-9_-]{8,128}\\/inbox$/.test(path)) && request.method === "POST") {
+  if ((path === "/inbox" || /^\/ap\/actors\/[A-Za-z0-9_-]{8,128}\/inbox$/.test(path)) && request.method === "POST") {
     return processInbound(env, request, services);
   }
   if (path === "/api/federation/settings" && request.method === "GET") {
