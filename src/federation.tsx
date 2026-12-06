@@ -44,7 +44,14 @@ export function FederationPanel({signedIn}:{signedIn:boolean}){
   }catch(e){setError(e instanceof Error?e.message:"Could not save federation settings")}
   finally{setBusy(false)}
  }
- async function publish(){\n  const value=postKey.trim();if(!value)return;setBusy(true);setError("");setMessage("");\n  try{const result=await api<{published:boolean;alreadyPublished?:boolean}>("/api/federation/publish",{method:"POST",body:JSON.stringify({postKey:value})});setMessage(result.alreadyPublished?"This Blogger post has already been shared.": "Your Blogger post was shared with your accepted Fediverse followers.");setPostKey("");}\n  catch(e){setError(e instanceof Error?e.message:"Could not share this Blogger post")}\n  finally{setBusy(false)}\n }\n async function follow(){
+ async function publish(){
+  const value=postKey.trim();if(!value)return;setBusy(true);setError("");setMessage("");
+  try{
+   const result=await api<{published:boolean;alreadyPublished?:boolean}>("/api/federation/publish",{method:"POST",body:JSON.stringify({postKey:value})});
+   setMessage(result.alreadyPublished?"This Blogger post has already been shared.":"Your Blogger post was shared with your accepted Fediverse followers.");setPostKey("");
+  }catch(e){setError(e instanceof Error?e.message:"Could not share this Blogger post")}
+  finally{setBusy(false)}
+ }n async function follow(){
   const value=actorUrl.trim();if(!value)return;setBusy(true);setError("");setMessage("");
   try{await api<{pending:boolean;actor:{name?:string;preferredUsername?:string}}>("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:value})});setActorUrl("");setMessage("Follow request sent. It will appear in your following feed after the remote server accepts it.");await refresh()}
   catch(e){setError(e instanceof Error?e.message:"Could not follow that remote account")}
