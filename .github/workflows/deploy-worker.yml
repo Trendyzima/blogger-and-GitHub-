@@ -262,7 +262,8 @@ jobs:
           const curationData = await curation.json();
           if (curation.status !== 200 || !Array.isArray(curationData.lists) || !Array.isArray(curationData.packs)) throw new Error("Public curation directory must return lists and packs arrays");
           const answerComments = await request("/api/answers/comments?answerId=missing");
-          if (answerComments.status !== 404) throw new Error("Answer comment lookup must return 404 for a missing answer");
+          const answerCommentsData = await answerComments.json();
+          if (answerComments.status !== 200 || !Array.isArray(answerCommentsData.comments) || answerCommentsData.comments.length !== 0) throw new Error("Answer comment lookup must return an empty comments array for an unknown answer");
           const polls = await request("/api/polls");
           if (polls.status !== 200 || typeof (await polls.json()).polls !== "object") throw new Error("Public poll lookup must return HTTP 200 with a polls object");
           const market = await request("/api/market/products");
