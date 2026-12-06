@@ -269,7 +269,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing' AND updated_at<?").bind(now,idempotencyKey,now-120).run();
    attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   }
-  if(attempt?.status==="unknown")return json({error:"Blogger may have received this post, but Testagram did not confirm the result. Do not create a new request; retry with the same key later or reconcile the Blogger post."},409);
+  if(attempt?.status==="unknown")return json({error:"Blogger may have received this post, but Testagram did not confirm the result. Check your Blogger dashboard before taking further action; do not submit a new request with a different key."},409);
   if(attempt?.status==="processing")return json({error:"This publishing request is already being processed. Retry with the same key shortly."},409);
   if(attempt?.status==="failed"){
    const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
