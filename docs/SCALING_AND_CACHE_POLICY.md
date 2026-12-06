@@ -48,6 +48,7 @@ Images embedded in ordinary Blogger post HTML may still use Blogger's own image 
 
 - The main feed requests up to 500 posts in one browser-to-API request.
 - Feed engagement is fetched once for up to 100 post keys; reaction/repost counts and viewer state share one indexed D1 query, with one additional batched poll query.
+- Large key lists are passed as one JSON parameter and expanded with SQLite `json_each(?)`, keeping each statement comfortably below D1's 100-bound-parameter ceiling.
 - Reaction, poll-vote and federated-reply lookups have dedicated indexes.
 - Blogger comment reconciliation is leased per post, cached for five minutes after success, and has a one-minute retry cooldown after failure. A per-owner edge budget caps refresh bursts.
 - Notification polling is once per minute and only while the tab is visible. Message polling is every 15 seconds while visible.
