@@ -48,6 +48,12 @@ jobs:
         run: python3 tool/test_federation_conversations.py
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Validate Cloudflare Worker bundle and Wrangler configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i 's/REPLACE-WITH-D1-DATABASE-ID/00000000000000000000000000000000/' wrangler.toml
+          npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Test bounded ActivityPub inbox request bodies
