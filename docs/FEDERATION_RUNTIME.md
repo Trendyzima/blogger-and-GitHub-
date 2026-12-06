@@ -6,6 +6,10 @@ The only Testagram production runtime is this repository's Cloudflare Worker and
 
 No VPS, independent federation service, second member database, or Cloudflare R2 media bucket is introduced.
 
+## Current deployment state
+
+The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.site`. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47651411237)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
+
 ## Stable identity and discovery
 
 ### Public WebFinger route ownership gate
@@ -17,8 +21,9 @@ The authoritative API Worker is deployed independently on the `api.flixnet.testa
 
 A member must explicitly enable federation. New accounts default to disabled. Private Testagram profiles cannot enable public federation.
 
-- WebFinger: `https://testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
-- WebFinger alias: `https://www.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
+- Public WebFinger target after the gated route handoff: `https://testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
+- Public WebFinger alias after handoff: `https://www.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
+- Controlled API Worker WebFinger handler: `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
 - Actor: `https://api.flixnet.testagram.site/ap/actors/{immutable-user-id}`
 - Inbox: `{actor}/inbox`
 - Outbox: `{actor}/outbox`
@@ -91,7 +96,7 @@ The actor URL remains stable across key rotation. The rotate endpoint generates 
 
 ## Federated public discovery
 
-A signed-in user can load up to 100 public federated posts into organic discovery. The Worker only admits root posts from actors followed by at least one Testagram member, within a 30-day window. It suppresses moderator-hidden and deleted objects, blocked actors for the current user, empty/oversized text, canonical-URL duplicates, and prolific actors beyond four candidate posts each and domains beyond twenty candidate posts each. Muted keywords are applied in the client before suggestions and result cards are shown. Hashtags are extracted from public text; the existing topic/phrase/place ranker analyzes that text alongside Blogger titles and labels. Posts from accounts the current user follows receive a modest 15% ranking-weight boost without inflating public counts. Unified search also returns matching federated public posts. The personalized home feed remains separate and unchanged.
+A signed-in user can load up to 100 public federated posts into organic discovery. The Worker only admits root posts from actors followed by at least one Testagram member, within a 30-day window. It suppresses moderator-hidden and deleted objects, blocked actors for the current user, empty/oversized text, canonical-URL duplicates, and prolific actors beyond four candidate posts each and domains beyond twenty candidate posts each. Muted keywords are applied in the client before suggestions and result cards are shown. Hashtags are extracted from public text; the existing topic/phrase/place ranker analyzes that text alongside Blogger titles and labels. Posts from accounts the current user follows receive a modest 15% ranking-weight boost without inflating public counts. Unified search also returns matching federated public posts. The home/explore feed now interleaves Blogger posts with these attributed public Fediverse posts in a deterministic two-hour bucket. A 2:1 Blogger/Fediverse source pattern rotates each bucket, followed remote actors receive priority within the remote lane, and the client refreshes both sources at the bucket boundary. Remote items link to their originating server; Testagram does not copy or republish them.
 
 ## Blogger binary-upload verification
 
@@ -112,11 +117,12 @@ Blogger remains the canonical media binary store. D1 stores metadata and referen
 
 The current runtime rejects HTTP, URL credentials, private/reserved IP literals, nonstandard ports, unsafe hostnames, redirects and inbox hosts that differ from the remote actor host. Remote JSON responses and inbound ActivityPub request bodies are byte-limited while streaming; oversized streams are cancelled before full buffering, invalid or mismatched Content-Length values are rejected, and JSON uses fatal UTF-8 decoding. Inbox rate limiting runs before body consumption. This reduces memory-exhaustion and SSRF exposure but does not provide DNS-resolution pinning against a malicious public hostname that changes its DNS answer. Production-wide federation should remain opt-in and limited until Cloudflare egress behavior and DNS-rebinding defenses have been independently tested.
 
-Additional work before broad release:
-- add moderator restore and richer per-reply author controls; remote reply reporting and resolved-report hiding now use the existing Testagram moderation queue;
-- key rotation and account recovery;
-- DNS-rebinding/egress security review and interoperability testing against live Mastodon/Misskey instances;
-- remote-media import to Blogger, including supported video/audio formats and verified Blogger delivery;
-- integration tests using a real Cloudflare D1 preview and Worker staging deployment.
+Remaining work before broad release:
+- finish G3 live interoperability acceptance against real Mastodon/Misskey-compatible servers, including replies, Like/Announce/Undo/Delete and stable actor identity after username changes;
+- complete DNS-rebinding/egress security review and verify Cloudflare outbound DNS behavior;
+- perform the separately reviewed public WebFinger route handoff only after protocol acceptance;
+- verify remote-media import to Blogger, including supported video/audio formats and a real reusable Blogger-hosted URL;
+- complete integration tests using a real Cloudflare D1 preview and Worker staging deployment;
+- add moderator restore and richer per-reply author controls; remote reply reporting and resolved-report hiding already use the existing Testagram moderation queue.
 
 The GitHub PR build does not deploy the Worker or change production routes. Deployment occurs only through the authoritative repository's existing main-branch Worker deployment workflow after merge.
