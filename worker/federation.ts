@@ -59,14 +59,20 @@ const pem = (bytes: ArrayBuffer, label: string) => {
 function safeRemoteUrl(value: string, label: string): string {
   const url = new URL(requireHttpsUrl(value, label));
   const host = url.hostname.toLowerCase();
+  if (url.port && url.port !== "443") throw new TypeError("Unsafe remote port");
+  const parts = host.split(".");
+  const ipv4 = parts.length === 4 && parts.every(x => /^\d{1,3}$/.test(x)) ? parts.map(Number) : null;
+  if (ipv4) {
+    const [a,b,c] = ipv4;
+    if (ipv4.some(x => x > 255) || a === 0 || a === 10 || a === 127 || a >= 224 ||
+        (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && (b === 168 || b === 0 && c === 0 || b === 0 && c === 2)) ||
+        (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) ||
+        (a === 203 && b === 0 && c === 113)) throw new TypeError("Private or reserved remote IP");
+  }
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
-      host.endsWith(".onion") || host.includes(":") ||
-      /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) || /^0\./.test(host) ||
-      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) {
-    throw new TypeError(`Unsafe ${label}`);
-  }
+      host.endsWith(".onion") || host.includes(":")) throw new TypeError("Unsafe remote hostname");
   return url.href;
 }
 async function fetchJson(urlValue: string, maxBytes = 65536): Promise<any> {
@@ -97,8 +103,10 @@ async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): P
   if (!actor || actor.id !== actorId || actor.type !== "Person" && actor.type !== "Service" && actor.type !== "Application" && actor.type !== "Organization") {
     throw new TypeError("Invalid ActivityPub actor document");
   }
+  const actorHost = new URL(actorId).hostname.toLowerCase();
   const inbox = safeRemoteUrl(actor.inbox || "", "remote inbox");
   const shared = actor.endpoints?.sharedInbox ? safeRemoteUrl(actor.endpoints.sharedInbox, "remote shared inbox") : "";
+  if (new URL(inbox).hostname.toLowerCase() !== actorHost || (shared && new URL(shared).hostname.toLowerCase() !== actorHost)) throw new TypeError("Remote inbox must be on the actor origin");
   const keys = Array.isArray(actor.publicKey) ? actor.publicKey : actor.publicKey ? [actor.publicKey] : [];
   const key = expectedKeyId ? keyFromActor(actor, expectedKeyId) : keys.find(x => x.owner === actor.id && typeof x.publicKeyPem === "string");
   if (!key || !key.id || !key.publicKeyPem) throw new TypeError("Remote actor has no usable public key");
