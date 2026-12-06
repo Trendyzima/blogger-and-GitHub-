@@ -450,6 +450,16 @@ if(p==="/api/reactions"&&r.method==="GET"){const me=await current(r,e);const key
   return json({query:raw,privateProfiles:privateProfiles.results||[],people:people.results||[],posts:[...(posts.results||[]),...(pagePosts.results||[]),...(communityPosts.results||[])].slice(0,24),federatedPosts:federatedPosts.results||[],communities:communities.results||[],questions:questions.results||[],answers:answers.results||[],pages:pages.results||[],media:media.results||[],hashtags:[]});
  }
 
+ if(p==="/api/profile/links"&&r.method==="GET"){
+  const me=await current(r,e);const requested=(u.searchParams.get("userId")||"").trim();const targetId=requested||me?.id||"";if(!targetId)return json({error:"Sign in required"},401);
+  if(requested&&requested!==me?.id){const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me?.id||"",targetId,targetId,me?.id||"").first();if(blocked)return json({error:"Profile unavailable"},404);const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(targetId).first<{is_private:number}>();if(privacy?.is_private){const follows=me?await e.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(me.id,targetId).first():null;if(!follows)return json({error:"This profile is private"},403)}}
+  const rows=await e.DB.prepare("SELECT id,label,url,position FROM member_profile_links WHERE user_id=? ORDER BY position ASC,created_at ASC LIMIT 5").bind(targetId).all();return json({links:rows.results||[]});
+ }
+ if(p==="/api/profile/links"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {links?:Array<{label?:string;url?:string}>};if(!Array.isArray(b.links)||b.links.length>5)return json({error:"Add up to five profile links"},400);
+  const links:Array<{label:string;url:string}>=[];const seen=new Set<string>();for(const item of b.links){const label=(item?.label||"").trim().slice(0,48);if(!label)return json({error:"Every profile link needs a label"},400);let url="";try{const parsed=new URL((item?.url||"").trim());if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.hostname==="localhost"||!parsed.hostname.includes("."))throw Error();url=parsed.href}catch{return json({error:"Profile links must use valid HTTPS URLs"},400)}if(url.length>2048||seen.has(url))return json({error:"Profile links must be unique valid HTTPS URLs"},400);seen.add(url);links.push({label,url})}
+  const statements=[e.DB.prepare("DELETE FROM member_profile_links WHERE user_id=?").bind(me.id),...links.map((link,index)=>e.DB.prepare("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)").bind(rnd(12),me.id,link.label,link.url,index))];await e.DB.batch(statements);return json({saved:true,links:links.map((link,position)=>({...link,position}))});
+ }
  if(p==="/api/profile/settings"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const row=await e.DB.prepare("SELECT is_private,pinned_post_key FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number;pinned_post_key:string}>();
