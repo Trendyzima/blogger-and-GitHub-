@@ -722,6 +722,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   }
   await e.DB.prepare("UPDATE community_join_requests SET status=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(b.action==="approve"?"approved":"rejected",me.id,req.id).run();
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id) VALUES(?,?,?,?,?)").bind(rnd(16),req.community_id,me.id,b.action==="approve"?"member_approved":"member_rejected",req.user_id).run();
+  await notifyUser(e,req.user_id,me.id,b.action==="approve"?"community_join_approved":"community_join_rejected",req.community_id);
   return json({reviewed:true,approved:b.action==="approve"});
  }
  if(p==="/api/communities/moderate"&&r.method==="POST"){
@@ -793,6 +794,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    if(c.privacy==="private"){
     const id=rnd(16);await e.DB.prepare("INSERT INTO community_join_requests(id,community_id,user_id,status) VALUES(?,?,?,'pending') ON CONFLICT(community_id,user_id) DO UPDATE SET status='pending',reviewed_by=NULL,reviewed_at=NULL,created_at=CURRENT_TIMESTAMP").bind(id,c.id,me.id).run();
     const req=await e.DB.prepare("SELECT id FROM community_join_requests WHERE community_id=? AND user_id=?").bind(c.id,me.id).first<any>();
+    if(req)await notifyUser(e,c.owner_id,me.id,"community_join_request",req.id);
     return json({joined:false,requested:true,requestId:req?.id});
    }
    await e.DB.prepare("INSERT OR IGNORE INTO community_members(community_id,user_id,role) VALUES(?,?,'member')").bind(c.id,me.id).run();
