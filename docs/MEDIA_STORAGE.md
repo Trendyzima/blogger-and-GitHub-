@@ -9,7 +9,7 @@ The supported workflow is intentionally explicit:
 1. Upload images with Blogger Media Manager.
 2. Upload videos with Blogger's native post editor.
 3. Register the HTTPS Blogger-hosted URL in Testagram. The registration is tied to a Blogger blog connected to and owned by the signed-in member.
-4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1.
+4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
 5. Image previews are fetched from Blogger through the Testagram image proxy and may be cached temporarily at the Cloudflare edge. Video delivery redirects to the original Blogger URL so browser range/streaming requests go to Blogger.
 
 ## Why binary upload is not performed by the Worker
