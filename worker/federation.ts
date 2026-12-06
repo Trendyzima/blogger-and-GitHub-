@@ -114,7 +114,7 @@ export function federationDeliveryDomain(value: string): string {
 
 export function federationRetryDelaySeconds(attempt: number, random: () => number = Math.random): number {
   const normalizedAttempt = Math.max(1, Math.floor(Number.isFinite(attempt) ? attempt : 1));
-  const base = Math.min(21600, 30 * Math.pow(2, Math.min(normalizedAttempt - 1, 9)));
+  const base = Math.min(21600, 30 * Math.pow(2, Math.min(normalizedAttempt - 1, 10)));
   const sample = Math.min(0.999999, Math.max(0, Number(random()) || 0));
   const jitterWindow = Math.max(1, Math.floor(base * 0.2));
   return Math.min(21600, base + Math.floor(sample * (jitterWindow + 1)));
