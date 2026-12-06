@@ -90,6 +90,13 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("await e.DB.batch(statements)", WORKER)
         self.assertIn('API_BASE+"/api/media/batch"', FRONTEND)
 
+    def test_composer_can_save_a_real_blogger_draft(self):
+        self.assertIn("const publishPost=async(isDraft=false)=>", FRONTEND)
+        self.assertIn("draft:isDraft", FRONTEND)
+        self.assertIn("publishPost(true)", FRONTEND)
+        self.assertIn("isDraft:true", WORKER)
+        self.assertIn("Draft saved to your Blogger account", FRONTEND)
+
     def test_preflight_allows_idempotency_header(self):
         self.assertIn('"idempotency-key"', WORKER)
 
