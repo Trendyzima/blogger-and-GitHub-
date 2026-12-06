@@ -17,7 +17,7 @@
 .profile-link-add-form label{display:grid;gap:6px;font-size:10px;font-weight:700;color:#64718a}
 .profile-link-add-form input{width:100%;min-width:0;border:1px solid #e4e9f2;border-radius:10px;padding:11px 12px;background:#fff;color:#1b2943;font-size:12px}
 .profile-link-add-form>button,.profile-links-footer>button{border:0;border-radius:10px;padding:11px 14px;background:#405ff0;color:#fff;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
-.profile-links-add-form>button:disabled,.profile-links-footer>button:disabled{opacity:.55;cursor:wait}
+.profile-link-add-form>button:disabled,.profile-links-footer>button:disabled{opacity:.55;cursor:wait}
 .profile-links-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:14px}
 .profile-links-footer small,.profile-links-empty{font-size:9px;color:#8b96a9;line-height:1.6}
 .profile-links-message{font-size:10px;color:#526cae;margin:10px 0 0}
