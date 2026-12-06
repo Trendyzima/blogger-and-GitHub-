@@ -18,6 +18,8 @@ function safeHttpsUrl(value: string): string {
 export function FederatedDiscoveryCard({ post, timeAgo, onHashtag }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
+  const fullText = post.title.trim();
+  const preview = fullText.length > 360 ? fullText.slice(0, 357) + "…" : fullText;
   if (!postUrl) return null;
 
   return (
@@ -32,7 +34,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag }: Props) {
         </div>
         <span className="federated-source-pill">Fediverse</span>
       </div>
-      <h3><a href={postUrl} target="_blank" rel="noopener noreferrer">{post.title}</a></h3>
+      <p className="federated-post-content"><a href={postUrl} target="_blank" rel="noopener noreferrer">{preview}</a></p>
       {!!post.labels.length && (
         <div className="post-tags">
           {post.labels.slice(0, 5).map((tag) => (
