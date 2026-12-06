@@ -18,6 +18,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
 
     def test_public_feed_is_served_through_worker_cache_with_stale_fallback(self):
         self.assertIn('p==="/api/public/feed"', self.worker)
+        self.assertIn("BLOGGER_BLOG_ID?:string", self.worker)
+        self.assertIn("https://www.blogger.com/feeds/", self.worker)
         self.assertIn("cache.match(freshKey)", self.worker)
         self.assertIn("cache.match(staleKey)", self.worker)
         self.assertIn("ctx.waitUntil(refreshPublicFeed", self.worker)
