@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in custom_feeds custom_feed_follows media_assets rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items notification_preferences notification_events notification_aggregates push_subscriptions seller_verifications market_payments market_delivery_events market_refunds social_lists social_list_members starter_packs starter_pack_members polls poll_options poll_votes; do
+          for table in custom_feeds custom_feed_follows media_assets rate_limits blogger_post_owners page_posts report_reviews member_profile_details member_profile_controls follow_requests market_products market_cart_items market_orders market_order_items notification_preferences notification_events notification_aggregates push_subscriptions seller_verifications market_payments market_delivery_events market_refunds social_lists social_list_members starter_packs starter_pack_members polls poll_options poll_votes muted_users muted_keywords; do
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           echo "Required rate-limit, post-owner and Page-post tables exist."
@@ -234,6 +234,8 @@ jobs:
           if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
           const feeds = await request("/api/custom-feeds");
           if (feeds.status !== 200 || !Array.isArray((await feeds.json()).feeds)) throw new Error("Public custom-feed directory must return HTTP 200");
+          const mutes = await request("/api/mutes");
+          if (mutes.status !== 401) throw new Error("Private mute settings must require authentication");
           const curation = await request("/api/curation");
           const curationData = await curation.json();
           if (curation.status !== 200 || !Array.isArray(curationData.lists) || !Array.isArray(curationData.packs)) throw new Error("Public curation directory must return lists and packs arrays");
@@ -261,7 +263,7 @@ jobs:
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
-          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status", "/api/lists", "/api/starter-packs", "/api/polls"]) {
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status", "/api/lists", "/api/starter-packs", "/api/polls", "/api/mutes", "/api/mutes/keywords"]) {
             const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
           }
