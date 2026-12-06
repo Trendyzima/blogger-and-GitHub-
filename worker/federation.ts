@@ -232,7 +232,7 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
   if (!profile) throw new Error("Link a Testagram username before enabling federation");
   if (enabled && Number(profile.is_private)) throw new Error("Private profiles cannot enable public federation");
   if (!existing && enabled) {
-    const pair = await crypto.subtle.generateKey({ name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256" }, true, ["sign","verify"]);
+    const pair = await crypto.subtle.generateKey({ name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256" }, true, ["sign","verify"]) as CryptoKeyPair;
     const publicKeyPem = pem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY");
     const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8", pair.privateKey), "PRIVATE KEY");
     const actor = actorUrl(env, userId);
