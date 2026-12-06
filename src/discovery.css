@@ -6,3 +6,5 @@
 .federated-discovery-results small{opacity:.7}
 .federated-discovery-results p{margin:.45rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .federated-discovery-results a{font-size:.88rem}
+
+.compose-hashtag-suggestions{margin:-4px 0 14px;display:grid;gap:7px}.compose-hashtag-suggestions>span{font-size:11px;color:var(--muted,#68717c)}.compose-hashtag-suggestions>div{display:flex;flex-wrap:wrap;gap:7px}.compose-hashtag-suggestions button{border:1px solid var(--line,#e6e8eb);border-radius:999px;padding:6px 9px;background:var(--soft,#f7f8fa);color:var(--text,#20242a);font-size:11px;cursor:pointer}.compose-hashtag-suggestions button:hover{border-color:var(--accent,#4267b2)}
