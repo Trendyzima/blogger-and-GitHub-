@@ -656,3 +656,15 @@ CREATE TABLE IF NOT EXISTS member_profile_links(
  UNIQUE(user_id,position)
 );
 CREATE INDEX IF NOT EXISTS idx_member_profile_links_user ON member_profile_links(user_id,position);
+
+
+-- Local replies form one-level threaded conversations beneath a root social comment.
+CREATE TABLE IF NOT EXISTS social_comment_replies(
+ id TEXT PRIMARY KEY,
+ parent_comment_id TEXT NOT NULL REFERENCES social_comments(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+ status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden','deleted')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent ON social_comment_replies(parent_comment_id,status,created_at ASC);
