@@ -25,6 +25,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("AbortSignal.timeout(8000)", self.worker)
         self.assertIn("stale-if-error=3600", self.worker)
         self.assertIn('rateLimited(r,e,"blogger:comments",10,60,me.id)', self.worker)
+        self.assertIn('scope.startsWith("unified-search")?e.API_RATE_LIMITER', self.worker)
         self.assertIn("blogger_comment_sync_state", self.worker)
 
     def test_frontend_uses_bounded_edge_feed_pages(self):
