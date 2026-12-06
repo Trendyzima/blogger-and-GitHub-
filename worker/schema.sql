@@ -372,6 +372,7 @@ CREATE TABLE IF NOT EXISTS poll_votes(
 );
 CREATE INDEX IF NOT EXISTS idx_poll_votes_option ON poll_votes(option_id);
 CREATE INDEX IF NOT EXISTS idx_poll_votes_poll_user ON poll_votes(poll_id,user_id);
+CREATE INDEX IF NOT EXISTS idx_poll_votes_user_poll ON poll_votes(user_id,poll_id,option_id);
 
 
 -- Member mutes and per-account keyword filters are private to each member.
