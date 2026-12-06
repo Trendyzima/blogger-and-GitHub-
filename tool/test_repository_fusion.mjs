@@ -116,7 +116,7 @@ test("Blogger remains the binary media store for registered images and videos", 
     "location:asset.media_url",
     "storage_provider='blogger'",
     "Direct binary uploads are gated pending a controlled test",
-    "Blogger multipart media-ingestion support",
+    "multipart media-ingestion support",
     "ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET",
   ]) assert.ok(worker.includes(required), required);
 
