@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scheduled curated editorial publishing through the repository's existing Blogger OAuth integration.
+"""Scheduled curated editorial publishing through Testagram's existing Blogger OAuth integration.
 
 No Testagram API, D1, SQL, or VPS access. A Git-versioned ledger and deterministic
 editorial marker support safe reconciliation and retries only for definite rejections.
@@ -14,6 +14,11 @@ ROOT=Path(__file__).resolve().parents[1]
 CONTENT=ROOT/"content"/"editorial"
 LEDGER=ROOT/"state"/"editorial-publishing.json"
 BLOGGER="https://www.googleapis.com/blogger/v3"
+NAIROBI=ZoneInfo("Africa/Nairobi")
+DAILY_PUBLISH_LIMIT=6
+PUBLISH_COOLDOWN=timedelta(hours=2)
+RECENT_CONTENT_DAYS=14
+CATEGORY_ROTATION_WINDOW=2
 
 class HTTPFailure(RuntimeError):
     def __init__(self,status,detail):
@@ -65,6 +70,8 @@ def marker_exists(posts,marker): return any(marker in (p.get("content") or "") f
 def payload_hash(item):
     raw=json.dumps({"title":item["title"],"content":item["content"],"labels":item["labels"]},sort_keys=True,ensure_ascii=False,separators=(",",":"))
     return hashlib.sha256(raw.encode()).hexdigest()
+def item_category(item):
+    return item.get("category") or (item["labels"][0] if item["labels"] else "general")
 def load_content(today):
     items=[]
     for path in sorted(CONTENT.glob("*.json")):
@@ -81,24 +88,53 @@ def load_content(today):
 def choose_item(items,ledger,local_date):
     published=[j for j in ledger["jobs"] if j.get("status")=="published"]
     daily=[j for j in published if j.get("local_published_date")==local_date]
-    if len(daily)>=3: return None
-    used_categories={j.get("category") for j in daily}
+    if len(daily)>=DAILY_PUBLISH_LIMIT: return None
     if published:
         last=max(datetime.fromisoformat(j["published_at"].replace("Z","+00:00")) for j in published)
-        if (utcnow()-last).total_seconds()<4*3600: return None
-    used={j.get("content_id") for j in published if (utcnow()-datetime.fromisoformat(j["published_at"].replace("Z","+00:00"))).days<14}
+        if (utcnow()-last)<PUBLISH_COOLDOWN: return None
+
+    cutoff=utcnow()-timedelta(days=RECENT_CONTENT_DAYS)
+    recent=[]
+    for job in published:
+        try:
+            published_at=datetime.fromisoformat(job["published_at"].replace("Z","+00:00"))
+        except (KeyError,ValueError):
+            continue
+        if published_at>=cutoff: recent.append(job)
+    used={j.get("content_id") for j in recent}
     blocked_status=("pending","uncertain","manual_review_required","retryable","failed_permanent")
     blocked={j.get("content_id") for j in ledger["jobs"] if j.get("status") in blocked_status}
-    eligible=[x for x in items if x["id"] not in used and x["id"] not in blocked and (x.get("category") or (x["labels"][0] if x["labels"] else "general")) not in used_categories]
+    eligible=[x for x in items if x["id"] not in used and x["id"] not in blocked]
     if not eligible: return None
-    slot=utcnow().astimezone(ZoneInfo("Africa/Nairobi")).strftime("%Y-%m-%d-%H")
-    eligible.sort(key=lambda x:x["id"])
-    return eligible[int(hashlib.sha256(slot.encode()).hexdigest(),16)%len(eligible)]
+
+    # Prefer a category not used in the last two posts, but do not starve a small
+    # library: fall back to all eligible categories when every category is recent.
+    # Category rotation spans calendar boundaries: the previous two successful
+    # editorial posts remain the reference even when they were published yesterday.
+    recent_posts=sorted(published,key=lambda j:j.get("published_at",""),reverse=True)
+    last_categories={j.get("category") for j in recent_posts[:CATEGORY_ROTATION_WINDOW]}
+    diverse=[x for x in eligible if item_category(x) not in last_categories]
+    if diverse: eligible=diverse
+
+    # Select the least recently used category first, then rotate deterministically
+    # among its items. This avoids random-looking repetition while remaining reproducible.
+    category_last={}
+    for job in published:
+        category=job.get("category","general")
+        stamp=job.get("published_at","")
+        if category not in category_last or stamp>category_last[category]:
+            category_last[category]=stamp
+    eligible.sort(key=lambda x:(category_last.get(item_category(x),""),x["id"]))
+    slot=utcnow().astimezone(NAIROBI).strftime("%Y-%m-%d-%H")
+    oldest=category_last.get(item_category(eligible[0]),"")
+    pool=[x for x in eligible if category_last.get(item_category(x),"")==oldest]
+    offset=int(hashlib.sha256(slot.encode()).hexdigest(),16)%len(pool)
+    return pool[offset]
 def run(dry_run=False):
     if env("TESTAGRAM_AUTOMATION_ENABLED").lower()!="true": print("GLOBAL STOP active; no automation writes."); return
     if env("TESTAGRAM_EDITORIAL_PUBLISHING_ENABLED").lower()!="true": print("Editorial publishing disabled; no Blogger write."); return
     if dry_run or env("DRY_RUN").lower()=="true": print("Dry run: no Blogger write."); return
-    local=utcnow().astimezone(ZoneInfo("Africa/Nairobi"))
+    local=utcnow().astimezone(NAIROBI)
     if not 8<=local.hour<21: print("Outside Nairobi publishing window."); return
     token=access_token(); posts=blogger_posts(token); ledger=load_ledger()
     items=load_content(local.date()); item_by_id={x["id"]:x for x in items}
@@ -108,7 +144,7 @@ def run(dry_run=False):
         state=previous.get("status")
         if state not in ("pending","uncertain","manual_review_required","retryable"): continue
         if marker_exists(posts,marker_for(previous.get("job_id",previous["content_id"]))):
-            previous["status"]="published"; previous["published_at"]=utcnow().isoformat().replace("+00:00","Z"); previous["local_published_date"]=previous.get("local_published_date") or datetime.fromisoformat(previous["created_at"]).astimezone(ZoneInfo("Africa/Nairobi")).strftime("%Y-%m-%d"); previous["reconciled"]=True
+            previous["status"]="published"; previous["published_at"]=utcnow().isoformat().replace("+00:00","Z"); previous["local_published_date"]=previous.get("local_published_date") or datetime.fromisoformat(previous["created_at"]).astimezone(NAIROBI).strftime("%Y-%m-%d"); previous["reconciled"]=True
             save_ledger(ledger,"chore: reconcile Testagram editorial post")
             print("Reconciled an existing Blogger post; no duplicate created."); return
         if state=="manual_review_required":
@@ -135,8 +171,7 @@ def run(dry_run=False):
         item=choose_item(items,ledger,local.strftime("%Y-%m-%d"))
         if not item: print("No due approved editorial item or publishing limit reached."); return
         slot=local.strftime("%Y-%m-%d-%H")
-        category=item.get("category") or (item["labels"][0] if item["labels"] else "general")
-        job={"job_id":job_key(item["id"],slot),"content_id":item["id"],"category":category,"local_published_date":local.strftime("%Y-%m-%d"),"source":item["_path"],"payload_hash":payload_hash(item),"status":"pending","created_at":utcnow().isoformat(),"attempted_at":None}
+        job={"job_id":job_key(item["id"],slot),"content_id":item["id"],"category":item_category(item),"local_published_date":local.strftime("%Y-%m-%d"),"source":item["_path"],"payload_hash":payload_hash(item),"status":"pending","created_at":utcnow().isoformat(),"attempted_at":None}
         ledger["jobs"].append(job); ledger["jobs"]=ledger["jobs"][-300:]
         save_ledger(ledger,"chore: reserve Testagram editorial post")
     # Persist attempt before POST. Every retry uses the same content marker.
