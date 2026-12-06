@@ -1,0 +1,156 @@
+import re
+import sqlite3
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FederationDiscoveryQueryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        match = re.search(
+            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \?)`\)\.bind\(user\.id,user\.id,limit\)\.all<any>\(\)",
+            source,
+            re.DOTALL,
+        )
+        if not match:
+            raise AssertionError("Could not extract the exact federation discovery SQL from worker/federation.ts")
+        cls.query_sql_text = match.group(1)
+
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            CREATE TABLE federation_objects (
+                object_id TEXT, canonical_url TEXT, content_text TEXT, published_at TEXT,
+                actor_url TEXT, deleted INTEGER, visibility TEXT, in_reply_to TEXT
+            );
+            CREATE TABLE federation_remote_actors (
+                actor_url TEXT, display_name TEXT, preferred_username TEXT, domain TEXT, disabled INTEGER
+            );
+            CREATE TABLE federation_follows (
+                local_user_id TEXT, remote_actor_url TEXT, direction TEXT, status TEXT
+            );
+            CREATE TABLE federation_moderation (object_id TEXT, action TEXT);
+            CREATE TABLE federation_remote_blocks (local_user_id TEXT, actor_url TEXT);
+        """)
+        self.now = datetime.now(timezone.utc)
+
+    def tearDown(self):
+        self.db.close()
+
+    def add_actor(self, actor_id, domain, *, followed_by="someone", personalized=False, disabled=0):
+        actor_url = f"https://{domain}/users/{actor_id}"
+        self.db.execute(
+            "INSERT INTO federation_remote_actors VALUES (?,?,?,?,?)",
+            (actor_url, actor_id.title(), actor_id, domain, disabled),
+        )
+        if followed_by:
+            self.db.execute(
+                "INSERT INTO federation_follows VALUES (?,?,?,?)",
+                (followed_by, actor_url, "outbound", "accepted"),
+            )
+        if personalized:
+            self.db.execute(
+                "INSERT INTO federation_follows VALUES (?,?,?,?)",
+                ("member-1", actor_url, "outbound", "accepted"),
+            )
+        return actor_url
+
+    def add_post(self, object_id, actor_url, *, domain_url=None, published=None,
+                 visibility="public", deleted=0, in_reply_to=None, text=None):
+        published = published or self.now.isoformat()
+        canonical = domain_url if domain_url is not None else f"https://posts.example/{object_id}"
+        text = text or f"Useful public post {object_id} with enough content for discovery #Testagram"
+        self.db.execute(
+            "INSERT INTO federation_objects VALUES (?,?,?,?,?,?,?,?)",
+            (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to),
+        )
+
+    def run_query(self, limit=100):
+        return self.db.execute(self.query_sql_text, ("member-1", "member-1", limit)).fetchall()
+
+    def test_only_public_recent_root_posts_from_trusted_enabled_actors_are_returned(self):
+        good = self.add_actor("good", "good.example", personalized=True)
+        untrusted = self.add_actor("untrusted", "untrusted.example", followed_by=None)
+        private = self.add_actor("private", "private.example")
+        hidden = self.add_actor("hidden", "hidden.example")
+        blocked = self.add_actor("blocked", "blocked.example")
+        reply = self.add_actor("reply", "reply.example")
+        deleted = self.add_actor("deleted", "deleted.example")
+        stale = self.add_actor("stale", "stale.example")
+        disabled = self.add_actor("disabled", "disabled.example", disabled=1)
+
+        self.add_post("good-post", good)
+        self.add_post("untrusted-post", untrusted)
+        self.add_post("private-post", private, visibility="followers")
+        self.add_post("hidden-post", hidden)
+        self.db.execute("INSERT INTO federation_moderation VALUES (?,?)", ("hidden-post", "hidden"))
+        self.add_post("blocked-post", blocked)
+        self.db.execute("INSERT INTO federation_remote_blocks VALUES (?,?)", ("member-1", blocked))
+        self.add_post("reply-post", reply, in_reply_to="https://reply.example/parent")
+        self.add_post("deleted-post", deleted, deleted=1)
+        self.add_post("stale-post", stale, published=(self.now - timedelta(days=31)).isoformat())
+        self.add_post("disabled-post", disabled)
+
+        rows = self.run_query()
+        ids = {row["id"] for row in rows}
+        self.assertIn("good-post", ids)
+        self.assertNotIn("untrusted-post", ids)
+        self.assertNotIn("private-post", ids)
+        self.assertNotIn("hidden-post", ids)
+        self.assertNotIn("blocked-post", ids)
+        self.assertNotIn("reply-post", ids)
+        self.assertNotIn("deleted-post", ids)
+        self.assertNotIn("stale-post", ids)
+        self.assertNotIn("disabled-post", ids)
+        good_row = next(row for row in rows if row["id"] == "good-post")
+        self.assertEqual(good_row["personalized"], 1)
+
+    def test_actor_domain_and_canonical_url_caps_are_enforced(self):
+        actor = self.add_actor("busy", "busy.example")
+        for index in range(6):
+            self.add_post(
+                f"busy-{index}", actor,
+                published=(self.now - timedelta(minutes=index)).isoformat(),
+            )
+
+        duplicate_actor = self.add_actor("duplicate", "duplicate.example")
+        self.add_post("duplicate-old", duplicate_actor, domain_url="https://same.example/post/1",
+                      published=(self.now - timedelta(minutes=10)).isoformat())
+        self.add_post("duplicate-new", duplicate_actor, domain_url="https://same.example/post/1",
+                      published=(self.now - timedelta(minutes=1)).isoformat())
+
+        for index in range(21):
+            domain_actor = self.add_actor(f"domain-{index}", "crowded.example")
+            self.add_post(
+                f"domain-post-{index}", domain_actor,
+                published=(self.now - timedelta(seconds=index)).isoformat(),
+            )
+
+        rows = self.run_query()
+        busy_rows = [row for row in rows if row["actor_url"] == actor]
+        crowded_rows = [row for row in rows if row["domain"] == "crowded.example"]
+        duplicate_rows = [row for row in rows if row["url"] == "https://same.example/post/1"]
+
+        self.assertEqual(len(busy_rows), 4)
+        self.assertEqual(len(crowded_rows), 20)
+        self.assertEqual(len(duplicate_rows), 1)
+        self.assertEqual(duplicate_rows[0]["id"], "duplicate-new")
+
+    def test_requested_result_limit_is_applied(self):
+        actor = self.add_actor("many", "many.example")
+        for index in range(5):
+            self.add_post(
+                f"limited-{index}", actor,
+                published=(self.now - timedelta(minutes=index)).isoformat(),
+            )
+        self.assertEqual(len(self.run_query(limit=2)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
