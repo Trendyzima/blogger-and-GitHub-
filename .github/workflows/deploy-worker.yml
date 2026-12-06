@@ -173,12 +173,18 @@ jobs:
             echo "Web Push keys are not configured; preserving any existing Worker VAPID credentials."
             exit 0
           fi
-          [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]] || { echo "VAPID private key is present but public key is missing; no secrets changed."; exit 1; }
-          [[ -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || { echo "VAPID public key is present but private key is missing; no secrets changed."; exit 1; }
-          [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || { echo "VAPID public key has an invalid base64url P-256 format."; exit 1; }
-          [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "VAPID private key has an invalid base64url P-256 format."; exit 1; }
-          [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]] || { echo "VAPID subject must be a mailto: or HTTPS contact URI."; exit 1; }
-          node --experimental-strip-types tool/validate_vapid_keys.mjs
+          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" || -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            echo "::warning::Incomplete optional VAPID pair; preserving existing Worker credentials and continuing the application deployment."
+            exit 0
+          fi
+          if ! [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || ! [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || ! [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]]; then
+            echo "::warning::Optional VAPID values have an invalid format; preserving existing Worker credentials and continuing the application deployment. Correct the GitHub secrets separately."
+            exit 0
+          fi
+          if ! node --experimental-strip-types tool/validate_vapid_keys.mjs; then
+            echo "::warning::Optional VAPID public/private key pair failed cryptographic validation; preserving existing Worker credentials and continuing the application deployment."
+            exit 0
+          fi
           printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | npx wrangler secret put VAPID_PUBLIC_KEY
           printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | npx wrangler secret put VAPID_PRIVATE_KEY
           printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
