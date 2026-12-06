@@ -1,0 +1,35 @@
+
+/* Profile links and contextual discovery rail. */
+.profile-links-editor{margin:20px 0;padding:22px;border:1px solid #e6eaf3;border-radius:20px;background:linear-gradient(145deg,#fff 0%,#f8faff 100%);box-shadow:0 12px 34px rgba(24,42,82,.055)}
+.profile-links-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:16px}
+.profile-links-heading span{font-size:9px;letter-spacing:1.5px;font-weight:800;color:#7285c8}
+.profile-links-heading h3{font:800 20px Manrope;margin:6px 0;color:#1b2943;letter-spacing:-.6px}
+.profile-links-heading p{font-size:11px;color:#7c879b;line-height:1.6;margin:0}
+.profile-links-heading strong{border-radius:12px;padding:8px 11px;background:#edf2ff;color:#405ff0;font-size:11px}
+.profile-links-list{display:grid;gap:8px;margin:12px 0}
+.profile-link-edit-row{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid #edf0f6;border-radius:13px;background:#fff}
+.profile-link-index{font:800 10px Manrope;color:#9aa7c3}
+.profile-link-edit-row>div{min-width:0;flex:1}
+.profile-link-edit-row b,.profile-link-edit-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-link-edit-row b{font-size:11px;color:#263550}.profile-link-edit-row small{font-size:9px;color:#8994a8;margin-top:4px}
+.profile-link-edit-row>button{width:30px;height:30px;border:0;border-radius:9px;background:#f4f6fa;color:#7a879c;font-size:18px;cursor:pointer}
+.profile-link-add-form{display:grid;grid-template-columns:1fr 1.5fr auto;gap:10px;align-items:end;margin-top:14px}
+.profile-link-add-form label{display:grid;gap:6px;font-size:10px;font-weight:700;color:#64718a}
+.profile-link-add-form input{width:100%;min-width:0;border:1px solid #e4e9f2;border-radius:10px;padding:11px 12px;background:#fff;color:#1b2943;font-size:12px}
+.profile-link-add-form>button,.profile-links-footer>button{border:0;border-radius:10px;padding:11px 14px;background:#405ff0;color:#fff;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
+.profile-links-add-form>button:disabled,.profile-links-footer>button:disabled{opacity:.55;cursor:wait}
+.profile-links-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:14px}
+.profile-links-footer small,.profile-links-empty{font-size:9px;color:#8b96a9;line-height:1.6}
+.profile-links-message{font-size:10px;color:#526cae;margin:10px 0 0}
+.member-profile-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.member-profile-links a{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #e4eaf6;border-radius:999px;background:#f8faff;color:#4059b7;text-decoration:none;font-size:10px;font-weight:700}
+.member-profile-links a:hover{background:#edf2ff;border-color:#cdd8ff}
+.suggested-people-rail{padding:16px}
+.suggested-rail-person{display:flex;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid #eff2f7}
+.suggested-rail-open{display:flex;align-items:center;gap:9px;min-width:0;flex:1;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
+.suggested-rail-open img,.suggested-rail-open i{width:38px;height:38px;flex:none;object-fit:cover;border-radius:50%;display:grid;place-items:center;background:#edf2ff;color:#405ff0;font-style:normal;font-weight:800}
+.suggested-rail-open span{min-width:0}.suggested-rail-open b,.suggested-rail-open small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggested-rail-open b{font-size:10px;color:#33415b}.suggested-rail-open small{font-size:8px;color:#929db0;margin-top:3px}
+.suggested-rail-follow{border:1px solid #dbe3fb;border-radius:999px;background:#f1f4ff;color:#405ff0;padding:7px 10px;font-size:9px;font-weight:800;cursor:pointer}
+.suggested-rail-follow:disabled{opacity:.5}.suggested-rail-more{width:100%;margin-top:12px;padding:9px;border:0;border-radius:10px;background:#f4f6fb;color:#5367a8;font-size:9px;font-weight:800;cursor:pointer}
+@media(max-width:720px){.profile-links-editor{padding:16px;margin:14px 0;border-radius:15px}.profile-link-add-form{grid-template-columns:1fr}.profile-links-footer{align-items:flex-start;flex-direction:column}.profile-links-footer>button{width:100%}}
