@@ -6,7 +6,7 @@ The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. T
 
 - **Application and production source of truth:** this repository owns `testagram.site`, `www.testagram.site`, the frontend, existing Worker, D1 schema, Blogger integration, and production deployment workflows.
 - **Actions Rank concept:** scheduled editorial operations, local operational reporting, discovery ranking, and development/test automation are implemented here. They do not run on a VPS.
-- **Discovery:** hashtag suggestions, multilingual topic phrases, momentum, and explicit public place signals are computed in the frontend from the same posts already loaded for the current feed. No additional endpoint, external feed fetcher, GPS lookup, or data service is introduced.
+- **Discovery:** hashtag suggestions, lightweight multilingual stop-word cleanup, topic phrases, momentum, and explicit public place signals are computed in the frontend from the same posts already loaded for the current feed. No additional endpoint, external feed fetcher, GPS lookup, or data service is introduced.
 - **Personalization:** the existing Worker feed-ranking engine remains authoritative for member-specific ranking, follows, blocks, mutes, and preferences. GitHub Actions does not access private member data.
 - **Publishing:** scheduled editorial publishing reuses the existing Blogger OAuth integration and a Git-versioned ledger. It never writes to D1 or calls a new Testagram API.
 

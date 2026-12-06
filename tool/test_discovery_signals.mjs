@@ -36,6 +36,7 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
   assert.equal(result.places.find((item) => item.place === "Kampala")?.region, "Uganda");
   assert.ok(result.topics.some((item) => item.term === "startup founders" && item.phrase));
   assert.ok(result.topics.some((item) => item.term === "startup funding" && item.phrase));
+  assert.ok(!result.topics.some((item) => item.term === "startup and"), "stop words must break phrase candidates");
 }
 
 {
@@ -47,6 +48,7 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
   assert.ok(result.topics.some((item) => item.term === "biashara"));
   assert.ok(!result.topics.some((item) => item.term === "kuhusu"));
   assert.ok(!result.topics.some((item) => item.term === "teknolojia kwa"));
+  assert.ok(result.topics.some((item) => item.term === "biashara na teknolojia") === false, "phrases must not bridge stop words");
 }
 
 {
@@ -67,6 +69,11 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
   assert.equal(result.tags[0]?.tag, "Café");
   assert.ok(result.topics.some((item) => item.term === "cafe"));
   assert.equal(result.places.length, 0);
+  const labelPlace = rankDiscoverySignals(
+    [{ title: "Community discussion", labels: ["Nairobi", "Kenya"], published: ago(1) }],
+    now,
+  );
+  assert.equal(labelPlace.places.find((item) => item.place === "Nairobi")?.count, 1, "public Blogger labels may provide place signals");
 }
 
 console.log("Discovery ranking, phrase clustering, Swahili filtering and public place signal tests passed.");
