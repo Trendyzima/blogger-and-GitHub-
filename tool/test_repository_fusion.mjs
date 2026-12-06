@@ -39,7 +39,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5dc51defa269bab6559a82a2b2aa40279f38cedc"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 8ec9764986dff2f345d914396254bd74f58afd02"));
+  assert.equal(contract.contract_version, 3);
+  assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
+  assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
