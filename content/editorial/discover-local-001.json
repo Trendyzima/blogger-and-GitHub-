@@ -1,0 +1,15 @@
+{
+  "id": "editorial-discover-local-001",
+  "status": "pending_review",
+  "approved_by": "",
+  "approved_at": "2026-12-06",
+  "review_after": "2027-03-06",
+  "editorial_identity_confirmed": false,
+  "title": "Which local creator or project deserves more attention?",
+  "content": "<p>What local business, creator or community project deserves more attention? Tell us what makes it worth discovering and how others can support it.</p>",
+  "labels": [
+    "DiscoverLocal",
+    "Community"
+  ],
+  "note": "Starter draft. Human approval and editorial account identity confirmation required before publishing."
+}

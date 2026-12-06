@@ -1,0 +1,15 @@
+{
+  "id": "editorial-community-question-001",
+  "status": "pending_review",
+  "approved_by": "",
+  "approved_at": "2026-12-06",
+  "review_after": "2027-03-06",
+  "editorial_identity_confirmed": false,
+  "title": "What useful thing did you learn this week?",
+  "content": "<p>What is one useful thing you learned recently that you wish you had discovered earlier? Share the lesson and how it changed the way you work, create or solve problems.</p>",
+  "labels": [
+    "Community",
+    "Learning"
+  ],
+  "note": "Starter draft. Human approval and editorial account identity confirmation required before publishing."
+}

@@ -1,0 +1,29 @@
+name: Testagram Weekly Intelligence
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testagram-weekly-intelligence
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate weekly report from canonical public Blogger content
+        run: python3 scripts/testagram_weekly_intelligence.py
+      - name: Upload weekly report
+        uses: actions/upload-artifact@v4
+        with:
+          name: testagram-weekly-intelligence
+          path: reports/weekly-intelligence.md
+          if-no-files-found: error
+          retention-days: 60

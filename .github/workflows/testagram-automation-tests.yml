@@ -1,0 +1,22 @@
+name: Testagram Automation Tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testagram-automation-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate automation Python
+        run: |
+          python3 -m py_compile scripts/testagram_discovery.py scripts/testagram_editorial_publish.py scripts/testagram_weekly_intelligence.py
+          python3 -m unittest discover -s tests -p '*_test.py' -v

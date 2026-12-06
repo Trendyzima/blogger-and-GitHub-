@@ -1,0 +1,43 @@
+name: Scheduled Testagram Editorial Publishing
+
+on:
+  schedule:
+    - cron: "17 5,9,13,16 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run; do not publish to Blogger"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: testagram-editorial-publishing
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TESTAGRAM_AUTOMATION_ENABLED: ${{ vars.TESTAGRAM_AUTOMATION_ENABLED }}
+      TESTAGRAM_EDITORIAL_PUBLISHING_ENABLED: ${{ vars.TESTAGRAM_EDITORIAL_PUBLISHING_ENABLED }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+      BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+      BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+      BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+    steps:
+      - name: Checkout authoritative Testagram repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Validate editorial automation
+        run: |
+          python3 -m py_compile scripts/testagram_editorial_publish.py
+          python3 -m unittest discover -s tests -p '*_test.py' -v
+      - name: Run scheduled editorial publisher
+        run: python3 scripts/testagram_editorial_publish.py
