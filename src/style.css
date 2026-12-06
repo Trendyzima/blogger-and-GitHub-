@@ -755,3 +755,16 @@ button:disabled{cursor:not-allowed;opacity:.58}
 .federated-post-content a:hover {
   text-decoration: underline;
 }
+
+
+/* Blogger-hosted video previews stay on Blogger; Testagram stores metadata only. */
+.media-url-preview,
+.media-grid video {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #111;
+}
