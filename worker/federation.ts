@@ -27,6 +27,7 @@ interface FederationServices {
   decrypt: (value: string) => Promise<string>;
   accessToken: (userId: string) => Promise<string>;
   notify: (userId: string, actorId: string | null, kind: string, entityKey: string) => Promise<void>;
+  rateLimit?: () => Promise<boolean>;
 }
 interface LocalProfile {
   user_id: string; username: string; display_name: string; bio: string;
@@ -226,6 +227,7 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   if (length > MAX_ACTIVITY_BYTES) return json({ error: "Activity is too large" }, 413);
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.byteLength > MAX_ACTIVITY_BYTES) return json({ error: "Activity is too large" }, 413);
+  if (services.rateLimit && await services.rateLimit()) return json({ error: "Federation inbox rate limit exceeded" },429);
   const verified = await resolveSignedActor(request, bytes);
   let activity: any;
   try { activity = JSON.parse(new TextDecoder().decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
@@ -249,6 +251,13 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
       .bind(local.user_id, verified.actor.id, accepted ? "accepted" : "pending", verified.inbox).run();
     if (accepted) await queueAccept(env, local, verified.actor, verified.inbox, activity);
     else await services.notify(local.user_id, null, "federation_follow_request", verified.actor.id);
+  } else if (activity.type === "Accept" || activity.type === "Reject") {
+    const follow = activity.object;
+    const local = await env.DB.prepare("SELECT user_id,actor_url FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(follow.object).first<{user_id:string;actor_url:string}>();
+    if (local && follow.actor === verified.actor.id) {
+      await env.DB.prepare("UPDATE federation_follows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status='pending'")
+        .bind(activity.type === "Accept" ? "accepted" : "rejected",local.user_id,verified.actor.id).run();
+    }
   } else if (activity.type === "Undo") {
     const object = activity.object;
     if (object?.type === "Follow") {
@@ -300,7 +309,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   if (post.status !== "LIVE" || !post.url || !post.content) throw new Error("Only published Blogger posts can be federated");
   const canonicalUrl = requireHttpsUrl(post.url, "canonical Blogger post URL");
   const html = sanitizeHtml(String(post.content));
-  const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blogger_post_id,
+  const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blog_id + "-" + owner.blogger_post_id,
     content: html, published: post.published || new Date().toISOString(), canonicalUrl }) as any;
   const imageUrls = Array.from(html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi), m => m[1]).slice(0, 8);
   note.attachment = imageUrls.flatMap(url => {
@@ -344,7 +353,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       return json({ "@context":"https://www.w3.org/ns/activitystreams", id: profile.actor_url + "/" + collection,
         type:"OrderedCollection", totalItems:items.length, orderedItems:items }, 200, ACTIVITY_JSON);
     }
-    const rows = await env.DB.prepare("SELECT object_id,content_html,canonical_url,published_at FROM federation_local_objects WHERE user_id=? ORDER BY published_at DESC LIMIT 40").bind(profile.user_id).all<any>();
+    const rows = await env.DB.prepare("SELECT object_id,content_html,canonical_url,published_at,activity_json FROM federation_local_objects WHERE user_id=? ORDER BY published_at DESC LIMIT 40").bind(profile.user_id).all<any>();
     return json({ "@context":"https://www.w3.org/ns/activitystreams", id:profile.actor_url+"/outbox", type:"OrderedCollection",
       totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, 200, ACTIVITY_JSON);
   }
@@ -405,6 +414,23 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (!body.postKey || body.postKey.length > 2048) return json({ error:"postKey is required" },400);
     try { return json(await publishLocalPost(env,user,body.postKey,services),201); }
     catch (error) { return json({ error:error instanceof Error?error.message:"Unable to federate post" },409); }
+  }
+  if (path === "/api/federation/block" && (request.method === "POST" || request.method === "DELETE")) {
+    const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
+    const body = await request.json() as { actorUrl?:string };
+    if (!body.actorUrl) return json({ error:"actorUrl is required" },400);
+    const actorId = safeRemoteUrl(body.actorUrl,"remote actor URL");
+    if (request.method === "POST") {
+      const resolved = await resolveRemoteActor(actorId);
+      await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR IGNORE INTO federation_remote_blocks(local_user_id,actor_url) VALUES(?,?)").bind(user.id,actorId),
+        env.DB.prepare("DELETE FROM federation_follows WHERE local_user_id=? AND remote_actor_url=?").bind(user.id,actorId)
+      ]);
+      return json({ blocked:true });
+    }
+    await env.DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,actorId).run();
+    return json({ blocked:false });
   }
   if (path === "/api/federation/feed" && request.method === "GET") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
