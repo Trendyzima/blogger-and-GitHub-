@@ -64,6 +64,10 @@ class QuotePostsSchemaTest(unittest.TestCase):
         self.assertIn("quoteOfTitle", publishing)
         self.assertIn("quoteOfAuthor", publishing)
         self.assertIn("original_author", worker)
+        main = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+        self.assertIn("Quote posts must be published through Testagram", main)
+        self.assertIn("setDraftType(\"post\")", main)
+        self.assertIn("quoteOfAuthor:quotedPost.author", main)
 
 if __name__ == "__main__":
     unittest.main()
