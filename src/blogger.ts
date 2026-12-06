@@ -27,7 +27,7 @@ export function parseEntry(entry:BloggerEntry):SocialPost{
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
 function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json","cache-control":"no-cache"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
+ if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
@@ -62,8 +62,15 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
 export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
  const targetCount=Math.max(1,Math.min(5000,Math.floor(Number(maxResults)||30))),pageSize=Math.min(500,targetCount);
  const firstPromise=loadBloggerFeedPage(pageSize,1,apiBase);
- const testagramPromise=apiBase?loadTestagramPostsPage(pageSize,1,apiBase).catch(error=>{console.warn("Testagram-owned feed index unavailable",error);return {posts:[],total:0}}):Promise.resolve({posts:[],total:0});
- const [first,testagramFirst]=await Promise.all([firstPromise,testagramPromise]);
+ const testagramPromise=apiBase?loadTestagramPostsPage(pageSize,1,apiBase):Promise.resolve({posts:[],total:0});
+ const [firstResult,testagramResult]=await Promise.allSettled([firstPromise,testagramPromise]);
+ if(firstResult.status==="rejected"&&testagramResult.status==="rejected"){
+  throw new Error("Neither Blogger nor the Testagram social feed is reachable. Blogger: "+String(firstResult.reason instanceof Error?firstResult.reason.message:firstResult.reason)+"; Testagram: "+String(testagramResult.reason instanceof Error?testagramResult.reason.message:testagramResult.reason));
+ }
+ const first=firstResult.status==="fulfilled"?firstResult.value:{posts:[],total:0};
+ const testagramFirst=testagramResult.status==="fulfilled"?testagramResult.value:{posts:[],total:0};
+ if(firstResult.status==="rejected")console.warn("Blogger source unavailable; continuing with Testagram-owned posts",firstResult.reason);
+ if(testagramResult.status==="rejected")console.warn("Testagram-owned feed index unavailable; continuing with Blogger posts",testagramResult.reason);
  const posts=[...first.posts.filter(isGeneralAudiencePost),...testagramFirst.posts.filter(isGeneralAudiencePost)];
  for(let startIndex=pageSize+1;startIndex<=Math.min(first.total,targetCount);startIndex+=pageSize){
   const page=await loadBloggerFeedPage(pageSize,startIndex,apiBase);
