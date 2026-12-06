@@ -50,6 +50,15 @@ def http_json(url: str, token: str, data: bytes | None = None, content_type: str
         raise RuntimeError(f"HTTP {exc.code} from Blogger: {detail[:1600]}") from exc
 
 
+def validate_test_blog_id(value: str) -> str:
+    blog_id = value.strip()
+    if not re.fullmatch(r"\\d{5,30}", blog_id):
+        raise RuntimeError("BLOGGER_TEST_BLOG_ID must be a numeric Blogger ID")
+    if blog_id == PRODUCTION_BLOG_ID:
+        raise RuntimeError("Refusing to probe the production Blogger blog; create/use a dedicated test blog")
+    return blog_id
+
+
 def access_token() -> str:
     values = {
         "client_id": required_env("BLOGGER_CLIENT_ID"),
@@ -162,11 +171,7 @@ def main() -> int:
     parser.add_argument("--cleanup-posts", action="store_true", help="delete probe draft posts after readback")
     args = parser.parse_args()
 
-    blog_id = required_env("BLOGGER_TEST_BLOG_ID")
-    if not re.fullmatch(r"\d{5,30}", blog_id):
-        raise RuntimeError("BLOGGER_TEST_BLOG_ID must be a numeric Blogger ID")
-    if blog_id == PRODUCTION_BLOG_ID:
-        raise RuntimeError("Refusing to probe the production Blogger blog; create/use a dedicated test blog")
+    blog_id = validate_test_blog_id(required_env("BLOGGER_TEST_BLOG_ID"))
 
     if not args.image and not args.video:
         raise RuntimeError("Supply --image and/or --video")
