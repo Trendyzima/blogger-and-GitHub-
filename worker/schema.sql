@@ -519,6 +519,15 @@ CREATE TABLE IF NOT EXISTS federation_delivery_jobs(
 );
 CREATE INDEX IF NOT EXISTS idx_federation_delivery_due ON federation_delivery_jobs(status,next_attempt_at,created_at);
 
+-- Per-remote-host delivery budget, shared across concurrent Worker cron invocations.
+CREATE TABLE IF NOT EXISTS federation_domain_limits(
+ domain TEXT PRIMARY KEY,
+ window_started_at INTEGER NOT NULL,
+ delivery_count INTEGER NOT NULL DEFAULT 0 CHECK(delivery_count BETWEEN 0 AND 5),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_domain_limits_updated ON federation_domain_limits(updated_at);
+
 CREATE TABLE IF NOT EXISTS federation_remote_likes(
  object_id TEXT NOT NULL,
  actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
