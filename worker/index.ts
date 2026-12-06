@@ -417,7 +417,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
   const cacheInvalidation=invalidatePublicFeedCache(r).catch(error=>console.warn("Public Blogger feed cache invalidation failed",error instanceof Error?error.message:"unknown"));
   if(ctx)ctx.waitUntil(cacheInvalidation);else await cacheInvalidation;
   const publicPostsInvalidation=invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Testagram public-post cache invalidation failed",error instanceof Error?error.message:"unknown"));
-  if(ctx)ctx.waitUntil(publicPostsInvalidation);else await publicPostsInvalidation;
+  await publicPostsInvalidation;
   return json(responseBody,posted.status);
  }
   if(p==="/api/quotes"&&r.method==="GET"){
@@ -574,7 +574,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(pinned){const own=await e.DB.prepare("SELECT 1 FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(pinned,me.id).first();if(!own)return json({error:"You can only pin a post published by your account"},403)}
   await e.DB.prepare("INSERT INTO member_profile_controls(user_id,is_private,pinned_post_key) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET is_private=excluded.is_private,pinned_post_key=excluded.pinned_post_key,updated_at=CURRENT_TIMESTAMP").bind(me.id,b.isPrivate?1:0,pinned).run();
   const privacyFeedInvalidation=invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Public-post privacy cache invalidation failed",error instanceof Error?error.message:"unknown"));
-  if(ctx)ctx.waitUntil(privacyFeedInvalidation);else await privacyFeedInvalidation;
+  await privacyFeedInvalidation;
   return json({saved:true,isPrivate:!!b.isPrivate,pinnedPostKey:pinned});
  }
  if(p==="/api/follow-requests"&&r.method==="GET"){
