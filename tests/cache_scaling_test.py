@@ -11,6 +11,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
     def setUpClass(cls):
         cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         cls.frontend = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+        cls.styles = (ROOT / "src/style.css").read_text(encoding="utf-8")
         cls.blogger = (ROOT / "src/blogger.ts").read_text(encoding="utf-8")
         cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
         cls.wrangler = tomllib.loads((ROOT / "wrangler.toml").read_text(encoding="utf-8"))
@@ -29,6 +30,21 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn('rateLimited(r,e,"blogger:comments",10,60,me.id)', self.worker)
         self.assertIn('scope.startsWith("unified-search")?e.API_RATE_LIMITER', self.worker)
         self.assertIn("blogger_comment_sync_state", self.worker)
+
+    def test_successful_publishing_invalidates_fresh_and_stale_feed_pages(self):
+        self.assertIn("invalidatePublicFeedCache(r)", self.worker)
+        self.assertIn('url.pathname="/api/public/feed"', self.worker)
+        self.assertIn('url.searchParams.set("maxResults","500")', self.worker)
+        self.assertIn('url.searchParams.set("startIndex",String(page*500+1))', self.worker)
+        self.assertIn('stale.searchParams.set("__stale","1")', self.worker)
+        self.assertIn("caches.default.delete(key)", self.worker)
+
+    def test_composer_supports_multiple_registered_blogger_images(self):
+        self.assertIn("draftSelectedImages", self.frontend)
+        self.assertIn("uniqueImageUrls.length>10", self.frontend)
+        self.assertIn("uniqueImageUrls.map(url=>", self.frontend)
+        self.assertIn('mimeType:asset?.mime_type||"image/jpeg"', self.frontend)
+        self.assertIn('asset?.alt_text||""', self.frontend)
 
     def test_frontend_uses_bounded_edge_feed_pages(self):
         self.assertIn("/api/public/feed?maxResults=", self.blogger)
@@ -110,6 +126,58 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn('document.visibilityState==="visible")void refreshNotifications()},60000)', self.frontend)
         self.assertIn('document.visibilityState!=="visible")return;void load()', self.frontend)
         self.assertIn("},15000)", self.frontend)
+
+
+    def test_x_style_profile_sidebar_and_screen_navigation(self):
+        self.assertIn("sidebar-profile-card", self.frontend)
+        self.assertIn("openMemberProfile(accountUser.id)", self.frontend)
+        self.assertIn('navigatePage("communities")', self.frontend)
+        self.assertIn('navigatePage("questions")', self.frontend)
+        self.assertIn('navigatePage("marketplace")', self.frontend)
+        self.assertIn(".sidebar-profile-card{", self.styles)
+        self.assertIn("grid-template-columns:minmax(210px,240px) minmax(0,690px)", self.styles)
+
+    def test_short_video_feed_has_vertical_snap_active_playback_and_sound_control(self):
+        self.assertIn("IntersectionObserver", self.frontend)
+        self.assertIn("muted={videoMuted}", self.frontend)
+        self.assertIn("setVideoMuted(v=>!v)", self.frontend)
+        self.assertIn('onDoubleClick={()=>void toggleLike(p)}', self.frontend)
+        self.assertIn("scroll-snap-type:y mandatory", self.styles)
+        self.assertIn("scroll-snap-stop:always", self.styles)
+        self.assertIn("height:calc(100dvh - 122px)", self.styles)
+
+
+
+
+    def test_profile_editor_uses_registered_blogger_media_and_preview(self):
+        self.assertIn("profileCoverAssets", self.frontend) if "profileCoverAssets" in self.frontend else self.assertIn('mediaAssets.filter(a=>a.mime_type.startsWith("image/"))', self.frontend)
+        self.assertIn("profile-cover-picker", self.frontend)
+        self.assertIn("profile-cover-preview", self.frontend)
+        self.assertIn("Blogger’s Media Manager", self.frontend)
+        self.assertIn("profileCoverUrl", self.frontend)
+
+    def test_video_player_uses_blogger_thumbnail_and_records_local_playback_history(self):
+        self.assertIn("poster={poster}", self.frontend)
+        self.assertIn('localStorage.getItem("testagram:video-history")', self.frontend)
+        self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
+        self.assertIn("onPlay={()=>playbackRef.current?.()}", self.frontend)
+
+    def test_world_class_visual_system_has_responsive_profile_and_focus_states(self):
+        self.assertIn("--accent:#405ff0", self.styles)
+        self.assertIn(".profile-edit-form{", self.styles)
+        self.assertIn(".profile-cover-preview{", self.styles)
+        self.assertIn("backdrop-filter:blur(18px)", self.styles)
+        self.assertIn("@media(max-width:720px)", self.styles)
+        self.assertIn("button:focus-visible", self.styles)
+
+
+    def test_video_history_is_persisted_and_has_a_dedicated_screen(self):
+        self.assertIn("readVideoHistory", self.frontend)
+        self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
+        self.assertIn('navigatePage("video-history")', self.frontend)
+        self.assertIn('page==="video-history"', self.frontend)
+        self.assertIn("video-history-row", self.frontend)
+        self.assertIn(".video-history-row{", self.styles)
 
 
 if __name__ == "__main__":

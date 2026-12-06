@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const base = process.env.TESTAGRAM_PREVIEW_URL || "http://127.0.0.1:4173/";
+const out = path.resolve("artifacts/browser-acceptance");
+fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+const failures = [];
+
+function fixtureEntry(id, title, body, published) {
+  return {
+    id: { $t: "tag:blogger.com,1999:blog-qa.post-" + id },
+    title: { $t: title },
+    content: { $t: body },
+    published: { $t: published },
+    author: [{ name: { $t: "Testagram QA" }, uri: { $t: "https://www.blogger.com/profile/testagram-qa" } }],
+    category: [{ term: "acceptance" }],
+    link: [{ rel: "alternate", type: "text/html", href: "https://qa-fixture.blogspot.com/2026/12/" + id + ".html" }],
+  };
+}
+
+async function installFixtures(page) {
+  const entries = [
+    fixtureEntry("profile-detail", "Profile and conversation fixture", "<p>This deterministic fixture exercises the public post detail and profile navigation without writing to Blogger.</p>", "2026-12-06T12:00:00.000Z"),
+    ...Array.from({ length: 5 }, (_, index) => fixtureEntry(
+      "feed-" + index,
+      "Feed layout fixture " + (index + 1),
+      "<p>" + ("A responsive feed fixture with enough copy to exercise card rhythm, reading width, and vertical scrolling. ").repeat(7) + "</p>",
+      "2026-12-06T11:" + String(59 - index).padStart(2, "0") + ":00.000Z",
+    )),
+    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", "2026-12-06T11:50:00.000Z"),
+  ];
+  await page.route(url => url.hostname === "hotladiesprettynyash.blogspot.com" && url.pathname.includes("/feeds/posts/default"), async route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get("callback");
+    assert.ok(callback, "Blogger JSONP feed callback should be present");
+    const payload = { feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } };
+    await route.fulfill({ status: 200, contentType: "application/javascript", body: callback + "(" + JSON.stringify(payload) + ");" });
+  });
+  await page.route(url => url.pathname === "/api/comments", route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ comments: [] }) }));
+  await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
+}
+
+const capturePageErrors = page => page.on("pageerror", error => failures.push(error.message));
+
+try {
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  capturePageErrors(desktop);
+  await installFixtures(desktop);
+  await desktop.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await desktop.locator(".app-shell").waitFor({ timeout: 30000 });
+  await desktop.locator("article.post-card[data-testagram-post]").nth(6).waitFor({ timeout: 15000 });
+  const desktopMetrics = await desktop.evaluate(() => {
+    const grid = document.querySelector(".page-grid");
+    return {
+      viewport: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
+      brandVisible: !!document.querySelector(".topbar .brand"),
+      postCards: document.querySelectorAll("article.post-card[data-testagram-post]").length,
+    };
+  });
+  assert.equal(desktopMetrics.brandVisible, true, "Desktop Testagram brand should render");
+  assert.ok(desktopMetrics.documentWidth <= desktopMetrics.viewport + 1, "Desktop layout must not overflow horizontally");
+  assert.ok(desktopMetrics.gridColumns >= 2, "Desktop should render a multi-column application layout");
+  assert.ok(desktopMetrics.postCards >= 7, "Deterministic Blogger feed fixtures should render");
+  await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
+
+  const postKey = await desktop.locator("article.post-card[data-testagram-post]").first().getAttribute("data-testagram-post");
+  assert.ok(postKey, "Feed card should expose its stable post key");
+  await desktop.evaluate(key => { location.hash = "#/post?key=" + encodeURIComponent(key); }, postKey);
+  await desktop.locator(".post-detail-page").waitFor({ timeout: 15000 });
+  await desktop.locator(".post-detail-original").waitFor({ timeout: 10000 });
+  await desktop.screenshot({ path: path.join(out, "desktop-post-detail.png"), fullPage: true });
+
+  await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  const desktopVideo = desktop.locator("article.post-card").filter({ hasText: "Video scroll fixture" }).locator(".post-video");
+  await desktopVideo.waitFor({ timeout: 10000 });
+  const videoBeforeScroll = await desktopVideo.locator("iframe").count();
+  await desktopVideo.scrollIntoViewIfNeeded();
+  await desktopVideo.locator("iframe").waitFor({ timeout: 10000 });
+  await desktop.evaluate(() => window.scrollTo(0, 0));
+  await desktopVideo.locator(".video-waiting").waitFor({ timeout: 5000 });
+  const videoAfterScrollAway = await desktopVideo.locator("iframe").count();
+  assert.equal(videoBeforeScroll, 0, "Off-screen video should not mount its player before entering view");
+  assert.equal(videoAfterScrollAway, 0, "Video player should unmount after scrolling out of view");
+  await desktop.locator("article.post-card").first().locator(".post-avatar-button").click();
+  await desktop.locator(".profile-page").waitFor({ timeout: 10000 });
+  await desktop.screenshot({ path: path.join(out, "desktop-profile-navigation.png"), fullPage: true });
+
+  // Return from profile navigation to the feed before using its feed-only composer entry point.
+  await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await desktop.locator(".composer-button").waitFor({ state: "visible", timeout: 10000 });
+  // Composer acceptance: accessible dialog, readable controls, type switching and character feedback.
+  await desktop.locator(".composer-button").click();
+  const composer = desktop.getByRole("dialog", { name: /Create a post/i });
+  await composer.waitFor({ timeout: 10000 });
+  const focusCycle = await composer.evaluate(el => {
+    const items = [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(node => node.offsetWidth || node.offsetHeight || node.getClientRects().length);
+    items[items.length - 1]?.focus();
+    return { first: items[0]?.getAttribute("aria-label") || items[0]?.textContent?.trim() || items[0]?.tagName, count: items.length };
+  });
+  await desktop.keyboard.press("Tab");
+  const focusWrapped = await composer.evaluate(el => el.contains(document.activeElement) && document.activeElement === el.querySelector("button.modal-close"));
+  assert.ok(focusCycle.count > 3, "Composer should expose a useful keyboard focus sequence");
+  assert.equal(focusWrapped, true, "Tab should remain inside the open composer dialog");
+  assert.equal(await composer.getByRole("button", { name: "Quick post" }).count(), 1, "Quick post mode should be discoverable");
+  const composerBody = composer.locator(".compose-label textarea").first();
+  await composerBody.fill("A comfortable composer should make writing feel simple.");
+  assert.match(await composer.locator(".compose-count").innerText(), /\d+\s*\/\s*5,000 characters/, "Character count should update while typing");
+  await composer.getByRole("button", { name: "Article / blog" }).click();
+  assert.equal(await composer.locator(".compose-label textarea").count(), 1, "Article mode should retain a single focused writing field");
+  await composer.getByRole("button", { name: "Video" }).click();
+  assert.ok(await composer.getByText("Video caption / description").count(), "Video mode should explain the caption field");
+  await composer.getByRole("button", { name: "Close composer" }).click();
+  await composer.waitFor({ state: "detached", timeout: 5000 });
+
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  capturePageErrors(mobile);
+  await installFixtures(mobile);
+  await mobile.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await mobile.locator(".app-shell").waitFor({ timeout: 30000 });
+  await mobile.locator("article.post-card[data-testagram-post]").nth(6).waitFor({ timeout: 15000 });
+  const mobileMetrics = await mobile.evaluate(() => ({
+    viewport: window.innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    menuVisible: (() => { const el = document.querySelector(".menu-toggle"); return !!el && getComputedStyle(el).display !== "none"; })(),
+    brandVisible: !!document.querySelector(".topbar .brand"),
+  }));
+  assert.equal(mobileMetrics.brandVisible, true, "Mobile Testagram brand should render");
+  assert.equal(mobileMetrics.menuVisible, true, "Mobile navigation trigger should be visible");
+  assert.ok(mobileMetrics.documentWidth <= mobileMetrics.viewport + 1, "Mobile layout must not overflow horizontally");
+  await mobile.screenshot({ path: path.join(out, "mobile-390x844.png"), fullPage: true });
+  await mobile.locator(".menu-toggle").click();
+  await mobile.locator(".sidebar-drawer.open").waitFor({ timeout: 5000 });
+  await mobile.locator(".drawer-head button").click();
+
+  // Touch composer acceptance at a narrow Android-sized viewport.
+  await mobile.locator(".mobile-create").click();
+  const mobileComposer = mobile.getByRole("dialog", { name: /Create a post/i });
+  await mobileComposer.waitFor({ timeout: 10000 });
+  const mobileComposerMetrics = await mobileComposer.evaluate(el => {
+    const fields = [...el.querySelectorAll("input:not([type=checkbox]),textarea,select")];
+    return {
+      width: Math.round(el.getBoundingClientRect().width),
+      documentWidth: document.documentElement.scrollWidth,
+      smallestFieldFont: Math.min(...fields.map(field => parseFloat(getComputedStyle(field).fontSize))),
+      smallestActionHeight: Math.min(...[...el.querySelectorAll(".compose-footer button,.modal-close")].map(button => button.getBoundingClientRect().height)),
+    };
+  });
+  assert.ok(mobileComposerMetrics.documentWidth <= mobileComposerMetrics.width + 1, "Mobile composer must not overflow horizontally");
+  assert.ok(mobileComposerMetrics.smallestFieldFont >= 16, "Mobile composer fields must remain at least 16px");
+  assert.ok(mobileComposerMetrics.smallestActionHeight >= 40, "Composer actions must remain touch friendly");
+  await mobile.screenshot({ path: path.join(out, "mobile-composer.png"), fullPage: true });
+  await mobileComposer.getByRole("button", { name: "Close composer" }).click();
+  await mobile.locator(".sidebar-drawer.open").waitFor({ state: "detached", timeout: 1500 }).catch(async () => {
+    const stillOpen = await mobile.locator(".sidebar-drawer.open").count();
+    assert.equal(stillOpen, 0, "Mobile navigation drawer should close");
+  });
+
+  const mobileVideo = mobile.locator("article.post-card").filter({ hasText: "Video scroll fixture" }).locator(".post-video");
+  const mobileVideoBefore = await mobileVideo.locator("iframe").count();
+  await mobileVideo.scrollIntoViewIfNeeded();
+  await mobileVideo.locator("iframe").waitFor({ timeout: 10000 });
+  await mobile.evaluate(() => window.scrollTo(0, 0));
+  await mobileVideo.locator(".video-waiting").waitFor({ timeout: 5000 });
+  const mobileVideoAfter = await mobileVideo.locator("iframe").count();
+  assert.equal(mobileVideoBefore, 0, "Mobile off-screen video should wait for visibility");
+  assert.equal(mobileVideoAfter, 0, "Mobile video player should stop when scrolled away");
+
+  const mobilePostKey = await mobile.locator("article.post-card[data-testagram-post]").first().getAttribute("data-testagram-post");
+  await mobile.evaluate(key => { location.hash = "#/post?key=" + encodeURIComponent(key); }, mobilePostKey);
+  await mobile.locator(".post-detail-page").waitFor({ timeout: 15000 });
+  const mobileDetailWidth = await mobile.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(mobileDetailWidth <= 391, "Mobile post detail must not overflow horizontally");
+  await mobile.screenshot({ path: path.join(out, "mobile-post-detail.png"), fullPage: true });
+
+  assert.deepEqual(failures, [], "No uncaught browser runtime exceptions should occur");
+  console.log(JSON.stringify({
+    result: "passed",
+    desktop: desktopMetrics,
+    mobile: mobileMetrics,
+    videoScroll: "passed on desktop and mobile",
+    postDetail: "passed on desktop and mobile",
+    profileNavigation: "passed on desktop",
+    browser: "Chromium",
+    runtimeErrors: failures,
+  }, null, 2));
+} finally {
+  await browser.close();
+}

@@ -190,6 +190,37 @@ CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
 CREATE TABLE IF NOT EXISTS blogger_post_owners(post_key TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,blogger_post_id TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_blogger_post_owners_owner ON blogger_post_owners(owner_id,created_at DESC);
 
+-- Structured quote-post relationships. Blogger remains the canonical post; D1 records the edge.
+CREATE TABLE IF NOT EXISTS quote_posts(
+ quote_post_key TEXT PRIMARY KEY REFERENCES blogger_post_owners(post_key) ON DELETE CASCADE,
+ quoted_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ original_post_key TEXT NOT NULL CHECK(length(original_post_key) BETWEEN 1 AND 2048),
+ original_title TEXT NOT NULL CHECK(length(original_title) BETWEEN 1 AND 300),
+ original_author TEXT NOT NULL CHECK(length(original_author) BETWEEN 1 AND 160),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(quote_post_key<>original_post_key)
+);
+CREATE INDEX IF NOT EXISTS idx_quote_posts_original ON quote_posts(original_post_key,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_quote_posts_author ON quote_posts(quoted_by,created_at DESC);
+
+-- Idempotency ledger for Blogger publishing. Unknown means the upstream result is
+-- ambiguous; never auto-replay an ambiguous write because Blogger has no idempotency API.
+CREATE TABLE IF NOT EXISTS publish_requests(
+ idempotency_key TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ payload_hash TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('processing','succeeded','unknown','failed')),
+ blogger_post_id TEXT,
+ post_url TEXT,
+ response_json TEXT,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_publish_requests_owner ON publish_requests(owner_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_publish_requests_status ON publish_requests(status,updated_at);
+
+
 
 -- Public posts published by Page owners and editors.
 CREATE TABLE IF NOT EXISTS page_posts(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -625,3 +656,29 @@ CREATE TABLE IF NOT EXISTS federation_moderation(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_moderation_action ON federation_moderation(action,updated_at DESC);
+
+
+-- Member-controlled external profile links (maximum five enforced by the Worker).
+CREATE TABLE IF NOT EXISTS member_profile_links(
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 48),
+ url TEXT NOT NULL CHECK(length(url) BETWEEN 9 AND 2048),
+ position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 4),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(user_id,url),
+ UNIQUE(user_id,position)
+);
+CREATE INDEX IF NOT EXISTS idx_member_profile_links_user ON member_profile_links(user_id,position);
+
+
+-- Local replies form one-level threaded conversations beneath a root social comment.
+CREATE TABLE IF NOT EXISTS social_comment_replies(
+ id TEXT PRIMARY KEY,
+ parent_comment_id TEXT NOT NULL REFERENCES social_comments(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+ status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden','deleted')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent ON social_comment_replies(parent_comment_id,status,created_at ASC);
