@@ -18,5 +18,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate automation Python
         run: |
-          python3 -m py_compile scripts/testagram_discovery.py scripts/testagram_editorial_publish.py scripts/testagram_weekly_intelligence.py
+          python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_weekly_intelligence.py scripts/testagram_automation_health.py
           python3 -m unittest discover -s tests -p '*_test.py' -v
