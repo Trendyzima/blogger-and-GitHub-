@@ -160,6 +160,21 @@ jobs:
           db.execute("DELETE FROM answers WHERE id='answer-qa'")
           if db.execute("SELECT COUNT(*) FROM answer_comments WHERE id='answer-comment-qa'").fetchone()[0] != 0:
               raise SystemExit("Deleting an answer must cascade to its comments.")
+          db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing')", ("blogger-post-qa", 1000))
+          retry_too_soon = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1050, 990, 750))
+          if retry_too_soon.rowcount != 0:
+              raise SystemExit("Blogger comment sync lease must suppress a repeated page-view refresh.")
+          retry_after_failure_cooldown = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1061, 1001, 761))
+          if retry_after_failure_cooldown.rowcount != 1:
+              raise SystemExit("Blogger comment sync should retry after the one-minute failure cooldown.")
+          db.execute("UPDATE blogger_comment_sync_state SET last_success_at=1061,status='complete' WHERE post_key='blogger-post-qa'")
+          refresh_too_soon = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1300, 1240, 1000))
+          if refresh_too_soon.rowcount != 0:
+              raise SystemExit("Successful Blogger comment sync must be cached for five minutes.")
+          refresh_after_ttl = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1362, 1302, 1062))
+          if refresh_after_ttl.rowcount != 1:
+              raise SystemExit("Blogger comment sync should refresh after its five-minute success TTL.")
+          print("Blogger comment sync lease enforces one-minute failure cooldown and five-minute successful cache TTL.")
           print("D1 schema parsed; lists, starter packs, polls, mutes, and threaded answer discussions passed persistence checks.")
           PY
       - name: Check patch whitespace
