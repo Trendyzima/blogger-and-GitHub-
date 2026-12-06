@@ -162,7 +162,11 @@ test("Actions Rank cache-first contract remains pinned and enforced", () => {
 test("communities enforce private access and provide owner governance and Quora-style Q&A", () => {
   const schema = read("worker/schema.sql");
   for (const table of [
-    "community_join_requests", "community_bans", "community_post_states",
+    "community_join_requests", "community_bans",
+    "Join the private community before answering",
+    "Join the private community before commenting",
+    "Membership required to view this community question",
+    "You cannot moderate another staff member", "community_post_states",
     "community_audit_log", "community_question_links", "community_settings"
   ]) assert.match(schema, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
 
