@@ -2,7 +2,9 @@ name: Scheduled Testagram Editorial Publishing
 
 on:
   schedule:
-    - cron: "17 5,9,13,16 * * *"
+    # Nairobi (UTC+3): 08:17, 10:17, 12:17, 14:17, 16:17, 18:17, 20:17.
+    # GitHub Actions can start late; the publisher independently enforces local hours and cooldown.
+    - cron: "17 5-17/2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
