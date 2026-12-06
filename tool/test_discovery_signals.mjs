@@ -5,34 +5,48 @@ const now = Date.parse("2026-12-06T12:00:00.000Z");
 const ago = (days) => new Date(now - days * 86_400_000).toISOString();
 
 {
-  const result = rankDiscoverySignals(
-    [
-      { title: "Kenya community builders", labels: ["Kenya", "#Kenya", "Community"], published: ago(1) },
-      { title: "More Kenya community stories", labels: ["kenya", "Learning"], published: ago(2) },
-    ],
-    now,
-  );
+  const result = rankDiscoverySignals([
+    { title: "Kenya community builders", labels: ["Kenya", "#Kenya", "Community"], published: ago(1) },
+    { title: "More Kenya community stories", labels: ["kenya", "Learning"], published: ago(2) },
+  ], now);
   const kenya = result.tags.find((item) => item.tag.toLowerCase() === "kenya");
-  assert.equal(kenya?.count, 2, "duplicate labels in one post must count once");
+  assert.equal(kenya?.count, 2, "duplicate labels in one post count once");
   assert.ok(result.topics.some((item) => item.term === "kenya"));
+  assert.equal(result.places.find((item) => item.place === "Kenya")?.count, 2);
 }
 
 {
   const posts = [
-    ...Array.from({ length: 4 }, () => ({
-      title: "Archive photography notes",
-      labels: ["Archive"],
-      published: ago(20),
-    })),
-    ...Array.from({ length: 2 }, () => ({
-      title: "Fresh robotics discussion",
-      labels: ["Robotics"],
-      published: ago(1),
-    })),
+    ...Array.from({ length: 4 }, () => ({ title: "Archive photography notes", labels: ["Archive"], published: ago(20) })),
+    ...Array.from({ length: 2 }, () => ({ title: "Fresh robotics discussion", labels: ["Robotics"], published: ago(1) })),
   ];
   const result = rankDiscoverySignals(posts, now);
-  assert.equal(result.tags[0]?.tag, "Robotics", "recent signals should outrank older raw volume");
+  assert.equal(result.tags[0]?.tag, "Robotics", "recent signals outrank older raw volume");
   assert.equal(result.topics.find((item) => item.term === "robotics")?.rising, true);
+}
+
+{
+  const posts = [
+    { title: "Nairobi startup founders meet", labels: ["Technology"], published: ago(1) },
+    { title: "Nairobi startup funding grows", labels: ["Business"], published: ago(2) },
+    { title: "Kampala startup community", labels: ["Uganda"], published: ago(2) },
+  ];
+  const result = rankDiscoverySignals(posts, now);
+  assert.equal(result.places.find((item) => item.place === "Nairobi")?.count, 2);
+  assert.equal(result.places.find((item) => item.place === "Kampala")?.region, "Uganda");
+  assert.ok(result.topics.some((item) => item.term === "startup founders" && item.phrase));
+  assert.ok(result.topics.some((item) => item.term === "startup funding" && item.phrase));
+}
+
+{
+  const posts = [
+    { title: "Wakulima wanazungumza kuhusu biashara na teknolojia", labels: ["Kenya"], published: ago(1) },
+    { title: "Biashara na teknolojia kwa vijana", labels: ["Kenya"], published: ago(2) },
+  ];
+  const result = rankDiscoverySignals(posts, now);
+  assert.ok(result.topics.some((item) => item.term === "biashara"));
+  assert.ok(!result.topics.some((item) => item.term === "kuhusu"));
+  assert.ok(!result.topics.some((item) => item.term === "teknolojia kwa"));
 }
 
 {
@@ -41,7 +55,8 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
     now,
   );
   assert.equal(result.topics.find((item) => item.term === "quiet")?.rising, false);
-  assert.ok(!result.topics.some((item) => item.term === "one"), "stop words must be excluded");
+  assert.ok(!result.topics.some((item) => item.term === "one"));
+  assert.deepEqual(rankDiscoverySignals([], now), { tags: [], topics: [], places: [] });
 }
 
 {
@@ -50,8 +65,8 @@ const ago = (days) => new Date(now - days * 86_400_000).toISOString();
     now,
   );
   assert.equal(result.tags[0]?.tag, "Café");
-  assert.ok(result.topics.some((item) => item.term === "café"));
-  assert.equal(rankDiscoverySignals([], now).tags.length, 0);
+  assert.ok(result.topics.some((item) => item.term === "cafe"));
+  assert.equal(result.places.length, 0);
 }
 
-console.log("Discovery signal ranking tests passed.");
+console.log("Discovery ranking, phrase clustering, Swahili filtering and public place signal tests passed.");

@@ -98,7 +98,7 @@ Pull requests targeting `main` and pushes to `main` run `.github/workflows/testa
 
 ## GitHub Actions discovery and editorial automation
 
-The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required.
+The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required. The companion [Actions Rank repository](https://github.com/Trendyzima/actions-rank) holds a machine-readable ownership contract and CI guard only; it cannot deploy or run a second Testagram runtime.
 
 - **Trending and hashtag discovery:** the existing Trending and Hashtags screens calculate hashtag and topic suggestions directly from posts already loaded in Testagram. No new Testagram endpoint, separate feed fetcher or data service is required.
 - **Editorial publishing:** scheduled GitHub Actions select only human-approved entries from `content/editorial/` and publish through the existing Blogger OAuth integration. The global and publishing-specific switches default OFF.
