@@ -48,6 +48,9 @@ jobs:
               "social_list_members",
               "starter_packs",
               "starter_pack_members",
+              "polls",
+              "poll_options",
+              "poll_votes",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
@@ -66,7 +69,18 @@ jobs:
           db.execute("DELETE FROM social_lists WHERE id='list-qa'")
           if db.execute("SELECT COUNT(*) FROM social_list_members WHERE list_id='list-qa'").fetchone()[0] != 0:
               raise SystemExit("Deleting a list must cascade to its memberships.")
-          print("D1 schema parsed; notification, social list, and starter pack persistence checks passed.")
+          db.execute("INSERT INTO polls(id,post_key,owner_id,question,ends_at) VALUES(?,?,?,?,?)", ("poll-qa", "https://testagram.site/qa-poll", "curation-owner", "Which feature next?", 2000000000))
+          db.execute("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)", ("option-qa-1", "poll-qa", "Polls", 0))
+          db.execute("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)", ("option-qa-2", "poll-qa", "Feeds", 1))
+          db.execute("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?)", ("vote-qa", "poll-qa", "option-qa-1", "curation-member"))
+          db.execute("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_id=excluded.option_id", ("vote-qa-revote", "poll-qa", "option-qa-2", "curation-member"))
+          vote = db.execute("SELECT COUNT(*),MAX(option_id) FROM poll_votes WHERE poll_id='poll-qa' AND user_id='curation-member'").fetchone()
+          if vote != (1, "option-qa-2"):
+              raise SystemExit("Poll must preserve one current vote per member and allow changing the vote.")
+          db.execute("DELETE FROM polls WHERE id='poll-qa'")
+          if db.execute("SELECT COUNT(*) FROM poll_votes WHERE poll_id='poll-qa'").fetchone()[0] != 0:
+              raise SystemExit("Deleting a poll must cascade to its options and votes.")
+          print("D1 schema parsed; social lists, starter packs, and poll voting persistence checks passed.")
           PY
       - name: Check patch whitespace
         run: git diff --check
