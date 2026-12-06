@@ -74,3 +74,43 @@ export function DiscoveryInsights({
     </section>
   );
 }
+
+
+export function ComposerHashtagSuggestions({
+  posts,
+  selected,
+  onSelect,
+}: {
+  posts: DiscoveryPost[];
+  selected: string[];
+  onSelect: (tag: string) => void;
+}) {
+  const suggestions = React.useMemo(() => {
+    const existing = new Set(
+      selected.map((tag) => tag.replace(/^#/, "").trim().toLocaleLowerCase()),
+    );
+    return rankDiscoverySignals(posts).tags
+      .filter((item) => !existing.has(item.tag.toLocaleLowerCase()))
+      .slice(0, 8);
+  }, [posts, selected]);
+
+  if (!suggestions.length) return null;
+
+  return (
+    <div className="compose-hashtag-suggestions" aria-label="Suggested hashtags">
+      <span>Suggested from recent community posts</span>
+      <div>
+        {suggestions.map((item) => (
+          <button
+            type="button"
+            key={item.tag}
+            onClick={() => onSelect(item.tag)}
+            aria-label={`Add hashtag ${item.tag}`}
+          >
+            + #{item.tag}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
