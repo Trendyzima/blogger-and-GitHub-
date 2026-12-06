@@ -594,11 +594,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
   const path = url.pathname;
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
-    const match = /^acct:([a-zA-Z0-9_.-]{3,64})@(?:www\.)?testagram\.site$/i.exec(resource);
+    const match = /^acct:([a-zA-Z0-9_.-]{3,64})@((?:www\.)?testagram\.site|api\.flixnet\.testagram\.site)$/i.exec(resource);
     if (!match) return json({ error: "Unknown WebFinger resource" }, 404);
+    const subjectDomain = match[2].replace(/^www\./i, "").toLowerCase();
     const profile = await localProfile(env, match[1]);
     if (!profile || !profile.enabled || profile.is_private) return json({ error: "Federated account not found" }, 404);
-    return json({ subject: `acct:${profile.username}@testagram.site`, aliases: [profile.actor_url],
+    return json({ subject: `acct:${profile.username}@${subjectDomain}`, aliases: [profile.actor_url],
       links: [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }] }, 200, "application/jrd+json");
   }
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
