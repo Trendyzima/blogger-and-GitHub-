@@ -482,11 +482,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (!account?.enabled) return json({ error:"Enable federation first" },409);
     const body = await request.json() as { actorUrl?: string };
     if (!body.actorUrl) return json({ error:"actorUrl is required" },400);
-    const actorId = safeRemoteUrl(body.actorUrl,"remote actor URL");
-    if (actorId === account.actor_url) return json({ error:"You cannot follow your own actor" },400);
     if (request.method === "POST") {
       const resolved = await resolveActorInput(body.actorUrl);
       const resolvedActorId = resolved.actor.id;
+      if (resolvedActorId === account.actor_url) return json({ error:"You cannot follow your own actor" },400);
       await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
       const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,resolvedActorId).first();
       if (blocked) return json({ error:"This remote account is blocked" },403);
@@ -498,6 +497,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       await enqueue(env,user.id,activity,resolved.inbox);
       return json({ following:false,pending:true,actor:resolved.actor },202);
     }
+    const actorId = safeRemoteUrl(body.actorUrl,"remote actor URL");
     const prior = await env.DB.prepare("SELECT inbox_url,follow_activity_json FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'").bind(user.id,actorId).first<any>();
     if (!prior) return json({ following:false });
     if (prior.follow_activity_json) {
