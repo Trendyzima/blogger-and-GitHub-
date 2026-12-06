@@ -17,7 +17,7 @@ const te=new TextEncoder();
 // The deployment workflow also normalizes the OAuth secret before installation.
 // APP_CRYPTO_SECRET is the persistent root for sessions and encrypted tokens; keep it stable across OAuth rotations.
 function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
-function bloggerApiUrl(path:string,userId:string){const url=new URL("https://www.googleapis.com/blogger/v3/"+path.replace(/^\\/+ /,""));url.searchParams.set("quotaUser",userId.slice(0,40));return url}
+function bloggerApiUrl(path:string,userId:string){const url=new URL("https://www.googleapis.com/blogger/v3/"+(path.startsWith("/")?path.slice(1):path));url.searchParams.set("quotaUser",userId.slice(0,40));return url}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown";
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
