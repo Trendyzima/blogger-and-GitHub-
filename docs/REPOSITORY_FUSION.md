@@ -1,0 +1,30 @@
+# Testagram three-repository fusion contract
+
+## Single production authority
+
+`Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `testagram.site` and `www.testagram.site`.
+
+## Protocol library
+
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+
+## Automation and contract guard
+
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI also checks out a pinned Actions Rank contract and asserts its ownership boundaries. It must not host a second publisher, runtime, API, database, or production credentials.
+
+## Data and event flow
+
+1. Blogger remains the canonical origin for published blog posts and binary media.
+2. The main Testagram Worker validates ownership, visibility, publication state and explicit federation consent.
+3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media metadata.
+4. The pinned federation package builds and validates protocol activities; the main Worker signs, persists, routes and delivers them.
+5. GitHub Actions runs approved editorial scheduling and read-only operational intelligence. It never accesses private member data or writes directly to D1.
+6. Web and Flutter clients use the main Testagram APIs; they do not connect directly to the protocol package or Actions Rank.
+
+## Cross-repository release gate
+
+The main CI checks out both companion repositories at reviewed immutable commits, validates ownership and pin consistency, runs federation conformance tests, runs Testagram's federation identity/security/delivery/conversation tests, typechecks, builds, and validates the D1 schema. Actions Rank independently verifies the public main-branch runtime contract. A successful standalone repository build is not proof of cross-repository compatibility.
+
+## Operational safety
+
+No production deployment, DNS change, secret rotation, or broad federation activation is implied by a passing CI run. Those require their own explicit production checks. Blogger remains binary media authority; D1 stores metadata only. No R2 media migration or competing database is introduced.
