@@ -157,7 +157,9 @@ function sanitizeHtml(html: string) {
     .replace(/<\s*(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, "")
     .replace(/<(script|style|iframe|object|embed|form|svg|math)\b[^>]*\/?\s*>/gi, "")
     .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|src)\s*=\s*("|')\s*(javascript:|data:)[\s\S]*?\2/gi, '$1="#"')
+    .replace(/\s+(?:style|src|srcset|poster|background|xlink:href|formaction|srcdoc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s+href\s*=\s*("|')(?!https?:\/\/)[\s\S]*?\1/gi, "")
+    .replace(/\s+href\s*=\s*(?!["'])(?!https?:\/\/)[^\s>]+/gi, "")
     .replace(/<\/?(?!p\b|br\b|a\b|span\b|strong\b|em\b|b\b|i\b|u\b|blockquote\b|ul\b|ol\b|li\b|h[1-6]\b|code\b|pre\b)[a-z][^>]*>/gi, "");
 }
 function isPublicAddressed(value: any) {
