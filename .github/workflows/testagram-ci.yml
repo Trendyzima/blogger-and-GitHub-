@@ -96,6 +96,7 @@ jobs:
               "federation_local_objects",
               "federation_delivery_jobs",
               "federation_domain_limits",
+              "federation_domain_delivery_attempts",
               "federation_remote_likes",
               "federation_remote_blocks",
               "federation_local_replies",

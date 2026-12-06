@@ -272,20 +272,21 @@ async function enqueue(env: FederationEnv, userId: string, activity: any, inbox:
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeInbox, JSON.stringify(activity), Math.floor(Date.now()/1000)).run();
 }
 async function reserveFederationDomainSlot(env: FederationEnv, domain: string, now: number) {
-  // Atomic per-domain sliding window: permit a small burst while avoiding one
-  // remote instance being overwhelmed by a single large follower fan-out.
-  const reservation = await env.DB.prepare(`INSERT INTO federation_domain_limits(domain,window_started_at,delivery_count)
-    VALUES(?,?,1)
-    ON CONFLICT(domain) DO UPDATE SET
-      window_started_at=CASE WHEN federation_domain_limits.window_started_at<=? THEN excluded.window_started_at ELSE federation_domain_limits.window_started_at END,
-      delivery_count=CASE WHEN federation_domain_limits.window_started_at<=? THEN 1 ELSE federation_domain_limits.delivery_count+1 END,
-      updated_at=CURRENT_TIMESTAMP
-    WHERE federation_domain_limits.window_started_at<=? OR federation_domain_limits.delivery_count<5`)
-    .bind(domain, now, now - 60, now - 60, now - 60).run();
+  // One atomic insert enforces a true rolling 60-second budget across all
+  // concurrent cron invocations, rather than resetting on a fixed window edge.
+  const reservation = await env.DB.prepare(`INSERT INTO federation_domain_delivery_attempts(domain,attempted_at)
+    SELECT ?, ?
+    WHERE (SELECT COUNT(*) FROM federation_domain_delivery_attempts
+      WHERE domain=? AND attempted_at>?) < 5`)
+    .bind(domain, now, domain, now - 60).run();
   if (Number(reservation.meta?.changes || 0) === 1) return { allowed: true, retryAt: now };
-  const current = await env.DB.prepare("SELECT window_started_at FROM federation_domain_limits WHERE domain=?")
-    .bind(domain).first<{window_started_at:number}>();
-  return { allowed: false, retryAt: Math.max(now + 1, Number(current?.window_started_at || now) + 60) };
+  const oldest = await env.DB.prepare(`SELECT MIN(attempted_at) AS oldest_attempt_at
+    FROM federation_domain_delivery_attempts WHERE domain=? AND attempted_at>?`)
+    .bind(domain, now - 60).first<{oldest_attempt_at:number|null}>();
+  return {
+    allowed: false,
+    retryAt: Math.max(now + 1, Number(oldest?.oldest_attempt_at ?? now) + 60)
+  };
 }
 
 async function deliverToFollowers(env: FederationEnv, userId: string, activity: any) {
@@ -960,4 +961,5 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
   }
   await env.DB.prepare("DELETE FROM federation_delivery_jobs WHERE status IN ('delivered','dead') AND updated_at<datetime('now','-30 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_limits WHERE updated_at<datetime('now','-7 days')").run();
+  await env.DB.prepare("DELETE FROM federation_domain_delivery_attempts WHERE attempted_at<?").bind(now-86400).run();
 }
