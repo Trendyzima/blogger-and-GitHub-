@@ -107,6 +107,19 @@ function safeRemoteUrl(value: string, label: string): string {
       host.endsWith(".onion") || host.includes(":")) throw new TypeError("Unsafe remote hostname");
   return url.href;
 }
+
+export function federationDeliveryDomain(value: string): string {
+  return new URL(safeRemoteUrl(value, "delivery inbox")).hostname.toLowerCase();
+}
+
+export function federationRetryDelaySeconds(attempt: number, random: () => number = Math.random): number {
+  const normalizedAttempt = Math.max(1, Math.floor(Number.isFinite(attempt) ? attempt : 1));
+  const base = Math.min(21600, 30 * Math.pow(2, Math.min(normalizedAttempt - 1, 9)));
+  const sample = Math.min(0.999999, Math.max(0, Number(random()) || 0));
+  const jitterWindow = Math.max(1, Math.floor(base * 0.2));
+  return Math.min(21600, base + Math.floor(sample * (jitterWindow + 1)));
+}
+
 async function fetchJson(urlValue: string, maxBytes = 65536): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
   const response = await fetch(url, {
@@ -258,6 +271,23 @@ async function enqueue(env: FederationEnv, userId: string, activity: any, inbox:
   await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeInbox, JSON.stringify(activity), Math.floor(Date.now()/1000)).run();
 }
+async function reserveFederationDomainSlot(env: FederationEnv, domain: string, now: number) {
+  // Atomic per-domain sliding window: permit a small burst while avoiding one
+  // remote instance being overwhelmed by a single large follower fan-out.
+  const reservation = await env.DB.prepare(`INSERT INTO federation_domain_limits(domain,window_started_at,delivery_count)
+    VALUES(?,?,1)
+    ON CONFLICT(domain) DO UPDATE SET
+      window_started_at=CASE WHEN federation_domain_limits.window_started_at<=? THEN excluded.window_started_at ELSE federation_domain_limits.window_started_at END,
+      delivery_count=CASE WHEN federation_domain_limits.window_started_at<=? THEN 1 ELSE federation_domain_limits.delivery_count+1 END,
+      updated_at=CURRENT_TIMESTAMP
+    WHERE federation_domain_limits.window_started_at<=? OR federation_domain_limits.delivery_count<5`)
+    .bind(domain, now, now - 60, now - 60, now - 60).run();
+  if (Number(reservation.meta?.changes || 0) === 1) return { allowed: true, retryAt: now };
+  const current = await env.DB.prepare("SELECT window_started_at FROM federation_domain_limits WHERE domain=?")
+    .bind(domain).first<{window_started_at:number}>();
+  return { allowed: false, retryAt: Math.max(now + 1, Number(current?.window_started_at || now) + 60) };
+}
+
 async function deliverToFollowers(env: FederationEnv, userId: string, activity: any) {
   const rows = await env.DB.prepare(`SELECT inbox_url FROM federation_follows
     WHERE local_user_id=? AND direction='inbound' AND status='accepted' ORDER BY created_at LIMIT 500`).bind(userId).all<{inbox_url:string}>();
@@ -899,6 +929,12 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
     const attempt = Number(job.attempts||0)+1;
     try {
       const inbox = safeRemoteUrl(job.inbox_url,"delivery inbox");
+      const domainSlot = await reserveFederationDomainSlot(env, federationDeliveryDomain(inbox), now);
+      if (!domainSlot.allowed) {
+        await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='retry',attempts=MAX(attempts-1,0),next_attempt_at=?,last_error='Remote-domain delivery budget reached',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='sending'`)
+          .bind(domainSlot.retryAt, job.id).run();
+        continue;
+      }
       const body = te.encode(job.payload_json);
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem:await decrypt(job.private_key_encrypted)});
       const response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
@@ -912,15 +948,16 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
           env.DB.prepare("UPDATE federation_follows SET status='undone',updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND inbox_url=?").bind(job.local_user_id,inbox)
         ]);
       } else {
-        const terminal = attempt>=8, delay = Math.min(21600,30*Math.pow(2,Math.min(attempt-1,9)));
+        const terminal = attempt>=8, delay = federationRetryDelaySeconds(attempt);
         await env.DB.prepare("UPDATE federation_delivery_jobs SET status=?,next_attempt_at=?,last_status=?,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
           .bind(terminal?"dead":"retry",now+delay,response.status,"Remote inbox returned HTTP "+response.status,job.id).run();
       }
     } catch (error) {
-      const terminal = attempt>=8, delay = Math.min(21600,30*Math.pow(2,Math.min(attempt-1,9)));
+      const terminal = attempt>=8, delay = federationRetryDelaySeconds(attempt);
       await env.DB.prepare("UPDATE federation_delivery_jobs SET status=?,next_attempt_at=?,last_status=0,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
         .bind(terminal?"dead":"retry",now+delay,error instanceof Error?error.message.slice(0,300):"Delivery failed",job.id).run();
     }
   }
   await env.DB.prepare("DELETE FROM federation_delivery_jobs WHERE status IN ('delivered','dead') AND updated_at<datetime('now','-30 days')").run();
+  await env.DB.prepare("DELETE FROM federation_domain_limits WHERE updated_at<datetime('now','-7 days')").run();
 }
