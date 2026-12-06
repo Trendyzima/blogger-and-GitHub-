@@ -353,8 +353,8 @@ async function run(r:Request,e:Env):Promise<Response>{
  if(p==="/api/polls"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {postKey?:string;question?:string;options?:string[];durationDays?:number};
-  const postKey=(b.postKey||"").trim(),question=(b.question||"").trim(),rawOptions=Array.isArray(b.options)?b.options:[],options=Array.from(new Set(rawOptions.filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>0).map(x=>x.slice(0,80))));
-  if(!postKey||postKey.length>2048||question.length<3||question.length>140||options.length<2||options.length>4)return json({error:"A post, a 3–140 character question and 2–4 distinct options are required."},400);
+  const postKey=(b.postKey||"").trim(),question=(b.question||"").trim(),rawOptions=Array.isArray(b.options)?b.options:[],options=rawOptions.filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>0);
+  if(!postKey||postKey.length>2048||question.length<3||question.length>140||options.length<2||options.length>4||options.some(x=>x.length>80)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return json({error:"A post, a 3–140 character question and 2–4 distinct options of up to 80 characters are required."},400);
   const owned=await e.DB.prepare("SELECT post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey,me.id).first();if(!owned)return json({error:"You can only attach a poll to a post you published."},403);
   const exists=await e.DB.prepare("SELECT 1 FROM polls WHERE post_key=?").bind(postKey).first();if(exists)return json({error:"This post already has a poll."},409);
   const days=Number.isInteger(b.durationDays)&&Number(b.durationDays)>=1&&Number(b.durationDays)<=30?Number(b.durationDays):7,endsAt=Math.floor(Date.now()/1000)+days*86400,id="poll_"+rnd(16);
