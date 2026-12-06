@@ -82,6 +82,9 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('localStorage.getItem(publishStorageKey)', FRONTEND)
         self.assertIn('"idempotency-key":publishAttempt.key', FRONTEND)
         self.assertIn('localStorage.setItem(publishStorageKey,JSON.stringify(publishAttempt))', FRONTEND)
+        self.assertIn("publishAttempt&&publishAttempt.fingerprint!==publishFingerprint", FRONTEND)
+        self.assertIn('d.publishStatus==="failed"', FRONTEND)
+        self.assertIn('publishStatus:"unknown"', WORKER)
         self.assertIn('localStorage.removeItem(publishStorageKey)', FRONTEND)
 
     def test_media_attachments_register_through_one_bounded_d1_batch(self):
