@@ -28,6 +28,42 @@ async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,u
  publicFeedRefreshes.set(key,task);
  try{return await task}finally{if(publicFeedRefreshes.get(key)===task)publicFeedRefreshes.delete(key)}
 }
+type CachedPollCounts={id:string;postKey:string;question:string;endsAt:number;ended:boolean;options:Array<{id:string;text:string;votes:number;position:number}>;totalVotes:number};
+type CachedFeedEngagementCounts={reactions:Record<string,number>;reposts:Record<string,number>;polls:Record<string,CachedPollCounts>};
+const feedEngagementRefreshes=new Map<string,Promise<CachedFeedEngagementCounts>>();
+async function refreshFeedEngagementCounts(e:Env,cache:Cache,freshKey:Request,staleKey:Request,keys:string[]):Promise<CachedFeedEngagementCounts>{
+ const key=freshKey.url,existing=feedEngagementRefreshes.get(key);if(existing)return existing;
+ const task=(async()=>{
+  const keyJson=JSON.stringify(keys);
+  const [likes,reposts,pollRows]=await Promise.all([
+   e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reactions WHERE reaction='like' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reposts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN (SELECT value FROM json_each(?)) ORDER BY p.created_at DESC,po.position").bind(keyJson).all<any>()
+  ]);
+  const reactionCounts:Record<string,number>={},repostCounts:Record<string,number>={},polls:Record<string,CachedPollCounts>={};
+  for(const row of likes.results||[])reactionCounts[row.post_key]=Number(row.count||0);
+  for(const row of reposts.results||[])repostCounts[row.post_key]=Number(row.count||0);
+  for(const row of pollRows.results||[]){
+   const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0});
+   const votes=Number(row.votes||0);poll.options.push({id:row.option_id,text:row.option_text,votes,position:Number(row.position)});poll.totalVotes+=votes;
+  }
+  const payload={reactions:reactionCounts,reposts:repostCounts,polls};
+  const fresh=new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=10"}});
+  const stale=new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60"}});
+  await Promise.all([cache.put(freshKey,fresh),cache.put(staleKey,stale)]);
+  return payload;
+ })();
+ feedEngagementRefreshes.set(key,task);
+ try{return await task}finally{if(feedEngagementRefreshes.get(key)===task)feedEngagementRefreshes.delete(key)}
+}
+async function getCachedFeedEngagementCounts(e:Env,requestUrl:string,keys:string[],ctx?:ExecutionContext):Promise<{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"}>{
+ const cache=caches.default,cacheUrl=new URL(requestUrl);cacheUrl.pathname="/__testagram_cache/feed-engagement";cacheUrl.search="";cacheUrl.searchParams.set("keys",JSON.stringify(keys));
+ const freshKey=new Request(cacheUrl.toString()),staleUrl=new URL(cacheUrl);staleUrl.searchParams.set("stale","1");const staleKey=new Request(staleUrl.toString());
+ const fresh=await cache.match(freshKey);if(fresh)return {data:await fresh.json() as CachedFeedEngagementCounts,status:"hit"};
+ const stale=await cache.match(staleKey);
+ if(stale){if(ctx)ctx.waitUntil(refreshFeedEngagementCounts(e,cache,freshKey,staleKey,keys).catch(error=>console.warn("Feed engagement background refresh failed",error instanceof Error?error.message:"unknown")));return {data:await stale.json() as CachedFeedEngagementCounts,status:"stale"}}
+ return {data:await refreshFeedEngagementCounts(e,cache,freshKey,staleKey,keys),status:"miss"};
+}
 const te=new TextEncoder();
 // Normalize accidental copy/paste whitespace in the public OAuth client ID.
 // The deployment workflow also normalizes the OAuth secret before installation.
