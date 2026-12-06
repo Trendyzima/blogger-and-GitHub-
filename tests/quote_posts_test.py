@@ -3,6 +3,7 @@ import sqlite3
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+INSERT_QUOTE = "INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title,original_author) VALUES(?,?,?,?,?)"
 
 class QuotePostsSchemaTest(unittest.TestCase):
     def setUp(self):
@@ -19,14 +20,15 @@ class QuotePostsSchemaTest(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_quote_relationship_persists_and_is_indexed_by_original_post(self):
-        self.db.execute("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title,original_author) VALUES(?,?,?,?,?)", (
+    def test_quote_relationship_persists_author_and_is_indexed_by_original_post(self):
+        self.db.execute(INSERT_QUOTE, (
             "https://quotes.blogspot.com/2026/12/quote.html",
             "quote-owner",
             "https://remote.example/posts/123",
             "A remote post worth discussing",
+            "Remote author",
         ))
-        row = self.db.execute("SELECT original_post_key,original_title FROM quote_posts WHERE quote_post_key=?", (
+        row = self.db.execute("SELECT original_post_key,original_title,original_author FROM quote_posts WHERE quote_post_key=?", (
             "https://quotes.blogspot.com/2026/12/quote.html",
         )).fetchone()
         self.assertEqual(row, ("https://remote.example/posts/123", "A remote post worth discussing", "Remote author"))
@@ -39,14 +41,14 @@ class QuotePostsSchemaTest(unittest.TestCase):
     def test_quote_relationship_rejects_self_reference_and_duplicate_quote_key(self):
         key = "https://quotes.blogspot.com/2026/12/quote.html"
         with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title) VALUES(?,?,?,?)", (key, "quote-owner", key, "Self quote"))
-        self.db.execute("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title) VALUES(?,?,?,?)", (key, "quote-owner", "https://remote.example/posts/123", "Original", "Remote author"))
+            self.db.execute(INSERT_QUOTE, (key, "quote-owner", key, "Self quote", "Quote Owner"))
+        self.db.execute(INSERT_QUOTE, (key, "quote-owner", "https://remote.example/posts/123", "Original", "Remote author"))
         with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title) VALUES(?,?,?,?)", (key, "quote-owner", "https://remote.example/posts/456", "Second relation"))
+            self.db.execute(INSERT_QUOTE, (key, "quote-owner", "https://remote.example/posts/456", "Second relation", "Remote author"))
 
     def test_deleting_canonical_blogger_post_removes_its_quote_edge(self):
         key = "https://quotes.blogspot.com/2026/12/quote.html"
-        self.db.execute("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title) VALUES(?,?,?,?)", (key, "quote-owner", "https://remote.example/posts/123", "Original", "Remote author"))
+        self.db.execute(INSERT_QUOTE, (key, "quote-owner", "https://remote.example/posts/123", "Original", "Remote author"))
         self.db.execute("DELETE FROM blogger_post_owners WHERE post_key=?", (key,))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM quote_posts WHERE quote_post_key=?", (key,)).fetchone()[0], 0)
 
