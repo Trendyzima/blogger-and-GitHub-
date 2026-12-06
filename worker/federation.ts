@@ -371,7 +371,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   });
   const activity = buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }) as any;
   const stored = await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
-    VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(note)).run();
+    VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(activity)).run();
   if (Number(stored.meta?.changes||0)!==1) return { published:false, alreadyPublished:true, objectId:note.id };
   await deliverToFollowers(env, user.id, activity);
   return { published: true, objectId: note.id, recipientsQueued: true, mediaStorage: "blogger" };
