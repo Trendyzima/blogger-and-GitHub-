@@ -190,6 +190,24 @@ CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
 CREATE TABLE IF NOT EXISTS blogger_post_owners(post_key TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,blogger_post_id TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_blogger_post_owners_owner ON blogger_post_owners(owner_id,created_at DESC);
 
+-- Idempotency ledger for Blogger publishing. Unknown means the upstream result is
+-- ambiguous; never auto-replay an ambiguous write because Blogger has no idempotency API.
+CREATE TABLE IF NOT EXISTS publish_requests(
+ idempotency_key TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ payload_hash TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('processing','succeeded','unknown','failed')),
+ blogger_post_id TEXT,
+ post_url TEXT,
+ response_json TEXT,
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_publish_requests_owner ON publish_requests(owner_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_publish_requests_status ON publish_requests(status,updated_at);
+
+
 
 -- Public posts published by Page owners and editors.
 CREATE TABLE IF NOT EXISTS page_posts(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
