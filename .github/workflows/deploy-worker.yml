@@ -179,6 +179,7 @@ jobs:
           printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | npx wrangler secret put VAPID_PUBLIC_KEY
           printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | npx wrangler secret put VAPID_PRIVATE_KEY
           printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
+          node --experimental-strip-types tool/validate_vapid_keys.mjs
           echo "Installed Web Push VAPID credentials without printing their values."
       - name: Deploy Cloudflare Worker
         run: npx wrangler deploy
