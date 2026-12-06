@@ -115,6 +115,7 @@ jobs:
               "federation_moderation",
               "blogger_comment_sync_state",
               "publish_requests",
+              "quote_posts",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
@@ -127,6 +128,7 @@ jobs:
               "idx_federation_objects_replies",
               "idx_federation_local_objects_post",
               "idx_federation_local_replies_object",
+              "idx_quote_posts_original",
           }
           existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
           if not {"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(existing_indexes):
