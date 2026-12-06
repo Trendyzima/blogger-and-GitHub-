@@ -334,8 +334,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
     if (objectId) await env.DB.prepare("UPDATE federation_objects SET deleted=1,content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?").bind(objectId, verified.actor.id).run();
   } else if (activity.type === "Like") {
     const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-    const localObject = objectId ? await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first() : null;
-    if (localObject) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(objectId, verified.actor.id, activity.id).run();
+    const localObject = objectId ? await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first<{object_id:string}>() : null;
+    if (localObject) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
   } else if (activity.type === "Announce") {
     // Boosts are retained as authenticated activities; feed ranking can expose them
     // without manufacturing local repost rows or engagement.
