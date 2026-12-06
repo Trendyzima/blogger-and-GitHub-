@@ -99,6 +99,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("max-age=86400, immutable", self.worker)
         self.assertIn("max-age=2592000, immutable", self.worker)
         self.assertIn("await cache.put(cacheKey,redirect.clone())", self.worker)
+        self.assertIn('cacheTtlByStatus:{"200-299":2592000,"400-599":0}', self.worker)
 
     def test_background_polling_respects_visibility_and_lower_frequency(self):
         self.assertIn('document.visibilityState==="visible")void refreshNotifications()},60000)', self.frontend)
