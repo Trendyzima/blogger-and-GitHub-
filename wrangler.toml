@@ -23,3 +23,32 @@ database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
 [triggers]
 crons = ["* * * * *"]
+
+# Fast edge admission controls. These are approximate per-Cloudflare-location
+# guards; D1 remains the fallback for longer windows and local development.
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "73001"
+
+[ratelimits.simple]
+limit = 90
+period = 60
+
+[[ratelimits]]
+name = "FEDERATION_RATE_LIMITER"
+namespace_id = "73002"
+
+[ratelimits.simple]
+limit = 60
+period = 60
+
+[[ratelimits]]
+name = "BLOGGER_RATE_LIMITER"
+namespace_id = "73003"
+
+[ratelimits.simple]
+limit = 20
+period = 60
+
+[cache]
+enabled = true

@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY,user_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS follows(follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,followed_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(follower_id,followed_id),CHECK(follower_id<>followed_id));
 CREATE TABLE IF NOT EXISTS reactions(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,reaction TEXT NOT NULL DEFAULT 'like',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
 CREATE TABLE IF NOT EXISTS reposts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
+CREATE INDEX IF NOT EXISTS idx_reactions_post ON reactions(post_key,reaction);
+
 CREATE INDEX IF NOT EXISTS idx_reposts_post ON reposts(post_key,created_at DESC);
 CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,kind TEXT NOT NULL,entity_key TEXT,read_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,target_type TEXT NOT NULL,target_key TEXT NOT NULL,reason TEXT NOT NULL,details TEXT,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -26,6 +28,15 @@ CREATE TABLE IF NOT EXISTS social_comments(id TEXT PRIMARY KEY,user_id TEXT NOT 
 CREATE INDEX IF NOT EXISTS idx_social_comments_post ON social_comments(post_key,status,created_at DESC);
 
 -- Read-only mirror of native Blogger comments. Never merges identities into social_comments.
+-- Per-post reconciliation lease: comments page views must not fan out to Blogger.
+CREATE TABLE IF NOT EXISTS blogger_comment_sync_state(
+ post_key TEXT PRIMARY KEY,
+ last_attempt_at INTEGER NOT NULL DEFAULT 0,
+ last_success_at INTEGER NOT NULL DEFAULT 0,
+ status TEXT NOT NULL DEFAULT 'never',
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_comment_sync_attempt ON blogger_comment_sync_state(last_attempt_at);
 CREATE TABLE IF NOT EXISTS blogger_native_comments(
  source_id TEXT PRIMARY KEY,
  blog_id TEXT NOT NULL,
@@ -360,6 +371,7 @@ CREATE TABLE IF NOT EXISTS poll_votes(
  UNIQUE(poll_id,user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_poll_votes_option ON poll_votes(option_id);
+CREATE INDEX IF NOT EXISTS idx_poll_votes_poll_user ON poll_votes(poll_id,user_id);
 
 
 -- Member mutes and per-account keyword filters are private to each member.
@@ -499,6 +511,7 @@ CREATE TABLE IF NOT EXISTS federation_objects(
  received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_objects_feed ON federation_objects(actor_url,deleted,published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_objects_replies ON federation_objects(in_reply_to,deleted,visibility,published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_federation_objects_discovery ON federation_objects(visibility,deleted,published_at DESC,actor_url);
 CREATE INDEX IF NOT EXISTS idx_federation_objects_reply ON federation_objects(in_reply_to,published_at);
 
@@ -568,6 +581,7 @@ CREATE TABLE IF NOT EXISTS federation_local_objects(
  UNIQUE(user_id,post_key)
 );
 CREATE INDEX IF NOT EXISTS idx_federation_local_objects_user ON federation_local_objects(user_id,published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_local_objects_post ON federation_local_objects(post_key,object_id,canonical_url);
 
 
 -- Federated replies and interactions are metadata only; Blogger remains the canonical post/media store.
@@ -580,6 +594,7 @@ CREATE TABLE IF NOT EXISTS federation_local_replies(
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_federation_local_replies_post ON federation_local_replies(post_key,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_local_replies_object ON federation_local_replies(post_key,object_id);
 CREATE TABLE IF NOT EXISTS federation_local_interactions(
  local_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  object_id TEXT NOT NULL,

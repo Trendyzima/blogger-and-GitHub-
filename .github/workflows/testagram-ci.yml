@@ -48,6 +48,12 @@ jobs:
         run: python3 tool/test_federation_conversations.py
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Validate Cloudflare Worker bundle and Wrangler configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i 's/REPLACE-WITH-D1-DATABASE-ID/00000000000000000000000000000000/' wrangler.toml
+          npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Test bounded ActivityPub inbox request bodies
@@ -105,11 +111,31 @@ jobs:
               "federation_local_interactions",
               "federation_remote_announces",
               "federation_moderation",
+              "blogger_comment_sync_state",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
+          required_indexes = {
+              "idx_reactions_post",
+              "idx_reposts_post",
+              "idx_poll_votes_poll_user",
+              "idx_federation_objects_replies",
+              "idx_federation_local_objects_post",
+              "idx_federation_local_replies_object",
+          }
+          existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+          missing_indexes = sorted(required_indexes - existing_indexes)
+          if missing_indexes:
+              raise SystemExit("Missing high-volume query indexes: " + ", ".join(missing_indexes))
+          reaction_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT post_key,COUNT(*) FROM reactions WHERE reaction='like' AND post_key IN ('qa-a','qa-b') GROUP BY post_key"))
+          if "idx_reactions_post" not in reaction_plan:
+              raise SystemExit("Batched reaction counts must use idx_reactions_post.")
+          reply_plan = " ".join(str(row[3]) for row in db.execute("EXPLAIN QUERY PLAN SELECT object_id FROM federation_objects WHERE in_reply_to='qa-post' AND deleted=0 AND visibility='public' ORDER BY published_at DESC LIMIT 100"))
+          if "idx_federation_objects_replies" not in reply_plan:
+              raise SystemExit("Federated conversation reads must use idx_federation_objects_replies.")
+          print("High-volume engagement and federation conversation indexes passed query-plan checks.")
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("push-qa", "push-qa-sub", "push-qa@testagram.site", 1, "Push QA"))
           db.execute("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth) VALUES(?,?,?,?,?)", ("push-device-qa", "push-qa", "https://fcm.googleapis.com/fcm/send/qa", "public-key", "encrypted-auth"))
           db.execute("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)", ("push-job-qa", "push-qa", "message", "thread-qa"))
@@ -159,6 +185,21 @@ jobs:
           db.execute("DELETE FROM answers WHERE id='answer-qa'")
           if db.execute("SELECT COUNT(*) FROM answer_comments WHERE id='answer-comment-qa'").fetchone()[0] != 0:
               raise SystemExit("Deleting an answer must cascade to its comments.")
+          db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing')", ("blogger-post-qa", 1000))
+          retry_too_soon = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1050, 990, 750))
+          if retry_too_soon.rowcount != 0:
+              raise SystemExit("Blogger comment sync lease must suppress a repeated page-view refresh.")
+          retry_after_failure_cooldown = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1061, 1001, 761))
+          if retry_after_failure_cooldown.rowcount != 1:
+              raise SystemExit("Blogger comment sync should retry after the one-minute failure cooldown.")
+          db.execute("UPDATE blogger_comment_sync_state SET last_success_at=1061,status='complete' WHERE post_key='blogger-post-qa'")
+          refresh_too_soon = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1300, 1240, 1000))
+          if refresh_too_soon.rowcount != 0:
+              raise SystemExit("Successful Blogger comment sync must be cached for five minutes.")
+          refresh_after_ttl = db.execute("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?", ("blogger-post-qa", 1362, 1302, 1062))
+          if refresh_after_ttl.rowcount != 1:
+              raise SystemExit("Blogger comment sync should refresh after its five-minute success TTL.")
+          print("Blogger comment sync lease enforces one-minute failure cooldown and five-minute successful cache TTL.")
           print("D1 schema parsed; lists, starter packs, polls, mutes, and threaded answer discussions passed persistence checks.")
           PY
       - name: Check patch whitespace
