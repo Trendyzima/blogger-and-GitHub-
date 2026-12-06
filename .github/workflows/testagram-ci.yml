@@ -18,6 +18,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Checkout pinned federation protocol tests
+        uses: actions/checkout@v4
+        with:
+          repository: Trendyzima/federation
+          ref: 327b080ced600d8e0af0958f4367f42062b47c62
+          path: federation-protocol
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -31,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run pinned ActivityPub protocol conformance tests
-        run: node --test node_modules/@testagram/federation/test/*.test.js
+        run: npm test --prefix federation-protocol
       - name: Typecheck frontend and Worker
         run: npm run typecheck
       - name: Build production frontend and Worker types
