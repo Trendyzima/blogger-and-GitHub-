@@ -9,7 +9,7 @@ The protocol foundation lives in `Trendyzima/federation`. It is a reusable Activ
 
 ## Current deployment status — 6 December 2026
 
-- `flixnet-api` is deployed on the `api.flixnet.testagram.site` custom domain. The production deployment workflow passed D1 schema verification, Worker health, Google OAuth-start and public/protected API smoke tests: [deployment run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47653150818).
+- `flixnet-api` is deployed on the `api.flixnet.testagram.site` custom domain. The production deployment workflow passed D1 schema verification, Worker health, Google OAuth-start and public/protected API smoke tests: [deployment run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401).
 - The Worker contains handlers for ActivityPub actors, inbox/outbox, follows, interactions, moderation, delivery and discovery. Full interoperability remains gated; federation is disabled by default per member and private profiles are excluded.
 - Cloudflare's read-only route inventory confirmed that `testagram.site/.well-known/webfinger*` is still owned by `testagram-web`. That existing route remains fail-closed until G3 acceptance. No public WebFinger route takeover or federation-specific DNS change was made.
 - The per-domain delivery limiter uses an atomic D1 timestamp ledger to enforce five attempts in any rolling 60-second interval across concurrent cron invocations.

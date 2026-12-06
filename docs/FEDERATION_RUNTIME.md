@@ -8,7 +8,7 @@ No VPS, independent federation service, second member database, or Cloudflare R2
 
 ## Current deployment state
 
-The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.site`. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47653150818)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
+The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.site`. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
 
 ## Stable identity and discovery
 
@@ -107,8 +107,11 @@ The live Blogger v3 discovery document was inspected at https://blogger.googleap
 Blogger remains the canonical media binary store. D1 stores metadata and references only.
 
 - Local Testagram media must first be uploaded through Blogger's native media workflow.
-- The existing `media_assets` registry stores owner, blog, Blogger URL, filename, MIME type, dimensions, duration and alt text.
-- The current registration and proxy implementation supports Blogger-hosted image formats (JPEG, PNG, GIF, WebP and AVIF). Do not assume video/audio upload support until the Blogger-hosted URL and delivery path are verified for those types.
+- The existing `media_assets` registry stores owner, blog, Blogger URL, filename, MIME type, optional byte count, dimensions, duration and alt text; re-registering the same owner/blog/URL updates metadata while preserving the asset ID.
+- Image metadata registration and proxy delivery support JPEG, PNG, GIF, WebP and AVIF. Images remain on Blogger; Cloudflare may temporarily cache image previews at the edge.
+- Video metadata registration supports Blogger-hosted direct video URLs. The Testagram media route redirects video playback to the original Blogger URL so browser streaming/range requests go to Blogger; the video binary is not proxied into a Cloudflare object store.
+- New Testagram video posts accept Blogger-hosted URLs only. Existing YouTube/Vimeo embeds may still render for compatibility, but are not treated as Blogger-stored media.
+- Audio and arbitrary document uploads remain unsupported until a verified Blogger-native storage path exists. The public Blogger API does not declare a supported binary media-upload method.
 - Local federated Blogger posts include only image attachments whose URLs match Blogger media hosts.
 - Remote ActivityPub attachments are retained as remote-reference metadata and are not embedded or presented as Blogger-hosted media. A future import must upload to Blogger and verify the resulting Blogger URL before it can become a local media asset.
 - No media bytes are written to D1, GitHub, Cloudflare R2 or a VPS.
