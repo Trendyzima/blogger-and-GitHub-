@@ -278,9 +278,15 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   try { activity = JSON.parse(new TextDecoder().decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
   try { validateInboundActivity(activity); } catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid activity" }, 400); }
   if (activity.actor !== verified.actor.id) return json({ error: "Signed actor does not match activity actor" }, 401);
+  if (activity.type === "Create" && activity.object?.type === "Note") {
+    const published = new Date(activity.object.published || Date.now());
+    if (!Number.isFinite(published.getTime())) return json({ error: "Invalid Note publication date" }, 400);
+  }
   await saveRemoteActor(env, verified.actor, verified.key, verified.inbox);
+  // Scope the deduplication key by the authenticated actor to prevent cross-actor ID preemption.
+  const activityKey = verified.actor.id + "\n" + activity.id;
   const inserted = await env.DB.prepare("INSERT OR IGNORE INTO federation_activities(activity_id,actor_url,activity_type,object_id,payload_json) VALUES(?,?,?,?,?)")
-    .bind(activity.id, verified.actor.id, activity.type, typeof activity.object === "string" ? activity.object : activity.object?.id || null, JSON.stringify(activity)).run();
+    .bind(activityKey, verified.actor.id, activity.type, typeof activity.object === "string" ? activity.object : activity.object?.id || null, JSON.stringify(activity)).run();
   if (Number(inserted.meta?.changes || 0) !== 1) return json({ received: true, duplicate: true }, 202);
   try {
     if (activity.type === "Follow") {
@@ -348,7 +354,7 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
     }
     } catch (error) {
     // Do not permanently poison ActivityPub deduplication when a transient DB or notification failure interrupts processing.
-    await env.DB.prepare("DELETE FROM federation_activities WHERE activity_id=? AND actor_url=?").bind(activity.id,verified.actor.id).run();
+    await env.DB.prepare("DELETE FROM federation_activities WHERE activity_id=? AND actor_url=?").bind(activityKey,verified.actor.id).run();
     throw error;
   }
   return json({ received: true }, 202);
