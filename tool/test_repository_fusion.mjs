@@ -39,8 +39,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 17133da5fc5a785620ad8480f9b78a7b5e5646c9"));
-  assert.equal(contract.contract_version, 5);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: da3eaeb3d3deec5989be59effcc00556135049cf"));
+  assert.equal(contract.contract_version, 6);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
@@ -51,6 +51,9 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes('mediaType?:"image"|"video"'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("bloggerVideoHost"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0"));
+  assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
+  assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
