@@ -34,6 +34,12 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 - Video URLs are redirected to the already-validated Blogger origin; video bytes are not proxied into a Cloudflare object store.
 - Metadata is scoped to the owning Testagram user and connected Blogger blog.
 
+## Production verification — 6 December 2026
+
+- The API Worker deployment passed D1 schema/table checks, including the `media_url`, `mime_type`, `duration_seconds` and `storage_provider` column check, then deployed and passed Worker health, OAuth and API smoke tests: [Worker deployment run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47654483724).
+- The frontend build and GitHub Pages deployment passed, followed by DNS and HTTPS verification for the configured site hosts: [Pages deployment run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47654483753).
+- These checks prove the runtime and schema are deployed; they do not replace a real connected-Blogger test of video playback and range requests.
+
 ## Remaining work
 
 - Add a safe, documented audio/document workflow only if Blogger provides a supported native storage path for those formats.
