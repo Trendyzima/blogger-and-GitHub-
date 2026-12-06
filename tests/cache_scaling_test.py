@@ -31,7 +31,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
     def test_frontend_uses_bounded_edge_feed_pages(self):
         self.assertIn("/api/public/feed?maxResults=", self.blogger)
         self.assertIn('credentials:"omit"', self.blogger)
-        self.assertIn("pageSize=Math.min(100,targetCount)", self.blogger)
+        self.assertIn("pageSize=Math.min(500,targetCount)", self.blogger)
         self.assertIn("Math.min(first.total,targetCount)", self.blogger)
         self.assertIn("loadBloggerFeed(500,API_BASE)", self.frontend)
 
