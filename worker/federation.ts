@@ -257,8 +257,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
     else await services.notify(local.user_id, null, "federation_follow_request", verified.actor.id);
   } else if (activity.type === "Accept" || activity.type === "Reject") {
     const follow = activity.object;
-    const local = await env.DB.prepare("SELECT user_id,actor_url FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(follow.object).first<{user_id:string;actor_url:string}>();
-    if (local && follow.actor === verified.actor.id) {
+    const local = await env.DB.prepare("SELECT user_id,actor_url FROM federation_accounts WHERE actor_url=? AND enabled=1").bind(follow.actor).first<{user_id:string;actor_url:string}>();
+    if (local && follow.object === verified.actor.id) {
       await env.DB.prepare("UPDATE federation_follows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status='pending'")
         .bind(activity.type === "Accept" ? "accepted" : "rejected",local.user_id,verified.actor.id).run();
     }
