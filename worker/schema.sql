@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY,user_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS follows(follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,followed_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(follower_id,followed_id),CHECK(follower_id<>followed_id));
 CREATE TABLE IF NOT EXISTS reactions(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,reaction TEXT NOT NULL DEFAULT 'like',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
 CREATE TABLE IF NOT EXISTS reposts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
+CREATE INDEX IF NOT EXISTS idx_reactions_post ON reactions(post_key,reaction);
+
 CREATE INDEX IF NOT EXISTS idx_reposts_post ON reposts(post_key,created_at DESC);
 CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,kind TEXT NOT NULL,entity_key TEXT,read_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,target_type TEXT NOT NULL,target_key TEXT NOT NULL,reason TEXT NOT NULL,details TEXT,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -360,6 +362,7 @@ CREATE TABLE IF NOT EXISTS poll_options(
  UNIQUE(poll_id,position)
 );
 CREATE INDEX IF NOT EXISTS idx_poll_options_poll ON poll_options(poll_id,position);
+CREATE INDEX IF NOT EXISTS idx_poll_votes_poll_user ON poll_votes(poll_id,user_id);
 CREATE TABLE IF NOT EXISTS poll_votes(
  id TEXT PRIMARY KEY,
  poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
