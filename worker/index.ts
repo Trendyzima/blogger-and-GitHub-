@@ -270,6 +270,52 @@ async function run(r:Request,e:Env):Promise<Response>{
  if(p==="/api/reports"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {targetType?:string;targetKey?:string;reason?:string;details?:string};const types=["post","comment","profile","message","question","answer","community","page"],targetType=(b.targetType||"").trim(),targetKey=(b.targetKey||"").trim(),reason=(b.reason||"").trim(),details=(b.details||"").trim();if(!types.includes(targetType)||!targetKey||targetKey.length>2048||!reason||reason.length>80||details.length>1000)return json({error:"A valid report type, target, reason and optional details (up to 1,000 characters) are required"},400);const duplicate=await e.DB.prepare("SELECT 1 FROM reports WHERE reporter_id=? AND target_type=? AND target_key=? AND created_at>=datetime('now','-10 minutes')").bind(me.id,targetType,targetKey).first();if(duplicate)return json({error:"You have already reported this item recently"},409);await e.DB.prepare("INSERT INTO reports(id,reporter_id,target_type,target_key,reason,details) VALUES(?,?,?,?,?,?)").bind(rnd(16),me.id,targetType,targetKey,reason,details||null).run();return json({reported:true},201)}
 
 
+ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
+  const me=await current(r,e);
+  if(r.method==="GET"){
+   const rows=me
+    ? await e.DB.prepare("SELECT f.id,f.owner_id,f.name,f.description,f.rules_json,f.visibility,f.created_at,f.updated_at,u.display_name AS owner_name,(f.owner_id=?) AS is_owner,EXISTS(SELECT 1 FROM custom_feed_follows ff WHERE ff.feed_id=f.id AND ff.user_id=?) AS is_following,(SELECT COUNT(*) FROM custom_feed_follows fc WHERE fc.feed_id=f.id) AS followers FROM custom_feeds f JOIN users u ON u.id=f.owner_id WHERE f.visibility='public' OR f.owner_id=? OR EXISTS(SELECT 1 FROM custom_feed_follows mine WHERE mine.feed_id=f.id AND mine.user_id=?) ORDER BY is_owner DESC,is_following DESC,f.updated_at DESC LIMIT 100").bind(me.id,me.id,me.id,me.id).all<any>()
+    : await e.DB.prepare("SELECT f.id,f.owner_id,f.name,f.description,f.rules_json,f.visibility,f.created_at,f.updated_at,u.display_name AS owner_name,0 AS is_owner,0 AS is_following,(SELECT COUNT(*) FROM custom_feed_follows fc WHERE fc.feed_id=f.id) AS followers FROM custom_feeds f JOIN users u ON u.id=f.owner_id WHERE f.visibility='public' ORDER BY f.updated_at DESC LIMIT 100").all<any>();
+   return json({feeds:(rows.results||[]).map((x:any)=>({...x,rules:(()=>{try{return JSON.parse(x.rules_json||"{}")}catch{return {}}})()}))});
+  }
+  if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {name?:string;description?:string;visibility?:string;rules?:any};
+  const name=(b.name||"").trim(),description=(b.description||"").trim(),visibility=b.visibility==="private"?"private":"public",raw=b.rules||{};
+  const cleanList=(value:unknown,max:number)=>Array.isArray(value)?Array.from(new Set(value.filter((x):x is string=>typeof x==="string").map(x=>x.trim().slice(0,48)).filter(Boolean))).slice(0,max):[];
+  const rules={includeTopics:cleanList(raw.includeTopics,12),includeKeywords:cleanList(raw.includeKeywords,12),excludeKeywords:cleanList(raw.excludeKeywords,12),mediaOnly:raw.mediaOnly===true,sort:raw.sort==="engagement"?"engagement":"latest"};
+  if(name.length<3||name.length>48||description.length>240)return json({error:"Feed name must be 3–48 characters and description at most 240 characters."},400);
+  const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM custom_feeds WHERE owner_id=?").bind(me.id).first<{n:number}>();
+  if(Number(count?.n||0)>=20)return json({error:"You can create up to 20 custom feeds."},409);
+  const id="feed_"+rnd(16);
+  await e.DB.prepare("INSERT INTO custom_feeds(id,owner_id,name,description,rules_json,visibility) VALUES(?,?,?,?,?,?)").bind(id,me.id,name,description,JSON.stringify(rules),visibility).run();
+  return json({created:true,feed:{id,owner_id:me.id,name,description,visibility,rules,followers:0,is_owner:1,is_following:0}},201);
+ }
+ if(p.startsWith("/api/custom-feeds/")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const parts=p.split("/").filter(Boolean),feedId=decodeURIComponent(parts[2]||""),action=parts[3]||"";
+  if(!feedId||feedId.length>128)return json({error:"Valid feed ID required"},400);
+  const feed=await e.DB.prepare("SELECT id,owner_id,visibility FROM custom_feeds WHERE id=?").bind(feedId).first<{id:string;owner_id:string;visibility:string}>();
+  if(!feed)return json({error:"Feed not found"},404);
+  if(action==="follow"&&(r.method==="POST"||r.method==="DELETE")){
+   if(feed.owner_id===me.id)return json({error:"You already own this feed."},409);
+   if(feed.visibility!=="public")return json({error:"This feed is private."},403);
+   if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO custom_feed_follows(feed_id,user_id) VALUES(?,?)").bind(feedId,me.id).run();
+   else await e.DB.prepare("DELETE FROM custom_feed_follows WHERE feed_id=? AND user_id=?").bind(feedId,me.id).run();
+   return json({following:r.method==="POST",feedId});
+  }
+  if(feed.owner_id!==me.id)return json({error:"Only the feed owner can change or delete this feed."},403);
+  if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM custom_feeds WHERE id=? AND owner_id=?").bind(feedId,me.id).run();return json({deleted:true,feedId})}
+  if(r.method==="PUT"&&!action){
+   const b=await r.json() as {name?:string;description?:string;visibility?:string;rules?:any};
+   const name=(b.name||"").trim(),description=(b.description||"").trim(),visibility=b.visibility==="private"?"private":"public",raw=b.rules||{};
+   const cleanList=(value:unknown,max:number)=>Array.isArray(value)?Array.from(new Set(value.filter((x):x is string=>typeof x==="string").map(x=>x.trim().slice(0,48)).filter(Boolean))).slice(0,max):[];
+   const rules={includeTopics:cleanList(raw.includeTopics,12),includeKeywords:cleanList(raw.includeKeywords,12),excludeKeywords:cleanList(raw.excludeKeywords,12),mediaOnly:raw.mediaOnly===true,sort:raw.sort==="engagement"?"engagement":"latest"};
+   if(name.length<3||name.length>48||description.length>240)return json({error:"Feed name must be 3–48 characters and description at most 240 characters."},400);
+   await e.DB.prepare("UPDATE custom_feeds SET name=?,description=?,rules_json=?,visibility=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(name,description,JSON.stringify(rules),visibility,feedId,me.id).run();
+   return json({updated:true,feed:{id:feedId,name,description,visibility,rules}});
+  }
+  return json({error:"Unsupported custom feed operation."},405);
+ }
  if(p==="/api/feed/rank"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKeys?:string[]};const keys=Array.from(new Set((b.postKeys||[]).filter(x=>typeof x==="string"&&x.length>0&&x.length<=2048))).slice(0,100);if(!keys.length)return json({ranked:[]});const marks=keys.map(()=>"?").join(",");const rows=await e.DB.prepare("SELECT b.post_key AS postKey,b.owner_id AS authorId,b.created_at AS createdAt,(SELECT COUNT(*) FROM reactions r WHERE r.post_key=b.post_key) AS likes,(SELECT COUNT(*) FROM social_comments c WHERE c.post_key=b.post_key AND c.status='visible') AS comments,(SELECT COUNT(*) FROM reposts rp WHERE rp.post_key=b.post_key) AS reposts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=b.owner_id) AS followed,EXISTS(SELECT 1 FROM saved_posts sp WHERE sp.user_id=? AND sp.post_key=b.post_key) AS saved,EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=b.owner_id) OR (ub.blocker_id=b.owner_id AND ub.blocked_id=?)) AS blocked FROM blogger_post_owners b WHERE b.post_key IN ("+marks+")").bind(me.id,me.id,me.id,me.id,...keys).all<any>();const ranked=(rows.results||[]).filter((x:any)=>!x.blocked).map((x:any)=>{const age=Math.max(0,(Date.now()-Date.parse(x.createdAt+"Z"))/3600000),fresh=24/(1+age/12),eng=Math.min(24,Number(x.likes)*1.2+Number(x.comments)*2.2+Number(x.reposts)*2.8);return {...x,score:Math.round((fresh+eng+(Number(x.followed)?18:0)+(Number(x.saved)?5:0))*100)/100}}).sort((a:any,b:any)=>b.score-a.score);return json({ranked,algorithm:"relationship + recency + engagement + saved interest; blocked authors excluded"})}
  if(p==="/api/notifications/preferences"&&(r.method==="GET"||r.method==="POST")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(r.method==="GET"){const row=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(me.id).first<any>();return json({preferences:row||{likes:1,comments:1,follows:1,reposts:1,messages:1,commerce:1}})}const b=await r.json() as Record<string,unknown>,ks=["likes","comments","follows","reposts","messages","commerce"],v=ks.map(k=>b[k]===false||b[k]===0?0:1);await e.DB.prepare("INSERT INTO notification_preferences(user_id,likes,comments,follows,reposts,messages,commerce) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET likes=excluded.likes,comments=excluded.comments,follows=excluded.follows,reposts=excluded.reposts,messages=excluded.messages,commerce=excluded.commerce,updated_at=CURRENT_TIMESTAMP").bind(me.id,...v).run();return json({saved:true,preferences:Object.fromEntries(ks.map((k,i)=>[k,v[i]]))})}
  async function mpesaToken(){const base=e.MPESA_ENV==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";if(!e.MPESA_CONSUMER_KEY||!e.MPESA_CONSUMER_SECRET||!e.MPESA_SHORTCODE||!e.MPESA_PASSKEY||!e.MPESA_CALLBACK_URL||!e.MPESA_CALLBACK_TOKEN)throw Error("M-Pesa Daraja credentials and callback URL are not configured.");const callback=new URL(e.MPESA_CALLBACK_URL);if(callback.searchParams.get("token")!==e.MPESA_CALLBACK_TOKEN)throw Error("M-Pesa callback URL token does not match MPESA_CALLBACK_TOKEN.");const auth=btoa(e.MPESA_CONSUMER_KEY+":"+e.MPESA_CONSUMER_SECRET);const tr=await fetch(base+"/oauth/v1/generate?grant_type=client_credentials",{headers:{authorization:"Basic "+auth}});const td=await tr.json() as any;if(!tr.ok||!td.access_token)throw Error("Safaricom token request failed.");return {base,token:td.access_token}}
