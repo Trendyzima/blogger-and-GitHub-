@@ -37,7 +37,31 @@ async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))retu
 
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
-function cors(r:Request,e:Env):Record<string,string>{const o=r.headers.get("Origin")||"";if(o===e.APP_ORIGIN||o==="https://www.testagram.site"||o==="http://localhost:5173")return{"access-control-allow-origin":o,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"content-type","vary":"Origin"};return{}}
+const CORS_METHODS=["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"];
+const CORS_HEADERS=["content-type","authorization","x-requested-with","x-csrf-token"];
+function allowedOrigin(origin:string,e:Env):boolean{
+ if(!origin||origin==="null")return false;
+ let normalized:string;try{normalized=new URL(origin).origin}catch{return false}
+ let configured="";try{configured=new URL(e.APP_ORIGIN).origin}catch{}
+ return normalized===configured||normalized==="https://testagram.site"||normalized==="https://www.testagram.site"||normalized==="http://localhost:5173";
+}
+function cors(r:Request,e:Env):Record<string,string>{
+ const origin=r.headers.get("Origin")||"";
+ if(!allowedOrigin(origin,e))return{};
+ const requestedMethod=(r.headers.get("Access-Control-Request-Method")||"").toUpperCase();
+ const requestedHeaders=(r.headers.get("Access-Control-Request-Headers")||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+ if(r.method==="OPTIONS"&&requestedMethod&&!CORS_METHODS.includes(requestedMethod))return{};
+ if(r.method==="OPTIONS"&&requestedHeaders.some(x=>!CORS_HEADERS.includes(x)))return{};
+ return{
+  "access-control-allow-origin":new URL(origin).origin,
+  "access-control-allow-credentials":"true",
+  "access-control-allow-methods":CORS_METHODS.join(", "),
+  "access-control-allow-headers":CORS_HEADERS.join(", "),
+  "access-control-max-age":"86400",
+  "access-control-expose-headers":"content-length, content-type, etag, x-request-id",
+  "vary":"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+ };
+}
 function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
@@ -45,7 +69,7 @@ async function accessToken(userId:string,e:Env){const row=await e.DB.prepare("SE
 async function run(r:Request,e:Env):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(r.method==="OPTIONS")return new Response(null,{status:204,headers:cors(r,e)});
- if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin");if(p!=="/api/market/payments/callback"&&origin!==e.APP_ORIGIN&&origin!=="https://www.testagram.site"&&origin!=="http://localhost:5173")return json({error:"Request origin is not allowed"},403)}
+ if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"";if(p!=="/api/market/payments/callback"&&!allowedOrigin(origin,e))return json({error:"Request origin is not allowed"},403)}
  if(p==="/auth/google/start"&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
