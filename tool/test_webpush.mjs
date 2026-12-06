@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { webcrypto } from "node:crypto";
-globalThis.crypto = webcrypto;
 const { createVapidToken, isSupportedPushEndpoint, sendWebPush, validateVapidKeyPair } = await import("../worker/webpush.ts");
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
 const decode = (part) => Buffer.from(part, "base64url");
