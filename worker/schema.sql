@@ -190,6 +190,18 @@ CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
 CREATE TABLE IF NOT EXISTS blogger_post_owners(post_key TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,blogger_post_id TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_blogger_post_owners_owner ON blogger_post_owners(owner_id,created_at DESC);
 
+-- Structured quote-post relationships. Blogger remains the canonical post; D1 records the edge.
+CREATE TABLE IF NOT EXISTS quote_posts(
+ quote_post_key TEXT PRIMARY KEY REFERENCES blogger_post_owners(post_key) ON DELETE CASCADE,
+ quoted_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ original_post_key TEXT NOT NULL CHECK(length(original_post_key) BETWEEN 1 AND 2048),
+ original_title TEXT NOT NULL CHECK(length(original_title) BETWEEN 1 AND 300),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(quote_post_key<>original_post_key)
+);
+CREATE INDEX IF NOT EXISTS idx_quote_posts_original ON quote_posts(original_post_key,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_quote_posts_author ON quote_posts(quoted_by,created_at DESC);
+
 -- Idempotency ledger for Blogger publishing. Unknown means the upstream result is
 -- ambiguous; never auto-replay an ambiguous write because Blogger has no idempotency API.
 CREATE TABLE IF NOT EXISTS publish_requests(
