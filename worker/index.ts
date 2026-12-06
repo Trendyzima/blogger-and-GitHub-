@@ -39,6 +39,16 @@ async function invalidatePublicFeedCache(request:Request){
  }
  await Promise.all(keys.map(key=>caches.default.delete(key)));
 }
+async function invalidateBloggerPublicPostsCache(request:Request){
+ const url=new URL(request.url);url.pathname="/__testagram_cache/public-posts";url.search="";
+ const keys:Request[]=[];
+ for(let page=0;page<10;page++){
+  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v1");
+  keys.push(new Request(url.toString(),{method:"GET"}));
+ }
+ await Promise.all(keys.map(key=>caches.default.delete(key)));
+}
+
 type CachedPollCounts={id:string;postKey:string;question:string;endsAt:number;ended:boolean;options:Array<{id:string;text:string;votes:number;position:number}>;totalVotes:number};
 type CachedFeedEngagementCounts={reactions:Record<string,number>;reposts:Record<string,number>;polls:Record<string,CachedPollCounts>};
 const feedEngagementRefreshes=new Map<string,Promise<CachedFeedEngagementCounts>>();
@@ -279,7 +289,47 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? ORDER BY name").bind(me.id).all();const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM social_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();return json({user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:me.avatar_url,locale:me.locale,isModerator:isModerator(me,e),profileSource:"Google / Blogger",profileUrl:profile?.blogger_profile_url||null,username:profile?.username||null,bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||""},blogs:blogs.results||[]})}
- if(p==="/api/public/feed"&&r.method==="GET"){
+ 
+if(p==="/api/public/posts"&&r.method==="GET"){
+ const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
+ const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
+ const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-posts";cacheUrl.searchParams.set("__testagram_public_posts","v1");
+ const cacheKey=new Request(cacheUrl.toString(),{method:"GET"}),cache=caches.default;
+ const cached=await cache.match(cacheKey);
+ if(cached){const headers=new Headers(cached.headers);headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers})}
+ // Backfill recent posts created before this feed index existed. Each member's own
+ // OAuth token is used only to read that member's already-public Blogger post.
+ const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+ const pending=missing.results||[];
+ for(let offset=0;offset<pending.length;offset+=4){
+  await Promise.all(pending.slice(offset,offset+4).map(async row=>{
+   try{
+    const token=await accessToken(row.owner_id,e);
+    const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return;
+    const post=await response.json() as any;
+    if(!post?.id||!post.content||!post.published||post.status==="DRAFT")return;
+    const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
+    await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at) VALUES(?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published)).run();
+   }catch(error){console.warn("Could not backfill a public Blogger post",error instanceof Error?error.message:"unknown")}
+  }));
+ }
+ const [rows,count]=await Promise.all([
+  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.owner_id,u.display_name,u.avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN social_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
+ ]);
+ const entries=(rows.results||[]).map((row:any)=>{
+  let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}
+  const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));
+  return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Testagram update")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
+ });
+ const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
+ const response=new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
+ await cache.put(cacheKey,response.clone());
+ return response;
+}
+
+if(p==="/api/public/feed"&&r.method==="GET"){
    const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||30)||30));
    const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
    const blogId=(e.BLOGGER_BLOG_ID||"1886380885620318522").trim();
@@ -357,6 +407,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
   const quoteSelfReference=!!b.quoteOf&&b.quoteOf===result.url;const responseBody={id:String(result.id),url:result.url||null,title:result.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",...(quoteSelfReference?{quoteWarning:"A post cannot quote itself; it was published without a quote relationship."}:{})};
   const statements=[];
   if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title));
+  if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,updated_at=CURRENT_TIMESTAMP").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title,String(result.content||b.content),JSON.stringify(b.labels),String(result.published||new Date().toISOString())));
   if(!b.draft&&b.quoteOf&&b.quoteOfTitle&&b.quoteOfAuthor&&b.quoteOf!==result.url)statements.push(e.DB.prepare("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title,original_author) VALUES(?,?,?,?,?) ON CONFLICT(quote_post_key) DO UPDATE SET quoted_by=excluded.quoted_by,original_post_key=excluded.original_post_key,original_title=excluded.original_title,original_author=excluded.original_author").bind(result.url,me.id,b.quoteOf,b.quoteOfTitle,b.quoteOfAuthor));
   statements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND status IN ('processing','unknown')").bind(String(result.id),result.url||null,JSON.stringify(responseBody),Math.floor(Date.now()/1000),idempotencyKey));
   try{await e.DB.batch(statements)}catch(error){
@@ -365,6 +416,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!
   }
   const cacheInvalidation=invalidatePublicFeedCache(r).catch(error=>console.warn("Public Blogger feed cache invalidation failed",error instanceof Error?error.message:"unknown"));
   if(ctx)ctx.waitUntil(cacheInvalidation);else await cacheInvalidation;
+  const publicPostsInvalidation=invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Testagram public-post cache invalidation failed",error instanceof Error?error.message:"unknown"));
+  if(ctx)ctx.waitUntil(publicPostsInvalidation);else await publicPostsInvalidation;
   return json(responseBody,posted.status);
  }
   if(p==="/api/quotes"&&r.method==="GET"){

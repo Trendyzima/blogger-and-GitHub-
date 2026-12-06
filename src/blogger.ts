@@ -52,13 +52,31 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  const blockedText=/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(textContent);
  return !blockedLabel&&!blockedText;
 }
+async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string):Promise<{posts:SocialPost[];total:number}>{
+ const response=await fetch(apiBase.replace(/\\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+ const payload=await response.json() as BloggerFeed;
+ if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
+ const feed=payload.feed;
+ return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
+}
 export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
  const targetCount=Math.max(1,Math.min(5000,Math.floor(Number(maxResults)||30))),pageSize=Math.min(500,targetCount);
- const first=await loadBloggerFeedPage(pageSize,1,apiBase),posts=first.posts.filter(isGeneralAudiencePost);
+ const firstPromise=loadBloggerFeedPage(pageSize,1,apiBase);
+ const testagramPromise=apiBase?loadTestagramPostsPage(pageSize,1,apiBase).catch(error=>{console.warn("Testagram-owned feed index unavailable",error);return {posts:[],total:0}}):Promise.resolve({posts:[],total:0});
+ const [first,testagramFirst]=await Promise.all([firstPromise,testagramPromise]);
+ const posts=[...first.posts.filter(isGeneralAudiencePost),...testagramFirst.posts.filter(isGeneralAudiencePost)];
  for(let startIndex=pageSize+1;startIndex<=Math.min(first.total,targetCount);startIndex+=pageSize){
   const page=await loadBloggerFeedPage(pageSize,startIndex,apiBase);
   if(!page.posts.length)break;
   posts.push(...page.posts.filter(isGeneralAudiencePost));
  }
- return {posts:posts.slice(0,targetCount),total:posts.length};
+ for(let startIndex=pageSize+1;startIndex<=Math.min(testagramFirst.total,targetCount);startIndex+=pageSize){
+  const page=await loadTestagramPostsPage(pageSize,startIndex,apiBase);
+  if(!page.posts.length)break;
+  posts.push(...page.posts.filter(isGeneralAudiencePost));
+ }
+ const unique=new Map<string,SocialPost>();
+ for(const post of posts){if(!unique.has(post.url))unique.set(post.url,post)}
+ const sorted=[...unique.values()].sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
+ return {posts:sorted.slice(0,targetCount),total:first.total+testagramFirst.total};
 }
