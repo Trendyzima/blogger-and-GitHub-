@@ -315,6 +315,8 @@ jobs:
           const search = await request("/api/search?q=testagram");
           if (search.status !== 200) throw new Error("Unified search must return HTTP 200");
           const searchData = await search.json();
+          const federatedDiscovery = await request("/api/federation/discovery?limit=1");
+          if (federatedDiscovery.status !== 401) throw new Error("Federated discovery endpoint must exist and require authentication; got HTTP " + federatedDiscovery.status);
           for (const key of ["privateProfiles", "people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
