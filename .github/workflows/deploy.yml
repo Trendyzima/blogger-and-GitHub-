@@ -171,11 +171,27 @@ jobs:
             echo "Expected custom domain: testagram.site; certificate state: approved; https_enforced: true."
             exit 1
           fi
+          # GitHub may mark the apex certificate approved before every Pages
+          # edge has the refreshed certificate/SAN deployed for the www alias.
+          # Retry hostname verification rather than failing on the first edge
+          # propagation race; never bypass TLS validation.
           for HOST in testagram.site www.testagram.site; do
-            echo "Checking trusted HTTPS response for $HOST"
-            curl --fail --silent --show-error --location --max-time 30 \
-              --output /dev/null \
-              --write-out "$HOST final_status=%{http_code} final_url=%{url_effective} tls_verify=%{ssl_verify_result}\n" \
-              "https://$HOST/"
+            HOST_READY=false
+            for attempt in $(seq 1 30); do
+              echo "Checking trusted HTTPS response for $HOST (attempt $attempt/30)"
+              if curl --fail --silent --show-error --location --max-time 30 \
+                --output /dev/null \
+                --write-out "$HOST final_status=%{http_code} final_url=%{url_effective} tls_verify=%{ssl_verify_result}\n" \
+                "https://$HOST/"; then
+                HOST_READY=true
+                break
+              fi
+              if [[ "$attempt" -lt 30 ]]; then sleep 30; fi
+            done
+            if [[ "$HOST_READY" != "true" ]]; then
+              echo "TLS verification did not become valid for $HOST after 30 attempts."
+              echo "Check the GitHub Pages custom-domain certificate and re-trigger provisioning by removing and re-adding testagram.site in Settings > Pages."
+              exit 1
+            fi
           done
           echo "GitHub Pages certificate is approved, HTTPS is enforced, and both production hostnames passed TLS-verified HTTPS requests."
