@@ -5,7 +5,7 @@ type Tag = { tag:string; count:number; score:number; last_seen?:string };
 type Topic = { term:string; count:number; score:number; last_seen?:string };
 type Snapshot = { generated_at:string|null; posts_analyzed:number; trending_hashtags:Tag[]; trending_topics:Topic[]; suggested_hashtags:{tag:string;reason:string;post_count:number}[] };
 
-export function DiscoveryInsights({onHashtag}:{onHashtag:(tag:string)=>void}){
+export function DiscoveryInsights({onHashtag,onTopic}:{onHashtag:(tag:string)=>void;onTopic:(topic:string)=>void}){
  const [data,setData]=React.useState<Snapshot|null>(null);
  const [error,setError]=React.useState("");
  const [loading,setLoading]=React.useState(true);
@@ -25,7 +25,7 @@ export function DiscoveryInsights({onHashtag}:{onHashtag:(tag:string)=>void}){
   {data&&<>
    <div className="discovery-columns">
     <div><h4>Trending hashtags</h4><div className="discovery-chips">{data.trending_hashtags.slice(0,12).map(item=><button key={item.tag} onClick={()=>onHashtag(item.tag)}>#{item.tag}<small>{item.count}</small></button>)}</div></div>
-    <div><h4>Rising discussion topics</h4><div className="discovery-topics">{data.trending_topics.slice(0,10).map((item,index)=><button key={item.term} onClick={()=>onHashtag(item.term)}><b>{index+1}</b><span>{item.term}<small>{item.count} recent title mentions</small></span></button>)}</div></div>
+    <div><h4>Rising discussion topics</h4><div className="discovery-topics">{data.trending_topics.slice(0,10).map((item,index)=><button key={item.term} onClick={()=>onTopic(item.term)}><b>{index+1}</b><span>{item.term}<small>{item.count} recent title mentions</small></span></button>)}</div></div>
    </div>
    <footer className="discovery-footer">{data.posts_analyzed} public posts analyzed{data.generated_at?" · refreshed "+new Date(data.generated_at).toLocaleString():""}</footer>
   </>}
