@@ -53,11 +53,12 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  return !blockedLabel&&!blockedText;
 }
 export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- const first=await loadBloggerFeedPage(maxResults,1,apiBase),posts=first.posts.filter(isGeneralAudiencePost);
- for(let startIndex=maxResults+1;startIndex<=first.total;startIndex+=maxResults){
-  const page=await loadBloggerFeedPage(maxResults,startIndex,apiBase);
+ const targetCount=Math.max(1,Math.min(5000,Math.floor(Number(maxResults)||30))),pageSize=Math.min(100,targetCount);
+ const first=await loadBloggerFeedPage(pageSize,1,apiBase),posts=first.posts.filter(isGeneralAudiencePost);
+ for(let startIndex=pageSize+1;startIndex<=Math.min(first.total,targetCount);startIndex+=pageSize){
+  const page=await loadBloggerFeedPage(pageSize,startIndex,apiBase);
   if(!page.posts.length)break;
   posts.push(...page.posts.filter(isGeneralAudiencePost));
  }
- return {posts,total:posts.length};
+ return {posts:posts.slice(0,targetCount),total:posts.length};
 }
