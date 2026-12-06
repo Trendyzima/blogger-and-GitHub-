@@ -4,6 +4,8 @@ export type BloggerPostInput = {
   content: string;
   labels: string[];
   draft: boolean;
+  quoteOf?: string;
+  quoteOfTitle?: string;
 };
 
 const ALLOWED_TAGS = new Set([
@@ -74,5 +76,13 @@ export function validateBloggerPostInput(value: unknown): { ok: true; value: Blo
   const labels = Array.from(new Set(rawLabels.map(label => (label as string).trim().replace(/^#/, ""))));
   if (labels.some(label => !label)) return { ok: false, error: "Post labels cannot be empty" };
   if (input.draft !== undefined && typeof input.draft !== "boolean") return { ok: false, error: "Draft must be true or false" };
-  return { ok: true, value: { blogId, title, content, labels, draft: input.draft === true } };
+  let quoteOf: string | undefined;
+  let quoteOfTitle: string | undefined;
+  if (input.quoteOf !== undefined) {
+    if (typeof input.quoteOf !== "string" || input.quoteOf.length > 2048) return { ok: false, error: "Quoted post URL is invalid" };
+    try { const target = new URL(input.quoteOf); if (!["https:","http:"].includes(target.protocol) || target.username || target.password) throw Error(); quoteOf = target.href; } catch { return { ok: false, error: "Quoted post must have a valid HTTP or HTTPS URL" }; }
+    if (typeof input.quoteOfTitle !== "string" || !input.quoteOfTitle.trim() || input.quoteOfTitle.trim().length > 300) return { ok: false, error: "Quoted post title must contain 1–300 characters" };
+    quoteOfTitle = input.quoteOfTitle.trim();
+  } else if (input.quoteOfTitle !== undefined) return { ok: false, error: "Quoted post URL is required" };
+  return { ok: true, value: { blogId, title, content, labels, draft: input.draft === true, quoteOf, quoteOfTitle } };
 }
