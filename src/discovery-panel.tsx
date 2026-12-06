@@ -20,9 +20,8 @@ export function DiscoveryInsights({
           <span className="eyebrow">TRENDING DISCOVERY</span>
           <h3>What the community is discussing</h3>
           <p>
-            Signals come from posts already loaded in Testagram. Hashtags use recency;
-            rising topics compare the last three days with the previous eleven—not likes
-            or manufactured engagement.
+            Suggestions use public post titles and Blogger labels already loaded in Testagram.
+            Topic momentum compares the latest three days with the previous eleven.
           </p>
         </div>
         <span className="discovery-source">Live feed signals</span>
@@ -31,40 +30,46 @@ export function DiscoveryInsights({
         <div>
           <h4>Hashtag suggestions</h4>
           <div className="discovery-chips">
-            {ranked.tags.length ? (
-              ranked.tags.map((item) => (
-                <button key={item.tag} onClick={() => onHashtag(item.tag)}>
-                  #{item.tag}<small>{item.count}</small>
-                </button>
-              ))
-            ) : (
-              <span className="discovery-empty">Hashtags appear as posts load.</span>
-            )}
+            {ranked.tags.length ? ranked.tags.map((item) => (
+              <button key={item.tag} onClick={() => onHashtag(item.tag)}>
+                #{item.tag}<small>{item.count}</small>
+              </button>
+            )) : <span className="discovery-empty">Hashtags appear as posts load.</span>}
           </div>
         </div>
         <div>
-          <h4>Rising discussion topics</h4>
+          <h4>Rising topics and phrases</h4>
           <div className="discovery-topics">
-            {ranked.topics.length ? (
-              ranked.topics.map((item, index) => (
-                <button key={item.term} onClick={() => onTopic(item.term)}>
-                  <b>{index + 1}</b>
-                  <span>
-                    {item.term}
-                    {item.rising && <em className="discovery-rising">Rising</em>}
-                    <small>{item.count} post titles</small>
-                  </span>
-                </button>
-              ))
-            ) : (
-              <span className="discovery-empty">Topics appear as posts load.</span>
-            )}
+            {ranked.topics.length ? ranked.topics.map((item, index) => (
+              <button key={item.term} onClick={() => onTopic(item.term)}>
+                <b>{index + 1}</b>
+                <span>
+                  {item.term}
+                  {item.rising && <em className="discovery-rising">Rising</em>}
+                  <small>{item.count} post titles{item.phrase ? " · phrase" : ""}</small>
+                </span>
+              </button>
+            )) : <span className="discovery-empty">Topics appear as posts load.</span>}
+          </div>
+        </div>
+        <div>
+          <h4>Places in the conversation</h4>
+          <div className="discovery-topics">
+            {ranked.places.length ? ranked.places.map((item, index) => (
+              <button key={item.place} onClick={() => onTopic(item.place)}>
+                <b>{index + 1}</b>
+                <span>
+                  {item.place}
+                  {item.rising && <em className="discovery-rising">Rising</em>}
+                  <small>{item.region} · {item.count} posts</small>
+                </span>
+              </button>
+            )) : <span className="discovery-empty">Place trends appear when posts name a location.</span>}
           </div>
         </div>
       </div>
       <footer className="discovery-footer">
-        Analyzed {posts.length} posts currently loaded in the feed. Personalized ranking
-        and member preferences remain with Testagram&apos;s existing feed engine.
+        Analyzed {posts.length} loaded posts. Place signals come only from public titles and labels—not GPS or private profile locations. Personalized feed ranking and member preferences stay in Testagram&apos;s existing Worker.
       </footer>
     </section>
   );
