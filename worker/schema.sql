@@ -278,7 +278,7 @@ CREATE TABLE IF NOT EXISTS push_jobs(
  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  kind TEXT NOT NULL,
  entity_key TEXT,
- status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','processing','delivered','partial','no_subscribers')),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','processing','completed','partial','no_subscribers')),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
