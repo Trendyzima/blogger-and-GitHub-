@@ -169,3 +169,12 @@ if __name__ == "__main__":
         self.assertIn("backdrop-filter:blur(18px)", self.styles)
         self.assertIn("@media(max-width:720px)", self.styles)
         self.assertIn("button:focus-visible", self.styles)
+
+
+    def test_video_history_is_persisted_and_has_a_dedicated_screen(self):
+        self.assertIn("readVideoHistory", self.frontend)
+        self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
+        self.assertIn('navigatePage("video-history")', self.frontend)
+        self.assertIn('page==="video-history"', self.frontend)
+        self.assertIn("video-history-row", self.frontend)
+        self.assertIn(".video-history-row{", self.styles)
