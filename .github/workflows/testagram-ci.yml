@@ -30,6 +30,8 @@ jobs:
         run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Run pinned ActivityPub protocol conformance tests
+        run: node --test node_modules/@testagram/federation/test/*.test.js
       - name: Typecheck frontend and Worker
         run: npm run typecheck
       - name: Build production frontend and Worker types
@@ -62,6 +64,15 @@ jobs:
               "muted_users",
               "muted_keywords",
               "answer_comments",
+              "federation_accounts",
+              "federation_remote_actors",
+              "federation_follows",
+              "federation_activities",
+              "federation_objects",
+              "federation_local_objects",
+              "federation_delivery_jobs",
+              "federation_remote_likes",
+              "federation_remote_blocks",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
