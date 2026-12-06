@@ -13,13 +13,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  public-feed-health:
+  editorial-queue-health:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate discovery script
-        run: python3 -m py_compile scripts/testagram_discovery.py
-      - name: Check canonical public Blogger feed and discovery signals
-        run: python3 scripts/testagram_discovery.py --check
+      - name: Validate automation scripts
+        run: |
+          python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_automation_health.py
+      - name: Check editorial library and publishing ledger
+        run: python3 scripts/testagram_automation_health.py
