@@ -53,8 +53,13 @@ def fetch_feed():
         try:
             with urllib.request.urlopen(req,timeout=25) as response:
                 if response.status != 200: raise RuntimeError(f"Blogger feed returned HTTP {response.status}")
+                content_type=response.headers.get("Content-Type","unknown")
                 raw=response.read(4_000_000).decode("utf-8")
-            entries=parse_feed_payload(raw)
+            try:
+                entries=parse_feed_payload(raw)
+            except Exception as parse_error:
+                sample=raw[:180].replace("\\n"," ").replace("\\r"," ")
+                raise RuntimeError(f"{parse_error}; content-type={content_type}; response-start={sample!r}") from parse_error
             if entries: return entries
         except Exception as exc:
             last_error=exc
