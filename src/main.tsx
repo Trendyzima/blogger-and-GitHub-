@@ -181,7 +181,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
             <div className="stories-heading"><b>{communities.find(c=>c.id===activeCommunity)?.name||"Community"}</b><span>{communities.find(c=>c.id===activeCommunity)?.members||0} members</span></div>
             <p>{communities.find(c=>c.id===activeCommunity)?.description}</p>
             {!!communities.find(c=>c.id===activeCommunity)?.guidelines && <aside className="community-guidelines"><b>Community guidelines</b><p>{communities.find(c=>c.id===activeCommunity)?.guidelines}</p></aside>}
-            {!!communities.find(c=>c.id===activeCommunity)?.is_owner && (
+            {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || communityMembers.find(m=>m.user_id===accountUser?.id)?.role==="admin") && (
               <section className="community-owner-tools">
                 <button type="button" className="community-settings-toggle" onClick={()=>setCommunityManageOpen(v=>!v)}>{communityManageOpen?"Close community settings":"⚙ Manage community"}</button>
                 {communityManageOpen && (
@@ -224,7 +224,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                       <span><b>{member.display_name}</b><small>{member.role}</small></span>
                       {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && member.role!=="owner" && (
                         <span className="community-member-actions">
-                          {member.role==="moderator"?<button type="button" onClick={()=>void moderateCommunity("demote_moderator",member.user_id)}>Remove moderator</button>:<button type="button" onClick={()=>void moderateCommunity("promote_moderator",member.user_id)}>Make moderator</button>}
+                          {!!communities.find(c=>c.id===activeCommunity)?.is_owner && (member.role==="moderator"?<button type="button" onClick={()=>void moderateCommunity("demote_moderator",member.user_id)}>Remove moderator</button>:<button type="button" onClick={()=>void moderateCommunity("promote_moderator",member.user_id)}>Make moderator</button>)}
                           <button type="button" onClick={()=>void moderateCommunity("remove_member",member.user_id)}>Remove</button><button type="button" onClick={()=>void moderateCommunity("ban_member",member.user_id)}>Ban</button>
                         </span>
                       )}
