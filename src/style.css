@@ -1418,3 +1418,17 @@ button,a{touch-action:manipulation}
   font-size:15.5px;
   line-height:1.75;
 }
+
+
+/* Internal Testagram navigation controls retain the existing card presentation. */
+.story-tile, .post-media, .post-menu, .post-title-link, .deep-search-item, .media-grid > button {
+  font: inherit; color: inherit; text-align: inherit; cursor: pointer;
+}
+.story-tile, .post-media, .deep-search-item, .media-grid > button {
+  border: 0;
+}
+.post-title-link { background: transparent; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.post-title-link:hover, .deep-search-item:hover b { color: var(--accent, #315ee8); }
+.post-media { display: block; width: 100%; padding: 0; background: transparent; }
+.media-grid > button { display: block; width: 100%; padding: 0; background: transparent; }
+.post-detail-source-label { margin-left: auto; color: var(--muted, #687386); font-size: 12px; }
