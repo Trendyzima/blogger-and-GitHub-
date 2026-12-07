@@ -55,6 +55,8 @@ class CommunityRoleTests(unittest.TestCase):
             "This member is not a contributor",
             '["owner","admin","moderator","contributor"]',
             'actor?.role==="contributor"',
+            "Only contributors of a community hosting this question can answer it",
+            "Become a community contributor or submit this discussion for moderator review",
         ):
             self.assertIn(contract, self.worker)
         self.assertIn('moderateCommunity("promote_contributor"', self.frontend)
