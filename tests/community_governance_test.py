@@ -175,6 +175,58 @@ class CommunityGovernanceTests(unittest.TestCase):
         ):
             self.assertIn(control, self.frontend)
 
+    def test_private_communities_are_discoverable_but_requests_are_not_membership(self):
+        db = self.database()
+        self.seed_users(db)
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('public','owner','Public','public','public')"
+        )
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('private','owner','Private','private','private')"
+        )
+        db.execute(
+            "INSERT INTO community_members(community_id,user_id,role) VALUES('private','owner','owner')"
+        )
+        db.execute(
+            "INSERT INTO community_join_requests(id,community_id,user_id) VALUES('request','private','outsider')"
+        )
+        query = """
+            SELECT c.id,c.privacy,
+              CASE WHEN ? IS NOT NULL AND EXISTS(
+                SELECT 1 FROM community_members m
+                WHERE m.community_id=c.id AND m.user_id=?
+              ) THEN 1 ELSE 0 END AS is_member,
+              CASE WHEN ? IS NOT NULL AND c.owner_id=? THEN 1 ELSE 0 END AS is_owner,
+              CASE WHEN ? IS NOT NULL AND EXISTS(
+                SELECT 1 FROM community_join_requests j
+                WHERE j.community_id=c.id AND j.user_id=? AND j.status='pending'
+              ) THEN 1 ELSE 0 END AS is_requested
+            FROM communities c
+            WHERE c.status='active'
+              AND ((c.privacy='public' AND ?=0)
+                OR (c.privacy='private' AND ?=0)
+                OR (? IS NOT NULL AND (
+                  c.owner_id=? OR EXISTS(
+                    SELECT 1 FROM community_members m
+                    WHERE m.community_id=c.id AND m.user_id=?
+                  )
+                )))
+            ORDER BY c.id
+        """
+        rows = {
+            row[0]: row[1:]
+            for row in db.execute(
+                query,
+                ("outsider", "outsider", "outsider", "outsider",
+                 "outsider", "outsider", 0, 0, "outsider", "outsider", "outsider"),
+            )
+        }
+        self.assertIn("public", rows)
+        self.assertIn("private", rows)
+        self.assertEqual(rows["private"], ("private", 0, 0, 1))
+        self.assertIn("is_requested", self.worker)
+        self.assertIn("alreadyRequested", self.worker)
+
 
 if __name__ == "__main__":
     unittest.main()
