@@ -41,7 +41,7 @@ New editorial items start as `pending_review`. A human must set `status: approve
 
 ## Companion repository contract
 
-The companion repository is [`Trendyzima/actions-rank`](https://github.com/Trendyzima/actions-rank). Its version 8 machine-readable ownership contract is [`integration-contract.json`](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json), and its CI rejects duplicate runtime files while verifying the two-hour Blogger/Fediverse feed mixer, authenticated discovery API, Blogger-only media metadata with stable idempotent upserts, and their regression tests. It must not gain a separate scheduler, API, database connection, VPS deployment, or independent publishing credentials. Any runtime change belongs here and must pass this repository's CI.
+The companion repository is [`Trendyzima/actions-rank`](https://github.com/Trendyzima/actions-rank). Its version 9 machine-readable ownership contract is [`integration-contract.json`](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json), and its CI rejects duplicate runtime files while verifying the two-hour Blogger/Fediverse feed mixer, authenticated discovery API, Blogger-only media metadata with stable idempotent upserts, and their regression tests. It must not gain a separate scheduler, API, database connection, VPS deployment, or independent publishing credentials. Any runtime change belongs here and must pass this repository's CI.
 
 
 ## Fediverse protocol ownership

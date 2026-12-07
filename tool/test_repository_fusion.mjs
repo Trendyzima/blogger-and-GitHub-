@@ -39,8 +39,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: b012f5522ef964fc4fcb2146e35b8fe27a079738"));
-  assert.equal(contract.contract_version, 8);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 22322c4f1457b2a34f88eaea4c8f87d28f7d51c8"));
+  assert.equal(contract.contract_version, 9);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
@@ -54,6 +54,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
   assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
+  assert.ok(contract.required_runtime_files.includes("src/quality-polish.css"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_internal_post_navigation.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("proxyBloggerVideo"));
+  assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
@@ -184,7 +190,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 8);
+  assert.equal(contract.contract_version, 9);
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
     assert.ok(contract.required_scaling_files.includes(path), path);
   }
