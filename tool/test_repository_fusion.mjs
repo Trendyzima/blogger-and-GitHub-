@@ -40,7 +40,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
   assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f06329e6b1acea8d80c0811321eabe117abdc179"));
-  assert.equal(contract.contract_version, 7);
+  assert.equal(contract.contract_version, 8);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
@@ -150,6 +150,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
   const schema = read("worker/schema.sql");
   assert.match(schema, /CREATE TABLE IF NOT EXISTS community_role_permissions/);
   assert.match(schema, /idx_community_role_permissions_role/);
+  assert.match(schema, /idx_community_role_permissions_role/);
   const worker = read("worker/index.ts");
   for (const required of [
     "async function hasCommunityPermission",
@@ -188,7 +189,7 @@ test("communities enforce private access and provide owner governance and Quora-
   const schema = read("worker/schema.sql");
   for (const table of [
     "community_join_requests", "community_bans", "community_post_states",
-    "community_audit_log", "community_question_links", "community_settings"
+    "community_audit_log", "community_question_links", "community_settings", "community_role_permissions"
   ]) assert.match(schema, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
 
   const worker = read("worker/index.ts");
