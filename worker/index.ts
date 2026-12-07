@@ -962,7 +962,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(!report)return json({error:"Community reply report not found"},404);
   const writes=await e.DB.batch([
    e.DB.prepare("UPDATE reports SET status=? WHERE id=? AND status='open'").bind(status,reportId),
-   e.DB.prepare("INSERT INTO report_reviews(report_id,moderator_id,status,notes) VALUES(?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET moderator_id=excluded.moderator_id,status=excluded.status,notes=excluded.notes,reviewed_at=CURRENT_TIMESTAMP").bind(reportId,me.id,status,notes||null)
+   e.DB.prepare("INSERT INTO report_reviews(report_id,moderator_id,status,notes) SELECT ?,?,?,? WHERE changes()=1 ON CONFLICT(report_id) DO UPDATE SET moderator_id=excluded.moderator_id,status=excluded.status,notes=excluded.notes,reviewed_at=CURRENT_TIMESTAMP").bind(reportId,me.id,status,notes||null)
   ]);
   if(Number(writes[0]?.meta?.changes||0)===1){
    if(status==="resolved")await e.DB.prepare("UPDATE community_discussion_replies SET status='hidden',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(report.target_key).run();
@@ -1002,11 +1002,12 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(!appealId||!["upheld","overturned"].includes(status))return json({error:"Appeal and valid decision required"},400);
   const appeal=await e.DB.prepare("SELECT id,user_id,status FROM community_appeals WHERE id=? AND community_id=?").bind(appealId,id).first<any>();
   if(!appeal)return json({error:"Appeal not found"},404);if(appeal.status!=="pending")return json({error:"Appeal already decided"},409);
-  await e.DB.batch([
+  const writes=await e.DB.batch([
    e.DB.prepare("UPDATE community_appeals SET status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(status,me.id,note,appealId),
-   ...(status==="overturned"?[e.DB.prepare("DELETE FROM community_bans WHERE community_id=? AND user_id=?").bind(id,appeal.user_id)]:[]),
-   e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,?,?,?)").bind(rnd(16),id,me.id,"appeal_"+status,appeal.user_id,JSON.stringify({appealId,note}))
+   e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) SELECT ?,?,?,('appeal_'||?),?,? WHERE changes()=1").bind(rnd(16),id,me.id,status,appeal.user_id,JSON.stringify({appealId,note})),
+   ...(status==="overturned"?[e.DB.prepare("DELETE FROM community_bans WHERE community_id=? AND user_id=? AND changes()=1 AND EXISTS(SELECT 1 FROM community_appeals WHERE id=? AND status='overturned')").bind(id,appeal.user_id,appealId)]:[])
   ]);
+  if(Number(writes[0]?.meta?.changes||0)!==1)return json({error:"This appeal has already been decided"},409);
   return json({reviewed:true,status});
  }
  if(p==="/api/communities/discovery"&&r.method==="GET"){
