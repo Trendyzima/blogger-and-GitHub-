@@ -715,7 +715,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
-  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  if(!c||!(await hasCommunityPermission(e,id,me.id,"review_submissions")))return json({error:"Submission review permission required"},403);
   const rows=await e.DB.prepare("SELECT s.id,s.content_type,s.title,s.body,s.topics,s.created_at,s.user_id,u.display_name,u.avatar_url FROM community_submissions s JOIN users u ON u.id=s.user_id WHERE s.community_id=? AND s.status='pending' ORDER BY s.created_at ASC LIMIT 100").bind(id).all();
   return json({submissions:rows.results||[]});
  }
@@ -873,7 +873,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const req=await e.DB.prepare("SELECT j.id,j.community_id,j.user_id,j.status,c.owner_id FROM community_join_requests j JOIN communities c ON c.id=j.community_id WHERE j.id=? AND c.status='active'").bind(b.requestId).first<any>();
   if(!req)return json({error:"Join request not found"},404);
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(req.community_id,me.id).first<any>();
-  if(req.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||""))return json({error:"Moderator access required"},403);
+  if(!(await hasCommunityPermission(e,req.community_id,me.id,"manage_members")))return json({error:"Community member-management permission required"},403);
   if(req.status!=="pending")return json({error:"This request has already been reviewed"},409);
   if(b.action==="approve"){
    const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(req.community_id,req.user_id).first();
@@ -1077,7 +1077,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
-  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Community moderator access required"},403);
+  if(!c||!(await hasCommunityPermission(e,id,me.id,"view_analytics")))return json({error:"Community analytics permission required"},403);
   const stats=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM community_members WHERE community_id=?) AS members,(SELECT COUNT(*) FROM community_members WHERE community_id=? AND created_at>=datetime('now','-7 days')) AS new_members_7d,(SELECT COUNT(*) FROM community_posts p JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=? AND ps.status='visible' AND p.created_at>=datetime('now','-7 days')) AS posts_7d,(SELECT COUNT(*) FROM community_question_links l JOIN questions q ON q.id=l.question_id WHERE l.community_id=? AND q.created_at>=datetime('now','-7 days')) AS questions_7d,(SELECT COUNT(*) FROM community_submissions WHERE community_id=? AND status='pending') AS pending_submissions,(SELECT COUNT(*) FROM reports r JOIN community_discussion_replies reply ON reply.id=r.target_key JOIN community_posts p ON p.id=reply.post_id WHERE p.community_id=? AND r.target_type='community_reply' AND r.status='open') AS open_reports,(SELECT COUNT(*) FROM community_appeals WHERE community_id=? AND status='pending') AS pending_appeals,(SELECT COUNT(*) FROM community_bans WHERE community_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)) AS active_bans").bind(id,id,id,id,id,id,id,id).first<any>();
   return json({analytics:stats||{}});
  }
