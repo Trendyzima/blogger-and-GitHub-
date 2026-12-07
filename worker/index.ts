@@ -864,6 +864,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(community.privacy==="private"&&!member)return json({error:"Membership required"},403);
   if(r.method==="PUT"&&!member)return json({error:"Join this community before editing your expertise"},403);
   if(r.method==="PUT"){
+   if(!me)return json({error:"Sign in required"},401);
    const b=await r.json() as {expertise?:string;credentials?:string};
    const expertise=String(b.expertise||"").trim(),credentials=String(b.credentials||"").trim();
    if(expertise.length>500||credentials.length>1000)return json({error:"Expertise is limited to 500 characters and credentials to 1,000"},400);
