@@ -1,0 +1,156 @@
+/* Testagram social experience — X-inspired information density and conversation-first presentation.
+   Original Testagram branding, controls and backend contracts remain authoritative. */
+:root {
+  --tg-blue:#1d9bf0;
+  --tg-blue-hover:#1686d9;
+  --tg-ink:#0f1419;
+  --tg-muted:#536471;
+  --tg-line:#eff3f4;
+  --tg-canvas:#f7f9fa;
+  --tg-surface:#fff;
+}
+html,body,#root{min-height:100%;background:var(--tg-canvas)}
+body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.app-shell{min-height:100vh;background:var(--tg-canvas);color:var(--tg-ink)}
+.app-shell button,.app-shell a{ -webkit-tap-highlight-color:transparent }
+.app-shell .topbar{
+  height:64px;padding-inline:max(calc((100vw - 1320px)/2),24px);gap:22px;
+  background:rgba(255,255,255,.94);backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid var(--tg-line);box-shadow:none
+}
+.app-shell .brand{color:var(--tg-ink);font-size:22px;min-width:190px}
+.app-shell .brand-symbol{background:var(--tg-blue);box-shadow:none}
+.app-shell .searchbox{max-width:380px;height:42px;border:1px solid transparent;border-radius:999px;background:#eff3f4;color:var(--tg-muted)}
+.app-shell .searchbox:focus-within{background:#fff;border-color:var(--tg-blue);box-shadow:0 0 0 1px var(--tg-blue)}
+.app-shell .searchbox input{font-size:14px;color:var(--tg-ink)}
+.app-shell .topnav{gap:18px}
+.app-shell .topnav a{color:var(--tg-muted);font-size:13px;font-weight:650}
+.app-shell .topnav a:hover,.app-shell .topnav a.active{color:var(--tg-blue)}
+.app-shell .create-top{border-radius:999px;background:var(--tg-blue);box-shadow:none;font-size:13px;padding:10px 17px}
+.app-shell .create-top:hover,.app-shell .hero-cta:hover{background:var(--tg-blue-hover)}
+.app-shell .page-grid{
+  max-width:1320px;margin:0 auto;padding:0 24px;gap:24px;
+  grid-template-columns:240px minmax(0,620px) 300px;align-items:start
+}
+.app-shell .left-rail,.app-shell .right-rail{top:80px}
+.app-shell .main-feed{min-width:0;background:#fff;border-left:1px solid var(--tg-line);border-right:1px solid var(--tg-line);min-height:calc(100vh - 64px)}
+.app-shell .community-card,.app-shell .side-panel,.app-shell .stories-panel,
+.app-shell .composer,.app-shell .post-card{
+  background:#fff;border:0;border-radius:0;box-shadow:none
+}
+.app-shell .rail-menu{padding:10px 0}
+.app-shell .rail-menu a,.app-shell .rail-menu button{border-radius:999px;color:var(--tg-ink);font-size:15px;font-weight:650}
+.app-shell .rail-menu a:hover,.app-shell .rail-menu button:hover{background:#eff3f4}
+.app-shell .rail-promo,.app-shell .community-card,.app-shell .side-panel{
+  border:1px solid var(--tg-line);border-radius:16px;background:#fff
+}
+.app-shell .hero-panel{min-height:190px;margin:14px;border-radius:18px;box-shadow:none}
+.app-shell .hero-panel h1{font-size:clamp(24px,3vw,30px)}
+.app-shell .feed-toolbar{padding:16px 16px 10px;margin:0;border-bottom:1px solid var(--tg-line)}
+.app-shell .feed-toolbar h2{color:var(--tg-ink);font-size:21px;letter-spacing:-.4px}
+.app-shell .feed-controls{position:sticky;top:64px;z-index:8;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-bottom:1px solid var(--tg-line)}
+.app-shell .feed-tabs{display:flex;gap:0;justify-content:stretch;flex:1}
+.app-shell .feed-tabs button{flex:1;min-height:54px;padding:12px 8px;color:var(--tg-muted);font-size:13px;font-weight:700;border-bottom:3px solid transparent}
+.app-shell .feed-tabs button.selected{color:var(--tg-ink);border-color:var(--tg-blue)}
+.app-shell .feed-tabs small{background:#eff3f4;color:var(--tg-muted);font-size:10px}
+.app-shell .feed-live{padding-inline:12px;color:var(--tg-muted);font-size:11px}
+.app-shell .topic-chips{padding:12px 14px;border-bottom:1px solid var(--tg-line)}
+.app-shell .topic-chips button{background:#fff;border-color:#cfd9de;color:#33434d;font-size:12px;padding:7px 13px}
+.app-shell .topic-chips button.selected{background:#e8f5fd;border-color:#9bd7f7;color:#0878b9}
+.app-shell .stories-panel{padding:12px 14px;border-bottom:1px solid var(--tg-line)}
+.app-shell .composer{padding:16px;border-bottom:1px solid var(--tg-line);gap:12px}
+.app-shell .composer-avatar{width:46px;height:46px}
+.app-shell .composer-main{min-width:0}
+.app-shell .composer-main b{font-size:15px;color:var(--tg-ink)}
+.app-shell .composer-main span{font-size:12px;color:var(--tg-muted)}
+.app-shell .composer-button{border-radius:999px;background:var(--tg-blue);font-size:12px;padding:9px 16px}
+.app-shell .posts-list{display:grid;gap:0}
+.app-shell .post-card{
+  padding:16px;border-bottom:1px solid var(--tg-line);border-radius:0;
+  transition:background .14s ease
+}
+.app-shell .post-card:hover{background:#fcfdfe}
+.app-shell .post-card .post-top{gap:11px;align-items:flex-start}
+.app-shell .post-card .post-avatar-button,.app-shell .post-card .post-avatar{width:44px;height:44px;flex:0 0 44px}
+.app-shell .post-card .post-byline{gap:2px;padding-top:2px}
+.app-shell .post-card .post-byline>b,.app-shell .post-card .post-byline .author-profile-link{
+  color:var(--tg-ink);font-size:14px;font-weight:750
+}
+.app-shell .post-card .post-byline small{font-size:12px;color:var(--tg-muted);line-height:1.4}
+.app-shell .post-card .post-menu{color:var(--tg-muted);font-size:18px}
+.app-shell .post-card h3{margin:8px 0 6px;color:var(--tg-ink);font-size:18px;line-height:1.35;letter-spacing:-.2px}
+.app-shell .post-card h3 a{color:inherit}
+.app-shell .post-card .post-copy{margin:7px 0 12px;color:#17232b;font-size:15px;line-height:1.58;max-width:68ch}
+.app-shell .post-card .post-media,.app-shell .post-card .post-video{
+  display:block;width:100%;margin:12px 0 10px;overflow:hidden;
+  border:1px solid var(--tg-line);border-radius:16px;background:#f7f9fa
+}
+.app-shell .post-card .post-media{aspect-ratio:auto;max-height:none}
+.app-shell .post-card .post-media img{
+  display:block;width:100%;height:auto;max-height:640px;object-fit:contain;
+  object-position:center;background:#f7f9fa
+}
+.app-shell .post-card .post-video video{display:block;width:100%;max-height:640px;object-fit:contain;background:#0f1419}
+.app-shell .post-card .media-open{opacity:1;transform:none;background:rgba(15,20,25,.78);font-size:11px}
+.app-shell .post-card .post-tags{gap:7px;margin:10px 0}
+.app-shell .post-card .post-tags button{background:#e8f5fd;border:0;color:#0878b9;font-size:12px}
+.app-shell .post-card .post-actions{
+  display:flex;align-items:center;justify-content:space-between;gap:3px;
+  padding-top:8px;margin-top:8px;border-top:0;flex-wrap:nowrap
+}
+.app-shell .post-card .post-actions button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:0;min-height:38px;padding:7px 9px;border-radius:999px;
+  color:var(--tg-muted);font-size:12px;font-weight:600
+}
+.app-shell .post-card .post-actions button:hover{background:#e8f5fd;color:var(--tg-blue)}
+.app-shell .post-card .post-actions button.like-action:hover,
+.app-shell .post-card .post-actions button.like-action.action-on{color:#e0245e;background:#fce8ef}
+.app-shell .post-card .post-actions button.action-on{color:var(--tg-blue);background:#e8f5fd}
+.app-shell .right-rail .side-panel{padding:16px;border-radius:16px}
+.app-shell .right-rail .panel-heading b,.app-shell .right-rail .status-panel>b{font-size:16px;color:var(--tg-ink)}
+.app-shell .right-rail .trend-row{padding:12px 0;border-color:var(--tg-line)}
+.app-shell .right-rail .trend-row b{font-size:13px;color:var(--tg-ink)}
+.app-shell .right-rail .trend-row small{font-size:11px;color:var(--tg-muted)}
+.app-shell .right-rail .about-panel{background:#f7f9fa;border:1px solid var(--tg-line)}
+.app-shell .empty-state{border:1px solid var(--tg-line);border-radius:16px;background:#fff;color:var(--tg-muted);font-size:14px}
+.app-shell :where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--tg-blue);outline-offset:3px}
+@media(max-width:1190px){
+ .app-shell .page-grid{grid-template-columns:210px minmax(0,690px);max-width:980px;gap:18px}
+}
+@media(max-width:720px){
+ body{background:#fff}
+ .app-shell .topbar{height:58px;padding:0 12px;gap:10px}
+ .app-shell .brand{font-size:19px;min-width:0}
+ .app-shell .brand-symbol{width:32px;height:32px}
+ .app-shell .searchbox{height:36px;min-width:0}
+ .app-shell .searchbox input{font-size:12px}
+ .app-shell .page-grid{display:block;max-width:620px;padding:0;margin:0 auto}
+ .app-shell .main-feed{min-height:calc(100vh - 58px);border:0}
+ .app-shell .left-rail,.app-shell .right-rail{display:none}
+ .app-shell .hero-panel{margin:10px 12px;min-height:170px;padding:18px;border-radius:15px}
+ .app-shell .feed-toolbar{padding:14px 14px 8px}
+ .app-shell .feed-toolbar h2{font-size:19px}
+ .app-shell .feed-controls{top:58px}
+ .app-shell .feed-tabs button{min-height:50px;font-size:12px;padding-inline:4px}
+ .app-shell .feed-live{display:none}
+ .app-shell .stories-panel{padding:10px 12px}
+ .app-shell .composer{padding:13px 12px;gap:10px}
+ .app-shell .composer-avatar{width:40px;height:40px}
+ .app-shell .post-card{padding:14px 12px}
+ .app-shell .post-card .post-copy{font-size:15px;line-height:1.55}
+ .app-shell .post-card h3{font-size:17px}
+ .app-shell .post-card .post-media,.app-shell .post-card .post-video{border-radius:13px}
+ .app-shell .post-card .post-actions{display:flex;justify-content:space-between;gap:0}
+ .app-shell .post-card .post-actions button{min-height:40px;padding:6px 5px;font-size:11px;gap:4px}
+ .app-shell .post-card .post-actions button span{white-space:nowrap}
+ .app-shell .mobile-nav{height:60px;background:rgba(255,255,255,.96);backdrop-filter:blur(16px);border-top:1px solid var(--tg-line)}
+}
+@media(max-width:390px){
+ .app-shell .post-card .post-actions button{font-size:10px;padding-inline:3px}
+ .app-shell .post-card .post-actions button span{font-size:10px}
+ .app-shell .post-card .post-byline>b,.app-shell .post-card .post-byline .author-profile-link{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .post-card{transition:none}
+}
