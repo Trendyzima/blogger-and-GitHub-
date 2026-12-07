@@ -777,8 +777,8 @@ CREATE TABLE IF NOT EXISTS community_submissions(
  reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
  reviewed_at TEXT,
  review_note TEXT NOT NULL DEFAULT '',
- published_post_id TEXT REFERENCES community_posts(id) ON DELETE SET NULL,
- published_question_id TEXT REFERENCES questions(id) ON DELETE SET NULL,
+ published_post_id TEXT,
+ published_question_id TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_community_submissions_queue ON community_submissions(community_id,status,created_at ASC);
