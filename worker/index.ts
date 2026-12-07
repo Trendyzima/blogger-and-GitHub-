@@ -863,8 +863,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(post.privacy==="private"&&!member)return json({error:"Membership required"},403);
   const rows=await e.DB.prepare("SELECT r.id,r.post_id,r.parent_reply_id,r.depth,r.body,r.created_at,r.user_id,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM community_discussion_reactions x WHERE x.reply_id=r.id) AS reactions,(SELECT reaction FROM community_discussion_reactions x WHERE x.reply_id=r.id AND x.user_id=?) AS my_reaction FROM community_discussion_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? AND r.status='visible' ORDER BY r.created_at ASC,r.id ASC LIMIT 100").bind(me?.id||"",postId).all();
   const subscription=me?await e.DB.prepare("SELECT 1 FROM community_discussion_subscriptions WHERE post_id=? AND user_id=?").bind(postId,me.id).first():null;
-  const postReactions=await e.DB.prepare("SELECT reaction,COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL GROUP BY reaction").bind(postId).all();
-  return json({replies:rows.results||[],subscribed:!!subscription,postReactions:postReactions.results||[]});
+  const postReactions=await e.DB.prepare("SELECT reaction,COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL GROUP BY reaction").bind(postId).all();const myPostReaction=me?await e.DB.prepare("SELECT reaction FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL AND user_id=?").bind(postId,me.id).first<{reaction:string}>():null;
+  return json({replies:rows.results||[],subscribed:!!subscription,postReactions:postReactions.results||[],myPostReaction:myPostReaction?.reaction||null});
  }
  if(p==="/api/communities/discussion/replies"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
