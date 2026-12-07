@@ -7,6 +7,7 @@ SCHEMA = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
 WORKER = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
 FRONTEND = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
 STYLE = (ROOT / "src" / "style.css").read_text(encoding="utf-8")
+FEDERATION = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
 
 
 class CommunityKnowledgeNetworkTests(unittest.TestCase):
@@ -45,7 +46,11 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/answers"&&r.method==="PUT")', WORKER)
         self.assertIn("Only the answer author can edit this answer", WORKER)
         self.assertIn("expectedUpdatedAt", WORKER)
+        self.assertIn("NOT EXISTS(SELECT 1 FROM answer_revisions WHERE answer_id=a.id)", WORKER)
+        self.assertIn("SELECT ?,a.id,1,a.body,?", WORKER)
         self.assertIn("answer_revisions", WORKER)
+        self.assertIn("RichAnswer", FRONTEND)
+        self.assertIn("Write with headings", FRONTEND)
         self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
 
     def test_featured_and_related_question_routes_are_present(self):
@@ -61,9 +66,17 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("community_member_expertise", WORKER)
         self.assertIn('"appeal_"+status', WORKER)
         self.assertIn("Only a currently banned member can appeal", WORKER)
-        self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
+        self.assertIn("ORDER BY reputation DESC", WORKER)
         self.assertIn("communityContributors", FRONTEND)
         self.assertIn("Save expertise profile", FRONTEND)
+        self.assertIn("/api/communities/contributions?communityId=", FRONTEND)
+        self.assertIn("View contribution history", FRONTEND)
+        self.assertIn("Community health", FRONTEND)
+        self.assertIn("last 7 days", FRONTEND)
+        self.assertIn("reputation DESC", WORKER)
+        self.assertIn('if(p==="/api/communities/analytics"&&r.method==="GET")', WORKER)
+        self.assertIn('if(p==="/api/communities/contributions"&&r.method==="GET")', WORKER)
+        self.assertIn("/api/communities/analytics", FRONTEND)
         self.assertIn("Submit appeal", FRONTEND)
         self.assertIn("Overturn ban", FRONTEND)
         self.assertIn("Reply reports", FRONTEND)
@@ -77,7 +90,8 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/communities/discovery"&&r.method==="GET")', WORKER)
         self.assertIn("pc.privacy='private'", WORKER)
         self.assertIn("pm.user_id=?", WORKER)
-        self.assertIn("c.privacy='public' ORDER BY members DESC", WORKER)
+        self.assertIn("c.privacy='public' AND NOT EXISTS", WORKER)
+        self.assertIn("ORDER BY CASE WHEN EXISTS(SELECT 1 FROM followed_topics", WORKER)
         self.assertIn("c.privacy='public' AND", WORKER)
 
     def test_community_reply_reporting_and_moderation_are_connected(self):
@@ -91,11 +105,97 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("community_discussion_replies SET status='hidden'", WORKER)
         self.assertIn("idx_community_discussion_replies_post", SCHEMA)
 
+    def test_private_community_content_is_not_exported_to_federation(self):
+        outbox = FEDERATION[FEDERATION.index('const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects'):]
+        self.assertIn("federation_local_objects", outbox)
+        self.assertIn("federation_local_replies", outbox)
+        self.assertNotIn("community_posts", FEDERATION)
+        self.assertIn("o.visibility='public'", FEDERATION)
+        self.assertIn("profile.is_private", FEDERATION)
+
     def test_existing_private_question_guards_remain_in_place(self):
         self.assertIn("communityQuestionVisibleTo(e,b.questionId", WORKER)
         self.assertIn("Membership required to view this community question", WORKER)
         self.assertIn("community_question_links l JOIN communities c ON c.id=l.community_id", WORKER)
 
+
+
+    @staticmethod
+    def _extract_sql(source, route_marker, statement_marker):
+        route_start = source.index(route_marker)
+        statement_start = source.index(statement_marker, route_start)
+        query_start = source.index('prepare("', statement_start) + len('prepare("')
+        query_end = source.index('").bind', query_start)
+        return source[query_start:query_end].replace("\\\\", "\\")
+
+    def test_live_discovery_sql_hides_private_questions_and_personalizes_public_communities(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        db.executemany(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            [("owner","sub-owner","owner@test.invalid",1,"Owner"),
+             ("viewer","sub-viewer","viewer@test.invalid",1,"Viewer"),
+             ("member","sub-member","member@test.invalid",1,"Member")]
+        )
+        db.executemany(
+            "INSERT INTO communities(id,owner_id,name,slug,topic,privacy) VALUES(?,?,?,?,?,?)",
+            [("public","owner","Public","public","General","public"),
+             ("private","owner","Private","private","Science","private"),
+             ("joined","owner","Joined","joined","Science","public"),
+             ("recommended","owner","Recommended","recommended","Science","public")]
+        )
+        db.execute("INSERT INTO community_members(community_id,user_id,role) VALUES('private','member','member')")
+        db.execute("INSERT INTO community_members(community_id,user_id,role) VALUES('joined','viewer','member')")
+        db.executemany(
+            "INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)",
+            [("q-public","owner","Public question","Public body","general"),
+             ("q-private","owner","Private question","Private body","science"),
+             ("q-mixed","owner","Mixed question","Mixed body","science")]
+        )
+        db.executemany(
+            "INSERT INTO community_question_links(community_id,question_id) VALUES(?,?)",
+            [("public","q-public"),("private","q-private"),("private","q-mixed"),("public","q-mixed")]
+        )
+        db.execute("INSERT INTO followed_topics(user_id,topic_key,topic_name) VALUES('viewer','science','Science')")
+        question_sql = self._extract_sql(
+            WORKER,
+            'if(p==="/api/communities/discovery"&&r.method==="GET")',
+            "const questions=await e.DB.prepare("
+        )
+        outsider = {row[0] for row in db.execute(question_sql, ("","%","%","viewer","viewer")).fetchall()}
+        self.assertEqual(outsider, {"q-public"})
+        member = {row[0] for row in db.execute(question_sql, ("","%","%","member","member")).fetchall()}
+        self.assertEqual(member, {"q-public","q-private","q-mixed"})
+
+        community_sql = self._extract_sql(
+            WORKER,
+            'if(p==="/api/communities/discovery"&&r.method==="GET")',
+            "const communities=await e.DB.prepare("
+        )
+        recommendations = [row[0] for row in db.execute(community_sql, ("viewer","viewer")).fetchall()]
+        self.assertIn("recommended", recommendations)
+        self.assertNotIn("private", recommendations)
+        self.assertNotIn("joined", recommendations)
+        self.assertEqual(recommendations[0], "recommended")
+
+    def test_live_federation_outbox_query_never_serializes_private_community_posts(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('u1','sub-u1','u1@test.invalid',1,'User One')")
+        db.execute("INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('private-c','u1','Private','private-c','private')")
+        db.execute("INSERT INTO community_posts(id,community_id,user_id,body) VALUES('private-post','private-c','u1','Confidential community text')")
+        db.execute("INSERT INTO community_post_states(post_id,status) VALUES('private-post','visible')")
+        db.execute("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES(?,?,?,?,?,?,?)", ("obj1","u1","blog-post-1","Public blog post","https://example.test/post","2026-12-07T00:00:00Z",'{"type":"Create","id":"obj1"}'))
+        db.execute("INSERT INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)", ("reply1","reply-object1","u1","blog-post-1",'{"type":"Create","id":"reply-object1"}'))
+
+        query = self._extract_sql(FEDERATION, 'const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects', 'const rows = await env.DB.prepare(')
+        rows = db.execute(query, ("u1","u1")).fetchall()
+        serialized = " ".join(row[0] for row in rows)
+        self.assertEqual(len(rows), 2)
+        self.assertNotIn("Confidential community text", serialized)
+        self.assertIn("obj1", serialized)
+        self.assertIn("profile.is_private", FEDERATION)
+        self.assertIn("o.visibility='public'", FEDERATION)
 
 if __name__ == "__main__":
     unittest.main()
