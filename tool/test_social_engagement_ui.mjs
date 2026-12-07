@@ -38,7 +38,7 @@ test("feed controls expose accessible state and descriptive labels", () => {
   assert.match(app, /aria-pressed=\{!!reactionState\[p\.url\]\?\.liked\}/);
   assert.match(app, /aria-pressed=\{!!repostState\[p\.url\]\?\.reposted\}/);
   assert.match(app, /aria-pressed=\{isSaved\}/);
-  assert.match(app, /aria-label=\{\(isSaved\?"Remove bookmark":"Bookmark"\)\+p\.title\}/);
+  assert.match(app, /aria-label=\{\(isSaved\?"Remove bookmark":"Bookmark"\)\+" "\+p\.title\}/);
 });
 
 test("media and cards use responsive framing, touch-sized actions and reduced-motion support", () => {
