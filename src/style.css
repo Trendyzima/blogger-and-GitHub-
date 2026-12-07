@@ -1041,3 +1041,175 @@ p,.post-copy,.member-bio,.member-profile-page .member-post-list article p,
 .community-member-actions button:last-child{border-color:var(--danger,var(--line))}
 .community-member-directory .community-member-row>span:nth-child(2){display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:680px){.community-discovery-controls{grid-template-columns:1fr}.community-discovery-controls .privacy-toggle{padding-left:8px}}
+
+
+/* Testagram readable UI system — accessibility and knowledge-first reading */
+:root{
+  font-family:'Atkinson Hyperlegible',system-ui,sans-serif;
+  font-size:16px;
+  line-height:1.6;
+  --muted:#596579;
+  --line:#e2e7f0;
+}
+html{font-size:16px;text-size-adjust:100%;-webkit-text-size-adjust:100%}
+body,button,input,textarea,select{font-family:'Atkinson Hyperlegible',system-ui,sans-serif}
+button,input,textarea,select{font-size:16px}
+h1,h2,h3,h4,h5,h6,.brand,.rail-promo>b,.hero-panel h1,.feed-toolbar h2,.post-card h3,.drawer-bottom b,.about-panel>b{
+  font-family:Inter,'Atkinson Hyperlegible',system-ui,sans-serif;
+  line-height:1.3;
+  letter-spacing:-.025em;
+}
+.topbar{gap:22px}
+.searchbox input{font-size:15px}
+.topnav button{font-size:22px}
+.topnav button span{font-size:14px}
+.create-top{font-size:14px}
+.rail-menu button,.rail-menu a{font-size:22px}
+.rail-menu span{font-size:14px}
+.rail-promo>b{font-size:19px}
+.rail-promo p{font-size:14px;line-height:1.65}
+.rail-promo>span,.rail-promo a{font-size:12px}
+.hero-kicker,.eyebrow{font-size:12px}
+.hero-panel h1{font-size:34px;line-height:1.2}
+.hero-panel p{font-size:15px;line-height:1.65}
+.hero-cta{font-size:14px;padding:12px 16px}
+.feed-toolbar h2{font-size:23px}
+.refresh-btn{font-size:13px;padding:10px 14px}
+.stories-heading b,.composer-main b{font-size:14px}
+.stories-heading span,.composer-main span{font-size:12px}
+.story-tile b{font-size:12px;line-height:1.35}
+.story-tile small{font-size:11px}
+.composer-button{font-size:14px;padding:11px 15px}
+.feed-tabs button{font-size:14px;padding:14px 5px}
+.feed-tabs small{font-size:11px}
+.feed-live{font-size:12px}
+.topic-chips button{font-size:13px;padding:8px 13px}
+.post-card{padding:20px}
+.post-byline>b{font-size:14px}
+.post-byline small{font-size:12px}
+.post-card h3{font-size:19px;line-height:1.4}
+.post-copy{font-size:16px;line-height:1.75;color:#46536a}
+.post-tags button{font-size:12px;padding:6px 10px}
+.post-actions a,.post-actions button{font-size:13px}
+.media-open{font-size:12px}
+.integrity-note{font-size:12px;line-height:1.7}
+.side-panel{padding:19px}
+.panel-heading b,.status-panel>b{font-size:15px}
+.panel-subtitle{font-size:12px;line-height:1.5}
+.trend-row b{font-size:13px}
+.trend-row small{font-size:12px}
+.trend-number{font-size:14px}
+.panel-empty{font-size:13px}
+.about-panel>b{font-size:17px}
+.about-panel p{font-size:14px;line-height:1.7}
+.about-panel a{font-size:13px}
+.status-panel span,.status-panel strong{font-size:12px}
+.right-footer,.rail-footer{font-size:11px;line-height:1.8}
+.drawer-section-label{font-size:11px}
+.drawer-link{font-size:22px}
+.drawer-link span{font-size:14px}
+.drawer-link small{font-size:12px}
+.drawer-bottom b{font-size:17px}
+.drawer-bottom p{font-size:13px;line-height:1.65}
+.drawer-bottom a{font-size:13px}
+.community-card>b{font-size:15px}
+.community-card>small{font-size:12px}
+.community-stats{font-size:12px}
+.community-stats b{font-size:15px}
+.community-page-card small,.notification-row small{font-size:12px}
+.community-page-card p{font-size:14px;line-height:1.65}
+.community-page-card>button,.comment-compose button{font-size:14px;min-height:42px}
+.community-card-main>span:last-child{font-size:13px}
+.community-card small,.question-list-item small,.answer-card small{font-size:12px}
+.community-card p{font-size:14px;line-height:1.65}
+.community-join{font-size:14px;min-height:42px}
+.community-discussion h3{font-size:19px}
+.community-post small{font-size:12px}
+.community-post p{font-size:15px;line-height:1.7}
+.question-search input{font-size:16px;min-height:46px}
+.question-list-item>b{font-size:17px;line-height:1.4}
+.question-list-item p{font-size:14px;line-height:1.65}
+.question-detail h2{font-size:25px;line-height:1.3}
+.question-detail>p,.question-detail p,.answer-card p{font-size:16px;line-height:1.75;color:#46536a}
+.question-detail>small{font-size:12px}
+.answer-votes button{font-size:14px;min-width:38px;min-height:38px}
+.answer-card>div:last-child{font-size:13px}
+.question-follow-button,.accept-answer-button{font-size:13px;min-height:40px}
+.answer-discussion> b{font-size:15px}
+.answer-comment>span,.answer-comment p{font-size:14px;line-height:1.6}
+.answer-comment>span small{font-size:12px}
+.answer-comment>button{font-size:13px;min-height:36px}
+.answer-discussion form input{font-size:16px;min-height:44px}
+.answer-discussion form button{font-size:14px;min-height:42px}
+.community-intro h2{font-size:25px;line-height:1.25}
+.community-intro p{font-size:16px;line-height:1.7}
+.community-benefits{font-size:14px;line-height:1.65}
+.community-create-form h3,.community-manage-form h3{font-size:19px}
+.community-create-form>p{font-size:14px;line-height:1.65}
+.community-create-form label,.community-manage-form label{font-size:14px}
+.community-create-form input,.community-create-form textarea,.community-create-form select,.community-manage-form input,.community-manage-form textarea,.community-manage-form select{font-size:16px;min-height:46px}
+.community-create-form textarea,.community-manage-form textarea{line-height:1.65}
+.community-create-form>button,.community-manage-form>button{font-size:14px;min-height:44px}
+.community-manage-form small{font-size:12px}
+.community-guidelines p{font-size:14px;line-height:1.7}
+.community-member-directory h3,.community-qa h3{font-size:19px}
+.community-member-row>span:first-child{font-size:14px}
+.community-member-row small{font-size:12px}
+.community-member-row button,.community-member-actions button{font-size:13px;min-height:38px}
+.community-discovery-controls>input{font-size:16px;min-height:46px}
+.community-discovery-controls .privacy-toggle{font-size:13px;min-height:40px}
+.community-question-sort{font-size:14px}
+.community-question-sort select{font-size:15px;min-height:44px}
+.empty-state{font-size:14px;line-height:1.65}
+.empty-state p{font-size:14px;line-height:1.7}
+.empty-state button{font-size:14px;min-height:42px}
+.notice{font-size:13px;line-height:1.6}
+:where(.post-copy,.question-detail p,.answer-card p,.community-intro p,.community-post p,.community-guidelines p,.about-panel p){overflow-wrap:anywhere;word-break:normal}
+:where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:3px solid #2457e8;outline-offset:3px}
+button,a{touch-action:manipulation}
+@media(max-width:720px){
+  :root{font-size:16px;line-height:1.6}
+  .topbar{gap:8px}
+  .brand{font-size:18px}
+  .searchbox input{font-size:14px}
+  .create-top{font-size:12px}
+  .hero-panel{padding:23px 20px}
+  .hero-panel h1{font-size:28px}
+  .hero-panel p{font-size:14px;line-height:1.65}
+  .hero-kicker{font-size:11px}
+  .feed-toolbar h2{font-size:21px}
+  .refresh-btn{font-size:12px}
+  .stories-heading b{font-size:13px}
+  .stories-heading span{font-size:11px}
+  .story-tile{min-width:88px;max-width:88px;height:120px}
+  .story-tile b{font-size:12px}
+  .story-tile small{font-size:11px}
+  .composer-main b{font-size:13px}
+  .composer-main span{font-size:11px}
+  .composer-button{font-size:12px}
+  .feed-tabs{gap:12px}
+  .feed-tabs button{font-size:13px}
+  .feed-live{font-size:11px}
+  .topic-chips button{font-size:12px}
+  .post-card{padding:16px}
+  .post-byline>b{font-size:13px}
+  .post-byline small{font-size:11px}
+  .post-card h3{font-size:18px}
+  .post-copy{font-size:16px;line-height:1.75}
+  .post-actions a,.post-actions button{font-size:12px}
+  .community-intro h2{font-size:23px}
+  .community-intro p,.question-detail>p,.question-detail p,.answer-card p{font-size:16px;line-height:1.75}
+  .question-detail h2{font-size:22px}
+  .question-list-item>b{font-size:16px}
+  .community-post p{font-size:15px}
+  .community-create-form input,.community-create-form textarea,.community-create-form select,.community-manage-form input,.community-manage-form textarea,.community-manage-form select{font-size:16px}
+  .mobile-nav button,.mobile-nav a{font-size:21px}
+  .mobile-nav small{font-size:11px}
+}
+@media(max-width:390px){
+  .hero-panel h1{font-size:26px}
+  .post-actions a,.post-actions button{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
