@@ -73,6 +73,11 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
     def test_community_reply_reporting_and_moderation_are_connected(self):
         self.assertIn('if(p==="/api/communities/discussion/report"&&r.method==="POST")', WORKER)
         self.assertIn("target_type='community_reply'", WORKER)
+        self.assertIn('if(p==="/api/communities/reports"', WORKER)
+        self.assertIn("status='open'", WORKER)
+        self.assertIn("reply_report_", WORKER)
+        self.assertIn("communityReplyReportId", FRONTEND)
+        self.assertIn("Send report", FRONTEND)
         self.assertIn("community_discussion_replies SET status='hidden'", WORKER)
         self.assertIn("idx_community_discussion_replies_post", SCHEMA)
 
