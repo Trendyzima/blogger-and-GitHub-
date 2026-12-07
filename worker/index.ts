@@ -697,6 +697,15 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const updated=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,s.guidelines,s.welcome_message,s.allow_questions,s.allow_member_posts FROM communities c LEFT JOIN community_settings s ON s.community_id=c.id WHERE c.id=?").bind(c.id).first<any>();
   return json({community:updated,updated:true});
  }
+ if(p==="/api/communities/audit"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
+  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  const rows=await e.DB.prepare("SELECT a.id,a.action,a.details_json,a.created_at,actor.display_name AS actor_name,target.display_name AS target_name,p.body AS post_body FROM community_audit_log a LEFT JOIN users actor ON actor.id=a.actor_id LEFT JOIN users target ON target.id=a.target_user_id LEFT JOIN community_posts p ON p.id=a.target_post_id WHERE a.community_id=? ORDER BY a.created_at DESC LIMIT 100").bind(id).all();
+  return json({events:rows.results||[]});
+ }
  if(p==="/api/communities/bans"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
