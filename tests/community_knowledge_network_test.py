@@ -124,7 +124,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         statement_start = source.index(statement_marker, route_start)
         query_start = source.index('prepare("', statement_start) + len('prepare("')
         query_end = source.index('").bind', query_start)
-        return source[query_start:query_end]
+        return source[query_start:query_end].replace("\\\\", "\\")
 
     def test_live_discovery_sql_hides_private_questions_and_personalizes_public_communities(self):
         db = sqlite3.connect(":memory:")
@@ -183,9 +183,9 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         db.execute("INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('private-c','u1','Private','private-c','private')")
         db.execute("INSERT INTO community_posts(id,community_id,user_id,body) VALUES('private-post','private-c','u1','Confidential community text')")
         db.execute("INSERT INTO community_post_states(post_id,status) VALUES('private-post','visible')")
-        db.execute("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES('obj1','u1','blog-post-1','Public blog post','https://example.test/post','2026-12-07T00:00:00Z','{""type"":""Create"",""id"":""obj1""}')")
-        db.execute("INSERT INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES('reply1','reply-object1','u1','blog-post-1','{""type"":""Create"",""id"":""reply-object1""}')")
-        query_start = FEDERATION.index('const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects')
+        db.execute("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES(?,?,?,?,?,?,?)", ("obj1","u1","blog-post-1","Public blog post","https://example.test/post","2026-12-07T00:00:00Z",'{"type":"Create","id":"obj1"}'))
+        db.execute("INSERT INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)", ("reply1","reply-object1","u1","blog-post-1",'{"type":"Create","id":"reply-object1"}'))
+
         query = self._extract_sql(FEDERATION, 'const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects', 'const rows = await env.DB.prepare(')
         rows = db.execute(query, ("u1","u1")).fetchall()
         serialized = " ".join(row[0] for row in rows)
