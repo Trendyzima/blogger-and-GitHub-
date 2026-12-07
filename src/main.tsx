@@ -254,7 +254,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                   {communityMembers.map(member=>(
                     <div className="community-member-row" key={member.user_id}>
                       <span><b>{member.display_name}</b><small>{member.role}</small></span>
-                      {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && member.role!=="owner" && (
+                      {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && member.role!=="owner" && (!!communities.find(c=>c.id===activeCommunity)?.is_owner || !["admin","moderator"].includes(member.role)) && (
                         <span className="community-member-actions">
                           {!!communities.find(c=>c.id===activeCommunity)?.is_owner && (
                             <>
