@@ -895,6 +895,9 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const isOwner=c.owner_id===me.id,isStaff=isOwner||["admin","moderator"].includes(actor?.role||"");
   if(!isStaff)return json({error:"Moderator access required"},403);
   const reason=String(b.reason||"").trim().slice(0,500);
+  if(["remove_member","ban_member","unban_member","promote_contributor","demote_contributor"].includes(b.action)&&!(await hasCommunityPermission(e,b.communityId,me.id,"manage_members")))return json({error:"Member-management permission required"},403);
+  if(["remove_post","restore_post"].includes(b.action)&&!(await hasCommunityPermission(e,b.communityId,me.id,"moderate_content")))return json({error:"Content moderation permission required"},403);
+  if(["pin_post","unpin_post"].includes(b.action)&&!(await hasCommunityPermission(e,b.communityId,me.id,"pin_posts")))return json({error:"Pinning permission required"},403);
   if(["remove_member","ban_member","unban_member","promote_moderator","demote_moderator","promote_admin","demote_admin","promote_contributor","demote_contributor"].includes(b.action)){
    if(!b.targetUserId)return json({error:"targetUserId required"},400);
    if(b.targetUserId===c.owner_id)return json({error:"The community owner cannot be moderated"},403);
@@ -1207,8 +1210,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(!question)return json({error:"Question not found"},404);
   const restricted=await e.DB.prepare("SELECT c.id FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(b.questionId,me.id).first();
   if(restricted)return json({error:"Membership required"},403);
-  const staff=await e.DB.prepare("SELECT 1 FROM community_question_links l JOIN community_members m ON m.community_id=l.community_id WHERE l.question_id=? AND m.user_id=? AND m.role IN ('owner','admin','moderator') LIMIT 1").bind(b.questionId,me.id).first();
-  if(question.user_id!==me.id&&!staff)return json({error:"Only the question author or community staff can feature an answer"},403);
+  const linked=await e.DB.prepare("SELECT community_id FROM community_question_links WHERE question_id=?").bind(b.questionId).all<{community_id:string}>();let staffCanFeature=false;for(const link of linked.results||[]){if(await hasCommunityPermission(e,link.community_id,me.id,"feature_answers")){staffCanFeature=true;break}}
+  if(question.user_id!==me.id&&!staffCanFeature)return json({error:"Only the question author or staff with feature-answer permission can feature an answer"},403);
   const answer=await e.DB.prepare("SELECT id FROM answers WHERE id=? AND question_id=? AND status='visible'").bind(b.answerId,b.questionId).first();
   if(!answer)return json({error:"Visible answer not found for this question"},404);
   if(r.method==="DELETE"){
