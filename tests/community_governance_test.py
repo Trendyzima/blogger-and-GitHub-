@@ -225,7 +225,7 @@ class CommunityGovernanceTests(unittest.TestCase):
             "owner",
         )
         self.assertIn('p==="/api/communities/transfer"', self.worker)
-        self.assertIn("claim.meta?.changes", self.worker)
+        self.assertIn("transfer[0]?.meta?.changes", self.worker)
         self.assertIn('"promote_admin","demote_admin"', self.worker)
         self.assertIn("Only the owner can change community staff roles", self.worker)
         self.assertIn("Transfer ownership", self.frontend)
