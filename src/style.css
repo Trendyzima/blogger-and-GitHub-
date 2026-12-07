@@ -1285,3 +1285,12 @@ button,a{touch-action:manipulation}
 .community-submission-card>b{display:block;margin:4px 0}
 .community-submission-card>p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.community-submission-form{padding:13px}}
+
+.community-discovery-feed{display:grid;gap:10px;margin:16px 0;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.community-trending-questions,.community-recommended-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.community-trending-questions button,.community-recommended-grid button,.related-question-panel button{display:grid;gap:5px;min-width:0;padding:12px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.community-trending-questions button b,.community-recommended-grid button b,.related-question-panel button b{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.community-trending-questions small,.community-recommended-grid small,.related-question-panel small{color:var(--muted);font-size:11px}
+.community-recommended-grid span{font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.related-question-panel{display:grid;gap:8px;margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+@media(max-width:600px){.community-trending-questions,.community-recommended-grid{grid-template-columns:1fr}.community-discovery-feed{padding:12px}}
