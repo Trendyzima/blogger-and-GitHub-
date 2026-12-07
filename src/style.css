@@ -1237,3 +1237,5 @@ button,a{touch-action:manipulation}
 
 .community-thread-load-more{display:block;width:100%;min-height:42px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--blue);font:700 13px Inter,system-ui,sans-serif;cursor:pointer}
 .community-thread-load-more:disabled{opacity:.6;cursor:wait}
+
+.answer-featured-label{display:inline-flex;align-items:center;margin:0 0 10px;padding:5px 10px;border-radius:999px;background:#fff4d8;color:#79530b;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.02em}
