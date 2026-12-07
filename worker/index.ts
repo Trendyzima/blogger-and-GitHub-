@@ -860,7 +860,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const me=await current(r,e),community=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   if(!community)return json({error:"Community not found"},404);
   const member=me?await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>():null;
-  if(!member)return json({error:community.privacy==="private"?"Membership required":"Join this community to view contributor expertise"},403);
+  if(community.privacy==="private"&&!member)return json({error:"Membership required"},403);
+  if(r.method==="PUT"&&!member)return json({error:"Join this community before editing your expertise"},403);
   if(r.method==="PUT"){
    const b=await r.json() as {expertise?:string;credentials?:string};
    const expertise=String(b.expertise||"").trim(),credentials=String(b.credentials||"").trim();
@@ -917,7 +918,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(post.community_id,me.id).first():null;
   if(post.privacy==="private"&&!member)return json({error:"Membership required"},403);
   const rawLimit=Number(u.searchParams.get("limit")||30),limit=Number.isFinite(rawLimit)?Math.max(1,Math.min(50,Math.floor(rawLimit))):30;
-  const cursorRaw=u.searchParams.get("cursor")||"",cursorParts=cursorRaw?cursorRaw.split("~"):[],cursorAt=cursorParts.length===2?decodeURIComponent(cursorParts[0]):"",cursorId=cursorParts.length===2?decodeURIComponent(cursorParts[1]):"";
+  const cursorRaw=u.searchParams.get("cursor")||"",cursorParts=cursorRaw?cursorRaw.split("~"):[],cursorAt=cursorParts.length===2?cursorParts[0]:"",cursorId=cursorParts.length===2?cursorParts[1]:"";
   if(cursorRaw&&(cursorParts.length!==2||cursorAt.length>40||cursorId.length>128))return json({error:"Invalid discussion cursor"},400);
   const rows=await e.DB.prepare("SELECT r.id,r.post_id,r.parent_reply_id,r.depth,r.body,r.created_at,r.user_id,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM community_discussion_reactions x WHERE x.reply_id=r.id) AS reactions,(SELECT reaction FROM community_discussion_reactions x WHERE x.reply_id=r.id AND x.user_id=?) AS my_reaction FROM community_discussion_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? AND r.status='visible' AND (?='' OR r.created_at>? OR (r.created_at=? AND r.id>?)) ORDER BY r.created_at ASC,r.id ASC LIMIT ?").bind(me?.id||"",postId,cursorAt,cursorAt,cursorAt,cursorId,limit+1).all<any>();
   const page=rows.results||[],hasMore=page.length>limit,replies=hasMore?page.slice(0,limit):page,last=replies[replies.length-1];
@@ -998,7 +999,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/answers"&&r.method==="PUT"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {answerId?:string;body?:string;expectedUpdatedAt?:string};
-  const answerId=String(b.answerId||""),body=String(b.body||"").trim();
+  const answerId=String(b.answerId||""),body=String(b.body||"").trim();if(!b.expectedUpdatedAt)return json({error:"Reload the answer before editing so the revision can be saved safely"},428);
   if(!answerId||body.length<20||body.length>12000||!generalAudienceTextAllowed(body))return json({error:"An answer and 20–12,000 permitted characters are required"},400);
   const answer=await e.DB.prepare("SELECT a.id,a.user_id,a.question_id,a.body,a.updated_at,a.status FROM answers a WHERE a.id=?").bind(answerId).first<any>();
   if(!answer||answer.status!=="visible")return json({error:"Answer not found"},404);
