@@ -10,7 +10,7 @@ The supported workflow is intentionally explicit:
 2. Upload videos with Blogger's native post editor.
 3. Register the HTTPS Blogger-hosted URL in Testagram. The registration is tied to a Blogger blog connected to and owned by the signed-in member.
 4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
-5. Image previews are fetched from Blogger through the Testagram image proxy and may be cached temporarily at the Cloudflare edge. Video delivery redirects to the original Blogger URL so browser range/streaming requests go to Blogger.
+5. Image previews are fetched from Blogger through the Testagram image proxy and may be cached temporarily at the Cloudflare edge. Video bytes remain stored on Blogger but are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never sends the viewer to a Blogger page or media URL.
 
 ## Why binary upload is not performed by the Worker
 
@@ -21,7 +21,7 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 ## Supported media today
 
 - **Images:** JPEG, PNG, GIF, WebP and AVIF. Upload in Blogger Media Manager, then register the Blogger-hosted URL. D1 stores metadata; the image bytes remain on Blogger.
-- **Videos:** MP4, WebM and Ogg metadata can be registered for Blogger-hosted URLs. Upload in Blogger's native post editor first. New Testagram video posts require a Blogger-hosted video URL; the composer registers its metadata and the media library can preview it. Video bytes remain on Blogger and playback redirects to Blogger.
+- **Videos:** MP4, WebM and Ogg metadata can be registered for Blogger-hosted URLs. Upload in Blogger's native post editor first. New Testagram video posts require a Blogger-hosted video URL; the composer registers its metadata and the media library can preview it. Video bytes remain on Blogger and playback is streamed through the Testagram Cloudflare Worker with HTTP byte-range support.
 - **Existing external video embeds:** older Blogger posts containing YouTube/Vimeo embeds may still render in the feed for compatibility, but new Testagram video publishing does not create new external embeds.
 - **Audio and arbitrary document uploads:** not supported yet. Testagram does not silently move these files to another storage provider.
 
@@ -31,7 +31,7 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 - Only HTTPS URLs on `blogger.googleusercontent.com` or `bp.blogspot.com` media hosts are accepted. Credentials and non-default ports are rejected.
 - The registration API accepts only the supported image/video MIME types and bounds URL length, metadata text, dimensions, duration and declared size.
 - Image proxy responses accept only supported image MIME types, reject redirects, and reject declared image payloads larger than 50 MB.
-- Video URLs are redirected to the already-validated Blogger origin; video bytes are not proxied into a Cloudflare object store.
+- Video URLs are restricted to HTTPS Blogger media hosts; the Worker rejects upstream redirects, forwards single byte-range requests, streams the upstream body without buffering it, and does not copy video bytes into a Cloudflare object store.
 - Metadata is scoped to the owning Testagram user and connected Blogger blog.
 
 ## Production verification — 6 December 2026
@@ -43,5 +43,5 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 ## Remaining work
 
 - Add a safe, documented audio/document workflow only if Blogger provides a supported native storage path for those formats.
-- Verify real Blogger-hosted video URLs and range playback across browsers using a connected test blog.
+- Verify real Blogger-hosted video URLs and range playback across browsers using a connected test blog; confirm 200/206/416 handling and that no response exposes a Blogger Location header.
 - Populate video duration and image dimensions automatically where browser metadata is available; these fields remain optional.

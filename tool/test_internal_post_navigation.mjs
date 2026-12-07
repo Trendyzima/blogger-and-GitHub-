@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const main = read('src/main.tsx'), detail = read('src/product-experience.tsx'), curation = read('src/curation.tsx'), federation = read('src/federation.tsx');
+test('feed story, post title, menu and media open in Testagram', () => {
+ assert.match(main,/const openPostDetail=\(post:SocialPost\)=>\{[^}]*setPage\("post"\)/);
+ assert.match(main,/className="post-title-link" onClick=\{\(\)=>openPostDetail\(p\)\}/);
+ assert.match(main,/className="post-media" onClick=\{\(\)=>openPostDetail\(p\)\}/);
+ assert.match(main,/className="story-tile" key=\{p\.id\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
+ assert.doesNotMatch(main,/href=\{p\.url\}/);
+ assert.doesNotMatch(main,/href=\{item\.url\}/);
+ assert.doesNotMatch(main,/href=\{activeProfile\.url\}/);
+});
+test('post details, quotes and media previews stay inside Testagram',()=>{
+ assert.match(detail,/onOpenPostByKey:\(key:string\)=>void/);
+ assert.match(detail,/onOpenPostByKey\(quoteOf\.originalPostKey\)/);
+ assert.doesNotMatch(detail,/href=\{post\.url\}/);
+ assert.doesNotMatch(detail,/href=\{quoteOf\.originalPostKey\}/);
+ assert.match(main,/#\/post\?key=/);
+ assert.match(main,/const internalUrl=window\.location\.origin\+window\.location\.pathname\+"#\/post\?key="/);
+ assert.match(main,/setMediaPreview\(\{/);
+ assert.match(main,/Viewing inside Testagram/);
+});
+test('search, curation, history and federation-owned posts use internal navigation',()=>{
+ assert.match(main,/className="deep-search-item" key=\{p\.key\} onClick=\{\(\)=>void openPostByKey/);
+ assert.match(curation,/onOpenPost\(p\)/);
+ assert.doesNotMatch(curation,/href=\{p\.url\}/);
+ assert.match(federation,/onClick=\{\(\)=>onOpenPostByKey\(p\.canonical_url\)\}/);
+});
+
+test('Blogger URLs from notifications and quoted posts stay inside Testagram',()=>{
+ assert.match(main,/function isBloggerPostUrl\(value:string\)/);
+ assert.match(main,/if\(isBloggerPostUrl\(key\)\)\{void openPostByKey\(key\);return\}/);
+ assert.doesNotMatch(main,/href=\{quotedPost\.url\}/);
+ assert.match(main,/onClick=\{\(\)=>void openPostByKey\(quotedPost\.url\)\}/);
+});
+
+
+test('member profile posts and Blogger profile destinations stay inside Testagram',()=>{
+ const member=read('src/member-pages.tsx');
+ assert.match(member,/onOpenPostByKey:\(key:string\)=>void/);
+ assert.match(member,/onClick=\{\(\)=>onOpenPostByKey\(p\.url\)\}/);
+ assert.doesNotMatch(member,/href=\{p\.url\}/);
+ assert.doesNotMatch(member,/href=\{member\.profile_url\}/);
+ assert.match(main,/onOpenPostByKey=\{\(key\)=>void openPostByKey\(key\)\}/);
+ assert.equal(main.includes('href="https://www.blogger.com'),false);
+ assert.equal(main.includes('window.open("https://www.blogger.com'),false);
+});

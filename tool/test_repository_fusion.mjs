@@ -39,8 +39,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f06329e6b1acea8d80c0811321eabe117abdc179"));
-  assert.equal(contract.contract_version, 7);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 22322c4f1457b2a34f88eaea4c8f87d28f7d51c8"));
+  assert.equal(contract.contract_version, 9);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
@@ -54,6 +54,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
   assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
+  assert.ok(contract.required_runtime_files.includes("src/quality-polish.css"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_internal_post_navigation.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("proxyBloggerVideo"));
+  assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
@@ -113,7 +119,9 @@ test("Blogger remains the binary media store for registered images and videos", 
     'mediaType==="video"?"video/mp4":"image/jpeg"',
     "video/webm",
     "duration_seconds",
-    "location:asset.media_url",
+    "proxyBloggerVideo",
+    'headers.set("Range",range)',
+    'redirect:"error"',
     "storage_provider='blogger'",
     "Direct binary uploads are gated pending a controlled test",
     "multipart media-ingestion support",
@@ -129,6 +137,15 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger is the canonical binary store/);
+  assert.match(mediaDocs, /Cloudflare Worker.*byte-range requests/);
+  assert.doesNotMatch(mediaDocs, /playback redirects to Blogger|Video delivery redirects to the original Blogger URL/);
+  const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
+  assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
+  assert.doesNotMatch(mediaRoute, /status:302|location:asset\.media_url/);
+  const blogger = read("src/blogger.ts");
+  assert.ok(blogger.includes("bloggerVideoProxyUrl"));
+  assert.ok(blogger.includes("/media/proxy?url="));
+  assert.ok(blogger.includes("parseEntry(entry,apiBase)"));
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
@@ -145,9 +162,35 @@ test("public feed CORS preflight and source degradation remain resilient", () =>
   assert.doesNotMatch(blogger, /headers:\{accept:"application\/json","cache-control":"no-cache"\}/);
 });
 
+
+test("community staff permissions are owner-controlled, scoped and enforced", () => {
+  const schema = read("worker/schema.sql");
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS community_role_permissions/);
+  assert.match(schema, /idx_community_role_permissions_role/);
+  assert.match(schema, /idx_community_role_permissions_role/);
+  const worker = read("worker/index.ts");
+  for (const required of [
+    "async function hasCommunityPermission",
+    'if(p==="/api/communities/permissions"',
+    "staff_permission_updated",
+    'hasCommunityPermission(e,id,me.id,"review_submissions")',
+    'hasCommunityPermission(e,id,me.id,"moderate_content")',
+    'hasCommunityPermission(e,id,me.id,"review_appeals")',
+    'hasCommunityPermission(e,c.id,me.id,"manage_settings")',
+    'hasCommunityPermission(e,b.communityId,me.id,"pin_posts")',
+    'hasCommunityPermission(e,link.community_id,me.id,"feature_answers")'
+  ]) assert.ok(worker.includes(required), required);
+  const app = read("src/main.tsx");
+  assert.match(app, /Staff permission controls/);
+  assert.match(app, /community-role-permissions/);
+  assert.match(app, /saveCommunityRolePermission/);
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  assert.ok(deploy.includes("community_role_permissions"));
+});
+
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 7);
+  assert.equal(contract.contract_version, 9);
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
     assert.ok(contract.required_scaling_files.includes(path), path);
   }
@@ -163,7 +206,7 @@ test("communities enforce private access and provide owner governance and Quora-
   const schema = read("worker/schema.sql");
   for (const table of [
     "community_join_requests", "community_bans", "community_post_states",
-    "community_audit_log", "community_question_links", "community_settings"
+    "community_audit_log", "community_question_links", "community_settings", "community_role_permissions"
   ]) assert.match(schema, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
 
   const worker = read("worker/index.ts");

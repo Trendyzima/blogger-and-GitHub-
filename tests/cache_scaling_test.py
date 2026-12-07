@@ -119,8 +119,14 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
     def test_media_is_cached_as_immutable_blogger_content(self):
         self.assertIn("max-age=86400, immutable", self.worker)
         self.assertIn("max-age=2592000, immutable", self.worker)
-        self.assertIn("await cache.put(cacheKey,redirect.clone())", self.worker)
         self.assertIn('cacheTtlByStatus:{"200-299":2592000,"400-599":0}', self.worker)
+        start = self.worker.index('if(p.startsWith("/media/")&&r.method==="GET")')
+        end = self.worker.index('if(p==="/api/upload"', start)
+        media_route = self.worker[start:end]
+        self.assertIn("return proxyBloggerVideo(r,asset.media_url,asset.mime_type)", media_route)
+        self.assertNotIn("status:302", media_route)
+        self.assertNotIn("location:asset.media_url", media_route)
+        self.assertIn('headers.set("Range",range)', self.worker)
 
     def test_background_polling_respects_visibility_and_lower_frequency(self):
         self.assertIn('document.visibilityState==="visible")void refreshNotifications()},60000)', self.frontend)

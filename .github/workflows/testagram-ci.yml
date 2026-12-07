@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: f06329e6b1acea8d80c0811321eabe117abdc179
+          ref: 22322c4f1457b2a34f88eaea4c8f87d28f7d51c8
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -58,6 +58,8 @@ jobs:
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
+      - name: Prevent Blogger post redirects outside Testagram
+        run: node --test tool/test_internal_post_navigation.mjs
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies
@@ -120,6 +122,7 @@ jobs:
               "quote_posts",
               "blogger_public_posts",
               "community_submissions",
+              "community_role_permissions",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
@@ -136,6 +139,7 @@ jobs:
               "idx_blogger_public_posts_published",
               "idx_community_submissions_queue",
               "idx_community_submissions_author",
+              "idx_community_role_permissions_role",
           }
           existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
           if not {"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(existing_indexes):
