@@ -798,3 +798,24 @@ CREATE TABLE IF NOT EXISTS community_discussion_reactions(
 CREATE UNIQUE INDEX IF NOT EXISTS idx_community_discussion_reactions_post_user ON community_discussion_reactions(post_id,user_id) WHERE reply_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_community_discussion_reactions_reply_user ON community_discussion_reactions(reply_id,user_id) WHERE reply_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_community_discussion_reactions_post ON community_discussion_reactions(post_id,reaction);
+
+
+-- Member submissions give community teams a review queue before publication.
+CREATE TABLE IF NOT EXISTS community_submissions(
+ id TEXT PRIMARY KEY,
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ content_type TEXT NOT NULL CHECK(content_type IN ('post','question')),
+ title TEXT NOT NULL DEFAULT '',
+ body TEXT NOT NULL DEFAULT '',
+ topics TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','withdrawn')),
+ reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+ reviewed_at TEXT,
+ review_note TEXT NOT NULL DEFAULT '',
+ published_post_id TEXT,
+ published_question_id TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_community_submissions_queue ON community_submissions(community_id,status,created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_community_submissions_author ON community_submissions(user_id,status,created_at DESC);
