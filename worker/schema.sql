@@ -755,6 +755,17 @@ CREATE TABLE IF NOT EXISTS community_question_links(
  PRIMARY KEY(community_id,question_id)
 );
 CREATE INDEX IF NOT EXISTS idx_community_question_links_feed ON community_question_links(community_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS community_role_permissions(
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ role TEXT NOT NULL CHECK(role IN ('admin','moderator')),
+ permission TEXT NOT NULL CHECK(permission IN ('manage_members','manage_settings','moderate_content','review_submissions','review_appeals','pin_posts','feature_answers','view_analytics')),
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+ updated_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(community_id,role,permission)
+);
+CREATE INDEX IF NOT EXISTS idx_community_role_permissions_role ON community_role_permissions(community_id,role,permission);
+
 CREATE TABLE IF NOT EXISTS community_settings(
  community_id TEXT PRIMARY KEY REFERENCES communities(id) ON DELETE CASCADE,
  guidelines TEXT NOT NULL DEFAULT '',

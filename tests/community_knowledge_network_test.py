@@ -15,10 +15,11 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         db.executescript(SCHEMA)
         names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        self.assertTrue({"answer_revisions", "featured_answers", "community_member_expertise", "community_appeals"}.issubset(names))
+        self.assertTrue({"answer_revisions", "featured_answers", "community_member_expertise", "community_appeals", "community_role_permissions"}.issubset(names))
         indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         self.assertIn("idx_community_appeals_one_pending", indexes)
         self.assertIn("idx_answer_revisions_answer", indexes)
+        self.assertIn("idx_community_role_permissions_role", indexes)
 
     def test_answer_revision_history_is_immutable(self):
         db = sqlite3.connect(":memory:")
@@ -59,7 +60,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
 
     def test_featured_and_related_question_routes_are_present(self):
         self.assertIn('if(p==="/api/answers/feature"', WORKER)
-        self.assertIn("Only the question author or community staff can feature an answer", WORKER)
+        self.assertIn("Only the question author or staff with feature-answer permission can feature an answer", WORKER)
         self.assertIn('if(p==="/api/questions/related"&&r.method==="GET")', WORKER)
         self.assertIn("featured_answers", WORKER)
         self.assertIn("Featured answer", FRONTEND)
@@ -214,10 +215,54 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
             "community_settings", "community_discussion_replies",
             "community_discussion_subscriptions", "community_discussion_reactions",
             "answer_revisions", "community_member_expertise", "community_appeals",
-            "featured_answers", "community_submissions",
+            "featured_answers", "community_submissions", "community_role_permissions",
         )
         for table in required:
             self.assertIn(" " + table + " ", workflow)
+
+    def test_staff_permission_overrides_are_scoped_and_enforced(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('owner','sub-owner','owner@example.test',1,'Owner')"
+        )
+        db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('moderator','sub-mod','mod@example.test',1,'Moderator')"
+        )
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug) VALUES('one','owner','One','one')"
+        )
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug) VALUES('two','owner','Two','two')"
+        )
+        db.executemany(
+            "INSERT INTO community_members(community_id,user_id,role) VALUES(?,?,?)",
+            [("one", "owner", "owner"), ("one", "moderator", "moderator"),
+             ("two", "owner", "owner"), ("two", "moderator", "moderator")],
+        )
+        db.execute(
+            "INSERT INTO community_role_permissions(community_id,role,permission,enabled,updated_by) VALUES('one','moderator','moderate_content',0,'owner')"
+        )
+        db.execute(
+            "INSERT INTO community_role_permissions(community_id,role,permission,enabled,updated_by) VALUES('one','moderator','pin_posts',1,'owner')"
+        )
+        one = dict(db.execute(
+            "SELECT permission,enabled FROM community_role_permissions WHERE community_id='one' AND role='moderator'"
+        ).fetchall())
+        two = dict(db.execute(
+            "SELECT permission,enabled FROM community_role_permissions WHERE community_id='two' AND role='moderator'"
+        ).fetchall())
+        self.assertEqual(one, {"moderate_content": 0, "pin_posts": 1})
+        self.assertEqual(two, {})
+        self.assertIn("async function hasCommunityPermission", WORKER)
+        self.assertIn('/api/communities/permissions', WORKER)
+        self.assertIn('hasCommunityPermission(e,id,me.id,"review_submissions")', WORKER)
+        self.assertIn('hasCommunityPermission(e,id,me.id,"moderate_content")', WORKER)
+        self.assertIn('hasCommunityPermission(e,b.communityId,me.id,"pin_posts")', WORKER)
+        self.assertIn('hasCommunityPermission(e,link.community_id,me.id,"feature_answers")', WORKER)
+        self.assertIn("Staff permission controls", FRONTEND)
+        self.assertIn("saveCommunityRolePermission", FRONTEND)
+
 
 if __name__ == "__main__":
     unittest.main()

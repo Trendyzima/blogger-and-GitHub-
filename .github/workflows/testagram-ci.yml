@@ -122,6 +122,7 @@ jobs:
               "quote_posts",
               "blogger_public_posts",
               "community_submissions",
+              "community_role_permissions",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
@@ -138,6 +139,7 @@ jobs:
               "idx_blogger_public_posts_published",
               "idx_community_submissions_queue",
               "idx_community_submissions_author",
+              "idx_community_role_permissions_role",
           }
           existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
           if not {"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(existing_indexes):

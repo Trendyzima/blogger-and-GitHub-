@@ -145,6 +145,32 @@ test("public feed CORS preflight and source degradation remain resilient", () =>
   assert.doesNotMatch(blogger, /headers:\{accept:"application\/json","cache-control":"no-cache"\}/);
 });
 
+
+test("community staff permissions are owner-controlled, scoped and enforced", () => {
+  const schema = read("worker/schema.sql");
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS community_role_permissions/);
+  assert.match(schema, /idx_community_role_permissions_role/);
+  assert.match(schema, /idx_community_role_permissions_role/);
+  const worker = read("worker/index.ts");
+  for (const required of [
+    "async function hasCommunityPermission",
+    'if(p==="/api/communities/permissions"',
+    "staff_permission_updated",
+    'hasCommunityPermission(e,id,me.id,"review_submissions")',
+    'hasCommunityPermission(e,id,me.id,"moderate_content")',
+    'hasCommunityPermission(e,id,me.id,"review_appeals")',
+    'hasCommunityPermission(e,c.id,me.id,"manage_settings")',
+    'hasCommunityPermission(e,b.communityId,me.id,"pin_posts")',
+    'hasCommunityPermission(e,link.community_id,me.id,"feature_answers")'
+  ]) assert.ok(worker.includes(required), required);
+  const app = read("src/main.tsx");
+  assert.match(app, /Staff permission controls/);
+  assert.match(app, /community-role-permissions/);
+  assert.match(app, /saveCommunityRolePermission/);
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  assert.ok(deploy.includes("community_role_permissions"));
+});
+
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   assert.equal(contract.contract_version, 8);
@@ -163,7 +189,7 @@ test("communities enforce private access and provide owner governance and Quora-
   const schema = read("worker/schema.sql");
   for (const table of [
     "community_join_requests", "community_bans", "community_post_states",
-    "community_audit_log", "community_question_links", "community_settings"
+    "community_audit_log", "community_question_links", "community_settings", "community_role_permissions"
   ]) assert.match(schema, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
 
   const worker = read("worker/index.ts");
