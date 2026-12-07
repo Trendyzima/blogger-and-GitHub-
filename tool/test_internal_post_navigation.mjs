@@ -28,3 +28,10 @@ test('search, curation, history and federation-owned posts use internal navigati
  assert.doesNotMatch(curation,/href=\{p\.url\}/);
  assert.match(federation,/onClick=\{\(\)=>onOpenPostByKey\(p\.canonical_url\)\}/);
 });
+
+test('Blogger URLs from notifications and quoted posts stay inside Testagram',()=>{
+ assert.match(main,/function isBloggerPostUrl\(value:string\)/);
+ assert.match(main,/if\(isBloggerPostUrl\(key\)\)\{void openPostByKey\(key\);return\}/);
+ assert.doesNotMatch(main,/href=\{quotedPost\.url\}/);
+ assert.match(main,/onClick=\{\(\)=>void openPostByKey\(quotedPost\.url\)\}/);
+});
