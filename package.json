@@ -11,7 +11,8 @@
     "worker:dev": "wrangler dev",
     "worker:deploy": "wrangler deploy",
     "db:create": "wrangler d1 create flixnet-social",
-    "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql"
+    "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql",
+    "test:ui": "node tool/test-mobile-touch-ui.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
