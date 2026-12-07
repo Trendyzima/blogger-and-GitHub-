@@ -1036,7 +1036,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(b.expectedUpdatedAt&&b.expectedUpdatedAt!==answer.updated_at)return json({error:"This answer changed in another session. Reload before editing."},409);
   const writes=await e.DB.batch([
    e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,a.id,1,a.body,? FROM answers a WHERE a.id=? AND a.user_id=? AND a.updated_at=? AND NOT EXISTS(SELECT 1 FROM answer_revisions WHERE answer_id=a.id)").bind(rnd(16),me.id,answerId,me.id,answer.updated_at),
-   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,a.id,COALESCE((SELECT MAX(revision_number)+1 FROM answer_revisions WHERE answer_id=a.id),1),?,?,? FROM answers a WHERE a.id=? AND a.user_id=? AND a.updated_at=?").bind(rnd(16),body,me.id,answerId,me.id,answer.updated_at),
+   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,a.id,COALESCE((SELECT MAX(revision_number)+1 FROM answer_revisions WHERE answer_id=a.id),1),?,? FROM answers a WHERE a.id=? AND a.user_id=? AND a.updated_at=?").bind(rnd(16),body,me.id,answerId,me.id,answer.updated_at),
    e.DB.prepare("UPDATE answers SET body=?,updated_at=STRFTIME('%Y-%m-%d %H:%M:%f','now') WHERE id=? AND user_id=? AND updated_at=?").bind(body,answerId,me.id,answer.updated_at)
   ]);
   if(Number(writes[2]?.meta?.changes||0)!==1)return json({error:"This answer changed in another session. Reload before editing."},409);
