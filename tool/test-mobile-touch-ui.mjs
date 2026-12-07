@@ -12,7 +12,12 @@ const required = [
   "min-height:54px",
   ".mobile-nav>button:not(.mobile-create)",
   "env(safe-area-inset-bottom)",
-  "prefers-reduced-motion:reduce"
+  "prefers-reduced-motion:reduce",
+  "TESTAGRAM 2026 — modern product UI direction",
+  "backdrop-filter:blur(22px)",
+  "linear-gradient(135deg,#5274f5,#7257df)",
+  "border-radius:22px",
+  "grid-template-columns:230px minmax(0,680px) 290px"
 ];
 for (const token of required) assert.ok(css.includes(token), `Missing mobile usability rule: ${token}`);
 const actionRules = [...css.matchAll(/\.app-shell \.post-card \.post-actions button\s*\{([^}]+)\}/g)];
