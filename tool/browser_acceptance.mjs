@@ -160,6 +160,8 @@ try {
   const communityMobileWidth = await mobile.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
   assert.ok(communityMobileWidth.width <= communityMobileWidth.viewport + 1, "Community creation must not overflow on mobile");
   await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await mobile.locator(".composer-button").waitFor({ state: "visible", timeout: 10000 });
 
   // Touch composer acceptance at a narrow Android-sized viewport.
   await mobile.locator(".mobile-create").click();
