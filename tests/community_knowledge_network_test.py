@@ -22,6 +22,9 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
     def test_answer_revision_history_is_immutable(self):
         db = sqlite3.connect(":memory:")
         db.executescript(SCHEMA)
+        db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('u1','sub-u1','u1@example.test',1,'User One')")
+        db.execute("INSERT INTO questions(id,user_id,title,body) VALUES('q1','u1','A sufficiently detailed question?','Question body')")
+        db.execute("INSERT INTO answers(id,question_id,user_id,body) VALUES('a1','q1','u1','An answer with enough detail for the immutable history test.')")
         db.execute("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) VALUES('r1','a1',1,'First version','u1')")
         with self.assertRaises(sqlite3.IntegrityError):
             db.execute("UPDATE answer_revisions SET body='changed' WHERE id='r1'")
