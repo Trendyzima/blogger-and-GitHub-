@@ -167,7 +167,7 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertIn("cp.id=?", self.worker)
         self.assertIn("ac.id=?", self.worker)
         self.assertIn("await communityQuestionVisibleTo(e,b.questionId,q.user_id)", self.worker)
-        self.assertIn("setCommunityAudit([]);setQuestions([])", self.frontend)
+        self.assertIn("setCommunityAudit([]);setCommunitySubmissions([]);setQuestions([])", self.frontend)
         self.assertIn("setCommunityPosts([]);setCommunityMembers([])", self.frontend)
         self.assertIn("if(live)setCommunityPosts(d.posts||[])", self.frontend)
         self.assertIn('if(!joining&&c.privacy==="private"){setCommunityPosts([])', self.frontend)
