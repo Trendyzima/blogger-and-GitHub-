@@ -1318,3 +1318,17 @@ button,a{touch-action:manipulation}
 .rich-answer-spacer{height:4px}
 .answer-edit-preview{padding:12px;border:1px dashed var(--line);border-radius:10px;background:var(--card)}
 @media(max-width:600px){.community-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Knowledge answer composer: readable authoring, clear formatting controls and responsive preview. */
+.answer-editor-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 8px}
+.answer-editor-toolbar button{min-width:36px;min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font:inherit;font-size:13px;font-weight:750;cursor:pointer}
+.answer-editor-toolbar button:hover,.answer-editor-toolbar button:focus-visible{border-color:var(--accent);outline:2px solid color-mix(in srgb,var(--accent) 22%,transparent);outline-offset:1px}
+.answer-composer-meta{display:grid;gap:10px;margin-top:9px;color:var(--muted);font-size:12px}
+.answer-composer-meta .answer-edit-preview{padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--text);font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.answer-composer-meta .answer-edit-preview>b{display:block;margin-bottom:7px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.answer-edit-panel>textarea{min-height:190px;line-height:1.65}
+.knowledge-discovery-feed{margin:16px 0 20px;padding:15px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
+.knowledge-discovery-feed .community-trending-questions,.knowledge-discovery-feed .community-recommended-grid{margin-bottom:14px}
+.knowledge-discovery-feed .community-trending-questions button,.knowledge-discovery-feed .community-recommended-grid button{min-width:0}
+@media(max-width:600px){.answer-editor-toolbar{gap:5px}.answer-editor-toolbar button{min-height:38px;padding:7px 9px}.knowledge-discovery-feed{padding:11px;margin:12px 0}}
