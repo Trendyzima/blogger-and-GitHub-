@@ -659,8 +659,11 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const me=await current(r,e),c=await e.DB.prepare("SELECT privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();if(!c)return json({error:"Community not found"},404);
   const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first():null;
   if(c.privacy==="private"&&!member)return json({error:"Membership required"},403);
-  const rows=await e.DB.prepare("SELECT q.id,q.title,q.body,q.topics,q.created_at,u.id AS user_id,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM answers a WHERE a.question_id=q.id AND a.status='visible') AS answers,(SELECT COALESCE(SUM(v.value),0) FROM answers a JOIN answer_votes v ON v.answer_id=a.id WHERE a.question_id=q.id AND v.value=1) AS upvotes FROM community_question_links l JOIN questions q ON q.id=l.question_id JOIN users u ON u.id=q.user_id WHERE l.community_id=? AND q.status='open' ORDER BY answers DESC,q.created_at DESC LIMIT 100").bind(id).all();
-  return json({questions:rows.results||[]});
+  const sort=u.searchParams.get("sort")||"popular";
+  const orderBy=({newest:"q.created_at DESC",unanswered:"answers ASC,q.created_at DESC",votes:"upvotes DESC,answers DESC,q.created_at DESC"} as const)[sort as "newest"|"unanswered"|"votes"]||"answers DESC,q.created_at DESC";
+  const query="SELECT q.id,q.title,q.body,q.topics,q.created_at,u.id AS user_id,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM answers a WHERE a.question_id=q.id AND a.status='visible') AS answers,(SELECT COALESCE(SUM(v.value),0) FROM answers a JOIN answer_votes v ON v.answer_id=a.id WHERE a.question_id=q.id AND v.value=1) AS upvotes FROM community_question_links l JOIN questions q ON q.id=l.question_id JOIN users u ON u.id=q.user_id WHERE l.community_id=? AND q.status='open' ORDER BY "+orderBy+" LIMIT 100";
+  const rows=await e.DB.prepare(query).bind(id).all();
+  return json({questions:rows.results||[],sort:sort==="newest"||sort==="unanswered"||sort==="votes"?sort:"popular"});
  }
  if(p==="/api/communities/questions"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
