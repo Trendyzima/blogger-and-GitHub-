@@ -691,7 +691,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  }
  if(p==="/api/communities/permissions"&&(r.method==="GET"||r.method==="PUT")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const body:{communityId?:string;role?:string;permission?:string;enabled?:boolean}=r.method==="PUT"?await r.json().catch(()=>({})):{ };
+  const body=(r.method==="PUT"?await r.json().catch(()=>({})): {}) as {communityId?:string;role?:string;permission?:string;enabled?:boolean};
   const communityId=r.method==="GET"?(u.searchParams.get("communityId")||""):String(body.communityId||"");
   if(!communityId)return json({error:"communityId required"},400);
   const community=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(communityId).first<any>();
