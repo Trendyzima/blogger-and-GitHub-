@@ -54,6 +54,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
   assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
+  assert.ok(contract.required_runtime_files.includes("src/quality-polish.css"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_internal_post_navigation.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("proxyBloggerVideo"));
+  assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
