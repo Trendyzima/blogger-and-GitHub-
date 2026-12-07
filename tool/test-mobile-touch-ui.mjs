@@ -15,8 +15,9 @@ const required = [
   "prefers-reduced-motion:reduce"
 ];
 for (const token of required) assert.ok(css.includes(token), `Missing mobile usability rule: ${token}`);
-const actionRule = css.match(/\.app-shell \.post-card \.post-actions button\s*\{([^}]+)\}/);
-assert.ok(actionRule, "Post action button rule must exist");
-assert.match(actionRule[1], /min-height:\s*46px/);
-assert.match(actionRule[1], /font-size:\s*12px/);
+const actionRules = [...css.matchAll(/\.app-shell \.post-card \.post-actions button\s*\{([^}]+)\}/g)];
+assert.ok(actionRules.length >= 2, "Base and touch-upgraded post action rules must exist");
+const actionRule = actionRules.at(-1)[1];
+assert.match(actionRule, /min-height:\s*48px/);
+assert.match(actionRule, /font-size:\s*12px/);
 console.log("Mobile touch UI regression checks passed.");
