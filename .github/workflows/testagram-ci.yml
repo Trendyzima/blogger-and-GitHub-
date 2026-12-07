@@ -60,6 +60,8 @@ jobs:
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Prevent Blogger post redirects outside Testagram
         run: node --test tool/test_internal_post_navigation.mjs
+      - name: Test social engagement persistence and feed UI regressions
+        run: node --test tool/test_social_engagement_ui.mjs
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies
