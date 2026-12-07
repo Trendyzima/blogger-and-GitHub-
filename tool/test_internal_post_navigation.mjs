@@ -35,3 +35,23 @@ test('Blogger URLs from notifications and quoted posts stay inside Testagram',()
  assert.doesNotMatch(main,/href=\{quotedPost\.url\}/);
  assert.match(main,/onClick=\{\(\)=>void openPostByKey\(quotedPost\.url\)\}/);
 });
+
+
+test('member profile posts and Blogger profile destinations stay inside Testagram',()=>{
+ const member=read('src/member-pages.tsx');
+ assert.match(member,/onOpenPostByKey:\(key:string\)=>void/);
+ assert.match(member,/onClick=\{\(\)=>onOpenPostByKey\(p\.url\)\}/);
+ assert.doesNotMatch(member,/href=\{p\.url\}/);
+ assert.doesNotMatch(member,/href=\{member\.profile_url\}/);
+ assert.match(main,/onOpenPostByKey=\{\(key\)=>void openPostByKey\(key\)\}/);
+ assert.equal(main.includes('href="https://www.blogger.com'),false);
+ assert.equal(main.includes('window.open("https://www.blogger.com'),false);
+});
+
+
+test('Blogger links inside formatted answers are intercepted and opened internally',()=>{
+ assert.match(main,/function isBloggerDomainUrl\(value:string\)/);
+ assert.match(main,/isBloggerDomainUrl\(link\[2\]\)/);
+ assert.match(main,/onOpenPostByKey\(link\[2\]\)/);
+ assert.match(main,/className=\"inline-blogger-post-link\"/);
+});
