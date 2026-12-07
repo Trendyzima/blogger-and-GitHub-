@@ -154,3 +154,255 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 @media(prefers-reduced-motion:reduce){
  .app-shell .post-card{transition:none}
 }
+
+
+/* Mobile-first interaction and readability pass — December 2026.
+   Primary actions are deliberately given generous touch targets; the labels stay visible. */
+.app-shell{
+  --tg-touch:48px;
+  --tg-focus:#0b78c8;
+}
+.app-shell :where(button,a,input,textarea,select){touch-action:manipulation}
+.app-shell :where(button,a){-webkit-tap-highlight-color:transparent}
+.app-shell .post-card .post-actions{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  align-items:stretch;
+  gap:6px;
+  padding-top:12px;
+  margin-top:12px;
+  border-top:1px solid #edf1f4;
+}
+.app-shell .post-card .post-actions button{
+  width:100%;
+  min-width:0;
+  min-height:46px;
+  padding:9px 7px;
+  display:flex;
+  flex-direction:row;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  border:1px solid transparent;
+  border-radius:12px;
+  color:#465563;
+  font-size:12px;
+  line-height:1.2;
+  font-weight:700;
+  white-space:nowrap;
+}
+.app-shell .post-card .post-actions button span{
+  display:inline-block;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.app-shell .post-card .post-actions button:active{transform:scale(.97)}
+.app-shell .post-card .post-actions button:hover{
+  background:#eef7fd;
+  border-color:#d8ebf8;
+  color:#0878b9;
+}
+.app-shell .post-card .post-actions button.like-action.action-on{
+  color:#d51f57;
+  background:#fff0f4;
+  border-color:#ffd9e4;
+}
+.app-shell .post-card .post-actions button.action-on:not(.like-action){
+  color:#0878b9;
+  background:#eaf6fd;
+  border-color:#d2eafa;
+}
+.app-shell .post-card .post-actions button:focus-visible{
+  outline:3px solid var(--tg-focus);
+  outline-offset:2px;
+  z-index:1;
+}
+/* Polls are content controls, not tiny decorations. */
+.app-shell .testagram-poll{
+  margin:14px 0;
+  padding:16px;
+  border:1px solid #e4eaf0;
+  border-radius:18px;
+  background:#fbfdff;
+  box-shadow:0 2px 8px rgba(15,23,42,.035);
+}
+.app-shell .testagram-poll .poll-heading{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:12px;
+}
+.app-shell .testagram-poll .poll-heading b{
+  color:#17232e;
+  font-size:17px;
+  line-height:1.4;
+}
+.app-shell .testagram-poll .poll-heading span{
+  flex:0 0 auto;
+  padding:6px 10px;
+  border-radius:999px;
+  background:#eaf3ff;
+  color:#2455a6;
+  font-size:11px;
+  font-weight:800;
+}
+.app-shell .testagram-poll .poll-options{display:grid;gap:9px}
+.app-shell .testagram-poll .poll-option{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  min-height:56px;
+  padding:14px 16px;
+  overflow:hidden;
+  border:1px solid #dfe6ed;
+  border-radius:14px;
+  background:#fff;
+  color:#273746;
+  text-align:left;
+  font-size:15px;
+  line-height:1.35;
+  font-weight:650;
+  box-shadow:0 1px 2px rgba(15,23,42,.035);
+}
+.app-shell .testagram-poll .poll-option:hover:not(:disabled){
+  border-color:#8dc8ed;
+  background:#f7fcff;
+}
+.app-shell .testagram-poll .poll-option.selected{
+  border:2px solid #2479df;
+  padding:13px 15px;
+  background:#f1f7ff;
+  color:#164d9b;
+}
+.app-shell .testagram-poll .poll-option-copy{position:relative;z-index:1}
+.app-shell .testagram-poll .poll-option-percent{position:relative;z-index:1;font-weight:800}
+.app-shell .testagram-poll .poll-progress{
+  position:absolute;inset:0 auto 0 0;
+  background:rgba(45,126,220,.12);
+  border-radius:inherit;
+}
+.app-shell .testagram-poll .poll-vote-button{
+  min-width:112px;
+  min-height:52px;
+  margin-top:12px;
+  padding:12px 22px;
+  border:0;
+  border-radius:13px;
+  background:#2169d5;
+  color:#fff;
+  font-size:15px;
+  font-weight:800;
+  box-shadow:0 3px 8px rgba(33,105,213,.2);
+}
+.app-shell .testagram-poll .poll-vote-button:hover:not(:disabled){background:#1557bd}
+.app-shell .testagram-poll .poll-vote-button:disabled{opacity:.55;cursor:not-allowed}
+.app-shell .testagram-poll .poll-meta{
+  display:block;
+  margin-top:12px;
+  color:#647383;
+  font-size:12px;
+  line-height:1.5;
+}
+/* Make compact controls and navigation comfortable without inflating the whole page. */
+.app-shell .topbar :where(button,.create-top){
+  min-height:42px;
+}
+.app-shell .topbar .menu-toggle{
+  width:44px;
+  min-width:44px;
+  border-radius:12px;
+  font-size:20px;
+}
+.app-shell .topbar .create-top{
+  min-height:44px;
+  padding-inline:18px;
+  font-size:14px;
+  font-weight:750;
+}
+.app-shell .composer-button{
+  min-height:44px;
+  padding:10px 18px;
+  font-size:13px;
+  font-weight:750;
+}
+.app-shell .feed-tabs button{min-height:54px;font-size:14px}
+.app-shell .mobile-nav{
+  min-height:68px;
+  padding:5px max(8px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+}
+.app-shell .mobile-nav>button:not(.mobile-create){
+  min-width:0;
+  min-height:54px;
+  padding:6px 4px;
+  border-radius:12px;
+  color:#697787;
+  font-size:22px;
+  line-height:1.1;
+  font-weight:650;
+}
+.app-shell .mobile-nav>button:not(.mobile-create) small{
+  margin-top:4px;
+  font-size:11px;
+  line-height:1.15;
+  font-weight:750;
+}
+.app-shell .mobile-nav>button.active{
+  background:#edf4ff;
+  color:#245ed1;
+}
+.app-shell .mobile-nav .mobile-create{
+  width:50px;
+  height:50px;
+  min-width:50px;
+  border-radius:16px;
+  font-size:28px;
+  box-shadow:0 5px 16px rgba(37,99,235,.24);
+}
+.app-shell .post-card .post-copy{font-size:16px;line-height:1.65}
+.app-shell .post-card h3{font-size:19px;line-height:1.4}
+.app-shell .post-card .post-byline>b,
+.app-shell .post-card .post-byline .author-profile-link{font-size:15px}
+.app-shell :where(input,textarea,select){font-size:16px}
+@media(max-width:720px){
+  .app-shell .topbar{height:62px;padding-inline:10px;gap:9px}
+  .app-shell .brand{font-size:18px;gap:7px}
+  .app-shell .brand-symbol{width:36px;height:36px}
+  .app-shell .searchbox{height:42px}
+  .app-shell .searchbox input{font-size:14px}
+  .app-shell .topbar .create-top{min-height:42px;padding-inline:12px;font-size:13px}
+  .app-shell .post-card{padding:16px 13px}
+  .app-shell .post-card .post-actions{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:7px;
+    margin-top:13px;
+    padding-top:12px;
+  }
+  .app-shell .post-card .post-actions button{
+    min-height:48px;
+    padding:8px 4px;
+    gap:5px;
+    border-radius:12px;
+    font-size:12px;
+  }
+  .app-shell .post-card .post-actions button span{font-size:11px}
+  .app-shell .testagram-poll{padding:15px;border-radius:17px}
+  .app-shell .testagram-poll .poll-heading b{font-size:16px}
+  .app-shell .testagram-poll .poll-option{min-height:58px;padding:15px;font-size:15px}
+  .app-shell .testagram-poll .poll-vote-button{width:auto;min-width:116px;min-height:54px}
+  .app-shell .mobile-nav{height:auto;min-height:70px}
+  .app-shell .mobile-nav>button:not(.mobile-create){min-height:56px}
+}
+@media(max-width:360px){
+  .app-shell .post-card .post-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell .post-card .post-actions button{justify-content:flex-start;padding-inline:12px}
+  .app-shell .topbar .brand>span:last-child{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .post-card .post-actions button:active{transform:none}
+}
