@@ -154,3 +154,23 @@ img, video, iframe { max-width: 100%; }
  .app-shell .post-card .post-media{aspect-ratio:4/3}
  .app-shell .post-card .post-media img{max-height:480px}
 }
+
+
+/* Blogger media registration preview — keep the upload workflow visually native to Testagram. */
+.media-registration-preview{
+  display:grid;gap:7px;max-width:min(100%,560px);margin:8px 0 14px;padding:10px;
+  border:1px solid var(--line,#e1e7f0);border-radius:14px;background:var(--soft,#f7f9fc);
+}
+.media-registration-preview img{
+  display:block;width:100%;max-height:360px;object-fit:contain;border-radius:9px;background:#111827;
+}
+.media-registration-preview small{font-size:11px;color:var(--muted,#667085);font-variant-numeric:tabular-nums}
+.media-url-preview{display:block;width:100%;max-width:560px;max-height:320px;margin:8px 0 14px;border-radius:12px;background:#101827;object-fit:contain}
+.media-asset-card{min-width:0;overflow:hidden}
+.media-asset-card>video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#101827}
+.media-asset-card .media-asset-preview img{aspect-ratio:4/3;object-fit:cover}
+@media(max-width:640px){
+ .media-registration-preview{padding:8px}
+ .media-registration-preview img{max-height:280px}
+ .media-url-preview{max-height:240px}
+}
