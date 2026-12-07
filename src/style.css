@@ -1395,3 +1395,26 @@ button,a{touch-action:manipulation}
     transition-duration:.01ms!important;
   }
 }
+
+
+/* Platform-wide minimum reading scale for feed, profiles, inbox and discovery */
+.app-shell p{
+  font-size:max(14px,.875rem);
+  line-height:1.7;
+}
+.app-shell small{
+  font-size:max(12.5px,.78125rem);
+  line-height:1.5;
+}
+.app-shell :where(.post-copy,.member-bio,.member-post-list p,.dm-bubble p,.curation-hero p,.about-panel p,.rail-promo p,.blogger-media-panel p){
+  font-size:15px;
+  line-height:1.75;
+}
+.app-shell :where(.post-byline small,.post-actions a,.post-actions button,.trend-row small,.panel-subtitle,.panel-empty,.integrity-note,.rail-footer,.right-footer){
+  font-size:12.5px;
+  line-height:1.55;
+}
+.app-shell :where(.community-card p,.community-post p,.question-list-item p,.question-detail>p,.answer-card p,.rich-answer){
+  font-size:15.5px;
+  line-height:1.75;
+}
