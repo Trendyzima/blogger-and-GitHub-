@@ -56,7 +56,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/communities/expertise"', WORKER)
         self.assertIn('if(p==="/api/communities/appeals"', WORKER)
         self.assertIn("community_member_expertise", WORKER)
-        self.assertIn("appeal_overturned", WORKER)
+        self.assertIn('"appeal_"+status', WORKER)
         self.assertIn("Only a currently banned member can appeal", WORKER)
         self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
 
