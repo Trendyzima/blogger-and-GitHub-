@@ -117,5 +117,83 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("community_question_links l JOIN communities c ON c.id=l.community_id", WORKER)
 
 
+
+    @staticmethod
+    def _extract_sql(source, route_marker, statement_marker):
+        route_start = source.index(route_marker)
+        statement_start = source.index(statement_marker, route_start)
+        query_start = source.index('prepare("', statement_start) + len('prepare("')
+        query_end = source.index('").bind', query_start)
+        return source[query_start:query_end]
+
+    def test_live_discovery_sql_hides_private_questions_and_personalizes_public_communities(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        db.executemany(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            [("owner","sub-owner","owner@test.invalid",1,"Owner"),
+             ("viewer","sub-viewer","viewer@test.invalid",1,"Viewer"),
+             ("member","sub-member","member@test.invalid",1,"Member")]
+        )
+        db.executemany(
+            "INSERT INTO communities(id,owner_id,name,slug,topic,privacy) VALUES(?,?,?,?,?,?)",
+            [("public","owner","Public","public","General","public"),
+             ("private","owner","Private","private","Science","private"),
+             ("joined","owner","Joined","joined","Science","public"),
+             ("recommended","owner","Recommended","recommended","Science","public")]
+        )
+        db.execute("INSERT INTO community_members(community_id,user_id,role) VALUES('private','member','member')")
+        db.execute("INSERT INTO community_members(community_id,user_id,role) VALUES('joined','viewer','member')")
+        db.executemany(
+            "INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)",
+            [("q-public","owner","Public question","Public body","general"),
+             ("q-private","owner","Private question","Private body","science"),
+             ("q-mixed","owner","Mixed question","Mixed body","science")]
+        )
+        db.executemany(
+            "INSERT INTO community_question_links(community_id,question_id) VALUES(?,?)",
+            [("public","q-public"),("private","q-private"),("private","q-mixed"),("public","q-mixed")]
+        )
+        db.execute("INSERT INTO followed_topics(user_id,topic_key,topic_name) VALUES('viewer','science','Science')")
+        question_sql = self._extract_sql(
+            WORKER,
+            'if(p==="/api/communities/discovery"&&r.method==="GET")',
+            "const questions=await e.DB.prepare("
+        )
+        outsider = {row[0] for row in db.execute(question_sql, ("","%","%","viewer","viewer")).fetchall()}
+        self.assertEqual(outsider, {"q-public"})
+        member = {row[0] for row in db.execute(question_sql, ("","%","%","member","member")).fetchall()}
+        self.assertEqual(member, {"q-public","q-private","q-mixed"})
+
+        community_sql = self._extract_sql(
+            WORKER,
+            'if(p==="/api/communities/discovery"&&r.method==="GET")',
+            "const communities=await e.DB.prepare("
+        )
+        recommendations = [row[0] for row in db.execute(community_sql, ("viewer","viewer")).fetchall()]
+        self.assertIn("recommended", recommendations)
+        self.assertNotIn("private", recommendations)
+        self.assertNotIn("joined", recommendations)
+        self.assertEqual(recommendations[0], "recommended")
+
+    def test_live_federation_outbox_query_never_serializes_private_community_posts(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('u1','sub-u1','u1@test.invalid',1,'User One')")
+        db.execute("INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('private-c','u1','Private','private-c','private')")
+        db.execute("INSERT INTO community_posts(id,community_id,user_id,body) VALUES('private-post','private-c','u1','Confidential community text')")
+        db.execute("INSERT INTO community_post_states(post_id,status) VALUES('private-post','visible')")
+        db.execute("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES('obj1','u1','blog-post-1','Public blog post','https://example.test/post','2026-12-07T00:00:00Z','{""type"":""Create"",""id"":""obj1""}')")
+        db.execute("INSERT INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES('reply1','reply-object1','u1','blog-post-1','{""type"":""Create"",""id"":""reply-object1""}')")
+        query_start = FEDERATION.index('const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects')
+        query = self._extract_sql(FEDERATION, 'const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects', 'const rows = await env.DB.prepare(')
+        rows = db.execute(query, ("u1","u1")).fetchall()
+        serialized = " ".join(row[0] for row in rows)
+        self.assertEqual(len(rows), 2)
+        self.assertNotIn("Confidential community text", serialized)
+        self.assertIn("obj1", serialized)
+        self.assertIn("profile.is_private", FEDERATION)
+        self.assertIn("o.visibility='public'", FEDERATION)
+
 if __name__ == "__main__":
     unittest.main()
