@@ -803,7 +803,7 @@ CREATE INDEX IF NOT EXISTS idx_community_discussion_reactions_post ON community_
 -- Immutable answer history and contributor expertise / governance.
 CREATE TABLE IF NOT EXISTS answer_revisions(
  id TEXT PRIMARY KEY,
- answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+ answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE RESTRICT,
  revision_number INTEGER NOT NULL CHECK(revision_number>0),
  body TEXT NOT NULL,
  editor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -836,7 +836,15 @@ CREATE TABLE IF NOT EXISTS community_appeals(
  reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
  review_note TEXT NOT NULL DEFAULT '',
  reviewed_at TEXT,
- created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
- UNIQUE(community_id,user_id,status)
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_community_appeals_one_pending ON community_appeals(community_id,user_id) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS idx_community_appeals_queue ON community_appeals(community_id,status,created_at ASC);
+
+CREATE TABLE IF NOT EXISTS featured_answers(
+ question_id TEXT PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,
+ answer_id TEXT NOT NULL UNIQUE REFERENCES answers(id) ON DELETE CASCADE,
+ selected_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_featured_answers_selected ON featured_answers(selected_by,created_at DESC);
