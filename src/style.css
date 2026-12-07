@@ -1271,3 +1271,17 @@ button,a{touch-action:manipulation}
 .community-report-row button{background:var(--card);color:var(--ink);font-size:12px}
 .community-appeal-panel{border-color:#e7d8b8;background:#fffdf7}
 @media(max-width:600px){.community-contributor-directory,.community-appeal-panel,.community-report-queue,.community-appeal-queue{padding:12px}.community-report-row>div button{flex:1}}
+
+
+/* Community submission review */
+.community-submission-form{display:grid;gap:11px;margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
+.community-submission-form h3{margin:0;font-size:16px}
+.community-submission-form label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.community-submission-form input,.community-submission-form textarea,.community-submission-form select{box-sizing:border-box;width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
+.community-submission-form button{justify-self:start;border:0;border-radius:999px;padding:10px 16px;background:var(--accent);color:#fff;font-weight:750;cursor:pointer}
+.community-submission-card{padding:14px 0;border-bottom:1px solid var(--line)}
+.community-submission-card:last-child{border-bottom:0}
+.community-submission-card>small{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+.community-submission-card>b{display:block;margin:4px 0}
+.community-submission-card>p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.community-submission-form{padding:13px}}
