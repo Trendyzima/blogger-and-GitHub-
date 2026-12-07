@@ -39,7 +39,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f06329e6b1acea8d80c0811321eabe117abdc179"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: b012f5522ef964fc4fcb2146e35b8fe27a079738"));
   assert.equal(contract.contract_version, 8);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
@@ -173,7 +173,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 7);
+  assert.equal(contract.contract_version, 8);
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
     assert.ok(contract.required_scaling_files.includes(path), path);
   }
