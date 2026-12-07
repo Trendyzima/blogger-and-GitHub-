@@ -47,4 +47,6 @@ test("media and cards use responsive framing, touch-sized actions and reduced-mo
   assert.match(styles, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(styles, /min-height:42px/);
   assert.match(styles, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(styles, /\.media-grid img,.app-shell \.media-grid \.media-placeholder/);
+  assert.match(styles, /\.post-detail-image,.app-shell \.post-detail-video/);
 });
