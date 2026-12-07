@@ -1234,3 +1234,6 @@ button,a{touch-action:manipulation}
 .community-thread-compose>small button{min-height:30px;padding:4px 10px}
 .community-thread-reply button[aria-pressed="true"]{background:#eaf0ff;border-color:#9db5ff;color:#1946b7}
 @media(max-width:600px){.community-thread{padding:10px}.community-thread-reply{padding:10px}.community-thread-heading{align-items:flex-start}.community-thread-reply[style]{margin-left:min(12px,2vw)!important}}
+
+.community-thread-load-more{display:block;width:100%;min-height:42px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--blue);font:700 13px Inter,system-ui,sans-serif;cursor:pointer}
+.community-thread-load-more:disabled{opacity:.6;cursor:wait}
