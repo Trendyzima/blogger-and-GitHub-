@@ -47,6 +47,7 @@ class CommunityGovernanceTests(unittest.TestCase):
             "community_post_states",
             "community_audit_log",
             "community_question_links",
+            "community_role_permissions",
         ):
             self.assertIn(table, tables)
         indexes = {
@@ -59,6 +60,7 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertIn("idx_community_posts_feed", indexes)
         self.assertIn("idx_community_join_requests_queue", indexes)
         self.assertIn("idx_community_audit_log_feed", indexes)
+        self.assertIn("idx_community_role_permissions_role", indexes)
 
     def test_private_community_questions_are_hidden_from_nonmembers(self):
         db = self.database()
@@ -283,6 +285,48 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertEqual(rows["private"], ("private", 0, 0, 1))
         self.assertIn("is_requested", self.worker)
         self.assertIn("alreadyRequested", self.worker)
+
+
+    def test_staff_permission_overrides_are_scoped_and_enforced(self):
+        db = self.database()
+        self.seed_users(db)
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug) VALUES('c1','owner','One','one')"
+        )
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug) VALUES('c2','owner','Two','two')"
+        )
+        db.executemany(
+            "INSERT INTO community_members(community_id,user_id,role) VALUES(?,?,?)",
+            [("c1", "owner", "owner"), ("c1", "member", "moderator"),
+             ("c2", "owner", "owner"), ("c2", "member", "moderator")],
+        )
+        db.execute(
+            "INSERT INTO community_role_permissions(community_id,role,permission,enabled,updated_by) VALUES('c1','moderator','moderate_content',0,'owner')"
+        )
+        db.execute(
+            "INSERT INTO community_role_permissions(community_id,role,permission,enabled,updated_by) VALUES('c1','moderator','pin_posts',1,'owner')"
+        )
+        c1 = dict(
+            db.execute(
+                "SELECT permission,enabled FROM community_role_permissions WHERE community_id='c1' AND role='moderator'"
+            ).fetchall()
+        )
+        c2 = dict(
+            db.execute(
+                "SELECT permission,enabled FROM community_role_permissions WHERE community_id='c2' AND role='moderator'"
+            ).fetchall()
+        )
+        self.assertEqual(c1, {"moderate_content": 0, "pin_posts": 1})
+        self.assertEqual(c2, {})
+        self.assertIn("async function hasCommunityPermission", self.worker)
+        self.assertIn('/api/communities/permissions', self.worker)
+        self.assertIn('hasCommunityPermission(e,id,me.id,"review_submissions")', self.worker)
+        self.assertIn('hasCommunityPermission(e,id,me.id,"moderate_content")', self.worker)
+        self.assertIn('hasCommunityPermission(e,b.communityId,me.id,"pin_posts")', self.worker)
+        self.assertIn('hasCommunityPermission(e,link.community_id,me.id,"feature_answers")', self.worker)
+        self.assertIn("community-role-permissions", self.frontend)
+        self.assertIn("saveCommunityRolePermission", self.frontend)
 
 
 if __name__ == "__main__":
