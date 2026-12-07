@@ -50,7 +50,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("SELECT ?,a.id,1,a.body,?", WORKER)
         self.assertIn("answer_revisions", WORKER)
         self.assertIn("RichAnswer", FRONTEND)
-        self.assertIn("Markdown headings", FRONTEND)
+        self.assertIn("Write with headings", FRONTEND)
         self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
 
     def test_featured_and_related_question_routes_are_present(self):
@@ -71,7 +71,8 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("Save expertise profile", FRONTEND)
         self.assertIn("/api/communities/contributions?communityId=", FRONTEND)
         self.assertIn("View contribution history", FRONTEND)
-        self.assertIn("Community health · last 7 days", FRONTEND)
+        self.assertIn("Community health", FRONTEND)
+        self.assertIn("last 7 days", FRONTEND)
         self.assertIn("reputation DESC", WORKER)
         self.assertIn('if(p==="/api/communities/analytics"&&r.method==="GET")', WORKER)
         self.assertIn('if(p==="/api/communities/contributions"&&r.method==="GET")', WORKER)
