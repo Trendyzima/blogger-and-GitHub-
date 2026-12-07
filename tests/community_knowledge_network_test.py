@@ -64,7 +64,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/communities/expertise"', WORKER)
         self.assertIn('if(p==="/api/communities/appeals"', WORKER)
         self.assertIn("community_member_expertise", WORKER)
-        self.assertIn('"appeal_"+status', WORKER)
+        self.assertIn("('appeal_'||?)", WORKER)
         self.assertIn("Only a currently banned member can appeal", WORKER)
         self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
         self.assertIn("communityContributors", FRONTEND)
@@ -89,8 +89,8 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/communities/discovery"&&r.method==="GET")', WORKER)
         self.assertIn("pc.privacy='private'", WORKER)
         self.assertIn("pm.user_id=?", WORKER)
-        self.assertIn("c.privacy='public' ORDER BY members DESC", WORKER)
-        self.assertIn("c.privacy='public' AND", WORKER)
+        self.assertIn("c.privacy='public' AND NOT EXISTS(SELECT 1 FROM community_members joined", WORKER)
+        self.assertIn("ORDER BY CASE WHEN EXISTS(SELECT 1 FROM followed_topics ft", WORKER)
 
     def test_community_reply_reporting_and_moderation_are_connected(self):
         self.assertIn('if(p==="/api/communities/discussion/report"&&r.method==="POST")', WORKER)
