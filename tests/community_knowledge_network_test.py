@@ -60,7 +60,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
 
     def test_featured_and_related_question_routes_are_present(self):
         self.assertIn('if(p==="/api/answers/feature"', WORKER)
-        self.assertIn("Only the question author or community staff can feature an answer", WORKER)
+        self.assertIn("Only the question author or staff with feature-answer permission can feature an answer", WORKER)
         self.assertIn('if(p==="/api/questions/related"&&r.method==="GET")', WORKER)
         self.assertIn("featured_answers", WORKER)
         self.assertIn("Featured answer", FRONTEND)
