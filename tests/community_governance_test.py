@@ -163,6 +163,9 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertIn('c.privacy==="private"&&!member', self.worker)
         self.assertIn("allow_questions", self.worker)
         self.assertIn("allow_member_posts", self.worker)
+        self.assertIn("setCommunityAudit([]);setQuestions([])", self.frontend)
+        self.assertIn("setCommunityPosts([]);setCommunityMembers([])", self.frontend)
+        self.assertIn("Recent community activity", self.frontend)
         for control in (
             "Create a community",
             "Manage community",
