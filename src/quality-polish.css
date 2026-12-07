@@ -133,3 +133,24 @@ img, video, iframe { max-width: 100%; }
  .app-shell .media-grid small{font-size:10.5px}
  .app-shell .post-detail-image,.app-shell .post-detail-video{max-height:62vh;border-radius:11px}
 }
+
+
+/* Preserve original member photography instead of aggressively cropping portrait and landscape uploads. */
+.app-shell .post-card .post-media{
+  display:block;width:100%;min-height:0;padding:0;aspect-ratio:16/9;
+  border:0;background:#0b1220;cursor:zoom-in;
+}
+.app-shell .post-card .post-media img{
+  display:block;width:100%;height:100%;max-height:560px;object-fit:contain;object-position:center;
+  background:#0b1220;
+}
+.app-shell .post-card .post-media .media-open{z-index:1}
+.app-shell .post-card .post-media:focus-visible{outline-offset:4px}
+.app-shell .post-card .post-avatar-button{width:44px;height:44px;flex:0 0 44px;overflow:hidden;border:0;border-radius:50%;padding:0;background:var(--soft,#edf1f7)}
+.app-shell .post-card .post-avatar{display:block;width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:center}
+.app-shell .post-card .post-byline{display:grid;gap:2px;align-content:center}
+.app-shell .post-card .post-byline small{font-size:11px;line-height:1.4;color:var(--muted,#788397)}
+@media(max-width:640px){
+ .app-shell .post-card .post-media{aspect-ratio:4/3}
+ .app-shell .post-card .post-media img{max-height:480px}
+}
