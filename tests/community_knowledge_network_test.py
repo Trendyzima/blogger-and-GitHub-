@@ -197,5 +197,20 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("profile.is_private", FEDERATION)
         self.assertIn("o.visibility='public'", FEDERATION)
 
+
+    def test_worker_deploy_verifies_community_knowledge_network_tables(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        required = (
+            "answers", "answer_votes", "accepted_answers", "community_members",
+            "community_posts", "community_join_requests", "community_bans",
+            "community_post_states", "community_audit_log", "community_question_links",
+            "community_settings", "community_discussion_replies",
+            "community_discussion_subscriptions", "community_discussion_reactions",
+            "answer_revisions", "community_member_expertise", "community_appeals",
+            "featured_answers", "community_submissions",
+        )
+        for table in required:
+            self.assertIn(" " + table + " ", workflow)
+
 if __name__ == "__main__":
     unittest.main()
