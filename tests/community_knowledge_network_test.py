@@ -254,14 +254,14 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         ).fetchall())
         self.assertEqual(one, {"moderate_content": 0, "pin_posts": 1})
         self.assertEqual(two, {})
-        self.assertIn("async function hasCommunityPermission", self.worker)
-        self.assertIn('/api/communities/permissions', self.worker)
-        self.assertIn('hasCommunityPermission(e,id,me.id,"review_submissions")', self.worker)
-        self.assertIn('hasCommunityPermission(e,id,me.id,"moderate_content")', self.worker)
-        self.assertIn('hasCommunityPermission(e,b.communityId,me.id,"pin_posts")', self.worker)
-        self.assertIn('hasCommunityPermission(e,link.community_id,me.id,"feature_answers")', self.worker)
-        self.assertIn("Staff permission controls", self.frontend)
-        self.assertIn("saveCommunityRolePermission", self.frontend)
+        self.assertIn("async function hasCommunityPermission", WORKER)
+        self.assertIn('/api/communities/permissions', WORKER)
+        self.assertIn('hasCommunityPermission(e,id,me.id,"review_submissions")', WORKER)
+        self.assertIn('hasCommunityPermission(e,id,me.id,"moderate_content")', WORKER)
+        self.assertIn('hasCommunityPermission(e,b.communityId,me.id,"pin_posts")', WORKER)
+        self.assertIn('hasCommunityPermission(e,link.community_id,me.id,"feature_answers")', WORKER)
+        self.assertIn("Staff permission controls", FRONTEND)
+        self.assertIn("saveCommunityRolePermission", FRONTEND)
 
 
 if __name__ == "__main__":
