@@ -902,8 +902,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(reaction===null){await e.DB.prepare(b.replyId?"DELETE FROM community_discussion_reactions WHERE reply_id=? AND user_id=?":"DELETE FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL AND user_id=?").bind(b.replyId||b.postId,me.id).run()}
   else if(b.replyId){await e.DB.prepare("INSERT INTO community_discussion_reactions(id,post_id,reply_id,user_id,reaction) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING").bind(rnd(16),b.postId,b.replyId,me.id,reaction).run();await e.DB.prepare("UPDATE community_discussion_reactions SET reaction=? WHERE reply_id=? AND user_id=?").bind(reaction,b.replyId,me.id).run()}
   else{await e.DB.prepare("INSERT INTO community_discussion_reactions(id,post_id,user_id,reaction) VALUES(?,?,?,?) ON CONFLICT DO NOTHING").bind(rnd(16),b.postId,me.id,reaction).run();await e.DB.prepare("UPDATE community_discussion_reactions SET reaction=? WHERE post_id=? AND reply_id IS NULL AND user_id=?").bind(reaction,b.postId,me.id).run()}
-  const count=await e.DB.prepare(b.replyId?"SELECT COUNT(*) AS count FROM community_discussion_reactions WHERE reply_id=?":"SELECT COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL").bind(b.replyId||b.postId).first<{count:number}>();
-  return json({reaction,count:Number(count?.count||0)});
+  const count=await e.DB.prepare(b.replyId?"SELECT COUNT(*) AS count FROM community_discussion_reactions WHERE reply_id=?":"SELECT COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL").bind(b.replyId||b.postId).first<{count:number}>();const counts=b.replyId?[]:await e.DB.prepare("SELECT reaction,COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL GROUP BY reaction").bind(b.postId).all();
+  return json({reaction,count:Number(count?.count||0),counts:counts.results||[]});
  }
  if(p==="/api/communities/posts"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
