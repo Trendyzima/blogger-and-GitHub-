@@ -48,7 +48,7 @@ test("media studio has responsive dropzone, selection grid and mobile controls",
 
 test("publishing stays Testagram-native rather than implying an external Blogger navigation", () => {
   assert.ok(app.includes("Publish to Testagram"));
-  assert.ok(app.includes("public-pill">◎ Testagram</span>") === false || app.includes("◎ Testagram"));
+  assert.ok(app.includes("◎ Testagram"));
   assert.ok(!app.includes("Publish to Blogger ↗"));
 });
 
