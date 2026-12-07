@@ -1257,3 +1257,17 @@ button,a{touch-action:manipulation}
 .community-reply-report select,.community-reply-report textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:9px;background:var(--card);color:var(--ink);font:14px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif}
 .community-reply-report>div{display:flex;justify-content:flex-end;gap:8px}
 .community-reply-report button{min-height:34px;padding:7px 12px}
+
+.community-contributor-directory,.community-appeal-panel,.community-report-queue,.community-appeal-queue{margin:16px 0;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.community-expertise-form,.community-appeal-panel form{display:grid;gap:10px;margin:10px 0 14px}
+.community-expertise-form label,.community-appeal-panel label{display:grid;gap:5px;font-size:13px;font-weight:700}
+.community-expertise-form input,.community-expertise-form textarea,.community-appeal-panel textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink);font:15px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif}
+.community-expertise-form button,.community-appeal-panel button,.community-report-row button{justify-self:start;min-height:36px;padding:8px 13px;border:1px solid var(--line);border-radius:999px;background:var(--blue);color:#fff;font-weight:700;cursor:pointer}
+.community-contributor-row,.community-report-row{padding:11px 0;border-top:1px solid var(--line)}
+.community-contributor-row>span{display:grid;gap:3px}
+.community-contributor-row small,.community-report-row small{display:block;color:var(--muted);font-size:12px}
+.community-contributor-row p,.community-report-row p{margin:5px 0;line-height:1.55;overflow-wrap:anywhere}
+.community-report-row>div{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.community-report-row button{background:var(--card);color:var(--ink);font-size:12px}
+.community-appeal-panel{border-color:#e7d8b8;background:#fffdf7}
+@media(max-width:600px){.community-contributor-directory,.community-appeal-panel,.community-report-queue,.community-appeal-queue{padding:12px}.community-report-row>div button{flex:1}}
