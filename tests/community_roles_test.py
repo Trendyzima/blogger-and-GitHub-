@@ -53,7 +53,7 @@ class CommunityRoleTests(unittest.TestCase):
             '"demote_admin"',
             "Only ordinary members can be promoted to contributor",
             "This member is not a contributor",
-            '["owner","admin","moderator","contributor"]',
+            "const canPublishDirectly=",
             'actor?.role==="contributor"',
             "Only contributors of a community hosting this question can answer it",
             "Become a community contributor or submit this discussion for moderator review",
@@ -61,7 +61,7 @@ class CommunityRoleTests(unittest.TestCase):
             self.assertIn(contract, self.worker)
         self.assertIn('moderateCommunity("promote_contributor"', self.frontend)
         self.assertIn('moderateCommunity("demote_contributor"', self.frontend)
-        self.assertIn('"contributor"].includes(communityMembers', self.frontend)
+        self.assertIn('role==="contributor" && communities.find(c=>c.id===activeCommunity)?.allow_member_posts!==0', self.frontend)
 
 
 if __name__ == "__main__":
