@@ -1397,6 +1397,29 @@ button,a{touch-action:manipulation}
 }
 
 
+/* Platform-wide minimum reading scale for feed, profiles, inbox and discovery */
+.app-shell p{
+  font-size:max(14px,.875rem);
+  line-height:1.7;
+}
+.app-shell small{
+  font-size:max(12.5px,.78125rem);
+  line-height:1.5;
+}
+.app-shell :where(.post-copy,.member-bio,.member-post-list p,.dm-bubble p,.curation-hero p,.about-panel p,.rail-promo p,.blogger-media-panel p){
+  font-size:15px;
+  line-height:1.75;
+}
+.app-shell :where(.post-byline small,.post-actions a,.post-actions button,.trend-row small,.panel-subtitle,.panel-empty,.integrity-note,.rail-footer,.right-footer){
+  font-size:12.5px;
+  line-height:1.55;
+}
+.app-shell :where(.community-card p,.community-post p,.question-list-item p,.question-detail>p,.answer-card p,.rich-answer){
+  font-size:15.5px;
+  line-height:1.75;
+}
+
+
 /* Knowledge answer composer: readable authoring, clear formatting controls and responsive preview. */
 .answer-editor-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 8px}
 .answer-editor-toolbar button{min-width:36px;min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font:inherit;font-size:13px;font-weight:750;cursor:pointer}
