@@ -212,6 +212,14 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                     {communityManageMessage&&<small role="status">{communityManageMessage}</small>}
                   </form>
                 )}
+                {!!communities.find(c=>c.id===activeCommunity)?.is_owner && (
+                  <form className="community-manage-form community-transfer-form" onSubmit={transferCommunityOwnership}>
+                    <h3>Transfer ownership</h3>
+                    <p>Choose an existing member. They become the owner and your role becomes admin.</p>
+                    <label>New community owner<select value={communityTransferTarget} onChange={e=>setCommunityTransferTarget(e.target.value)} required><option value="">Choose a current member</option>{communityMembers.filter(member=>member.user_id!==accountUser?.id).map(member=><option key={member.user_id} value={member.user_id}>{member.display_name} · {member.role}</option>)}</select></label>
+                    <button type="submit" disabled={!communityTransferTarget}>Transfer ownership</button>
+                  </form>
+                )}
               </section>
             )}
             {communityJoinRequests.length>0 && (
