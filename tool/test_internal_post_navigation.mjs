@@ -12,6 +12,9 @@ test('Blogger feed title, media, story and menu open the local Testagram post ro
   assert.match(main, /className="post-media" onClick=\{\(\)=>openPostDetail\(p\)\}/);
   assert.match(main, /className="story-tile" key=\{p\.id\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
   assert.doesNotMatch(main, /href=\{p\.url\}/);
+  assert.doesNotMatch(main, /href=\{activeProfile\.url\}/);
+  assert.match(main, /setMediaPreview\(\{/);
+  assert.match(main, /Viewing inside Testagram/);
   assert.doesNotMatch(main, /href=\{item\.url\}/);
 });
 test('post details and quoted posts remain inside Testagram', () => {
