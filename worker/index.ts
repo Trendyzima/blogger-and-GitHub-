@@ -686,12 +686,18 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(c.owner_id!==me.id)return json({error:"Only the current owner can transfer ownership"},403);
   const target=await e.DB.prepare("SELECT u.id,u.display_name,m.role FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=? AND m.user_id=?").bind(c.id,b.targetUserId).first<any>();
   if(!target)return json({error:"The new owner must already be a community member"},400);
-  await e.DB.batch([
-   e.DB.prepare("UPDATE community_members SET role='admin' WHERE community_id=? AND user_id=? AND role='owner'").bind(c.id,me.id),
-   e.DB.prepare("UPDATE community_members SET role='owner' WHERE community_id=? AND user_id=?").bind(c.id,b.targetUserId),
-   e.DB.prepare("UPDATE communities SET owner_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(b.targetUserId,c.id,me.id),
-   e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,'ownership_transferred',?,?)").bind(rnd(16),c.id,me.id,b.targetUserId,JSON.stringify({previousOwnerId:me.id}))
-  ]);
+  const claim=await e.DB.prepare("UPDATE communities SET owner_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(b.targetUserId,c.id,me.id).run();
+  if(Number(claim.meta?.changes||0)!==1)return json({error:"Ownership changed before this transfer could complete. Refresh and try again."},409);
+  try{
+   await e.DB.batch([
+    e.DB.prepare("UPDATE community_members SET role='admin' WHERE community_id=? AND user_id=? AND role='owner'").bind(c.id,me.id),
+    e.DB.prepare("UPDATE community_members SET role='owner' WHERE community_id=? AND user_id=?").bind(c.id,b.targetUserId),
+    e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,'ownership_transferred',?,?)").bind(rnd(16),c.id,me.id,b.targetUserId,JSON.stringify({previousOwnerId:me.id}))
+   ]);
+  }catch(error){
+   await e.DB.prepare("UPDATE communities SET owner_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(me.id,c.id,b.targetUserId).run();
+   throw error;
+  }
   return json({transferred:true,ownerId:target.id,ownerName:target.display_name,previousOwnerRole:"admin"});
  }
  if(p==="/api/communities/manage"&&r.method==="PUT"){
