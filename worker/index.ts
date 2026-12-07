@@ -873,6 +873,31 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const rows=await e.DB.prepare("SELECT m.user_id,m.role,u.display_name,u.avatar_url,COALESCE(x.expertise,'') AS expertise,COALESCE(x.credentials,'') AS credentials,(SELECT COUNT(*) FROM community_posts p JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=m.community_id AND p.user_id=m.user_id AND ps.status='visible') AS posts,(SELECT COUNT(*) FROM community_question_links l JOIN answers a ON a.question_id=l.question_id WHERE l.community_id=m.community_id AND a.user_id=m.user_id AND a.status='visible') AS answers,(SELECT COUNT(*) FROM community_discussion_reactions r JOIN community_posts p ON p.id=r.post_id WHERE p.community_id=m.community_id AND r.user_id=m.user_id AND r.reaction IN ('helpful','insightful')) AS helpful FROM community_members m JOIN users u ON u.id=m.user_id LEFT JOIN community_member_expertise x ON x.community_id=m.community_id AND x.user_id=m.user_id WHERE m.community_id=? ORDER BY helpful DESC,answers DESC,posts DESC,m.created_at ASC LIMIT 100").bind(id).all();
   return json({contributors:rows.results||[]});
  }
+ if(p==="/api/communities/reports"&&(r.method==="GET"||r.method==="POST")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
+  if(!c||(c.owner_id!==me.id&& !["admin","moderator"].includes(role?.role||"")))return json({error:"Community moderator access required"},403);
+  if(r.method==="GET"){
+   const rows=await e.DB.prepare("SELECT r.id,r.reporter_id,r.target_key,r.reason,r.details,r.status,r.created_at,u.display_name AS reporter_name,rv.notes AS review_notes,rv.reviewed_at,mu.display_name AS moderator_name,reply.body AS reply_body,author.display_name AS reply_author FROM reports r JOIN community_discussion_replies reply ON reply.id=r.target_key JOIN community_posts p ON p.id=reply.post_id JOIN users u ON u.id=r.reporter_id JOIN users author ON author.id=reply.user_id LEFT JOIN report_reviews rv ON rv.report_id=r.id LEFT JOIN users mu ON mu.id=rv.moderator_id WHERE r.target_type='community_reply' AND p.community_id=? ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 100").bind(id).all();
+   return json({reports:rows.results||[]});
+  }
+  const b=await r.json() as {reportId?:string;status?:string;notes?:string};const reportId=String(b.reportId||""),status=String(b.status||""),notes=String(b.notes||"").trim().slice(0,1000);
+  if(!reportId||!["reviewed","resolved","dismissed"].includes(status))return json({error:"Report ID and a valid review status are required"},400);
+  const report=await e.DB.prepare("SELECT r.id,r.target_key FROM reports r JOIN community_discussion_replies reply ON reply.id=r.target_key JOIN community_posts p ON p.id=reply.post_id WHERE r.id=? AND r.target_type='community_reply' AND p.community_id=?").bind(reportId,id).first<any>();
+  if(!report)return json({error:"Community reply report not found"},404);
+  const writes=await e.DB.batch([
+   e.DB.prepare("UPDATE reports SET status=? WHERE id=? AND status='pending'").bind(status,reportId),
+   e.DB.prepare("INSERT INTO report_reviews(report_id,moderator_id,status,notes) VALUES(?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET moderator_id=excluded.moderator_id,status=excluded.status,notes=excluded.notes,reviewed_at=CURRENT_TIMESTAMP").bind(reportId,me.id,status,notes||null)
+  ]);
+  if(Number(writes[0]?.meta?.changes||0)===1){
+   if(status==="resolved")await e.DB.prepare("UPDATE community_discussion_replies SET status='hidden',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(report.target_key).run();
+   if(status==="dismissed")await e.DB.prepare("UPDATE community_discussion_replies SET status='visible',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='hidden'").bind(report.target_key).run();
+   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'reply_report_'+?,?)").bind(rnd(16),id,me.id,status,JSON.stringify({reportId,replyId:report.target_key,notes})).run();
+  }else return json({error:"This report has already been reviewed"},409);
+  return json({reviewed:true,reportId,status});
+ }
  if(p==="/api/communities/appeals"&&(r.method==="GET"||r.method==="POST"||r.method==="PUT")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(r.method==="POST"){
