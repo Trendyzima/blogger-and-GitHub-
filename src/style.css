@@ -1213,3 +1213,24 @@ button,a{touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Community knowledge threads */
+.community-discussion-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+.community-discussion-actions button,.community-thread-reply button,.community-thread-compose button{border:1px solid var(--line,#dce3ef);border-radius:999px;background:var(--surface,#fff);color:var(--text,#243047);font:600 13px Inter,system-ui,sans-serif;padding:9px 13px;min-height:38px;cursor:pointer}
+.community-thread{margin-top:14px;padding:14px;border:1px solid var(--line,#e2e7f0);border-radius:14px;background:var(--surface-soft,#f8faff)}
+.community-thread-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.community-thread-heading b{font:700 15px Inter,system-ui,sans-serif}
+.community-thread-heading span{font-size:12px;color:var(--muted,#596579)}
+.community-thread-reply{padding:12px;margin:9px 0;border:1px solid var(--line,#e2e7f0);border-radius:12px;background:var(--surface,#fff);min-width:0}
+.community-thread-reply>b{font:700 14px Inter,system-ui,sans-serif}
+.community-thread-reply>small{display:block;color:var(--muted,#596579);font-size:12px;margin-top:2px}
+.community-thread-reply>p{font-size:15px;line-height:1.7;overflow-wrap:anywhere;margin:8px 0}
+.community-thread-reply>div{display:flex;flex-wrap:wrap;gap:8px}
+.community-thread-compose{display:grid;gap:9px;margin-top:14px}
+.community-thread-compose textarea{width:100%;box-sizing:border-box;border:1px solid var(--line,#dce3ef);border-radius:12px;padding:12px;font:16px/1.6 'Atkinson Hyperlegible',system-ui,sans-serif;resize:vertical;min-height:76px}
+.community-thread-compose>button{justify-self:end;background:#2457e8;color:#fff;border-color:#2457e8;padding:10px 18px}
+.community-thread-compose>small{font-size:12px;color:var(--muted,#596579)}
+.community-thread-compose>small button{min-height:30px;padding:4px 10px}
+.community-thread-reply button[aria-pressed="true"]{background:#eaf0ff;border-color:#9db5ff;color:#1946b7}
+@media(max-width:600px){.community-thread{padding:10px}.community-thread-reply{padding:10px}.community-thread-heading{align-items:flex-start}.community-thread-reply[style]{margin-left:min(12px,2vw)!important}}

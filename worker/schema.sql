@@ -763,3 +763,38 @@ CREATE TABLE IF NOT EXISTS community_settings(
  allow_member_posts INTEGER NOT NULL DEFAULT 1 CHECK(allow_member_posts IN (0,1)),
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+
+-- Community knowledge discussions: bounded-depth replies, lightweight reactions and opt-in subscriptions.
+CREATE TABLE IF NOT EXISTS community_discussion_replies(
+ id TEXT PRIMARY KEY,
+ post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+ parent_reply_id TEXT REFERENCES community_discussion_replies(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 3000),
+ depth INTEGER NOT NULL DEFAULT 0 CHECK(depth BETWEEN 0 AND 3),
+ status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden','deleted')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_community_discussion_replies_post ON community_discussion_replies(post_id,status,created_at ASC,id ASC);
+CREATE INDEX IF NOT EXISTS idx_community_discussion_replies_parent ON community_discussion_replies(parent_reply_id,status,created_at ASC);
+CREATE TABLE IF NOT EXISTS community_discussion_subscriptions(
+ post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(post_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_community_discussion_subscriptions_user ON community_discussion_subscriptions(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS community_discussion_reactions(
+ id TEXT PRIMARY KEY,
+ post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+ reply_id TEXT REFERENCES community_discussion_replies(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ reaction TEXT NOT NULL CHECK(reaction IN ('like','helpful','insightful')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(reply_id IS NULL OR reply_id<>'')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_community_discussion_reactions_post_user ON community_discussion_reactions(post_id,user_id) WHERE reply_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_community_discussion_reactions_reply_user ON community_discussion_reactions(reply_id,user_id) WHERE reply_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_community_discussion_reactions_post ON community_discussion_reactions(post_id,reaction);
