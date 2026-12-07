@@ -676,6 +676,24 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action) VALUES(?,?,?,'question_asked')").bind(rnd(16),b.communityId,me.id).run();
   return json({question:{id,title,body,topics,user_id:me.id,display_name:me.display_name,answers:0,created_at:new Date().toISOString()},created:true},201);
  }
+ if(p==="/api/communities/transfer"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {communityId?:string;targetUserId?:string};
+  if(!b.communityId||!b.targetUserId)return json({error:"communityId and targetUserId required"},400);
+  if(b.targetUserId===me.id)return json({error:"Choose another current member"},400);
+  const c=await e.DB.prepare("SELECT id,owner_id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();
+  if(!c)return json({error:"Community not found"},404);
+  if(c.owner_id!==me.id)return json({error:"Only the current owner can transfer ownership"},403);
+  const target=await e.DB.prepare("SELECT u.id,u.display_name,m.role FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=? AND m.user_id=?").bind(c.id,b.targetUserId).first<any>();
+  if(!target)return json({error:"The new owner must already be a community member"},400);
+  await e.DB.batch([
+   e.DB.prepare("UPDATE community_members SET role='admin' WHERE community_id=? AND user_id=? AND role='owner'").bind(c.id,me.id),
+   e.DB.prepare("UPDATE community_members SET role='owner' WHERE community_id=? AND user_id=?").bind(c.id,b.targetUserId),
+   e.DB.prepare("UPDATE communities SET owner_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(b.targetUserId,c.id,me.id),
+   e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,'ownership_transferred',?,?)").bind(rnd(16),c.id,me.id,b.targetUserId,JSON.stringify({previousOwnerId:me.id}))
+  ]);
+  return json({transferred:true,ownerId:target.id,ownerName:target.display_name,previousOwnerRole:"admin"});
+ }
  if(p==="/api/communities/manage"&&r.method==="PUT"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {communityId?:string;name?:string;description?:string;topic?:string;privacy?:string;guidelines?:string;welcomeMessage?:string;allowQuestions?:boolean;allowMemberPosts?:boolean};
@@ -754,18 +772,20 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const isOwner=c.owner_id===me.id,isStaff=isOwner||["admin","moderator"].includes(actor?.role||"");
   if(!isStaff)return json({error:"Moderator access required"},403);
   const reason=String(b.reason||"").trim().slice(0,500);
-  if(["remove_member","ban_member","unban_member","promote_moderator","demote_moderator"].includes(b.action)){
+  if(["remove_member","ban_member","unban_member","promote_moderator","demote_moderator","promote_admin","demote_admin"].includes(b.action)){
    if(!b.targetUserId)return json({error:"targetUserId required"},400);
    if(b.targetUserId===c.owner_id)return json({error:"The community owner cannot be moderated"},403);
    if(b.targetUserId===me.id)return json({error:"You cannot moderate yourself"},400);
    if(b.action==="unban_member"){const bannedTarget=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).first();if(!bannedTarget)return json({error:"Member is not banned"},404);}
    else {const targetMember=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).first<any>();if(b.action==="ban_member"){const targetUser=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(b.targetUserId).first();if(!targetUser)return json({error:"User not found"},404);if(targetMember&&!isOwner&&["admin","moderator","owner"].includes(targetMember.role))return json({error:"You cannot moderate another staff member"},403);}else{if(!targetMember)return json({error:"Community member not found"},404);if(!isOwner&&["admin","moderator","owner"].includes(targetMember.role))return json({error:"You cannot moderate another staff member"},403);}}
-   if(["promote_moderator","demote_moderator"].includes(b.action)&&!isOwner)return json({error:"Only the owner can change moderator roles"},403);
+   if(["promote_moderator","demote_moderator","promote_admin","demote_admin"].includes(b.action)&&!isOwner)return json({error:"Only the owner can change community staff roles"},403);
    if(b.action==="remove_member")await e.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).run();
    if(b.action==="ban_member"){await e.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).run();await e.DB.prepare("INSERT INTO community_bans(community_id,user_id,actor_id,reason) VALUES(?,?,?,?) ON CONFLICT(community_id,user_id) DO UPDATE SET actor_id=excluded.actor_id,reason=excluded.reason,expires_at=NULL,created_at=CURRENT_TIMESTAMP").bind(b.communityId,b.targetUserId,me.id,reason).run();}
    if(b.action==="unban_member")await e.DB.prepare("DELETE FROM community_bans WHERE community_id=? AND user_id=?").bind(b.communityId,b.targetUserId).run();
-   if(b.action==="promote_moderator")await e.DB.prepare("UPDATE community_members SET role='moderator' WHERE community_id=? AND user_id=? AND role='member'").bind(b.communityId,b.targetUserId).run();
+   if(b.action==="promote_moderator")await e.DB.prepare("UPDATE community_members SET role='moderator' WHERE community_id=? AND user_id=? AND role IN ('member','admin')").bind(b.communityId,b.targetUserId).run();
    if(b.action==="demote_moderator")await e.DB.prepare("UPDATE community_members SET role='member' WHERE community_id=? AND user_id=? AND role='moderator'").bind(b.communityId,b.targetUserId).run();
+   if(b.action==="promote_admin")await e.DB.prepare("UPDATE community_members SET role='admin' WHERE community_id=? AND user_id=? AND role IN ('member','moderator')").bind(b.communityId,b.targetUserId).run();
+   if(b.action==="demote_admin")await e.DB.prepare("UPDATE community_members SET role='member' WHERE community_id=? AND user_id=? AND role='admin'").bind(b.communityId,b.targetUserId).run();
    await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,?,?,?)").bind(rnd(16),b.communityId,me.id,b.action,b.targetUserId,JSON.stringify({reason})).run();
    return json({moderated:true});
   }
