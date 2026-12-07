@@ -175,7 +175,7 @@ test("communities enforce private access and provide owner governance and Quora-
     'p==="/api/communities/questions"&&r.method==="GET"',
     'p==="/api/communities/questions"&&r.method==="POST"',
     'c.privacy==="private"&&!member',
-    "Only the owner can change moderator roles",
+    "Only the owner can change community staff roles",
     "community_post_states",
     "community_audit_log",
     "community_bans",
