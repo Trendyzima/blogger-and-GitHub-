@@ -67,3 +67,21 @@ test("storage contract remains Blogger-owned and direct upload remains gated", (
   assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
+
+
+test("X-inspired social presentation is applied without changing Testagram identity or navigation", () => {
+  const main = readFileSync("src/main.tsx", "utf8");
+  const socialCss = readFileSync("src/x-social-experience.css", "utf8");
+  assert.ok(main.includes('import "./x-social-experience.css";'));
+  for (const token of [
+    ".app-shell .posts-list{display:grid;gap:0}",
+    ".app-shell .post-card{",
+    ".app-shell .post-actions",
+    ".app-shell .feed-controls",
+    "@media(max-width:720px)",
+    "prefers-reduced-motion"
+  ]) assert.ok(socialCss.includes(token), `missing social presentation rule: ${token}`);
+  assert.ok(socialCss.includes("Original Testagram branding"));
+  assert.ok(main.includes('setPage("post")'));
+  assert.ok(main.includes("isBloggerDomainUrl"));
+});
