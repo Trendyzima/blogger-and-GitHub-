@@ -58,6 +58,8 @@ jobs:
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test three-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
+      - name: Prevent Blogger post redirects outside Testagram
+        run: node --test tool/test_internal_post_navigation.mjs
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies
