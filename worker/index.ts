@@ -689,6 +689,27 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action) VALUES(?,?,?,'question_asked')").bind(rnd(16),b.communityId,me.id).run();
   return json({question:{id,title,body,topics,user_id:me.id,display_name:me.display_name,answers:0,created_at:new Date().toISOString()},created:true},201);
  }
+ if(p==="/api/communities/permissions"&&(r.method==="GET"||r.method==="PUT")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const body=r.method==="PUT"?(await r.json().catch(()=>({})) as {communityId?:string;role?:string;permission?:string;enabled?:boolean}):{};
+  const communityId=r.method==="GET"?(u.searchParams.get("communityId")||""):String(body.communityId||"");
+  if(!communityId)return json({error:"communityId required"},400);
+  const community=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(communityId).first<any>();
+  if(!community)return json({error:"Community not found"},404);
+  if(community.owner_id!==me.id)return json({error:"Only the community owner can configure staff permissions"},403);
+  if(r.method==="GET"){
+   const rows=await e.DB.prepare("SELECT role,permission,enabled FROM community_role_permissions WHERE community_id=?").bind(communityId).all<any>();
+   const permissions:any={admin:{},moderator:{}};
+   for(const role of ["admin","moderator"] as const)for(const key of COMMUNITY_PERMISSION_KEYS)permissions[role][key]=DEFAULT_COMMUNITY_PERMISSIONS[role].includes(key);
+   for(const row of rows.results||[])permissions[row.role][row.permission]=Number(row.enabled)===1;
+   return json({permissions,canManage:true,keys:COMMUNITY_PERMISSION_KEYS});
+  }
+  const role=String(body.role||""),permission=String(body.permission||"");
+  if(!["admin","moderator"].includes(role)||!(COMMUNITY_PERMISSION_KEYS as readonly string[]).includes(permission)||typeof body.enabled!=="boolean")return json({error:"A valid staff role, permission and boolean value are required"},400);
+  await e.DB.prepare("INSERT INTO community_role_permissions(community_id,role,permission,enabled,updated_by) VALUES(?,?,?,?,?) ON CONFLICT(community_id,role,permission) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(communityId,role,permission,body.enabled?1:0,me.id).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'staff_permission_updated',?)").bind(rnd(16),communityId,me.id,JSON.stringify({role,permission,enabled:body.enabled})).run();
+  return json({updated:true,role,permission,enabled:body.enabled});
+ }
  if(p==="/api/communities/submissions"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
