@@ -1235,6 +1235,43 @@ button,a{touch-action:manipulation}
 .community-thread-reply button[aria-pressed="true"]{background:#eaf0ff;border-color:#9db5ff;color:#1946b7}
 @media(max-width:600px){.community-thread{padding:10px}.community-thread-reply{padding:10px}.community-thread-heading{align-items:flex-start}.community-thread-reply[style]{margin-left:min(12px,2vw)!important}}
 
+.community-thread-load-more{display:block;width:100%;min-height:42px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--blue);font:700 13px Inter,system-ui,sans-serif;cursor:pointer}
+.community-thread-load-more:disabled{opacity:.6;cursor:wait}
+
+.answer-featured-label{display:inline-flex;align-items:center;margin:0 0 10px;padding:5px 10px;border-radius:999px;background:#fff4d8;color:#79530b;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.02em}
+
+.answer-edit-panel{display:grid;gap:9px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft,#f8faff)}
+.answer-edit-panel textarea{width:100%;min-height:140px;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:12px;font:16px/1.65 'Atkinson Hyperlegible',system-ui,sans-serif;color:var(--ink);background:var(--card);resize:vertical}
+.answer-edit-panel>div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.answer-edit-panel button,.answer-history-button{border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--card);color:var(--ink);font:600 12px Inter,system-ui,sans-serif;cursor:pointer}
+.answer-edit-panel button:last-child{background:var(--blue);border-color:var(--blue);color:#fff}
+.answer-history-button{margin:4px 6px 8px 0}
+.answer-revision-list{display:grid;gap:9px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft,#f8faff)}
+.answer-revision-list article{padding:10px;border-bottom:1px solid var(--line)}
+.answer-revision-list article:last-child{border-bottom:0}
+.answer-revision-list small{display:block;color:var(--muted);margin-top:3px}
+.answer-revision-list p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+
+.community-reply-report{display:grid;gap:8px;margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:var(--soft,#f8faff)}
+.community-reply-report label{display:grid;gap:5px;font-size:12px;font-weight:700}
+.community-reply-report select,.community-reply-report textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:9px;background:var(--card);color:var(--ink);font:14px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif}
+.community-reply-report>div{display:flex;justify-content:flex-end;gap:8px}
+.community-reply-report button{min-height:34px;padding:7px 12px}
+
+.community-contributor-directory,.community-appeal-panel,.community-report-queue,.community-appeal-queue{margin:16px 0;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.community-expertise-form,.community-appeal-panel form{display:grid;gap:10px;margin:10px 0 14px}
+.community-expertise-form label,.community-appeal-panel label{display:grid;gap:5px;font-size:13px;font-weight:700}
+.community-expertise-form input,.community-expertise-form textarea,.community-appeal-panel textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink);font:15px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif}
+.community-expertise-form button,.community-appeal-panel button,.community-report-row button{justify-self:start;min-height:36px;padding:8px 13px;border:1px solid var(--line);border-radius:999px;background:var(--blue);color:#fff;font-weight:700;cursor:pointer}
+.community-contributor-row,.community-report-row{padding:11px 0;border-top:1px solid var(--line)}
+.community-contributor-row>span{display:grid;gap:3px}
+.community-contributor-row small,.community-report-row small{display:block;color:var(--muted);font-size:12px}
+.community-contributor-row p,.community-report-row p{margin:5px 0;line-height:1.55;overflow-wrap:anywhere}
+.community-report-row>div{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.community-report-row button{background:var(--card);color:var(--ink);font-size:12px}
+.community-appeal-panel{border-color:#e7d8b8;background:#fffdf7}
+@media(max-width:600px){.community-contributor-directory,.community-appeal-panel,.community-report-queue,.community-appeal-queue{padding:12px}.community-report-row>div button{flex:1}}
+
 
 /* Community submission review */
 .community-submission-form{display:grid;gap:11px;margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
@@ -1248,3 +1285,12 @@ button,a{touch-action:manipulation}
 .community-submission-card>b{display:block;margin:4px 0}
 .community-submission-card>p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.community-submission-form{padding:13px}}
+
+.community-discovery-feed{display:grid;gap:10px;margin:16px 0;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.community-trending-questions,.community-recommended-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.community-trending-questions button,.community-recommended-grid button,.related-question-panel button{display:grid;gap:5px;min-width:0;padding:12px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.community-trending-questions button b,.community-recommended-grid button b,.related-question-panel button b{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.community-trending-questions small,.community-recommended-grid small,.related-question-panel small{color:var(--muted);font-size:11px}
+.community-recommended-grid span{font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.related-question-panel{display:grid;gap:8px;margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+@media(max-width:600px){.community-trending-questions,.community-recommended-grid{grid-template-columns:1fr}.community-discovery-feed{padding:12px}}

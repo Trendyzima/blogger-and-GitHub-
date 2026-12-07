@@ -800,6 +800,56 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_community_discussion_reactions_reply_user 
 CREATE INDEX IF NOT EXISTS idx_community_discussion_reactions_post ON community_discussion_reactions(post_id,reaction);
 
 
+-- Immutable answer history and contributor expertise / governance.
+CREATE TABLE IF NOT EXISTS answer_revisions(
+ id TEXT PRIMARY KEY,
+ answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE RESTRICT,
+ revision_number INTEGER NOT NULL CHECK(revision_number>0),
+ body TEXT NOT NULL,
+ editor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(answer_id,revision_number)
+);
+CREATE INDEX IF NOT EXISTS idx_answer_revisions_answer ON answer_revisions(answer_id,revision_number DESC);
+CREATE TRIGGER IF NOT EXISTS answer_revisions_no_update BEFORE UPDATE ON answer_revisions BEGIN SELECT RAISE(ABORT,'answer revisions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS answer_revisions_no_delete BEFORE DELETE ON answer_revisions BEGIN SELECT RAISE(ABORT,'answer revisions are immutable'); END;
+
+CREATE TABLE IF NOT EXISTS community_member_expertise(
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ expertise TEXT NOT NULL DEFAULT '',
+ credentials TEXT NOT NULL DEFAULT '',
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(community_id,user_id),
+ CHECK(length(expertise)<=500),
+ CHECK(length(credentials)<=1000)
+);
+CREATE INDEX IF NOT EXISTS idx_community_expertise_user ON community_member_expertise(user_id,updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS community_appeals(
+ id TEXT PRIMARY KEY,
+ community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ ban_created_at TEXT,
+ reason TEXT NOT NULL CHECK(length(reason) BETWEEN 10 AND 2000),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','upheld','overturned','withdrawn')),
+ reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+ review_note TEXT NOT NULL DEFAULT '',
+ reviewed_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_community_appeals_one_pending ON community_appeals(community_id,user_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS idx_community_appeals_queue ON community_appeals(community_id,status,created_at ASC);
+
+CREATE TABLE IF NOT EXISTS featured_answers(
+ question_id TEXT PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,
+ answer_id TEXT NOT NULL UNIQUE REFERENCES answers(id) ON DELETE CASCADE,
+ selected_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_featured_answers_selected ON featured_answers(selected_by,created_at DESC);
+
+
 -- Member submissions give community teams a review queue before publication.
 CREATE TABLE IF NOT EXISTS community_submissions(
  id TEXT PRIMARY KEY,
