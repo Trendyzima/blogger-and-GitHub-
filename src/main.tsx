@@ -297,7 +297,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                 </form>
               </>
             )}
-            {<form hidden={!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"") || (communityMembers.find(m=>m.user_id===accountUser?.id)?.role==="contributor" && communities.find(c=>c.id===activeCommunity)?.allow_member_posts!==0)} className="community-submission-form" onSubmit={submitCommunityContent}>
+            <form hidden={!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"") || (communityMembers.find(m=>m.user_id===accountUser?.id)?.role==="contributor" && communities.find(c=>c.id===activeCommunity)?.allow_member_posts!==0)} className="community-submission-form" onSubmit={submitCommunityContent}>
                   <h3>Submit content for review</h3>
                   <label>Content type<select value={communitySubmissionType} onChange={e=>setCommunitySubmissionType(e.target.value as "post"|"question")}><option value="post">Discussion / post</option><option value="question">Question</option></select></label>
                   {communitySubmissionType==="question"&&<label>Question title<input value={communitySubmissionTitle} onChange={e=>setCommunitySubmissionTitle(e.target.value)} minLength={12} maxLength={240} required/></label>}
