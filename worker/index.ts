@@ -879,7 +879,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const id=rnd(16);await e.DB.prepare("INSERT INTO community_discussion_replies(id,post_id,parent_reply_id,user_id,body,depth) VALUES(?,?,?,?,?,?)").bind(id,b.postId,b.parentReplyId||null,me.id,body,depth).run();
   const subscribers=await e.DB.prepare("SELECT user_id FROM community_discussion_subscriptions WHERE post_id=? AND user_id<>? LIMIT 500").bind(b.postId,me.id).all<any>();
   const targets=new Set<string>((subscribers.results||[]).map((x:any)=>String(x.user_id)));if(post.user_id!==me.id)targets.add(post.user_id);if(b.parentReplyId){const parentAuthor=await e.DB.prepare("SELECT user_id FROM community_discussion_replies WHERE id=? AND post_id=?").bind(b.parentReplyId,b.postId).first<{user_id:string}>();if(parentAuthor&&parentAuthor.user_id!==me.id)targets.add(parentAuthor.user_id)}
-  for(const userId of targets)await notifyUser(e,userId,me.id,"community_reply",id);
+  const eligible=await e.DB.prepare("SELECT u.id FROM users u WHERE u.id IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=u.id AND b.blocked_id=?) OR (b.blocker_id=? AND b.blocked_id=u.id))").bind(JSON.stringify([...targets]),me.id,me.id).all<{id:string}>();for(const target of eligible.results||[])await notifyUser(e,target.id,me.id,"community_reply",id);
   await notifyMentions(e,me.id,body,id);
   return json({reply:{id,post_id:b.postId,parent_reply_id:b.parentReplyId||null,depth,body,user_id:me.id,display_name:me.display_name,created_at:new Date().toISOString(),reactions:0,my_reaction:null}},201);
  }
