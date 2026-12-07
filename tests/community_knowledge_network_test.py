@@ -51,6 +51,10 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("answer_revisions", WORKER)
         self.assertIn("RichAnswer", FRONTEND)
         self.assertIn("Write with headings", FRONTEND)
+        self.assertIn("answer-editor-toolbar", FRONTEND)
+        self.assertIn("insertAnswerMarkup", FRONTEND)
+        self.assertIn("answerCreateTextareaRef", FRONTEND)
+        self.assertIn("answer-composer-meta", FRONTEND)
         self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
 
     def test_featured_and_related_question_routes_are_present(self):
@@ -59,6 +63,8 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/questions/related"&&r.method==="GET")', WORKER)
         self.assertIn("featured_answers", WORKER)
         self.assertIn("Featured answer", FRONTEND)
+        self.assertIn('selectedQuestion.user_id===accountUser?.id&&<button className="accept-answer-button"', FRONTEND)
+        self.assertIn('["owner","admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")', FRONTEND)
 
     def test_expertise_appeals_and_reputation_are_membership_scoped(self):
         self.assertIn('if(p==="/api/communities/expertise"', WORKER)
@@ -83,6 +89,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("Hide reply", FRONTEND)
         self.assertIn("Trending questions", FRONTEND)
         self.assertIn("Recommended communities", FRONTEND)
+        self.assertIn("knowledge-discovery-feed", FRONTEND)
         self.assertIn("Related questions", FRONTEND)
         self.assertIn("/api/questions/related?questionId=", FRONTEND)
 
