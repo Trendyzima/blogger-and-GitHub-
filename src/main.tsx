@@ -248,7 +248,12 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                       <span><b>{member.display_name}</b><small>{member.role}</small></span>
                       {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && member.role!=="owner" && (
                         <span className="community-member-actions">
-                          {!!communities.find(c=>c.id===activeCommunity)?.is_owner && (member.role==="moderator"?<button type="button" onClick={()=>void moderateCommunity("demote_moderator",member.user_id)}>Remove moderator</button>:<button type="button" onClick={()=>void moderateCommunity("promote_moderator",member.user_id)}>Make moderator</button>)}
+                          {!!communities.find(c=>c.id===activeCommunity)?.is_owner && (
+                            <>
+                              {member.role==="moderator"?<button type="button" onClick={()=>void moderateCommunity("demote_moderator",member.user_id)}>Remove moderator</button>:member.role==="member"||member.role==="admin"?<button type="button" onClick={()=>void moderateCommunity("promote_moderator",member.user_id)}>Make moderator</button>:null}
+                              {member.role==="admin"?<button type="button" onClick={()=>void moderateCommunity("demote_admin",member.user_id)}>Remove admin</button>:member.role==="member"||member.role==="moderator"?<button type="button" onClick={()=>void moderateCommunity("promote_admin",member.user_id)}>Make admin</button>:null}
+                            </>
+                          )}
                           <button type="button" onClick={()=>void moderateCommunity("remove_member",member.user_id)}>Remove</button><button type="button" onClick={()=>void moderateCommunity("ban_member",member.user_id)}>Ban</button>
                         </span>
                       )}
