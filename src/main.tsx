@@ -149,10 +149,10 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
             <label>Who can join<select value={communityPrivacy} onChange={e=>setCommunityPrivacy(e.target.value)}><option value="public">Public · anyone can join</option><option value="private">Private · approval required</option></select></label>
           </div>
           <label>Community guidelines<textarea value={communityGuidelines} onChange={e=>setCommunityGuidelines(e.target.value)} placeholder="Set expectations for respectful, useful discussions. You can edit these later." maxLength={5000} rows={3}/></label>
-          <label>Welcome message<textarea value={communityWelcome} onChange={e=>setCommunityWelcome(e.target.value)} placeholder="A short welcome message for new members (optional)." maxLength={1000} rows={2}/></label>
+          <label>Welcome message<textarea value={communityWelcome} onChange={e=>setCommunityWelcome(e.target.value)} placeholder="A short welcome message for new members (optional)." maxLength={1000} rows={2}/></label><label className="privacy-toggle"><input type="checkbox" checked={communityAllowQuestions} onChange={e=>setCommunityAllowQuestions(e.target.checked)}/> Allow members to ask questions</label><label className="privacy-toggle"><input type="checkbox" checked={communityAllowMemberPosts} onChange={e=>setCommunityAllowMemberPosts(e.target.checked)}/> Allow members to publish discussions</label>
           <button type="submit" disabled={communityBusy||communityName.trim().length<3||communityDescription.trim().length<10}>{communityBusy?"Creating…":"＋ Create community"}</button>
         </form>
-        <div className="stories-heading community-list-heading"><b>Explore communities</b><span>{communities.length} communities</span></div>
+        <div className="stories-heading community-list-heading"><b>Explore communities</b><span>{communities.length} communities</span></div><div className="community-discovery-controls"><input aria-label="Search communities" value={communitySearch} onChange={e=>setCommunitySearch(e.target.value)} placeholder="Search by name, description or topic"/><input aria-label="Filter by topic" value={communityTopicFilter} onChange={e=>setCommunityTopicFilter(e.target.value)} placeholder="Filter by exact topic"/><label className="privacy-toggle"><input type="checkbox" checked={communityMineOnly} onChange={e=>setCommunityMineOnly(e.target.checked)}/> My communities</label></div>
         <div className="community-directory">
           {communities.map(c=>(
             <article className={"community-card"+(activeCommunity===c.id?" selected":"")} key={c.id}>
@@ -164,6 +164,8 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                 setCommunityManagePrivacy(c.privacy||"public");
                 setCommunityManageGuidelines(c.guidelines||"");
                 setCommunityManageWelcome(c.welcome_message||"");
+                setCommunityManageAllowQuestions(c.allow_questions!==0);
+                setCommunityManageAllowMemberPosts(c.allow_member_posts!==0);
                 setCommunityManageMessage("");
                 setCommunityManageOpen(false);
               }}>
@@ -192,7 +194,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                       <label>Privacy<select value={communityManagePrivacy} onChange={e=>setCommunityManagePrivacy(e.target.value)}><option value="public">Public</option><option value="private">Private · approval required</option></select></label>
                     </div>
                     <label>Guidelines<textarea value={communityManageGuidelines} onChange={e=>setCommunityManageGuidelines(e.target.value)} maxLength={5000} rows={3}/></label>
-                    <label>Welcome message<textarea value={communityManageWelcome} onChange={e=>setCommunityManageWelcome(e.target.value)} maxLength={1000} rows={2}/></label>
+                    <label>Welcome message<textarea value={communityManageWelcome} onChange={e=>setCommunityManageWelcome(e.target.value)} maxLength={1000} rows={2}/></label><label className="privacy-toggle"><input type="checkbox" checked={communityManageAllowQuestions} onChange={e=>setCommunityManageAllowQuestions(e.target.checked)}/> Allow members to ask questions</label><label className="privacy-toggle"><input type="checkbox" checked={communityManageAllowMemberPosts} onChange={e=>setCommunityManageAllowMemberPosts(e.target.checked)}/> Allow members to publish discussions</label>
                     <button type="submit">Save settings</button>
                     {communityManageMessage&&<small role="status">{communityManageMessage}</small>}
                   </form>
@@ -214,7 +216,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                   {communityMembers.map(member=>(
                     <div className="community-member-row" key={member.user_id}>
                       <span><b>{member.display_name}</b><small>{member.role}</small></span>
-                      {!!communities.find(c=>c.id===activeCommunity)?.is_owner && member.role!=="owner" && (
+                      {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && member.role!=="owner" && (
                         <span className="community-member-actions">
                           {member.role==="moderator"?<button type="button" onClick={()=>void moderateCommunity("demote_moderator",member.user_id)}>Remove moderator</button>:<button type="button" onClick={()=>void moderateCommunity("promote_moderator",member.user_id)}>Make moderator</button>}
                           <button type="button" onClick={()=>void moderateCommunity("remove_member",member.user_id)}>Remove</button>
@@ -247,7 +249,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
             {communityPosts.map(p=>(
               <article className="community-post" key={p.id}>
                 <b>{p.display_name}</b><small>{p.pinned_at?"📌 Pinned · ":""}{timeAgo(p.created_at)}</small>
-                {!!communities.find(c=>c.id===activeCommunity)?.is_owner && <div className="community-post-actions"><button type="button" onClick={()=>void moderateCommunity(p.pinned_at?"unpin_post":"pin_post",undefined,p.id)}>{p.pinned_at?"Unpin":"Pin"}</button><button type="button" onClick={()=>void moderateCommunity("remove_post",undefined,p.id)}>Remove</button></div>}
+                {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && <div className="community-post-actions"><button type="button" onClick={()=>void moderateCommunity(p.pinned_at?"unpin_post":"pin_post",undefined,p.id)}>{p.pinned_at?"Unpin":"Pin"}</button><button type="button" onClick={()=>void moderateCommunity("remove_post",undefined,p.id)}>Remove</button></div>}
                 <p><RichText value={p.body} onHashtag={openHashtag} onMention={openMention}/></p>
               </article>
             ))}
