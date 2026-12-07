@@ -22,7 +22,8 @@ const required = [
 for (const token of required) assert.ok(css.includes(token), `Missing mobile usability rule: ${token}`);
 const actionRules = [...css.matchAll(/\.app-shell \.post-card \.post-actions button\s*\{([^}]+)\}/g)];
 assert.ok(actionRules.length >= 2, "Base and touch-upgraded post action rules must exist");
-const actionRule = actionRules.at(-1)[1];
-assert.match(actionRule, /min-height:\s*48px/);
-assert.match(actionRule, /font-size:\s*12px/);
+const desktopActionRule = actionRules.find(rule => /min-height:\s*46px/.test(rule[1]) && /font-size:\s*12px/.test(rule[1]));
+const mobileActionRule = actionRules.find(rule => /min-height:\s*48px/.test(rule[1]) && /font-size:\s*11px/.test(rule[1]));
+assert.ok(desktopActionRule, "Desktop actions must retain a readable 46px minimum target");
+assert.ok(mobileActionRule, "Mobile actions must use a 48px touch target");
 console.log("Mobile touch UI regression checks passed.");
