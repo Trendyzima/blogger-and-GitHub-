@@ -1469,3 +1469,5 @@ button,a{touch-action:manipulation}
 .member-post-media-open{display:block;width:100%;padding:0;border:0;background:transparent;cursor:pointer}
 .member-post-media-open img{display:block;width:100%;height:auto;border-radius:12px}
 .member-backer-label,.blogger-internal-note,.compose-media-library-note{display:block;color:var(--muted);font-size:13px;line-height:1.6}
+
+.inline-blogger-post-link{border:0;background:transparent;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;padding:0}

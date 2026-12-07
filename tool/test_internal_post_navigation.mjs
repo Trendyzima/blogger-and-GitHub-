@@ -47,3 +47,11 @@ test('member profile posts and Blogger profile destinations stay inside Testagra
  assert.equal(main.includes('href="https://www.blogger.com'),false);
  assert.equal(main.includes('window.open("https://www.blogger.com'),false);
 });
+
+
+test('Blogger links inside formatted answers are intercepted and opened internally',()=>{
+ assert.match(main,/function isBloggerDomainUrl\(value:string\)/);
+ assert.match(main,/isBloggerDomainUrl\(link\[2\]\)/);
+ assert.match(main,/onOpenPostByKey\(link\[2\]\)/);
+ assert.match(main,/className=\"inline-blogger-post-link\"/);
+});
