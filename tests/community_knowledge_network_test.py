@@ -66,7 +66,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("community_member_expertise", WORKER)
         self.assertIn("('appeal_'||?)", WORKER)
         self.assertIn("Only a currently banned member can appeal", WORKER)
-        self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
+        self.assertIn("ORDER BY reputation DESC", WORKER)
         self.assertIn("communityContributors", FRONTEND)
         self.assertIn("Save expertise profile", FRONTEND)
         self.assertIn("/api/communities/contributions?communityId=", FRONTEND)
