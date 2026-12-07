@@ -16,10 +16,11 @@ export type SocialPost = { id:string; title:string; html:string; author:string; 
 declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
-export function parseEntry(entry:BloggerEntry):SocialPost{
+function bloggerVideoProxyUrl(value:string|undefined,apiBase:string){if(!value||!apiBase)return value;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");if(url.protocol!=="https:"||!allowed||url.username||url.password||url.port)return value;return apiBase.replace(/\/+$/,"")+"/media/proxy?url="+encodeURIComponent(url.href)}catch{return value}}
+export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  const html=text(entry.content)||text(entry.summary);
  const image=entry["media$thumbnail"]?.url||entry["media$content"]?.[0]?.url||html.match(/<img[^>]+src=["']([^"']+)/i)?.[1];
- const media=document.createElement("div");media.innerHTML=html;const videoNode=media.querySelector("video[src],video source[src],source[src]");const embedNode=media.querySelector('iframe[src*="youtube.com"],iframe[src*="youtube-nocookie.com"],iframe[src*="youtu.be"],iframe[src*="vimeo.com"]');const video=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||embedNode?.getAttribute("src")||undefined;
+ const media=document.createElement("div");media.innerHTML=html;const videoNode=media.querySelector("video[src],video source[src],source[src]");const embedNode=media.querySelector('iframe[src*="youtube.com"],iframe[src*="youtube-nocookie.com"],iframe[src*="youtu.be"],iframe[src*="vimeo.com"]');const rawVideo=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||embedNode?.getAttribute("src")||undefined;const video=bloggerVideoProxyUrl(rawVideo,apiBase);
  return {id:text(entry.id,safeLink(entry,"alternate")),title:text(entry.title,"Untitled update"),html,
  author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,authorImage:entry.author?.[0]?.["gd$image"]?.src,
  published:text(entry.published,text(entry.updated)),url:safeLink(entry,"alternate"),
@@ -27,7 +28,7 @@ export function parseEntry(entry:BloggerEntry):SocialPost{
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
 function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
+ if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
@@ -36,7 +37,7 @@ function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Pro
    window.clearTimeout(timeout);cleanup();
    if(payload.error){reject(new Error(payload.error.message||"Blogger feed unavailable."));return;}
    const feed=payload.feed;
-   resolve({posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)});
+   resolve({posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)});
   };
   script.onerror=()=>{window.clearTimeout(timeout);cleanup();reject(new Error("Could not load the Blogger feed. Check the blog's public visibility and feed settings."));};
   script.src=BLOG_URL+"/feeds/posts/default?alt=json-in-script&max-results="+maxResults+"&start-index="+startIndex+"&orderby=published&callback="+callback;
@@ -57,7 +58,7 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
- return {posts:(feed?.entry||[]).map(parseEntry),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
+ return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
 export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
  const targetCount=Math.max(1,Math.min(5000,Math.floor(Number(maxResults)||30))),pageSize=Math.min(500,targetCount);
