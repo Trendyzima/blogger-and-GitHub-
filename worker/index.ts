@@ -888,13 +888,13 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const report=await e.DB.prepare("SELECT r.id,r.target_key FROM reports r JOIN community_discussion_replies reply ON reply.id=r.target_key JOIN community_posts p ON p.id=reply.post_id WHERE r.id=? AND r.target_type='community_reply' AND p.community_id=?").bind(reportId,id).first<any>();
   if(!report)return json({error:"Community reply report not found"},404);
   const writes=await e.DB.batch([
-   e.DB.prepare("UPDATE reports SET status=? WHERE id=? AND status='pending'").bind(status,reportId),
+   e.DB.prepare("UPDATE reports SET status=? WHERE id=? AND status='open'").bind(status,reportId),
    e.DB.prepare("INSERT INTO report_reviews(report_id,moderator_id,status,notes) VALUES(?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET moderator_id=excluded.moderator_id,status=excluded.status,notes=excluded.notes,reviewed_at=CURRENT_TIMESTAMP").bind(reportId,me.id,status,notes||null)
   ]);
   if(Number(writes[0]?.meta?.changes||0)===1){
    if(status==="resolved")await e.DB.prepare("UPDATE community_discussion_replies SET status='hidden',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(report.target_key).run();
    if(status==="dismissed")await e.DB.prepare("UPDATE community_discussion_replies SET status='visible',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='hidden'").bind(report.target_key).run();
-   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'reply_report_'+?,?)").bind(rnd(16),id,me.id,status,JSON.stringify({reportId,replyId:report.target_key,notes})).run();
+   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,('reply_report_'||?),?)").bind(rnd(16),id,me.id,status,JSON.stringify({reportId,replyId:report.target_key,notes})).run();
   }else return json({error:"This report has already been reviewed"},409);
   return json({reviewed:true,reportId,status});
  }
