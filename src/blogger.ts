@@ -20,9 +20,9 @@ function bloggerVideoProxyUrl(value:string|undefined,apiBase:string){if(!value||
 export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  const html=text(entry.content)||text(entry.summary);
  const media=document.createElement("div");media.innerHTML=html;
- const imageCandidates=[...(entry["media$content"]||[]).filter(item=>!item.type||item.type.startsWith("image/")||/\.(jpe?g|png|gif|webp|avif)(?:$|[?#])/i.test(item.url||"")).map(item=>item.url||""),...Array.from(media.querySelectorAll("img[src]")).map(node=>node.getAttribute("src")||""),entry["media$thumbnail"]?.url||""];
+ const imageCandidates=[...(entry["media$content"]||[]).filter(item=>!!item.type?.startsWith("image/")||/\.(jpe?g|png|gif|webp|avif)(?:$|[?#])/i.test(item.url||"")).map(item=>item.url||""),...Array.from(media.querySelectorAll("img[src]")).map(node=>node.getAttribute("src")||""),entry["media$thumbnail"]?.url||""];
  const images=Array.from(new Set(imageCandidates.filter(value=>{try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port}catch{return false}}))).slice(0,10);
- const image=entry["media$thumbnail"]?.url||images[0]||html.match(/<img[^>]+src=["']([^"']+)/i)?.[1];
+ const image=images[0];
  const firstExternalLink=Array.from(media.querySelectorAll("a[href]")).map(node=>({url:node.getAttribute("href")||"",title:(node.textContent||"").trim()})).find(item=>{try{const u=new URL(item.url);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!/(^|\.)blogger\.com$|(^|\.)blogspot\.com$|(^|\.)testagram\.site$/i.test(u.hostname)&&! /\.(jpe?g|png|gif|webp|avif|mp4|webm)(?:$|\?)/i.test(u.pathname)}catch{return false}});
  const linkPreview=firstExternalLink?{url:firstExternalLink.url,title:firstExternalLink.title||new URL(firstExternalLink.url).hostname,domain:new URL(firstExternalLink.url).hostname.replace(/^www\./i,"")}:undefined;
  const videoNode=media.querySelector("video[src],video source[src],source[src]");const embedNode=media.querySelector('iframe[src*="youtube.com"],iframe[src*="youtube-nocookie.com"],iframe[src*="youtu.be"],iframe[src*="vimeo.com"]');const rawVideo=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||embedNode?.getAttribute("src")||undefined;const video=bloggerVideoProxyUrl(rawVideo,apiBase);
