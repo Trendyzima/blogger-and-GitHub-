@@ -62,6 +62,12 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('"appeal_"+status', WORKER)
         self.assertIn("Only a currently banned member can appeal", WORKER)
         self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
+        self.assertIn("communityContributors", FRONTEND)
+        self.assertIn("Save expertise profile", FRONTEND)
+        self.assertIn("Submit appeal", FRONTEND)
+        self.assertIn("Overturn ban", FRONTEND)
+        self.assertIn("Reply reports", FRONTEND)
+        self.assertIn("Hide reply", FRONTEND)
 
     def test_public_discovery_excludes_private_content_for_non_members(self):
         self.assertIn('if(p==="/api/communities/discovery"&&r.method==="GET")', WORKER)
