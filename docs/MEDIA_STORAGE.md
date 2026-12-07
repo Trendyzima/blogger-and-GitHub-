@@ -12,6 +12,17 @@ The supported workflow is intentionally explicit:
 4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
 5. Image previews are fetched from Blogger through the Testagram image proxy and may be cached temporarily at the Cloudflare edge. Video bytes remain stored on Blogger but are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never sends the viewer to a Blogger page or media URL.
 
+## Testagram composer and media-library behavior
+
+The composer accepts local photo selections and one local video for an in-browser preview. It supports drag-and-drop, validates supported MIME types and size limits, allows individual removal or clearing the selection, and releases temporary object URLs when items are removed or the composer is closed. These local files are not transferred to the Worker and are not attached to a Blogger post. Blogger publish and draft actions remain disabled while unregistered local files are selected.
+
+To attach media without leaving Testagram:
+1. Upload the original image or video using Blogger's supported native media tools.
+2. In Testagram's Photos & media page, register its HTTPS Blogger-hosted URL against a connected blog you own. Supply the correct media format and alt text/caption; image dimensions are captured from the preview where available.
+3. Open the composer and choose the registered asset from the visual media-library picker. The preview and playback are served through Testagram's Worker media routes.
+
+This separates local preview from a completed upload and prevents a post from being published with missing local-only media.
+
 ## Why binary upload is not performed by the Worker
 
 The public Blogger API v3 `posts.insert` method accepts a Blogger Post resource; its discovery definition does not declare a media-upload request body for that method. Testagram therefore does not invent or depend on undocumented Blogger upload endpoints. Direct `POST /api/upload` intentionally returns HTTP 410 and points the member to Blogger's native upload tools.

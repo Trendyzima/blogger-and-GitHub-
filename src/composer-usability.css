@@ -129,3 +129,152 @@
 
 .compose-autosave-note{margin:7px 0 0;color:#59677e;font-size:12px;line-height:1.45}
 @media(max-width:600px){.compose-autosave-note{font-size:12px}}
+
+
+/* Testagram social composer: media-first creation studio. */
+.compose-modal .compose-media-studio{
+  display:grid;gap:14px;margin:18px 0;padding:clamp(14px,2.6vw,22px);
+  border:1px solid #dfe6f3;border-radius:20px;
+  background:linear-gradient(155deg,#f7f9ff 0%,#fff 62%,#f8faff 100%);
+}
+.compose-modal .compose-media-heading{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+}
+.compose-modal .compose-media-heading>div{display:grid;gap:4px;min-width:0}
+.compose-modal .compose-media-kicker{font-size:10px;font-weight:850;letter-spacing:1.5px;color:#5268b4}
+.compose-modal .compose-media-heading b{font-size:17px;line-height:1.3;color:#1d2b46}
+.compose-modal .compose-media-heading small{max-width:54ch;font-size:12px;line-height:1.5;color:#65728a}
+.compose-modal .compose-media-count{
+  flex:none;padding:7px 10px;border:1px solid #dce4f5;border-radius:999px;
+  background:#fff;color:#3656ad;font-size:11px;font-weight:800;
+}
+.compose-modal .compose-media-dropzone{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:14px;
+  min-height:150px;padding:14px;border:1.5px dashed #aebde0;border-radius:16px;
+  background:rgba(255,255,255,.82);transition:border-color .16s,background .16s,box-shadow .16s;
+}
+.compose-modal .compose-media-dropzone.is-dragging{
+  border-color:#315de2;background:#eef3ff;box-shadow:0 0 0 4px rgba(49,93,226,.09);
+}
+.compose-modal .compose-media-picker{
+  position:relative;display:flex;min-width:0;min-height:124px;flex-direction:column;
+  align-items:center;justify-content:center;gap:5px;padding:14px;
+  border:1px solid #dce4f5;border-radius:14px;background:#fff;text-align:center;cursor:pointer;
+  box-shadow:0 3px 12px rgba(25,46,88,.045);
+}
+.compose-modal .compose-media-picker input{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;
+}
+.compose-modal .compose-media-picker:focus-within{outline:3px solid #9bb1ff;outline-offset:3px}
+.compose-modal .compose-media-icon{
+  display:grid;place-items:center;width:38px;height:38px;margin-bottom:2px;
+  border-radius:12px;background:#edf2ff;color:#315de2;font-size:24px;font-weight:700;
+}
+.compose-modal .compose-media-picker b{font-size:13px;color:#243656}
+.compose-modal .compose-media-picker small{font-size:11px;line-height:1.45;color:#68758b}
+.compose-modal .compose-media-browse{
+  margin-top:5px;padding:7px 12px;border-radius:999px;background:#315de2;color:#fff;
+  font-size:11px;font-weight:800;
+}
+.compose-modal .compose-media-drop-copy{display:grid;gap:5px;padding:10px;min-width:0}
+.compose-modal .compose-media-drop-copy b{font-size:13px;color:#354766}
+.compose-modal .compose-media-drop-copy small,.compose-modal .compose-media-drop-copy span{
+  font-size:11px;line-height:1.5;color:#6c7890
+}
+.compose-modal .compose-local-media-toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 12px;border:1px solid #e0e7f2;border-radius:12px;background:#fff;
+}
+.compose-modal .compose-local-media-toolbar>div{display:grid;gap:2px;min-width:0}
+.compose-modal .compose-local-media-toolbar b{font-size:12px;color:#273750}
+.compose-modal .compose-local-media-toolbar small{font-size:11px;color:#68758b}
+.compose-modal .compose-local-media-toolbar button{
+  min-height:38px;padding:7px 12px;border:1px solid #e1e6f0;border-radius:999px;
+  background:#fff;color:#a3334d;font-size:11px;font-weight:800;cursor:pointer;
+}
+.compose-modal .compose-local-media-grid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+}
+.compose-modal .compose-local-media-item{
+  position:relative;min-width:0;overflow:hidden;border:1px solid #e0e6f0;
+  border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(25,46,88,.04);
+}
+.compose-modal .compose-local-media-item>img,
+.compose-modal .compose-local-media-item>video{
+  display:block;width:100%;height:clamp(100px,18vw,160px);object-fit:cover;background:#101827;
+}
+.compose-modal .compose-local-media-item>video{object-fit:contain}
+.compose-modal .compose-local-media-item>button{
+  position:absolute;top:7px;right:7px;z-index:2;display:grid;place-items:center;
+  width:32px;height:32px;border:1px solid rgba(255,255,255,.35);border-radius:50%;
+  background:rgba(13,20,34,.82);color:#fff;font-size:20px;cursor:pointer;
+}
+.compose-modal .compose-local-media-item>small{
+  display:block;padding:8px 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#59677e;font-size:10px;
+}
+.compose-modal .compose-local-media-index{
+  position:absolute;top:8px;left:8px;display:grid;place-items:center;width:23px;height:23px;
+  border-radius:50%;background:rgba(13,20,34,.78);color:#fff;font-size:10px;font-weight:800;
+}
+.compose-modal .compose-media-error{
+  margin:0;padding:11px 13px;border:1px solid #f2c7ce;border-radius:11px;
+  background:#fff5f6;color:#9b2940;font-size:12px;line-height:1.5;
+}
+.compose-modal .compose-media-gate{
+  display:grid;gap:4px;margin:0;padding:12px 14px;border:1px solid #ead8a9;
+  border-radius:12px;background:#fffaf0;color:#71551b;
+}
+.compose-modal .compose-media-gate b{font-size:12px}
+.compose-modal .compose-media-gate span{font-size:11px;line-height:1.55}
+.compose-modal .compose-existing-media{
+  padding:11px 13px;border:1px solid #e1e7f1;border-radius:12px;background:#fff;
+}
+.compose-modal .compose-existing-media summary{color:#3656ad;font-size:12px;font-weight:800;cursor:pointer}
+.compose-modal .compose-registered-media{
+  display:grid;gap:10px;margin:16px 0;padding:15px;border:1px solid #e0e7f2;
+  border-radius:16px;background:#fff;
+}
+.compose-modal .compose-registered-media-head{display:grid;gap:3px}
+.compose-modal .compose-registered-media-head b{font-size:13px;color:#273750}
+.compose-modal .compose-registered-media-head small{font-size:11px;color:#68758b}
+.compose-modal .compose-registered-media-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.compose-modal .compose-registered-media-item{
+  position:relative;min-width:0;overflow:hidden;padding:0;border:2px solid transparent;
+  border-radius:12px;background:#f3f5fa;text-align:left;cursor:pointer;
+}
+.compose-modal .compose-registered-media-item.selected{border-color:#315de2;box-shadow:0 0 0 2px rgba(49,93,226,.12)}
+.compose-modal .compose-registered-media-item img{
+  display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#e9eef6;
+}
+.compose-modal .compose-registered-media-item>span{
+  position:absolute;top:6px;right:6px;display:grid;place-items:center;width:25px;height:25px;
+  border-radius:50%;background:rgba(17,28,48,.82);color:#fff;font-size:14px;font-weight:900;
+}
+.compose-modal .compose-registered-media-item.selected>span{background:#315de2}
+.compose-modal .compose-registered-media-item small{
+  display:block;padding:7px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#526078;font-size:10px;
+}
+.compose-modal .compose-preview{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0;
+}
+.compose-modal .compose-preview img{
+  width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#edf1f7;
+}
+@media(max-width:600px){
+  .compose-modal .compose-media-studio{padding:12px;border-radius:15px}
+  .compose-modal .compose-media-dropzone{grid-template-columns:1fr;gap:8px;padding:10px}
+  .compose-modal .compose-media-drop-copy{text-align:center}
+  .compose-modal .compose-local-media-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .compose-modal .compose-local-media-item>img,.compose-modal .compose-local-media-item>video{height:clamp(115px,38vw,190px)}
+  .compose-modal .compose-registered-media-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:360px){
+  .compose-modal .compose-media-heading{display:grid}
+  .compose-modal .compose-media-count{justify-self:start}
+  .compose-modal .compose-registered-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+  .compose-modal .compose-media-dropzone{transition:none}
+}

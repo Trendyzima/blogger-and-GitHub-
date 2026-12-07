@@ -133,3 +133,44 @@ img, video, iframe { max-width: 100%; }
  .app-shell .media-grid small{font-size:10.5px}
  .app-shell .post-detail-image,.app-shell .post-detail-video{max-height:62vh;border-radius:11px}
 }
+
+
+/* Preserve original member photography instead of aggressively cropping portrait and landscape uploads. */
+.app-shell .post-card .post-media{
+  display:block;width:100%;min-height:0;padding:0;aspect-ratio:16/9;
+  border:0;background:#0b1220;cursor:zoom-in;
+}
+.app-shell .post-card .post-media img{
+  display:block;width:100%;height:100%;max-height:560px;object-fit:contain;object-position:center;
+  background:#0b1220;
+}
+.app-shell .post-card .post-media .media-open{z-index:1}
+.app-shell .post-card .post-media:focus-visible{outline-offset:4px}
+.app-shell .post-card .post-avatar-button{width:44px;height:44px;flex:0 0 44px;overflow:hidden;border:0;border-radius:50%;padding:0;background:var(--soft,#edf1f7)}
+.app-shell .post-card .post-avatar{display:block;width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:center}
+.app-shell .post-card .post-byline{display:grid;gap:2px;align-content:center}
+.app-shell .post-card .post-byline small{font-size:11px;line-height:1.4;color:var(--muted,#788397)}
+@media(max-width:640px){
+ .app-shell .post-card .post-media{aspect-ratio:4/3}
+ .app-shell .post-card .post-media img{max-height:480px}
+}
+
+
+/* Blogger media registration preview — keep the upload workflow visually native to Testagram. */
+.media-registration-preview{
+  display:grid;gap:7px;max-width:min(100%,560px);margin:8px 0 14px;padding:10px;
+  border:1px solid var(--line,#e1e7f0);border-radius:14px;background:var(--soft,#f7f9fc);
+}
+.media-registration-preview img{
+  display:block;width:100%;max-height:360px;object-fit:contain;border-radius:9px;background:#111827;
+}
+.media-registration-preview small{font-size:11px;color:var(--muted,#667085);font-variant-numeric:tabular-nums}
+.media-url-preview{display:block;width:100%;max-width:560px;max-height:320px;margin:8px 0 14px;border-radius:12px;background:#101827;object-fit:contain}
+.media-asset-card{min-width:0;overflow:hidden}
+.media-asset-card>video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#101827}
+.media-asset-card .media-asset-preview img{aspect-ratio:4/3;object-fit:cover}
+@media(max-width:640px){
+ .media-registration-preview{padding:8px}
+ .media-registration-preview img{max-height:280px}
+ .media-url-preview{max-height:240px}
+}
