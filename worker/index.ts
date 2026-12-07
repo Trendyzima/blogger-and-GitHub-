@@ -844,7 +844,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
-  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  if(!c||!(await hasCommunityPermission(e,id,me.id,"view_analytics")))return json({error:"Community audit permission required"},403);
   const rows=await e.DB.prepare("SELECT a.id,a.action,a.details_json,a.created_at,actor.display_name AS actor_name,target.display_name AS target_name,p.body AS post_body FROM community_audit_log a LEFT JOIN users actor ON actor.id=a.actor_id LEFT JOIN users target ON target.id=a.target_user_id LEFT JOIN community_posts p ON p.id=a.target_post_id WHERE a.community_id=? ORDER BY a.created_at DESC LIMIT 100").bind(id).all();
   return json({events:rows.results||[]});
  }
@@ -853,7 +853,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
-  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  if(!c||!(await hasCommunityPermission(e,id,me.id,"manage_members")))return json({error:"Community member-management permission required"},403);
   const rows=await e.DB.prepare("SELECT b.user_id,b.reason,b.created_at,b.expires_at,u.display_name,u.avatar_url FROM community_bans b JOIN users u ON u.id=b.user_id WHERE b.community_id=? AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP) ORDER BY b.created_at DESC LIMIT 200").bind(id).all();
   return json({bans:rows.results||[]});
  }
@@ -862,7 +862,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
-  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  if(!c||!(await hasCommunityPermission(e,id,me.id,"manage_members")))return json({error:"Community member-management permission required"},403);
   const rows=await e.DB.prepare("SELECT j.id,j.user_id,j.created_at,u.display_name,u.avatar_url FROM community_join_requests j JOIN users u ON u.id=j.user_id WHERE j.community_id=? AND j.status='pending' ORDER BY j.created_at ASC LIMIT 100").bind(id).all();
   return json({requests:rows.results||[]});
  }
