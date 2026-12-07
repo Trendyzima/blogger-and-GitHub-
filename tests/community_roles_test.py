@@ -49,6 +49,8 @@ class CommunityRoleTests(unittest.TestCase):
         for contract in (
             '"promote_contributor"',
             '"demote_contributor"',
+            '"promote_admin"',
+            '"demote_admin"',
             "Only ordinary members can be promoted to contributor",
             "This member is not a contributor",
             '["owner","admin","moderator","contributor"]',
