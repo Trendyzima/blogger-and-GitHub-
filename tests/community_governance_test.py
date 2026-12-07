@@ -194,14 +194,19 @@ class CommunityGovernanceTests(unittest.TestCase):
             "INSERT INTO community_members(community_id,user_id,role) VALUES(?,?,?)",
             [("c", "owner", "owner"), ("c", "member", "member")],
         )
+        claim = db.execute(
+            "UPDATE communities SET owner_id='member' WHERE id='c' AND owner_id='owner'"
+        )
+        self.assertEqual(claim.rowcount, 1)
+        stale_claim = db.execute(
+            "UPDATE communities SET owner_id='outsider' WHERE id='c' AND owner_id='owner'"
+        )
+        self.assertEqual(stale_claim.rowcount, 0)
         db.execute(
             "UPDATE community_members SET role='admin' WHERE community_id='c' AND user_id='owner'"
         )
         db.execute(
             "UPDATE community_members SET role='owner' WHERE community_id='c' AND user_id='member'"
-        )
-        db.execute(
-            "UPDATE communities SET owner_id='member' WHERE id='c' AND owner_id='owner'"
         )
         self.assertEqual(
             db.execute("SELECT owner_id FROM communities WHERE id='c'").fetchone()[0],
@@ -220,6 +225,7 @@ class CommunityGovernanceTests(unittest.TestCase):
             "owner",
         )
         self.assertIn('p==="/api/communities/transfer"', self.worker)
+        self.assertIn("claim.meta?.changes", self.worker)
         self.assertIn('"promote_admin","demote_admin"', self.worker)
         self.assertIn("Only the owner can change community staff roles", self.worker)
         self.assertIn("Transfer ownership", self.frontend)
