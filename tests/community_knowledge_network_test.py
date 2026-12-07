@@ -63,6 +63,8 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/questions/related"&&r.method==="GET")', WORKER)
         self.assertIn("featured_answers", WORKER)
         self.assertIn("Featured answer", FRONTEND)
+        self.assertIn('selectedQuestion.user_id===accountUser?.id&&<button className="accept-answer-button"', FRONTEND)
+        self.assertIn('["owner","admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")', FRONTEND)
 
     def test_expertise_appeals_and_reputation_are_membership_scoped(self):
         self.assertIn('if(p==="/api/communities/expertise"', WORKER)
