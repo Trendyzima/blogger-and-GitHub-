@@ -155,6 +155,16 @@ function cors(r:Request,e:Env):Record<string,string>{
 }
 function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
+const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
+type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
+const DEFAULT_COMMUNITY_PERMISSIONS:Record<"admin"|"moderator",CommunityPermission[]>={admin:[...COMMUNITY_PERMISSION_KEYS],moderator:["manage_members","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"]};
+async function hasCommunityPermission(e:Env,communityId:string,userId:string,permission:CommunityPermission):Promise<boolean>{
+ const row=await e.DB.prepare("SELECT c.owner_id,m.role,p.enabled FROM communities c LEFT JOIN community_members m ON m.community_id=c.id AND m.user_id=? LEFT JOIN community_role_permissions p ON p.community_id=c.id AND p.role=m.role AND p.permission=? WHERE c.id=? AND c.status='active'").bind(userId,permission,communityId).first<any>();
+ if(!row)return false;if(row.owner_id===userId)return true;
+ if(row.role!=="admin"&&row.role!=="moderator")return false;
+ if(row.enabled!==null&&row.enabled!==undefined)return Number(row.enabled)===1;
+ return DEFAULT_COMMUNITY_PERMISSIONS[row.role as "admin"|"moderator"].includes(permission);
+}
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
 async function accessToken(userId:string,e:Env){
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
