@@ -19,7 +19,7 @@ const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"";
 type FeedView = "latest" | "following" | "media" | "saved";
 type VideoHistoryEntry={id:string;url:string;title:string;author:string;watchedAt:string;thumbnail?:string};
 type AppPage = "home" | "post" | "videos" | "video-history" | "posts" | "hashtags" | "search" | "explore" | "notifications" | "messages" | "profile" | "saved" | "people" | "trending" | "media" | "settings" | "about" | "pages" | "communities" | "questions" | "moderation" | "marketplace" | "feeds" | "curation";
-function isBloggerPostUrl(value:string){try{const url=new URL(value);return url.protocol==="https:"&&(/(^|\\.)blogspot\\.com$/i.test(url.hostname)||url.hostname==="testagram.site"||url.hostname==="www.testagram.site")}catch{return false}}
+function isBloggerPostUrl(value:string){try{const url=new URL(value);return url.protocol==="https:"&&(/(^|\.)blogspot\.com$/i.test(url.hostname)||url.hostname==="testagram.site"||url.hostname==="www.testagram.site")}catch{return false}}
 function pageFromHash():AppPage{const value=location.hash.replace(/^#\/?/,"").split("?")[0] as AppPage;return ["home","post","videos","video-history","posts","hashtags","search","explore","notifications","messages","profile","saved","people","trending","media","settings","about","pages","communities","questions","moderation","marketplace","feeds","curation"].includes(value)?value:"home";}
 function postKeyFromHash(){try{return new URLSearchParams(location.hash.split("?")[1]||"").get("key")||""}catch{return""}}
 function profileFromHash(){try{return new URLSearchParams(location.hash.split("?")[1]||"").get("author")||""}catch{return""}}
