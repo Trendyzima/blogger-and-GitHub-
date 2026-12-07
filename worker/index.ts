@@ -103,7 +103,7 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
 }
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
- const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
+ const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
  const eventId=rnd(16);if(kind==="like"){
   const bucket=Math.floor(Date.now()/900000),statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notification_aggregates(id,user_id,kind,entity_key,actor_id,event_count,bucket_start) VALUES(?,?,?,?,?,1,?) ON CONFLICT(user_id,kind,entity_key,bucket_start) DO UPDATE SET actor_id=excluded.actor_id,event_count=notification_aggregates.event_count+1,updated_at=CURRENT_TIMESTAMP,created_at=CURRENT_TIMESTAMP,read_at=NULL").bind(rnd(16),userId,kind,entityKey,actorId,bucket)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);return;
@@ -853,6 +853,57 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("UPDATE community_join_requests SET status='cancelled' WHERE community_id=? AND user_id=? AND status='pending'").bind(c.id,me.id).run();
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id) VALUES(?,?,?,'member_left',?)").bind(rnd(16),c.id,me.id,me.id).run();
   return json({joined:false,left:true});
+ }
+
+ if(p==="/api/communities/discussion"&&r.method==="GET"){
+  const postId=u.searchParams.get("postId")||"";if(!postId)return json({error:"postId required"},400);
+  const me=await current(r,e),post=await e.DB.prepare("SELECT p.id,p.community_id,c.privacy FROM community_posts p JOIN communities c ON c.id=p.community_id WHERE p.id=? AND c.status='active'").bind(postId).first<any>();
+  if(!post)return json({error:"Discussion not found"},404);
+  const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(post.community_id,me.id).first():null;
+  if(post.privacy==="private"&&!member)return json({error:"Membership required"},403);
+  const rows=await e.DB.prepare("SELECT r.id,r.post_id,r.parent_reply_id,r.depth,r.body,r.created_at,r.user_id,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM community_discussion_reactions x WHERE x.reply_id=r.id) AS reactions,(SELECT reaction FROM community_discussion_reactions x WHERE x.reply_id=r.id AND x.user_id=?) AS my_reaction FROM community_discussion_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? AND r.status='visible' ORDER BY r.created_at ASC,r.id ASC LIMIT 100").bind(me?.id||"",postId).all();
+  const subscription=me?await e.DB.prepare("SELECT 1 FROM community_discussion_subscriptions WHERE post_id=? AND user_id=?").bind(postId,me.id).first():null;
+  const postReactions=await e.DB.prepare("SELECT reaction,COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL GROUP BY reaction").bind(postId).all();
+  return json({replies:rows.results||[],subscribed:!!subscription,postReactions:postReactions.results||[]});
+ }
+ if(p==="/api/communities/discussion/replies"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {postId?:string;parentReplyId?:string|null;body?:string};const body=String(b.body||"").trim();
+  if(!b.postId||!body||body.length>3000||!generalAudienceTextAllowed(body))return json({error:"A discussion and reply of 1–3,000 permitted characters are required"},400);
+  const post=await e.DB.prepare("SELECT p.id,p.community_id,p.user_id,COALESCE(s.status,'visible') AS status,c.privacy FROM community_posts p JOIN communities c ON c.id=p.community_id LEFT JOIN community_post_states s ON s.post_id=p.id WHERE p.id=? AND c.status='active'").bind(b.postId).first<any>();
+  if(!post||post.status!=="visible")return json({error:"Discussion is unavailable or locked"},404);
+  const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(post.community_id,me.id).first<any>();
+  if(!member)return json({error:"Join this community before replying"},403);
+  const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(post.community_id,me.id).first();if(banned)return json({error:"You are banned from this community"},403);
+  let depth=0;if(b.parentReplyId){const parent=await e.DB.prepare("SELECT id,depth FROM community_discussion_replies WHERE id=? AND post_id=? AND status='visible'").bind(b.parentReplyId,b.postId).first<any>();if(!parent)return json({error:"Parent reply not found"},404);depth=Number(parent.depth)+1;if(depth>3)return json({error:"Maximum reply depth reached. Continue the existing thread instead."},400)}
+  const id=rnd(16);await e.DB.prepare("INSERT INTO community_discussion_replies(id,post_id,parent_reply_id,user_id,body,depth) VALUES(?,?,?,?,?,?)").bind(id,b.postId,b.parentReplyId||null,me.id,body,depth).run();
+  const subscribers=await e.DB.prepare("SELECT user_id FROM community_discussion_subscriptions WHERE post_id=? AND user_id<>? LIMIT 500").bind(b.postId,me.id).all<any>();
+  const targets=new Set<string>((subscribers.results||[]).map((x:any)=>String(x.user_id)));if(post.user_id!==me.id)targets.add(post.user_id);
+  for(const userId of targets)await notifyUser(e,userId,me.id,"community_reply",id);
+  await notifyMentions(e,me.id,body,id);
+  return json({reply:{id,post_id:b.postId,parent_reply_id:b.parentReplyId||null,depth,body,user_id:me.id,display_name:me.display_name,created_at:new Date().toISOString(),reactions:0,my_reaction:null}},201);
+ }
+ if(p==="/api/communities/discussion/subscribe"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {postId?:string;subscribe?:boolean};if(!b.postId)return json({error:"postId required"},400);
+  const post=await e.DB.prepare("SELECT p.id,p.community_id,c.privacy FROM community_posts p JOIN communities c ON c.id=p.community_id WHERE p.id=? AND c.status='active'").bind(b.postId).first<any>();if(!post)return json({error:"Discussion not found"},404);
+  const member=await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(post.community_id,me.id).first();if(!member)return json({error:"Join this community to subscribe"},403);
+  if(b.subscribe===false)await e.DB.prepare("DELETE FROM community_discussion_subscriptions WHERE post_id=? AND user_id=?").bind(b.postId,me.id).run();
+  else await e.DB.prepare("INSERT OR IGNORE INTO community_discussion_subscriptions(post_id,user_id) VALUES(?,?)").bind(b.postId,me.id).run();
+  return json({subscribed:b.subscribe!==false});
+ }
+ if(p==="/api/communities/discussion/react"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {postId?:string;replyId?:string|null;reaction?:string|null};const reaction=b.reaction||null;
+  if(!b.postId||!(reaction===null||["like","helpful","insightful"].includes(reaction)))return json({error:"Valid discussion and reaction required"},400);
+  const post=await e.DB.prepare("SELECT p.community_id,c.privacy FROM community_posts p JOIN communities c ON c.id=p.community_id WHERE p.id=? AND c.status='active'").bind(b.postId).first<any>();if(!post)return json({error:"Discussion not found"},404);
+  const member=await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(post.community_id,me.id).first();if(!member)return json({error:"Join this community to react"},403);
+  if(b.replyId){const reply=await e.DB.prepare("SELECT id FROM community_discussion_replies WHERE id=? AND post_id=? AND status='visible'").bind(b.replyId,b.postId).first();if(!reply)return json({error:"Reply not found"},404)}
+  if(reaction===null){await e.DB.prepare(b.replyId?"DELETE FROM community_discussion_reactions WHERE reply_id=? AND user_id=?":"DELETE FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL AND user_id=?").bind(b.replyId||b.postId,me.id).run()}
+  else if(b.replyId){await e.DB.prepare("INSERT INTO community_discussion_reactions(id,post_id,reply_id,user_id,reaction) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING").bind(rnd(16),b.postId,b.replyId,me.id,reaction).run();await e.DB.prepare("UPDATE community_discussion_reactions SET reaction=? WHERE reply_id=? AND user_id=?").bind(reaction,b.replyId,me.id).run()}
+  else{await e.DB.prepare("INSERT INTO community_discussion_reactions(id,post_id,user_id,reaction) VALUES(?,?,?,?) ON CONFLICT DO NOTHING").bind(rnd(16),b.postId,me.id,reaction).run();await e.DB.prepare("UPDATE community_discussion_reactions SET reaction=? WHERE post_id=? AND reply_id IS NULL AND user_id=?").bind(reaction,b.postId,me.id).run()}
+  const count=await e.DB.prepare(b.replyId?"SELECT COUNT(*) AS count FROM community_discussion_reactions WHERE reply_id=?":"SELECT COUNT(*) AS count FROM community_discussion_reactions WHERE post_id=? AND reply_id IS NULL").bind(b.replyId||b.postId).first<{count:number}>();
+  return json({reaction,count:Number(count?.count||0)});
  }
  if(p==="/api/communities/posts"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
