@@ -15,10 +15,11 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         db.executescript(SCHEMA)
         names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        self.assertTrue({"answer_revisions", "featured_answers", "community_member_expertise", "community_appeals"}.issubset(names))
+        self.assertTrue({"answer_revisions", "featured_answers", "community_member_expertise", "community_appeals", "community_role_permissions"}.issubset(names))
         indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         self.assertIn("idx_community_appeals_one_pending", indexes)
         self.assertIn("idx_answer_revisions_answer", indexes)
+        self.assertIn("idx_community_role_permissions_role", indexes)
 
     def test_answer_revision_history_is_immutable(self):
         db = sqlite3.connect(":memory:")
@@ -214,13 +215,14 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
             "community_settings", "community_discussion_replies",
             "community_discussion_subscriptions", "community_discussion_reactions",
             "answer_revisions", "community_member_expertise", "community_appeals",
-            "featured_answers", "community_submissions",
+            "featured_answers", "community_submissions", "community_role_permissions",
         )
         for table in required:
             self.assertIn(" " + table + " ", workflow)
 
     def test_staff_permission_overrides_are_scoped_and_enforced(self):
-        db = self.database()
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
         db.execute(
             "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('owner','sub-owner','owner@example.test',1,'Owner')"
         )
