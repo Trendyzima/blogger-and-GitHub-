@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const app = readFileSync("src/main.tsx", "utf8");
+const styles = readFileSync("src/quality-polish.css", "utf8");
+const worker = readFileSync("worker/index.ts", "utf8");
+const schema = readFileSync("worker/schema.sql", "utf8");
+
+test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
+  for (const route of ["/api/reactions", "/api/reposts", "/api/bookmarks"]) {
+    assert.ok(app.includes(route), `frontend missing ${route}`);
+    assert.ok(worker.includes(`p==="${route}"`), `Worker missing ${route}`);
+  }
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS reactions\(/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS reposts\(/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS saved_posts\(/);
+});
+
+test("like, repost and bookmark mutations are optimistic, serialized and rolled back on failure", () => {
+  assert.match(app, /socialActionLocks=React\.useRef\(new Set<string>\(\)\)/);
+  assert.match(app, /socialActionLocks\.current\.has\(key\)/);
+  assert.match(app, /socialActionLocks\.current\.delete\(key\)/);
+  assert.match(app, /setReactionState\(v=>\(\{\.\.\.v,\[p\.url\]:\{count:Math\.max\(0,current\.count\+/);
+  assert.match(app, /setRepostState\(v=>\(\{\.\.\.v,\[p\.url\]:\{count:Math\.max\(0,current\.count\+/);
+  assert.match(app, /setSaved\(v=>removing\?/);
+  assert.match(app, /setNotice\(e instanceof Error\?e\.message/);
+});
+
+test("feed engagement state is hydrated in one bounded request for visible posts", () => {
+  assert.match(app, /\/api\/feed\/engagement\?postKeys=/);
+  assert.match(worker, /slice\(0,100\)/);
+  assert.match(worker, /FROM reactions WHERE reaction='like'/);
+  assert.match(worker, /FROM reposts WHERE post_key IN/);
+});
+
+test("feed controls expose accessible state and descriptive labels", () => {
+  assert.match(app, /aria-pressed=\{!!reactionState\[p\.url\]\?\.liked\}/);
+  assert.match(app, /aria-pressed=\{!!repostState\[p\.url\]\?\.reposted\}/);
+  assert.match(app, /aria-pressed=\{isSaved\}/);
+  assert.match(app, /aria-label=\{\(isSaved\?"Remove bookmark":"Bookmark"\)\+" "\+p\.title\}/);
+});
+
+test("media and cards use responsive framing, touch-sized actions and reduced-motion support", () => {
+  assert.match(styles, /\.post-media\{aspect-ratio:16\/9/);
+  assert.match(styles, /@media\(max-width:640px\)/);
+  assert.match(styles, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(styles, /min-height:42px/);
+  assert.match(styles, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(styles, /\.media-grid img,.app-shell \.media-grid \.media-placeholder/);
+  assert.match(styles, /\.post-detail-image,.app-shell \.post-detail-video/);
+});
