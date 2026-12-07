@@ -697,6 +697,15 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const updated=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,s.guidelines,s.welcome_message,s.allow_questions,s.allow_member_posts FROM communities c LEFT JOIN community_settings s ON s.community_id=c.id WHERE c.id=?").bind(c.id).first<any>();
   return json({community:updated,updated:true});
  }
+ if(p==="/api/communities/bans"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
+  if(!c||(c.owner_id!==me.id&&!["admin","moderator"].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  const rows=await e.DB.prepare("SELECT b.user_id,b.reason,b.created_at,b.expires_at,u.display_name,u.avatar_url FROM community_bans b JOIN users u ON u.id=b.user_id WHERE b.community_id=? AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP) ORDER BY b.created_at DESC LIMIT 200").bind(id).all();
+  return json({bans:rows.results||[]});
+ }
  if(p==="/api/communities/join-requests"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
@@ -765,7 +774,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/communities"&&r.method==="GET"){
   const me=await current(r,e),q=(u.searchParams.get("q")||"").trim().slice(0,80),topic=(u.searchParams.get("topic")||"").trim().slice(0,60),mine=u.searchParams.get("mine")==="1",pattern="%"+q+"%";
   if(mine&&!me)return json({error:"Sign in required"},401);
-  const rows=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,c.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM community_members m WHERE m.community_id=c.id) AS members,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) THEN 1 ELSE 0 END AS is_member,CASE WHEN ? IS NOT NULL AND c.owner_id=? THEN 1 ELSE 0 END AS is_owner,COALESCE(s.guidelines,'') AS guidelines,COALESCE(s.welcome_message,'') AS welcome_message FROM communities c JOIN users u ON u.id=c.owner_id LEFT JOIN community_settings s ON s.community_id=c.id WHERE c.status='active' AND ((c.privacy='public' AND ?=0) OR (? IS NOT NULL AND (c.owner_id=? OR EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?)))) AND (?='' OR c.name LIKE ? OR c.description LIKE ? OR c.topic LIKE ?) AND (?='' OR c.topic=?) ORDER BY is_owner DESC,members DESC,c.created_at DESC LIMIT 100").bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null,mine?1:0,me?.id||null,me?.id||null,me?.id||null,q,pattern,pattern,pattern,topic,topic).all();
+  const rows=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,c.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM community_members m WHERE m.community_id=c.id) AS members,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) THEN 1 ELSE 0 END AS is_member,CASE WHEN ? IS NOT NULL AND c.owner_id=? THEN 1 ELSE 0 END AS is_owner,COALESCE(s.guidelines,'') AS guidelines,COALESCE(s.welcome_message,'') AS welcome_message,COALESCE(s.allow_questions,1) AS allow_questions,COALESCE(s.allow_member_posts,1) AS allow_member_posts FROM communities c JOIN users u ON u.id=c.owner_id LEFT JOIN community_settings s ON s.community_id=c.id WHERE c.status='active' AND ((c.privacy='public' AND ?=0) OR (? IS NOT NULL AND (c.owner_id=? OR EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?)))) AND (?='' OR c.name LIKE ? OR c.description LIKE ? OR c.topic LIKE ?) AND (?='' OR c.topic=?) ORDER BY is_owner DESC,members DESC,c.created_at DESC LIMIT 100").bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null,mine?1:0,me?.id||null,me?.id||null,me?.id||null,q,pattern,pattern,pattern,topic,topic).all();
   return json({communities:rows.results||[]});
  }
  if(p==="/api/communities"&&r.method==="POST"){
@@ -792,9 +801,12 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    if(ban)return json({error:"You are not allowed to join this community"},403);
    if(existing)return json({joined:true,alreadyMember:true});
    if(c.privacy==="private"){
+    const pending=await e.DB.prepare("SELECT id FROM community_join_requests WHERE community_id=? AND user_id=? AND status='pending'").bind(c.id,me.id).first<any>();
+    if(pending)return json({joined:false,requested:true,alreadyRequested:true,requestId:pending.id});
     const id=rnd(16);await e.DB.prepare("INSERT INTO community_join_requests(id,community_id,user_id,status) VALUES(?,?,?,'pending') ON CONFLICT(community_id,user_id) DO UPDATE SET status='pending',reviewed_by=NULL,reviewed_at=NULL,created_at=CURRENT_TIMESTAMP").bind(id,c.id,me.id).run();
     const req=await e.DB.prepare("SELECT id FROM community_join_requests WHERE community_id=? AND user_id=?").bind(c.id,me.id).first<any>();
-    if(req)await notifyUser(e,c.owner_id,me.id,"community_join_request",req.id);
+    const staff=await e.DB.prepare("SELECT user_id FROM community_members WHERE community_id=? AND role IN ('owner','admin','moderator') AND user_id<>? LIMIT 100").bind(c.id,me.id).all<any>();
+    for(const person of staff.results||[])await notifyUser(e,person.user_id,me.id,"community_join_request",req?.id||c.id);
     return json({joined:false,requested:true,requestId:req?.id});
    }
    await e.DB.prepare("INSERT OR IGNORE INTO community_members(community_id,user_id,role) VALUES(?,?,'member')").bind(c.id,me.id).run();
