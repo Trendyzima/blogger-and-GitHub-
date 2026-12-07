@@ -113,7 +113,9 @@ test("Blogger remains the binary media store for registered images and videos", 
     'mediaType==="video"?"video/mp4":"image/jpeg"',
     "video/webm",
     "duration_seconds",
-    "location:asset.media_url",
+    "proxyBloggerVideo",
+    'headers.set("Range",range)',
+    'redirect:"error"',
     "storage_provider='blogger'",
     "Direct binary uploads are gated pending a controlled test",
     "multipart media-ingestion support",
@@ -129,6 +131,15 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger is the canonical binary store/);
+  assert.match(mediaDocs, /Cloudflare Worker.*byte-range requests/);
+  assert.doesNotMatch(mediaDocs, /playback redirects to Blogger|Video delivery redirects to the original Blogger URL/);
+  const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
+  assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
+  assert.doesNotMatch(mediaRoute, /status:302|location:asset\.media_url/);
+  const blogger = read("src/blogger.ts");
+  assert.ok(blogger.includes("bloggerVideoProxyUrl"));
+  assert.ok(blogger.includes("/media/proxy?url="));
+  assert.ok(blogger.includes("parseEntry(entry,apiBase)"));
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
