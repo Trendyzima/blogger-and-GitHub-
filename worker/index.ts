@@ -855,6 +855,61 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   return json({joined:false,left:true});
  }
 
+ if(p==="/api/communities/expertise"&&(r.method==="GET"||r.method==="PUT")){
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const me=await current(r,e),community=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  if(!community)return json({error:"Community not found"},404);
+  const member=me?await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>():null;
+  if(!member)return json({error:community.privacy==="private"?"Membership required":"Join this community to view contributor expertise"},403);
+  if(r.method==="PUT"){
+   const b=await r.json() as {expertise?:string;credentials?:string};
+   const expertise=String(b.expertise||"").trim(),credentials=String(b.credentials||"").trim();
+   if(expertise.length>500||credentials.length>1000)return json({error:"Expertise is limited to 500 characters and credentials to 1,000"},400);
+   await e.DB.prepare("INSERT INTO community_member_expertise(community_id,user_id,expertise,credentials) VALUES(?,?,?,?) ON CONFLICT(community_id,user_id) DO UPDATE SET expertise=excluded.expertise,credentials=excluded.credentials,updated_at=CURRENT_TIMESTAMP").bind(id,me.id,expertise,credentials).run();
+   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'expertise_updated',?)").bind(rnd(16),id,me.id,JSON.stringify({updated:true})).run();
+  }
+  const rows=await e.DB.prepare("SELECT m.user_id,m.role,u.display_name,u.avatar_url,COALESCE(x.expertise,'') AS expertise,COALESCE(x.credentials,'') AS credentials,(SELECT COUNT(*) FROM community_posts p JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=m.community_id AND p.user_id=m.user_id AND ps.status='visible') AS posts,(SELECT COUNT(*) FROM community_question_links l JOIN answers a ON a.question_id=l.question_id WHERE l.community_id=m.community_id AND a.user_id=m.user_id AND a.status='visible') AS answers,(SELECT COUNT(*) FROM community_discussion_reactions r JOIN community_posts p ON p.id=r.post_id WHERE p.community_id=m.community_id AND r.user_id=m.user_id AND r.reaction IN ('helpful','insightful')) AS helpful FROM community_members m JOIN users u ON u.id=m.user_id LEFT JOIN community_member_expertise x ON x.community_id=m.community_id AND x.user_id=m.user_id WHERE m.community_id=? ORDER BY helpful DESC,answers DESC,posts DESC,m.created_at ASC LIMIT 100").bind(id).all();
+  return json({contributors:rows.results||[]});
+ }
+ if(p==="/api/communities/appeals"&&(r.method==="GET"||r.method==="POST"||r.method==="PUT")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(r.method==="POST"){
+   const b=await r.json() as {communityId?:string;reason?:string};const id=String(b.communityId||""),reason=String(b.reason||"").trim();
+   if(!id||reason.length<10||reason.length>2000)return json({error:"Community and an appeal reason of 10–2,000 characters are required"},400);
+   const community=await e.DB.prepare("SELECT id FROM communities WHERE id=? AND status='active'").bind(id).first();if(!community)return json({error:"Community not found"},404);
+   const ban=await e.DB.prepare("SELECT created_at FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(id,me.id).first<{created_at:string}>();
+   if(!ban)return json({error:"Only a currently banned member can appeal"},403);
+   const pending=await e.DB.prepare("SELECT id FROM community_appeals WHERE community_id=? AND user_id=? AND status='pending'").bind(id,me.id).first();
+   if(pending)return json({error:"You already have a pending appeal"},409);
+   const appealId=rnd(16);await e.DB.prepare("INSERT INTO community_appeals(id,community_id,user_id,ban_created_at,reason) VALUES(?,?,?,?,?)").bind(appealId,id,me.id,ban.created_at,reason).run();
+   return json({submitted:true,appealId},201);
+  }
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
+  const staff=!!c&&(c.owner_id===me.id||["admin","moderator"].includes(role?.role||""));
+  if(!staff)return json({error:"Moderator access required"},403);
+  if(r.method==="GET"){
+   const rows=await e.DB.prepare("SELECT a.id,a.user_id,a.reason,a.status,a.created_at,a.ban_created_at,u.display_name,u.avatar_url FROM community_appeals a JOIN users u ON u.id=a.user_id WHERE a.community_id=? ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END,a.created_at DESC LIMIT 100").bind(id).all();
+   return json({appeals:rows.results||[]});
+  }
+  const b=await r.json() as {appealId?:string;status?:string;note?:string};const appealId=String(b.appealId||""),status=String(b.status||""),note=String(b.note||"").trim().slice(0,1000);
+  if(!appealId||!["upheld","overturned"].includes(status))return json({error:"Appeal and valid decision required"},400);
+  const appeal=await e.DB.prepare("SELECT id,user_id,status FROM community_appeals WHERE id=? AND community_id=?").bind(appealId,id).first<any>();
+  if(!appeal)return json({error:"Appeal not found"},404);if(appeal.status!=="pending")return json({error:"Appeal already decided"},409);
+  await e.DB.batch([
+   e.DB.prepare("UPDATE community_appeals SET status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(status,me.id,note,appealId),
+   ...(status==="overturned"?[e.DB.prepare("DELETE FROM community_bans WHERE community_id=? AND user_id=?").bind(id,appeal.user_id)]:[]),
+   e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id,details_json) VALUES(?,?,?,?,?,?)").bind(rnd(16),id,me.id,"appeal_"+status,appeal.user_id,JSON.stringify({appealId,note}))
+  ]);
+  return json({reviewed:true,status});
+ }
+ if(p==="/api/communities/discovery"&&r.method==="GET"){
+  const me=await current(r,e),topic=(u.searchParams.get("topic")||"").trim().slice(0,60),pattern="%"+topic+"%";
+  const questions=await e.DB.prepare("SELECT q.id,q.title,q.body,q.topics,q.created_at,u.id AS user_id,u.display_name,(SELECT COUNT(*) FROM answers a WHERE a.question_id=q.id AND a.status='visible') AS answers,(SELECT COUNT(*) FROM answer_votes v JOIN answers a ON a.id=v.answer_id WHERE a.question_id=q.id AND v.value=1) AS upvotes,((SELECT COUNT(*) FROM answers a WHERE a.question_id=q.id AND a.status='visible')*3+(SELECT COUNT(*) FROM answer_votes v JOIN answers a ON a.id=v.answer_id WHERE a.question_id=q.id AND v.value=1)*2+MAX(0,24-CAST((julianday('now')-julianday(q.created_at))*24 AS INTEGER))) AS trend_score FROM questions q JOIN users u ON u.id=q.user_id WHERE q.status='open' AND (?='' OR q.topics LIKE ? OR q.title LIKE ?) AND NOT EXISTS(SELECT 1 FROM community_question_links l JOIN communities pc ON pc.id=l.community_id WHERE l.question_id=q.id AND pc.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members pm WHERE pm.community_id=pc.id AND pm.user_id=?)) ORDER BY trend_score DESC,q.created_at DESC LIMIT 30").bind(topic,pattern,pattern,me?.id||"").all();
+  const communities=await e.DB.prepare("SELECT c.id,c.name,c.slug,c.description,c.topic,c.privacy,(SELECT COUNT(*) FROM community_members m WHERE m.community_id=c.id) AS members,(SELECT COUNT(*) FROM community_posts p JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=c.id AND ps.status='visible') AS posts FROM communities c WHERE c.status='active' AND c.privacy='public' ORDER BY members DESC,posts DESC,c.created_at DESC LIMIT 20").all();
+  return json({trendingQuestions:questions.results||[],recommendedCommunities:communities.results||[]});
+ }
  if(p==="/api/communities/discussion"&&r.method==="GET"){
   const postId=u.searchParams.get("postId")||"";if(!postId)return json({error:"postId required"},400);
   const me=await current(r,e),post=await e.DB.prepare("SELECT p.id,p.community_id,c.privacy FROM community_posts p JOIN communities c ON c.id=p.community_id WHERE p.id=? AND c.status='active'").bind(postId).first<any>();
@@ -953,10 +1008,11 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(b.expectedUpdatedAt&&b.expectedUpdatedAt!==answer.updated_at)return json({error:"This answer changed in another session. Reload before editing."},409);
   const next=await e.DB.prepare("SELECT COALESCE(MAX(revision_number),0)+1 AS n FROM answer_revisions WHERE answer_id=?").bind(answerId).first<{n:number}>();
   const revision=Number(next?.n||1);
-  await e.DB.batch([
-   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) VALUES(?,?,?,?,?)").bind(rnd(16),answerId,revision,body,me.id),
+  const writes=await e.DB.batch([
+   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM answers WHERE id=? AND user_id=? AND updated_at=?)").bind(rnd(16),answerId,revision,body,me.id,answerId,me.id,answer.updated_at),
    e.DB.prepare("UPDATE answers SET body=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND updated_at=?").bind(body,answerId,me.id,answer.updated_at)
   ]);
+  if(Number(writes[1]?.meta?.changes||0)!==1)return json({error:"This answer changed in another session. Reload before editing."},409);
   const updated=await e.DB.prepare("SELECT updated_at FROM answers WHERE id=?").bind(answerId).first<{updated_at:string}>();
   return json({updated:true,revision,updatedAt:updated?.updated_at||null});
  }
