@@ -7,6 +7,7 @@ SCHEMA = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
 WORKER = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
 FRONTEND = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
 STYLE = (ROOT / "src" / "style.css").read_text(encoding="utf-8")
+FEDERATION = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
 
 
 class CommunityKnowledgeNetworkTests(unittest.TestCase):
@@ -45,7 +46,11 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn('if(p==="/api/answers"&&r.method==="PUT")', WORKER)
         self.assertIn("Only the answer author can edit this answer", WORKER)
         self.assertIn("expectedUpdatedAt", WORKER)
+        self.assertIn("NOT EXISTS(SELECT 1 FROM answer_revisions WHERE answer_id=a.id)", WORKER)
+        self.assertIn("SELECT ?,a.id,1,a.body,?", WORKER)
         self.assertIn("answer_revisions", WORKER)
+        self.assertIn("RichAnswer", FRONTEND)
+        self.assertIn("Markdown headings", FRONTEND)
         self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
 
     def test_featured_and_related_question_routes_are_present(self):
@@ -64,6 +69,13 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
         self.assertIn("communityContributors", FRONTEND)
         self.assertIn("Save expertise profile", FRONTEND)
+        self.assertIn("/api/communities/contributions?communityId=", FRONTEND)
+        self.assertIn("View contribution history", FRONTEND)
+        self.assertIn("Community health · last 7 days", FRONTEND)
+        self.assertIn("reputation DESC", WORKER)
+        self.assertIn('if(p==="/api/communities/analytics"&&r.method==="GET")', WORKER)
+        self.assertIn('if(p==="/api/communities/contributions"&&r.method==="GET")', WORKER)
+        self.assertIn("/api/communities/analytics", FRONTEND)
         self.assertIn("Submit appeal", FRONTEND)
         self.assertIn("Overturn ban", FRONTEND)
         self.assertIn("Reply reports", FRONTEND)
@@ -90,6 +102,14 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("Send report", FRONTEND)
         self.assertIn("community_discussion_replies SET status='hidden'", WORKER)
         self.assertIn("idx_community_discussion_replies_post", SCHEMA)
+
+    def test_private_community_content_is_not_exported_to_federation(self):
+        outbox = FEDERATION[FEDERATION.index('const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects'):]
+        self.assertIn("federation_local_objects", outbox)
+        self.assertIn("federation_local_replies", outbox)
+        self.assertNotIn("community_posts", FEDERATION)
+        self.assertIn("o.visibility='public'", FEDERATION)
+        self.assertIn("profile.is_private", FEDERATION)
 
     def test_existing_private_question_guards_remain_in_place(self):
         self.assertIn("communityQuestionVisibleTo(e,b.questionId", WORKER)
