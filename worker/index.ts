@@ -676,6 +676,76 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action) VALUES(?,?,?,'question_asked')").bind(rnd(16),b.communityId,me.id).run();
   return json({question:{id,title,body,topics,user_id:me.id,display_name:me.display_name,answers:0,created_at:new Date().toISOString()},created:true},201);
  }
+
+ if(p==="/api/communities/submissions"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
+  if(!c||(c.owner_id!==me.id&&![ "admin","moderator" ].includes(role?.role||"")))return json({error:"Moderator access required"},403);
+  const rows=await e.DB.prepare("SELECT s.id,s.content_type,s.title,s.body,s.topics,s.created_at,s.user_id,u.display_name,u.avatar_url FROM community_submissions s JOIN users u ON u.id=s.user_id WHERE s.community_id=? AND s.status='pending' ORDER BY s.created_at ASC LIMIT 100").bind(id).all();
+  return json({submissions:rows.results||[]});
+ }
+ if(p==="/api/communities/submissions"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {communityId?:string;action?:string;contentType?:string;title?:string;body?:string;topics?:string;submissionId?:string;note?:string};
+  if(!b.communityId)return json({error:"communityId required"},400);
+  const c=await e.DB.prepare("SELECT id,owner_id,privacy FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();
+  if(!c)return json({error:"Community not found"},404);
+  const actor=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(c.id,me.id).first<any>();
+  const isStaff=c.owner_id===me.id||["admin","moderator"].includes(actor?.role||"");
+  if(b.action==="approve"||b.action==="reject"){
+   if(!isStaff)return json({error:"Moderator access required"},403);
+   if(!b.submissionId)return json({error:"submissionId required"},400);
+   const sub=await e.DB.prepare("SELECT id,user_id,content_type,title,body,topics,status FROM community_submissions WHERE id=? AND community_id=?").bind(b.submissionId,c.id).first<any>();
+   if(!sub)return json({error:"Submission not found"},404);
+   if(sub.status!=="pending")return json({error:"This submission has already been reviewed"},409);
+   const note=String(b.note||"").trim().slice(0,500),publishedId=rnd(16);
+   if(b.action==="reject"){
+    await e.DB.prepare("UPDATE community_submissions SET status='rejected',reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,review_note=? WHERE id=? AND status='pending'").bind(me.id,note,sub.id).run();
+    await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'submission_rejected',?)").bind(rnd(16),c.id,me.id,JSON.stringify({submissionId:sub.id,note})).run();
+    await notifyUser(e,sub.user_id,me.id,"community_submission_rejected",sub.id);
+    return json({reviewed:true,approved:false});
+   }
+   if(sub.content_type==="post"){
+    await e.DB.batch([
+     e.DB.prepare("UPDATE community_submissions SET status='approved',reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,review_note=?,published_post_id=? WHERE id=? AND status='pending'").bind(me.id,note,publishedId,sub.id),
+     e.DB.prepare("INSERT INTO community_posts(id,community_id,user_id,body) SELECT ?,community_id,user_id,body FROM community_submissions WHERE id=? AND status='approved' AND published_post_id=?").bind(publishedId,sub.id,publishedId),
+     e.DB.prepare("INSERT INTO community_post_states(post_id,status) SELECT ?,'visible' WHERE EXISTS(SELECT 1 FROM community_posts WHERE id=?)").bind(publishedId,publishedId),
+     e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_post_id,details_json) SELECT ?,?,?,'submission_approved',?,? WHERE EXISTS(SELECT 1 FROM community_posts WHERE id=?)").bind(rnd(16),c.id,me.id,publishedId,JSON.stringify({submissionId:sub.id}),publishedId)
+    ]);
+    const post=await e.DB.prepare("SELECT p.id,p.body,p.created_at,u.id AS user_id,u.display_name,u.avatar_url FROM community_posts p JOIN users u ON u.id=p.user_id WHERE p.id=?").bind(publishedId).first<any>();
+    if(!post)return json({error:"Submission review lost a concurrent update; refresh the queue"},409);
+    await notifyUser(e,sub.user_id,me.id,"community_submission_approved",sub.id);
+    return json({reviewed:true,approved:true,post});
+   }
+   const questionId=publishedId;
+   await e.DB.batch([
+    e.DB.prepare("UPDATE community_submissions SET status='approved',reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,review_note=?,published_question_id=? WHERE id=? AND status='pending'").bind(me.id,note,questionId,sub.id),
+    e.DB.prepare("INSERT INTO questions(id,user_id,title,body,topics) SELECT ?,user_id,title,body,topics FROM community_submissions WHERE id=? AND status='approved' AND published_question_id=?").bind(questionId,sub.id,questionId),
+    e.DB.prepare("INSERT INTO community_question_links(community_id,question_id) SELECT ?,? WHERE EXISTS(SELECT 1 FROM questions WHERE id=?)").bind(c.id,questionId,questionId),
+    e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) SELECT ?,?,?,'submission_question_approved',? WHERE EXISTS(SELECT 1 FROM questions WHERE id=?)").bind(rnd(16),c.id,me.id,JSON.stringify({submissionId:sub.id}),questionId)
+   ]);
+   const question=await e.DB.prepare("SELECT q.id,q.title,q.body,q.topics,q.created_at,u.id AS user_id,u.display_name,u.avatar_url FROM questions q JOIN users u ON u.id=q.user_id WHERE q.id=?").bind(questionId).first<any>();
+   if(!question)return json({error:"Submission review lost a concurrent update; refresh the queue"},409);
+   await notifyUser(e,sub.user_id,me.id,"community_submission_approved",sub.id);
+   return json({reviewed:true,approved:true,question});
+  }
+  if(b.action&&b.action!=="submit")return json({error:"Unsupported submission action"},400);
+  const contentType=b.contentType==="question"?"question":"post",title=String(b.title||"").trim(),body=String(b.body||"").trim(),topics=String(b.topics||"").split(",").map(x=>x.trim().replace(/^#/,"")).filter(Boolean).slice(0,8).join(",");
+  if(!body||body.length>5000||(contentType==="question"&&(title.length<12||title.length>240)))return json({error:contentType==="question"?"A question title (12–240 characters) and details (up to 5,000) are required":"Submission text (1–5,000 characters) is required"},400);
+  if(!generalAudienceTextAllowed(title+" "+body))return json({error:"This submission is not allowed on Testagram’s general-audience platform"},400);
+  if(c.privacy==="private"&&!actor)return json({error:"Join this private community before submitting content"},403);
+  const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(c.id,me.id).first();
+  if(banned)return json({error:"You are banned from this community"},403);
+  if(isStaff)return json({error:"Community staff can publish directly instead of submitting for review"},400);
+  const id=rnd(16);
+  await e.DB.prepare("INSERT INTO community_submissions(id,community_id,user_id,content_type,title,body,topics) VALUES(?,?,?,?,?,?,?)").bind(id,c.id,me.id,contentType,title,body,topics).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'submission_created',?)").bind(rnd(16),c.id,me.id,JSON.stringify({submissionId:id,contentType})).run();
+  const staff=await e.DB.prepare("SELECT user_id FROM community_members WHERE community_id=? AND role IN ('owner','admin','moderator') LIMIT 50").bind(c.id).all<any>();
+  for(const person of staff.results||[])if(person.user_id!==me.id)await notifyUser(e,person.user_id,me.id,"community_submission",id);
+  return json({submission:{id,content_type:contentType,title,body,topics,status:"pending",created_at:new Date().toISOString()},submitted:true},201);
+ }
  if(p==="/api/communities/manage"&&r.method==="PUT"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {communityId?:string;name?:string;description?:string;topic?:string;privacy?:string;guidelines?:string;welcomeMessage?:string;allowQuestions?:boolean;allowMemberPosts?:boolean};
