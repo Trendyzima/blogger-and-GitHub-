@@ -46,6 +46,15 @@ test("media studio has responsive dropzone, selection grid and mobile controls",
   assert.ok(feedCss.includes("object-fit:contain;object-position:center"));
 });
 
+test("media library registration captures the declared format and image dimensions", () => {
+  assert.ok(app.includes("mimeType:mediaMimeType"));
+  assert.ok(app.includes("width:mediaDimensions?.width,height:mediaDimensions?.height"));
+  assert.ok(app.includes("mediaDimensions.width+\" × \"+mediaDimensions.height"));
+  assert.ok(app.includes("image/avif"));
+  assert.ok(composerCss.includes("compose-media-dropzone"));
+  assert.ok(feedCss.includes(".media-registration-preview"));
+});
+
 test("publishing stays Testagram-native rather than implying an external Blogger navigation", () => {
   assert.ok(app.includes("Publish to Testagram"));
   assert.ok(app.includes("◎ Testagram"));
