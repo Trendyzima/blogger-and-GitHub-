@@ -38,9 +38,11 @@ class CommunityDiscussionTests(unittest.TestCase):
 
     def test_reply_notifications_reach_subscribers_and_parent_author(self):
         self.assertIn("community_discussion_subscriptions WHERE post_id=?", WORKER)
-        self.assertIn('notifyUser(e,userId,me.id,"community_reply",id)', WORKER)
+        self.assertIn('notifyUser(e,target.id,me.id,"community_reply",id)', WORKER)
+        self.assertIn("FROM user_blocks b WHERE (b.blocker_id=u.id AND b.blocked_id=?)", WORKER)
         self.assertIn("SELECT user_id FROM community_discussion_replies WHERE id=? AND post_id=?", WORKER)
         self.assertIn("WHEN n.kind='community_reply' THEN", WORKER)
+        self.assertIn("counts:counts.results||[]", WORKER)
 
     def test_frontend_exposes_reply_subscription_and_helpful_reaction_controls(self):
         self.assertIn("/api/communities/discussion/replies", FRONTEND)
