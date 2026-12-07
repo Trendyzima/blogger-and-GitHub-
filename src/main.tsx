@@ -222,9 +222,10 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                     <button type="submit" disabled={!communityTransferTarget}>Transfer ownership</button>
                   </form>
                 )}
-              </section>
+              
               {communityReports.length>0&&<section className="community-owner-tools community-report-queue"><h3>Reply reports · {communityReports.filter(x=>x.status==="open").length} open</h3>{communityReports.map(report=><article className="community-report-row" key={report.id}><b>{report.reason} · {report.reply_author}</b><small>Reported by {report.reporter_name}</small><p>{report.reply_body}</p>{report.details&&<small>Reporter context: {report.details}</small>}<div><button type="button" disabled={communityReportReviewBusy===report.id||report.status!=="open"} onClick={()=>void reviewCommunityReport(report.id,"reviewed")}>Mark reviewed</button><button type="button" disabled={communityReportReviewBusy===report.id||report.status!=="open"} onClick={()=>void reviewCommunityReport(report.id,"dismissed")}>Dismiss</button><button type="button" disabled={communityReportReviewBusy===report.id||report.status!=="open"} onClick={()=>void reviewCommunityReport(report.id,"resolved")}>Hide reply</button></div></article>)}</section>}
               {communityAppeals.length>0&&<section className="community-owner-tools community-appeal-queue"><h3>Ban appeals</h3>{communityAppeals.map(appeal=><article className="community-report-row" key={appeal.id}><b>{appeal.display_name} · {appeal.status}</b><p>{appeal.reason}</p>{appeal.status==="pending"&&<div><button type="button" onClick={()=>void reviewCommunityAppeal(appeal.id,"upheld")}>Uphold ban</button><button type="button" onClick={()=>void reviewCommunityAppeal(appeal.id,"overturned")}>Overturn ban</button></div>}</article>)}</section>}
+              </section>
             )}
             {communityJoinRequests.length>0 && (
               <section className="community-owner-tools">
@@ -301,7 +302,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                 </form>
               </>
             )}
-            {<form hidden={!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"") || (communityMembers.find(m=>m.user_id===accountUser?.id)?.role==="contributor" && communities.find(c=>c.id===activeCommunity)?.allow_member_posts!==0)} className="community-submission-form" onSubmit={submitCommunityContent}>
+            <form hidden={!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"") || (communityMembers.find(m=>m.user_id===accountUser?.id)?.role==="contributor" && communities.find(c=>c.id===activeCommunity)?.allow_member_posts!==0)} className="community-submission-form" onSubmit={submitCommunityContent}>
                   <h3>Submit content for review</h3>
                   <label>Content type<select value={communitySubmissionType} onChange={e=>setCommunitySubmissionType(e.target.value as "post"|"question")}><option value="post">Discussion / post</option><option value="question">Question</option></select></label>
                   {communitySubmissionType==="question"&&<label>Question title<input value={communitySubmissionTitle} onChange={e=>setCommunitySubmissionTitle(e.target.value)} minLength={12} maxLength={240} required/></label>}
@@ -309,7 +310,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
                   {communitySubmissionType==="question"&&<label>Topics<input value={communitySubmissionTopics} onChange={e=>setCommunitySubmissionTopics(e.target.value)} placeholder="Separate topics with commas"/></label>}
                   <button type="submit" disabled={communitySubmissionBusy||!communitySubmissionBody.trim()||(communitySubmissionType==="question"&&communitySubmissionTitle.trim().length<12)}>{communitySubmissionBusy?"Sending…":"Submit for moderator review"}</button>
                 </form>
-            communityPosts.map(p=>(
+            {communityPosts.map(p=>(
               <article className="community-post" key={p.id}>
                 <b>{p.display_name}</b><small>{p.pinned_at?"📌 Pinned · ":""}{timeAgo(p.created_at)}</small>
                 {(!!communities.find(c=>c.id===activeCommunity)?.is_owner || ["admin","moderator"].includes(communityMembers.find(m=>m.user_id===accountUser?.id)?.role||"")) && <div className="community-post-actions"><button type="button" onClick={()=>void moderateCommunity(p.pinned_at?"unpin_post":"pin_post",undefined,p.id)}>{p.pinned_at?"Unpin":"Pin"}</button><button type="button" onClick={()=>void moderateCommunity("remove_post",undefined,p.id)}>Remove</button></div>}
