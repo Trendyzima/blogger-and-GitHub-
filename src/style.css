@@ -1239,3 +1239,15 @@ button,a{touch-action:manipulation}
 .community-thread-load-more:disabled{opacity:.6;cursor:wait}
 
 .answer-featured-label{display:inline-flex;align-items:center;margin:0 0 10px;padding:5px 10px;border-radius:999px;background:#fff4d8;color:#79530b;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.02em}
+
+.answer-edit-panel{display:grid;gap:9px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft,#f8faff)}
+.answer-edit-panel textarea{width:100%;min-height:140px;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:12px;font:16px/1.65 'Atkinson Hyperlegible',system-ui,sans-serif;color:var(--ink);background:var(--card);resize:vertical}
+.answer-edit-panel>div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.answer-edit-panel button,.answer-history-button{border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--card);color:var(--ink);font:600 12px Inter,system-ui,sans-serif;cursor:pointer}
+.answer-edit-panel button:last-child{background:var(--blue);border-color:var(--blue);color:#fff}
+.answer-history-button{margin:4px 6px 8px 0}
+.answer-revision-list{display:grid;gap:9px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft,#f8faff)}
+.answer-revision-list article{padding:10px;border-bottom:1px solid var(--line)}
+.answer-revision-list article:last-child{border-bottom:0}
+.answer-revision-list small{display:block;color:var(--muted);margin-top:3px}
+.answer-revision-list p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
