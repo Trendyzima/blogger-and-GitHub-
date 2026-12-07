@@ -23,6 +23,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.source_branch, "main");
   assert.equal(contract.companion_role, "cross-repository-contract-and-ci");
   assert.equal(contract.runtime_owned_by_source, true);
+  assert.deepEqual(contract.browser_navigation_policy, {
+    blogger_is_backend_only: true,
+    user_facing_blogger_navigation: false,
+    post_quote_notification_profile_and_answer_links: "internal-testagram-navigation",
+    video_delivery: "cloudflare-worker-byte-range-stream",
+    reject_upstream_redirects: true
+  });
+  assert.ok(!contract.required_runtime_features["src/main.tsx"].includes("Open Blogger editor"));
+  assert.ok(!contract.required_runtime_features["worker/index.ts"].some(token => token.includes("uploadUrl:") && token.includes("blogger.com")));
   for (const prohibited of [
     "worker runtime",
     "Testagram API endpoints",
@@ -39,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 22322c4f1457b2a34f88eaea4c8f87d28f7d51c8"));
-  assert.equal(contract.contract_version, 9);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 393a7dc28135acad4b0ac8dfbcc7b155795daea4"));
+  assert.equal(contract.contract_version, 10);
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test_organic_feed.mjs"));
@@ -190,7 +199,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 9);
+  assert.equal(contract.contract_version, 10);
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
     assert.ok(contract.required_scaling_files.includes(path), path);
   }
