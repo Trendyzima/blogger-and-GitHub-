@@ -397,16 +397,29 @@ jobs:
           set -euo pipefail
           API="https://api.flixnet.testagram.site"
           URL="$API/api/public/feed?maxResults=1&startIndex=1"
+          ORIGIN="https://testagram.site"
           for attempt in 1 2; do
-            STATUS=$(curl -sS --max-time 30 -D "/tmp/testagram-feed-headers-$attempt" -o "/tmp/testagram-feed-$attempt.json" -w '%{http_code}' "$URL")
+            STATUS=$(curl -sS --max-time 30 -H "Origin: $ORIGIN" -H "Accept: application/json" -D "/tmp/testagram-feed-headers-$attempt" -o "/tmp/testagram-feed-$attempt.json" -w '%{http_code}' "$URL")
             [[ "$STATUS" == "200" ]] || { echo "Public Blogger feed expected HTTP 200; received $STATUS"; exit 1; }
             jq -e '.feed and (.feed | type == "object")' "/tmp/testagram-feed-$attempt.json" >/dev/null || { echo "Public feed response did not contain a Blogger feed object."; exit 1; }
           done
           CF_STATUS=$(awk -F': ' 'tolower($1)=="cf-cache-status"{print toupper($2);exit}' /tmp/testagram-feed-headers-2 | tr -d '\r')
           APP_STATUS=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{print toupper($2);exit}' /tmp/testagram-feed-headers-2 | tr -d '\r')
-          if [[ "$CF_STATUS" != "HIT" && "$APP_STATUS" != "HIT" && "$APP_STATUS" != "STALE" ]]; then
-            echo "Second public-feed request was not identified as a cache hit (CF=$CF_STATUS, Testagram=$APP_STATUS)."
+          RAY1=$(awk -F': ' 'tolower($1)=="cf-ray"{print $2;exit}' /tmp/testagram-feed-headers-1 | tr -d '\r')
+          RAY2=$(awk -F': ' 'tolower($1)=="cf-ray"{print $2;exit}' /tmp/testagram-feed-headers-2 | tr -d '\r')
+          COLO1="${RAY1##*-}"
+          COLO2="${RAY2##*-}"
+          CACHE_REUSED=false
+          if [[ "$CF_STATUS" == "HIT" || "$APP_STATUS" == "HIT" || "$APP_STATUS" == "STALE" ]]; then CACHE_REUSED=true; fi
+          if [[ -n "$COLO1" && "$COLO1" == "$COLO2" && "$CACHE_REUSED" != "true" ]]; then
+            echo "Repeated request in the same Cloudflare colo did not reuse the public feed cache (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
             cat /tmp/testagram-feed-headers-2
             exit 1
           fi
-          echo "Public Blogger feed returned a valid feed and a confirmed cache hit (CF=$CF_STATUS, Testagram=$APP_STATUS)."
+          CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' /tmp/testagram-feed-headers-2)
+          [[ "$CACHE_CONTROL" == *public* ]] || { echo "Public feed cache-control policy is missing."; exit 1; }
+          if [[ "$CACHE_REUSED" == "true" ]]; then
+            echo "Public Blogger feed cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
+          else
+            echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
+          fi
