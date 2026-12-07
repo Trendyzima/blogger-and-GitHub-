@@ -859,6 +859,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
   const me=await current(r,e),community=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   if(!community)return json({error:"Community not found"},404);
+  if(r.method==="PUT"&&!me)return json({error:"Sign in required"},401);
   const member=me?await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>():null;
   if(community.privacy==="private"&&!member)return json({error:"Membership required"},403);
   if(r.method==="PUT"&&!member)return json({error:"Join this community before editing your expertise"},403);
