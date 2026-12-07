@@ -51,6 +51,10 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("answer_revisions", WORKER)
         self.assertIn("RichAnswer", FRONTEND)
         self.assertIn("Write with headings", FRONTEND)
+        self.assertIn("answer-editor-toolbar", FRONTEND)
+        self.assertIn("insertAnswerMarkup", FRONTEND)
+        self.assertIn("answerCreateTextareaRef", FRONTEND)
+        self.assertIn("answer-composer-meta", FRONTEND)
         self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
 
     def test_featured_and_related_question_routes_are_present(self):
@@ -83,6 +87,7 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("Hide reply", FRONTEND)
         self.assertIn("Trending questions", FRONTEND)
         self.assertIn("Recommended communities", FRONTEND)
+        self.assertIn("knowledge-discovery-feed", FRONTEND)
         self.assertIn("Related questions", FRONTEND)
         self.assertIn("/api/questions/related?questionId=", FRONTEND)
 
