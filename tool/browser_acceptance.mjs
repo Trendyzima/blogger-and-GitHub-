@@ -41,6 +41,8 @@ async function installFixtures(page) {
   });
   await page.route(url => url.pathname === "/api/comments", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ comments: [] }) }));
+  await page.route(url => url.pathname.startsWith("/api/communities"), route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ communities: [], members: [], questions: [], posts: [], requests: [], bans: [] }) }));
   await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
 }
@@ -119,6 +121,20 @@ try {
   await composer.getByRole("button", { name: "Close composer" }).click();
   await composer.waitFor({ state: "detached", timeout: 5000 });
 
+  // Community discovery and creation must be immediately understandable without an account.
+  await desktop.getByRole("button", { name: /Groups/ }).click();
+  const communityForm = desktop.locator(".community-create-form");
+  await communityForm.waitFor({ timeout: 10000 });
+  assert.equal(await communityForm.getByRole("heading", { name: "Create a community" }).count(), 1, "Community creation should be discoverable from primary navigation");
+  assert.equal(await communityForm.getByLabel("Community name").count(), 1, "Community name should have a programmatic label");
+  assert.equal(await communityForm.getByLabel("What is this community about?").count(), 1, "Community description should have a programmatic label");
+  assert.equal(await desktop.getByRole("textbox", { name: "Search communities" }).count(), 1, "Community directory should expose accessible search");
+  assert.equal(await desktop.getByRole("textbox", { name: "Filter by exact topic" }).count(), 1, "Community directory should expose topic filtering");
+  await communityForm.getByLabel("Community name").fill("Testagram Community QA");
+  await communityForm.getByLabel("What is this community about?").fill("A deterministic browser acceptance fixture for community creation.");
+  assert.equal(await communityForm.getByRole("button", { name: /Create community/ }).isEnabled(), true, "Valid community details should enable the create action");
+  await desktop.screenshot({ path: path.join(out, "desktop-communities.png"), fullPage: true });
+
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   capturePageErrors(mobile);
   await installFixtures(mobile);
@@ -138,6 +154,14 @@ try {
   await mobile.locator(".menu-toggle").click();
   await mobile.locator(".sidebar-drawer.open").waitFor({ timeout: 5000 });
   await mobile.locator(".drawer-head button").click();
+  await mobile.locator(".menu-toggle").click();
+  await mobile.locator(".sidebar-drawer.open").getByRole("button", { name: /Communities/ }).click();
+  await mobile.locator(".community-create-form").waitFor({ timeout: 10000 });
+  const communityMobileWidth = await mobile.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
+  assert.ok(communityMobileWidth.width <= communityMobileWidth.viewport + 1, "Community creation must not overflow on mobile");
+  await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await mobile.locator(".mobile-create").waitFor({ state: "visible", timeout: 10000 });
 
   // Touch composer acceptance at a narrow Android-sized viewport.
   await mobile.locator(".mobile-create").click();
