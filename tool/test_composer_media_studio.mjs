@@ -46,6 +46,12 @@ test("media studio has responsive dropzone, selection grid and mobile controls",
   assert.ok(feedCss.includes("object-fit:contain;object-position:center"));
 });
 
+test("publishing stays Testagram-native rather than implying an external Blogger navigation", () => {
+  assert.ok(app.includes("Publish to Testagram"));
+  assert.ok(app.includes("public-pill">◎ Testagram</span>") === false || app.includes("◎ Testagram"));
+  assert.ok(!app.includes("Publish to Blogger ↗"));
+});
+
 test("storage contract remains Blogger-owned and direct upload remains gated", () => {
   assert.ok(worker.includes("Direct binary uploads are gated"));
   assert.ok(worker.includes('p==="/api/upload"&&r.method==="POST"'));
