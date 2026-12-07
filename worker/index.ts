@@ -738,7 +738,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(c.privacy==="private"&&!actor)return json({error:"Join this private community before submitting content"},403);
   const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(c.id,me.id).first();
   if(banned)return json({error:"You are banned from this community"},403);
-  if(isStaff)return json({error:"Community staff can publish directly instead of submitting for review"},400);
+  if(isStaff||actor?.role==="contributor")return json({error:"Community contributors and staff can publish directly instead of submitting for review"},400);
   const id=rnd(16);
   await e.DB.prepare("INSERT INTO community_submissions(id,community_id,user_id,content_type,title,body,topics) VALUES(?,?,?,?,?,?,?)").bind(id,c.id,me.id,contentType,title,body,topics).run();
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'submission_created',?)").bind(rnd(16),c.id,me.id,JSON.stringify({submissionId:id,contentType})).run();
