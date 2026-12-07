@@ -7,6 +7,7 @@ SCHEMA = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
 WORKER = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
 FRONTEND = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
 STYLE = (ROOT / "src" / "style.css").read_text(encoding="utf-8")
+FEDERATION = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
 
 
 class CommunityKnowledgeNetworkTests(unittest.TestCase):
@@ -92,6 +93,14 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("Send report", FRONTEND)
         self.assertIn("community_discussion_replies SET status='hidden'", WORKER)
         self.assertIn("idx_community_discussion_replies_post", SCHEMA)
+
+    def test_private_community_content_is_not_exported_to_federation(self):
+        outbox = FEDERATION[FEDERATION.index('const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects'):]
+        self.assertIn("federation_local_objects", outbox)
+        self.assertIn("federation_local_replies", outbox)
+        self.assertNotIn("community_posts", FEDERATION)
+        self.assertIn("o.visibility='public'", FEDERATION)
+        self.assertIn("profile.is_private", FEDERATION)
 
     def test_existing_private_question_guards_remain_in_place(self):
         self.assertIn("communityQuestionVisibleTo(e,b.questionId", WORKER)
