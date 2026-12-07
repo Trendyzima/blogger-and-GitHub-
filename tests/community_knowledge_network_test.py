@@ -49,6 +49,8 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("NOT EXISTS(SELECT 1 FROM answer_revisions WHERE answer_id=a.id)", WORKER)
         self.assertIn("SELECT ?,a.id,1,a.body,?", WORKER)
         self.assertIn("answer_revisions", WORKER)
+        self.assertIn("RichAnswer", FRONTEND)
+        self.assertIn("Markdown headings", FRONTEND)
         self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
 
     def test_featured_and_related_question_routes_are_present(self):
@@ -70,6 +72,9 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("/api/communities/contributions?communityId=", FRONTEND)
         self.assertIn("View contribution history", FRONTEND)
         self.assertIn("Community health · last 7 days", FRONTEND)
+        self.assertIn("reputation DESC", WORKER)
+        self.assertIn('if(p==="/api/communities/analytics"&&r.method==="GET")', WORKER)
+        self.assertIn('if(p==="/api/communities/contributions"&&r.method==="GET")', WORKER)
         self.assertIn("/api/communities/analytics", FRONTEND)
         self.assertIn("Submit appeal", FRONTEND)
         self.assertIn("Overturn ban", FRONTEND)
