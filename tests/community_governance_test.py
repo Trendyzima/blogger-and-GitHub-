@@ -1,0 +1,180 @@
+import pathlib
+import sqlite3
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class CommunityGovernanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
+        cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        cls.frontend = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+
+    def database(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("PRAGMA foreign_keys=ON")
+        db.executescript(self.schema)
+        return db
+
+    def seed_users(self, db):
+        db.executemany(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            [
+                ("owner", "sub-owner", "owner@example.test", 1, "Owner"),
+                ("member", "sub-member", "member@example.test", 1, "Member"),
+                ("outsider", "sub-outsider", "outsider@example.test", 1, "Outsider"),
+            ],
+        )
+
+    def test_community_schema_is_idempotent_and_indexed(self):
+        db = self.database()
+        db.executescript(self.schema)
+        tables = {
+            row[0]
+            for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        for table in (
+            "communities",
+            "community_members",
+            "community_posts",
+            "community_settings",
+            "community_join_requests",
+            "community_bans",
+            "community_post_states",
+            "community_audit_log",
+            "community_question_links",
+        ):
+            self.assertIn(table, tables)
+        indexes = {
+            row[0]
+            for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+            )
+        }
+        self.assertIn("idx_community_members_user", indexes)
+        self.assertIn("idx_community_posts_feed", indexes)
+        self.assertIn("idx_community_join_requests_queue", indexes)
+        self.assertIn("idx_community_audit_log_feed", indexes)
+
+    def test_private_community_questions_are_hidden_from_nonmembers(self):
+        db = self.database()
+        self.seed_users(db)
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('public','owner','Public','public','public')"
+        )
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('private','owner','Private','private','private')"
+        )
+        db.execute(
+            "INSERT INTO community_members(community_id,user_id,role) VALUES('private','member','member')"
+        )
+        db.executemany(
+            "INSERT INTO questions(id,user_id,title,body) VALUES(?,?,?,?)",
+            [
+                ("q-public", "owner", "Public question title", ""),
+                ("q-private", "owner", "Private question title", ""),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO community_question_links(community_id,question_id) VALUES(?,?)",
+            [("public", "q-public"), ("private", "q-private")],
+        )
+        query = """
+            SELECT q.id FROM questions q
+            WHERE q.status='open'
+              AND NOT EXISTS(
+                SELECT 1 FROM community_question_links l
+                JOIN communities c ON c.id=l.community_id
+                WHERE l.question_id=q.id AND c.privacy='private'
+                  AND NOT EXISTS(
+                    SELECT 1 FROM community_members m
+                    WHERE m.community_id=c.id AND m.user_id=?
+                  )
+              )
+            ORDER BY q.created_at DESC
+        """
+        outsider = {row[0] for row in db.execute(query, ("outsider",))}
+        member = {row[0] for row in db.execute(query, ("member",))}
+        self.assertEqual(outsider, {"q-public"})
+        self.assertEqual(member, {"q-public", "q-private"})
+        self.assertIn("c.privacy='private'", self.worker)
+        self.assertIn("Membership required to view this community question", self.worker)
+
+    def test_join_requests_are_unique_and_reviewable(self):
+        db = self.database()
+        self.seed_users(db)
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug,privacy) VALUES('c','owner','Private','private','private')"
+        )
+        db.execute(
+            "INSERT INTO community_join_requests(id,community_id,user_id) VALUES('jr1','c','member')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute(
+                "INSERT INTO community_join_requests(id,community_id,user_id) VALUES('jr2','c','member')"
+            )
+        db.execute(
+            "UPDATE community_join_requests SET status='approved',reviewed_by='owner',reviewed_at=CURRENT_TIMESTAMP WHERE id='jr1'"
+        )
+        self.assertEqual(
+            db.execute("SELECT status,reviewed_by FROM community_join_requests WHERE id='jr1'").fetchone(),
+            ("approved", "owner"),
+        )
+        self.assertIn("community_join_request", self.worker)
+        self.assertIn("member_approved", self.worker)
+        self.assertIn("member_rejected", self.worker)
+
+    def test_bans_and_moderation_audit_are_persisted(self):
+        db = self.database()
+        self.seed_users(db)
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug) VALUES('c','owner','Community','community')"
+        )
+        db.execute(
+            "INSERT INTO community_bans(community_id,user_id,actor_id,reason) VALUES('c','outsider','owner','spam')"
+        )
+        db.execute(
+            "INSERT INTO community_audit_log(id,community_id,actor_id,action,target_user_id) VALUES('audit','c','owner','ban_member','outsider')"
+        )
+        self.assertEqual(
+            db.execute("SELECT reason FROM community_bans WHERE community_id='c' AND user_id='outsider'").fetchone()[0],
+            "spam",
+        )
+        self.assertEqual(
+            db.execute("SELECT action FROM community_audit_log WHERE id='audit'").fetchone()[0],
+            "ban_member",
+        )
+        self.assertIn('p==="/api/communities/bans"', self.worker)
+        self.assertIn("You cannot moderate another staff member", self.worker)
+
+    def test_community_controls_and_private_access_guards_are_present(self):
+        for route in (
+            'p==="/api/communities/manage"',
+            'p==="/api/communities/join-requests"',
+            'p==="/api/communities/moderate"',
+            'p==="/api/communities/questions"',
+            'p==="/api/communities/posts"',
+        ):
+            self.assertIn(route, self.worker)
+        self.assertIn('c.privacy==="private"&&!member', self.worker)
+        self.assertIn("allow_questions", self.worker)
+        self.assertIn("allow_member_posts", self.worker)
+        for control in (
+            "Create a community",
+            "Manage community",
+            "Questions & answers",
+            "Community guidelines",
+            "Join requests",
+            "Banned members",
+            "Ask question",
+            "My communities",
+        ):
+            self.assertIn(control, self.frontend)
+
+
+if __name__ == "__main__":
+    unittest.main()
