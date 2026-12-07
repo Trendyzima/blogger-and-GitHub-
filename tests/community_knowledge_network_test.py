@@ -1,0 +1,83 @@
+import pathlib
+import sqlite3
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SCHEMA = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
+WORKER = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
+FRONTEND = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
+STYLE = (ROOT / "src" / "style.css").read_text(encoding="utf-8")
+
+
+class CommunityKnowledgeNetworkTests(unittest.TestCase):
+    def test_schema_is_valid_and_creates_knowledge_governance_tables(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertTrue({"answer_revisions", "featured_answers", "community_member_expertise", "community_appeals"}.issubset(names))
+        indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        self.assertIn("idx_community_appeals_one_pending", indexes)
+        self.assertIn("idx_answer_revisions_answer", indexes)
+
+    def test_answer_revision_history_is_immutable(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(SCHEMA)
+        db.execute("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) VALUES('r1','a1',1,'First version','u1')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute("UPDATE answer_revisions SET body='changed' WHERE id='r1'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute("DELETE FROM answer_revisions WHERE id='r1'")
+
+    def test_discussion_cursor_is_keyset_paginated_and_bounded(self):
+        self.assertIn('const rawLimit=Number(u.searchParams.get("limit")||30)', WORKER)
+        self.assertIn("Math.min(50", WORKER)
+        self.assertIn("r.created_at>? OR (r.created_at=? AND r.id>?)", WORKER)
+        self.assertIn("const nextCursor=", WORKER)
+        self.assertIn("hasMore,nextCursor", WORKER)
+        self.assertIn("loadMoreCommunityReplies", FRONTEND)
+        self.assertIn("Load more replies", FRONTEND)
+        self.assertIn(".community-thread-load-more", STYLE)
+
+    def test_answer_editing_uses_author_guard_and_optimistic_revision(self):
+        self.assertIn('if(p==="/api/answers"&&r.method==="PUT")', WORKER)
+        self.assertIn("Only the answer author can edit this answer", WORKER)
+        self.assertIn("expectedUpdatedAt", WORKER)
+        self.assertIn("answer_revisions", WORKER)
+        self.assertIn('if(p==="/api/answers/revisions"&&r.method==="GET")', WORKER)
+
+    def test_featured_and_related_question_routes_are_present(self):
+        self.assertIn('if(p==="/api/answers/feature"', WORKER)
+        self.assertIn("Only the question author or community staff can feature an answer", WORKER)
+        self.assertIn('if(p==="/api/questions/related"&&r.method==="GET")', WORKER)
+        self.assertIn("featured_answers", WORKER)
+        self.assertIn("Featured answer", FRONTEND)
+
+    def test_expertise_appeals_and_reputation_are_membership_scoped(self):
+        self.assertIn('if(p==="/api/communities/expertise"', WORKER)
+        self.assertIn('if(p==="/api/communities/appeals"', WORKER)
+        self.assertIn("community_member_expertise", WORKER)
+        self.assertIn("appeal_overturned", WORKER)
+        self.assertIn("Only a currently banned member can appeal", WORKER)
+        self.assertIn("helpful DESC,answers DESC,posts DESC", WORKER)
+
+    def test_public_discovery_excludes_private_content_for_non_members(self):
+        self.assertIn('if(p==="/api/communities/discovery"&&r.method==="GET")', WORKER)
+        self.assertIn("pc.privacy='private'", WORKER)
+        self.assertIn("pm.user_id=?", WORKER)
+        self.assertIn("c.privacy='public' ORDER BY members DESC", WORKER)
+        self.assertIn("c.privacy='public' AND", WORKER)
+
+    def test_community_reply_reporting_and_moderation_are_connected(self):
+        self.assertIn('if(p==="/api/communities/discussion/report"&&r.method==="POST")', WORKER)
+        self.assertIn("target_type='community_reply'", WORKER)
+        self.assertIn("community_discussion_replies SET status='hidden'", WORKER)
+        self.assertIn("idx_community_discussion_replies_post", SCHEMA)
+
+    def test_existing_private_question_guards_remain_in_place(self):
+        self.assertIn("communityQuestionVisibleTo(e,b.questionId", WORKER)
+        self.assertIn("Membership required to view this community question", WORKER)
+        self.assertIn("community_question_links l JOIN communities c ON c.id=l.community_id", WORKER)
+
+
+if __name__ == "__main__":
+    unittest.main()
