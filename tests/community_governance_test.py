@@ -184,6 +184,48 @@ class CommunityGovernanceTests(unittest.TestCase):
         ):
             self.assertIn(control, self.frontend)
 
+    def test_ownership_transfer_and_admin_roles_are_owner_controlled(self):
+        db = self.database()
+        self.seed_users(db)
+        db.execute(
+            "INSERT INTO communities(id,owner_id,name,slug) VALUES('c','owner','Community','community')"
+        )
+        db.executemany(
+            "INSERT INTO community_members(community_id,user_id,role) VALUES(?,?,?)",
+            [("c", "owner", "owner"), ("c", "member", "member")],
+        )
+        db.execute(
+            "UPDATE community_members SET role='admin' WHERE community_id='c' AND user_id='owner'"
+        )
+        db.execute(
+            "UPDATE community_members SET role='owner' WHERE community_id='c' AND user_id='member'"
+        )
+        db.execute(
+            "UPDATE communities SET owner_id='member' WHERE id='c' AND owner_id='owner'"
+        )
+        self.assertEqual(
+            db.execute("SELECT owner_id FROM communities WHERE id='c'").fetchone()[0],
+            "member",
+        )
+        self.assertEqual(
+            db.execute(
+                "SELECT role FROM community_members WHERE community_id='c' AND user_id='owner'"
+            ).fetchone()[0],
+            "admin",
+        )
+        self.assertEqual(
+            db.execute(
+                "SELECT role FROM community_members WHERE community_id='c' AND user_id='member'"
+            ).fetchone()[0],
+            "owner",
+        )
+        self.assertIn('p==="/api/communities/transfer"', self.worker)
+        self.assertIn('"promote_admin","demote_admin"', self.worker)
+        self.assertIn("Only the owner can change community staff roles", self.worker)
+        self.assertIn("Transfer ownership", self.frontend)
+        self.assertIn('moderateCommunity("promote_admin"', self.frontend)
+        self.assertIn('moderateCommunity("demote_admin"', self.frontend)
+
     def test_private_communities_are_discoverable_but_requests_are_not_membership(self):
         db = self.database()
         self.seed_users(db)
