@@ -68,6 +68,10 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
         self.assertIn("Overturn ban", FRONTEND)
         self.assertIn("Reply reports", FRONTEND)
         self.assertIn("Hide reply", FRONTEND)
+        self.assertIn("Trending questions", FRONTEND)
+        self.assertIn("Recommended communities", FRONTEND)
+        self.assertIn("Related questions", FRONTEND)
+        self.assertIn("/api/questions/related?questionId=", FRONTEND)
 
     def test_public_discovery_excludes_private_content_for_non_members(self):
         self.assertIn('if(p==="/api/communities/discovery"&&r.method==="GET")', WORKER)
