@@ -1318,3 +1318,80 @@ button,a{touch-action:manipulation}
 .rich-answer-spacer{height:4px}
 .answer-edit-preview{padding:12px;border:1px dashed var(--line);border-radius:10px;background:var(--card)}
 @media(max-width:600px){.community-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Readability and accessible interaction pass — December 2026 */
+:root{
+  font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:16px;
+  line-height:1.6;
+  font-synthesis:none;
+  text-size-adjust:100%;
+  -webkit-text-size-adjust:100%;
+}
+.community-card p,
+.community-post p,
+.question-list-item p,
+.question-detail>p,
+.answer-card p,
+.rich-answer{
+  font-size:clamp(15px,.94rem + .08vw,16.5px);
+  line-height:1.75;
+  letter-spacing:.005em;
+}
+.community-card small,
+.community-post small,
+.question-list-item small,
+.question-detail>small,
+.answer-card small,
+.topic-chip small{
+  font-size:12.5px;
+  line-height:1.5;
+}
+.question-list-item>b,
+.question-detail h2{
+  font-size:clamp(19px,1.15rem + .2vw,22px);
+  line-height:1.35;
+  letter-spacing:-.015em;
+}
+.answer-card{
+  gap:18px;
+  padding:20px 0;
+}
+.answer-votes button,
+.community-join,
+.question-follow-button,
+.accept-answer-button,
+.topic-chip,
+.blogger-media-panel form button{
+  min-height:42px;
+  font-size:14px;
+}
+.question-search input,
+.blogger-media-panel input,
+.blogger-media-panel select{
+  min-height:44px;
+  font-size:16px;
+}
+:where(button,a,input,textarea,select,[tabindex]):focus-visible{
+  outline:3px solid #245fe8;
+  outline-offset:3px;
+}
+@media(max-width:640px){
+  .community-card p,
+  .community-post p,
+  .question-list-item p,
+  .question-detail>p,
+  .answer-card p,
+  .rich-answer{font-size:15.5px;line-height:1.75}
+  .answer-card{gap:12px}
+  .answer-votes{min-width:36px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
