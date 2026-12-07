@@ -916,6 +916,11 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
   const role=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>();
   const staff=!!c&&(c.owner_id===me.id||["admin","moderator"].includes(role?.role||""));
+  if(!staff&&r.method==="GET"){
+   const ban=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(id,me.id).first();
+   const pending=await e.DB.prepare("SELECT id FROM community_appeals WHERE community_id=? AND user_id=? AND status='pending'").bind(id,me.id).first();
+   return json({canAppeal:!!ban,pending:!!pending});
+  }
   if(!staff)return json({error:"Moderator access required"},403);
   if(r.method==="GET"){
    const rows=await e.DB.prepare("SELECT a.id,a.user_id,a.reason,a.status,a.created_at,a.ban_created_at,u.display_name,u.avatar_url FROM community_appeals a JOIN users u ON u.id=a.user_id WHERE a.community_id=? ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END,a.created_at DESC LIMIT 100").bind(id).all();
