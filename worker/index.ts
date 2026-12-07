@@ -1034,15 +1034,15 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const restricted=await e.DB.prepare("SELECT c.id FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(answer.question_id,me.id).first();
   if(restricted)return json({error:"Membership required"},403);
   if(b.expectedUpdatedAt&&b.expectedUpdatedAt!==answer.updated_at)return json({error:"This answer changed in another session. Reload before editing."},409);
-  const next=await e.DB.prepare("SELECT COALESCE(MAX(revision_number),0)+1 AS n FROM answer_revisions WHERE answer_id=?").bind(answerId).first<{n:number}>();
-  const revision=Number(next?.n||1);
   const writes=await e.DB.batch([
-   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM answers WHERE id=? AND user_id=? AND updated_at=?)").bind(rnd(16),answerId,revision,body,me.id,answerId,me.id,answer.updated_at),
+   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,a.id,1,a.body,? FROM answers a WHERE a.id=? AND a.user_id=? AND a.updated_at=? AND NOT EXISTS(SELECT 1 FROM answer_revisions WHERE answer_id=a.id)").bind(rnd(16),me.id,answerId,me.id,answer.updated_at),
+   e.DB.prepare("INSERT INTO answer_revisions(id,answer_id,revision_number,body,editor_id) SELECT ?,a.id,COALESCE((SELECT MAX(revision_number)+1 FROM answer_revisions WHERE answer_id=a.id),1),?,?,? FROM answers a WHERE a.id=? AND a.user_id=? AND a.updated_at=?").bind(rnd(16),body,me.id,answerId,me.id,answer.updated_at),
    e.DB.prepare("UPDATE answers SET body=?,updated_at=STRFTIME('%Y-%m-%d %H:%M:%f','now') WHERE id=? AND user_id=? AND updated_at=?").bind(body,answerId,me.id,answer.updated_at)
   ]);
-  if(Number(writes[1]?.meta?.changes||0)!==1)return json({error:"This answer changed in another session. Reload before editing."},409);
+  if(Number(writes[2]?.meta?.changes||0)!==1)return json({error:"This answer changed in another session. Reload before editing."},409);
   const updated=await e.DB.prepare("SELECT updated_at FROM answers WHERE id=?").bind(answerId).first<{updated_at:string}>();
-  return json({updated:true,revision,updatedAt:updated?.updated_at||null});
+  const latest=await e.DB.prepare("SELECT MAX(revision_number) AS revision FROM answer_revisions WHERE answer_id=?").bind(answerId).first<{revision:number}>();
+  return json({updated:true,revision:Number(latest?.revision||0),updatedAt:updated?.updated_at||null});
  }
  if(p==="/api/answers/revisions"&&r.method==="GET"){
   const answerId=u.searchParams.get("answerId")||"";if(!answerId)return json({error:"answerId required"},400);
