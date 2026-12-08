@@ -11,7 +11,7 @@ for (const token of [
   'id: "fresh"',
   'id: "visual"',
   'id: "conversations"',
-  'aria-label="Search discovery posts, creators and topics"',
+  'aria-label="Search discovery posts"',
   "setActiveTopic",
   "communities.slice(0, 6)",
   "questions.slice(0, 6)",
