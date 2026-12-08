@@ -50,6 +50,8 @@ jobs:
         run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Test unified local and federated conversation persistence
         run: python3 tool/test_federation_conversations.py
+      - name: Test recursive social conversation persistence and moderation
+        run: python3 -m unittest tests.social_conversations_test -v
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Validate Cloudflare Worker bundle and Wrangler configuration
