@@ -52,7 +52,7 @@ function pageFromHash():AppPage{const value=location.hash.replace(/^#\/?/,"").sp
 function postKeyFromHash(){try{return new URLSearchParams(location.hash.split("?")[1]||"").get("key")||""}catch{return""}}
 function profileFromHash(){try{return new URLSearchParams(location.hash.split("?")[1]||"").get("author")||""}catch{return""}}
 function memberFromHash(){try{return new URLSearchParams(location.hash.split("?")[1]||"").get("userId")||""}catch{return""}}
-function pageSectionFromHash():PageSection{try{const value=new URLSearchParams(location.hash.split("?")[1]||"").get("tab")||"overview";return ["overview","posts","about","followers","team","insights"].includes(value)?value as PageSection:"overview"}catch{return "overview"}}
+function pageSectionFromHash():PageSection{try{const value=new URLSearchParams(location.hash.split("?")[1]||"").get("tab")||"overview";return ["overview","posts","highlights","resources","about","followers","team","insights"].includes(value)?value as PageSection:"overview"}catch{return "overview"}}
 function hashtagFromHash(){try{return (new URLSearchParams(location.hash.split("?")[1]||"").get("tag")||"").replace(/^#/,"").trim()}catch{return""}}
 function AutoplayVideo({src,title,muted=true,poster,onPlayback}:{src:string;title:string;muted?:boolean;poster?:string;onPlayback?:()=>void}){
  const ref=React.useRef<HTMLVideoElement|null>(null),frameRef=React.useRef<HTMLDivElement|null>(null),playbackRef=React.useRef(onPlayback);
