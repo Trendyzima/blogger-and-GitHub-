@@ -71,5 +71,34 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         active = self.db.execute("SELECT COUNT(*) FROM creator_memberships WHERE member_id='supporter' AND status='active' AND starts_at<=CURRENT_TIMESTAMP AND (ends_at IS NULL OR ends_at>CURRENT_TIMESTAMP)").fetchone()[0]
         self.assertEqual(active, 0)
 
+
+    def test_exclusive_content_offer_must_belong_to_the_creator(self):
+        self.db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('other-creator','google-other','other@example.test',1,'Other Creator')")
+        self.db.execute("INSERT INTO creator_offers(id,creator_id,title,price_kes,billing_interval) VALUES('other-offer','other-creator','Other tier',300,'monthly')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,body) VALUES('wrong-owner','creator','other-offer','Wrong owner','Secret body')")
+
+    def test_exclusive_content_requires_a_current_matching_membership(self):
+        self.db.execute("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,preview,body,status,published_at) VALUES('exclusive','creator','offer','Members only','Preview only','Full private body','published',CURRENT_TIMESTAMP)")
+        query = """SELECT c.body FROM creator_exclusive_content c
+                   WHERE c.id=? AND (c.creator_id=? OR EXISTS(
+                     SELECT 1 FROM creator_memberships m
+                     WHERE m.member_id=? AND m.creator_id=c.creator_id AND m.offer_id=c.offer_id
+                       AND m.status='active' AND m.starts_at<=CURRENT_TIMESTAMP
+                       AND (m.ends_at IS NULL OR m.ends_at>CURRENT_TIMESTAMP)))"""
+        self.assertIsNone(self.db.execute(query, ('exclusive','supporter','supporter')).fetchone())
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('paid-exclusive','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status) VALUES('active-membership','paid-exclusive','creator','supporter','offer',CURRENT_TIMESTAMP,datetime('now','+1 month'),'active')")
+        self.assertEqual(self.db.execute(query, ('exclusive','supporter','supporter')).fetchone(), ('Full private body',))
+        self.db.execute("UPDATE creator_memberships SET ends_at='2020-01-01 00:00:00' WHERE id='active-membership'")
+        self.assertIsNone(self.db.execute(query, ('exclusive','supporter','supporter')).fetchone())
+
+    def test_creator_can_read_own_draft_without_publishing_it(self):
+        self.db.execute("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,body,status) VALUES('private-draft','creator','offer','Draft content','Not published','draft')")
+        own = self.db.execute("SELECT body FROM creator_exclusive_content WHERE id='private-draft' AND creator_id='creator'").fetchone()
+        public = self.db.execute("SELECT body FROM creator_exclusive_content WHERE id='private-draft' AND status='published'").fetchone()
+        self.assertEqual(own, ('Not published',))
+        self.assertIsNone(public)
+
 if __name__ == '__main__':
     unittest.main()
