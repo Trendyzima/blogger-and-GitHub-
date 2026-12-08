@@ -177,6 +177,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("const publicationJobs = [", home)
         self.assertIn("setPublications(allPublications)", home)
         self.assertIn("Number(Boolean(b.is_following))", home)
+        self.assertIn('normalized.includes(" " + topic + " ")', home)
         self.assertIn('followedTopics={topics.filter(topic=>topic.following).map(topic=>topic.name)}', self.app)
         page_route = self.worker[self.worker.index('if(p==="/api/pages"&&r.method==="GET")'):self.worker.index('if(p==="/api/pages"&&r.method==="POST")')]
         self.assertIn("AS is_following", page_route)
