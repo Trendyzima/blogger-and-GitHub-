@@ -1,0 +1,135 @@
+import React from "react";
+import "./explore-studio.css";
+import type { SocialPost } from "./blogger";
+
+type DiscoveryPost = SocialPost;
+
+type DiscoveryCommunity = { id: string; name: string; topic?: string; members?: number; posts?: number };
+type DiscoveryQuestion = { id: string; title: string; answers?: number; upvotes?: number };
+type DiscoveryPage = { id: string; name: string; slug?: string; category?: string; followers?: number };
+
+type Props = {
+  posts: DiscoveryPost[];
+  labels: string[];
+  communities: DiscoveryCommunity[];
+  questions: DiscoveryQuestion[];
+  pages: DiscoveryPage[];
+  onOpenPost: (post: DiscoveryPost) => void;
+  onNavigate: (page: string) => void;
+};
+
+type Mode = "for-you" | "fresh" | "visual" | "conversations";
+
+const normalize = (value: string) =>
+  value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+export function ExploreStudio({
+  posts, labels, communities, questions, pages, onOpenPost, onNavigate,
+}: Props) {
+  const [mode, setMode] = React.useState<Mode>("for-you");
+  const [query, setQuery] = React.useState("");
+  const [activeTopic, setActiveTopic] = React.useState("");
+  const [showAllTopics, setShowAllTopics] = React.useState(false);
+
+  const visiblePosts = React.useMemo(() => {
+    const needle = normalize(query);
+    const filtered = posts.filter((post) => {
+      const text = normalize([post.title || "", post.author || "", ...(post.labels || [])].join(" "));
+      const matchesQuery = !needle || text.includes(needle);
+      const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
+        normalize(post.title || "").includes(normalize(activeTopic));
+      const hasVisual = Boolean(post.image || post.video);
+      return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
+    });
+    if (mode === "fresh") {
+      return [...filtered].sort((a, b) =>
+        Date.parse(b.published || "") - Date.parse(a.published || ""));
+    }
+    return filtered;
+  }, [posts, query, activeTopic, mode]);
+
+  const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
+  const modes: Array<{ id: Mode; label: string; description: string }> = [
+    { id: "for-you", label: "For you", description: "A mix from across Testagram" },
+    { id: "fresh", label: "Fresh", description: "Newest public conversations" },
+    { id: "visual", label: "Visual", description: "Photos and videos" },
+    { id: "conversations", label: "Communities", description: "Places to participate" },
+  ];
+
+  return (
+    <section className="explore-studio" aria-label="Explore discovery studio" data-testid="explore-studio">
+      <div className="explore-studio-head">
+        <div>
+          <span className="eyebrow">DISCOVERY STUDIO</span>
+          <h2>Follow your curiosity.</h2>
+          <p>Find fresh voices, visual stories and conversations across Testagram.</p>
+        </div>
+        <button type="button" className="explore-studio-reset" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>
+          Reset discovery
+        </button>
+      </div>
+
+      <label className="explore-studio-search">
+        <span aria-hidden="true">⌕</span>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts" />
+        {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
+      </label>
+
+      <div className="explore-studio-modes" role="tablist" aria-label="Discovery views">
+        {modes.map((item) => (
+          <button type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? "is-active" : ""} key={item.id} onClick={() => setMode(item.id)}>
+            <b>{item.label}</b><small>{item.description}</small>
+          </button>
+        ))}
+      </div>
+
+      <div className="explore-studio-topics">
+        <div className="explore-studio-subhead">
+          <div><span className="eyebrow">YOUR INTEREST GRAPH</span><h3>Explore a topic</h3></div>
+          <button type="button" onClick={() => setShowAllTopics((value) => !value)}>{showAllTopics ? "Show less" : "More topics"}</button>
+        </div>
+        <div className="explore-studio-topic-list">
+          <button type="button" className={!activeTopic ? "is-active" : ""} onClick={() => setActiveTopic("")}>All interests</button>
+          {topicList.map((topic) => (
+            <button type="button" key={topic} className={normalize(activeTopic) === normalize(topic) ? "is-active" : ""} onClick={() => setActiveTopic(activeTopic === topic ? "" : topic)}>#{topic}</button>
+          ))}
+        </div>
+      </div>
+
+      {mode === "conversations" ? (
+        <div className="explore-studio-directory">
+          <section><header><div><span className="eyebrow">COMMUNITY SPACES</span><h3>Find your people</h3></div><button type="button" onClick={() => onNavigate("communities")}>All communities →</button></header>
+            {communities.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("communities")}><b>{item.name}</b><small>{item.topic || "Community"} · {Number(item.members || 0).toLocaleString()} members · {Number(item.posts || 0).toLocaleString()} posts</small></button>)}
+            {!communities.length && <p className="explore-studio-empty">New public communities will appear here.</p>}
+          </section>
+          <section><header><div><span className="eyebrow">OPEN QUESTIONS</span><h3>Knowledge worth sharing</h3></div><button type="button" onClick={() => onNavigate("questions")}>All questions →</button></header>
+            {questions.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("questions")}><b>{item.title}</b><small>{Number(item.answers || 0).toLocaleString()} answers · {Number(item.upvotes || 0).toLocaleString()} helpful votes</small></button>)}
+            {!questions.length && <p className="explore-studio-empty">Questions from the community will appear here.</p>}
+          </section>
+          <section><header><div><span className="eyebrow">PUBLICATIONS</span><h3>Independent voices</h3></div><button type="button" onClick={() => onNavigate("pages")}>All Pages →</button></header>
+            {pages.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("pages")}><b>{item.name}</b><small>{item.category || "Public Page"} · {Number(item.followers || 0).toLocaleString()} followers</small></button>)}
+            {!pages.length && <p className="explore-studio-empty">Publications will appear here as Pages become active.</p>}
+          </section>
+        </div>
+      ) : (
+        <div className="explore-studio-results">
+          <div className="explore-studio-subhead">
+            <div><span className="eyebrow">{mode === "visual" ? "VISUAL STORIES" : mode === "fresh" ? "LATEST DISCOVERIES" : "COMMUNITY MIX"}</span><h3>{mode === "visual" ? "See what people are sharing" : mode === "fresh" ? "Fresh from the community" : "Worth a closer look"}</h3></div>
+            <span>{visiblePosts.length} posts</span>
+          </div>
+          {visiblePosts.length ? <div className="explore-studio-post-grid">
+            {visiblePosts.slice(0, 12).map((post) => <button type="button" className="explore-studio-post" key={post.id} onClick={() => onOpenPost(post)}>
+              {post.image ? <img src={post.image} alt="" loading="lazy" /> : <span className="explore-studio-post-placeholder">{post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
+              <span className="explore-studio-post-copy"><b>{post.title || "Community post"}</b><small>{post.author || "Testagram creator"}{post.video ? " · Video" : post.image ? " · Photo" : ""}</small></span>
+            </button>)}
+          </div> : <p className="explore-studio-empty">No matching posts in the currently loaded discovery set. Try another topic or clear your search.</p>}
+        </div>
+      )}
+
+      <div className="explore-studio-bottom">
+        <div><span className="eyebrow">MORE TO DISCOVER</span><b>Creators, publications and curated spaces</b></div>
+        <div><button type="button" onClick={() => onNavigate("people")}>People</button><button type="button" onClick={() => onNavigate("pages")}>Pages</button><button type="button" onClick={() => onNavigate("feeds")}>Custom feeds</button><button type="button" onClick={() => onNavigate("curation")}>Starter packs</button></div>
+      </div>
+    </section>
+  );
+}
