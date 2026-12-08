@@ -130,7 +130,7 @@ async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetch
     // actor documents. Sign the empty GET body with the requesting Testagram actor.
     const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
     headers.set("Date",signed.date);
-    headers.set("Digest",signed.digest);
+    if(signed.digest)headers.set("Digest",signed.digest);
     headers.set("Signature",signed.signature);
   }
   const response = await fetch(url, {
@@ -1144,6 +1144,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       }
       const body = te.encode(job.payload_json);
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem:await decrypt(job.private_key_encrypted)});
+      if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
       const response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
         headers:{"content-type":ACTIVITY_JSON,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
