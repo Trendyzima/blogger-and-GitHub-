@@ -1965,19 +1965,23 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/market/products/reviews"&&r.method==="GET"){
   const productId=u.searchParams.get("productId")||"";if(!productId)return json({error:"productId required"},400);
-  const rows=await e.DB.prepare("SELECT r.id,r.rating,r.review,r.created_at,u.display_name AS reviewer_name,(SELECT COUNT(*) FROM market_review_helpful h WHERE h.review_id=r.id) AS helpful_count,CASE WHEN ?<>'' THEN EXISTS(SELECT 1 FROM market_review_helpful h WHERE h.review_id=r.id AND h.user_id=?) ELSE 0 END AS marked_helpful FROM market_product_reviews r JOIN users u ON u.id=r.reviewer_id WHERE r.product_id=? AND r.status='visible' ORDER BY r.created_at DESC LIMIT 100").bind((await current(r,e))?.id||"",(await current(r,e))?.id||"",productId).all();
+  const viewer=await current(r,e),viewerId=viewer?.id||"";
+  const rows=await e.DB.prepare("SELECT r.id,r.rating,r.review,r.created_at,u.display_name AS reviewer_name,(SELECT COUNT(*) FROM market_review_helpful h WHERE h.review_id=r.id) AS helpful_count,CASE WHEN ?<>'' THEN EXISTS(SELECT 1 FROM market_review_helpful h WHERE h.review_id=r.id AND h.user_id=?) ELSE 0 END AS marked_helpful FROM market_product_reviews r JOIN users u ON u.id=r.reviewer_id WHERE r.product_id=? AND r.status='visible' ORDER BY r.created_at DESC LIMIT 100").bind(viewerId,viewerId,productId).all();
   const summary=await e.DB.prepare("SELECT COUNT(*) AS count,ROUND(AVG(rating),1) AS average FROM market_product_reviews WHERE product_id=? AND status='visible'").bind(productId).first<any>();return json({reviews:rows.results||[],summary:summary||{count:0,average:null}});
  }
  if(p==="/api/market/products/reviews"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {productId?:string;orderId?:string;rating?:number;review?:string},productId=String(b.productId||""),orderId=String(b.orderId||""),rating=Number(b.rating),review=String(b.review||"").trim();
   if(!Number.isInteger(rating)||rating<1||rating>5||review.length>2000)return json({error:"Choose a rating from 1 to 5 and keep the review under 2,000 characters."},400);
+  if(!generalAudienceTextAllowed(review))return json({error:"Review does not meet Testagram's general-audience rules."},400);
+  if(await rateLimited(r,e,"market-product-review",5,86400,me.id))return json({error:"You have reached the review limit for today."},429);
   const purchased=await e.DB.prepare("SELECT o.id FROM market_orders o JOIN market_order_items i ON i.order_id=o.id WHERE o.id=? AND o.buyer_id=? AND o.status='delivered' AND i.product_id=?").bind(orderId,me.id,productId).first();if(!purchased)return json({error:"Only buyers with a delivered order containing this product can review it."},403);
   const id="mrv_"+rnd(14);try{await e.DB.prepare("INSERT INTO market_product_reviews(id,product_id,order_id,reviewer_id,rating,review) VALUES(?,?,?,?,?,?)").bind(id,productId,orderId,me.id,rating,review).run()}catch{return json({error:"You have already reviewed this product for this order."},409)}
   return json({created:true,id,verified_purchase:true},201);
  }
  if(p==="/api/market/products/reviews/helpful"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"market-review-helpful",60,3600,me.id))return json({error:"Too many review votes. Try again later."},429);
   const b=await r.json() as {reviewId?:string},reviewId=String(b.reviewId||"");const review=await e.DB.prepare("SELECT reviewer_id FROM market_product_reviews WHERE id=? AND status='visible'").bind(reviewId).first<any>();if(!review)return json({error:"Review not found"},404);if(review.reviewer_id===me.id)return json({error:"You cannot vote on your own review."},400);
   const existing=await e.DB.prepare("SELECT 1 FROM market_review_helpful WHERE review_id=? AND user_id=?").bind(reviewId,me.id).first();if(existing){await e.DB.prepare("DELETE FROM market_review_helpful WHERE review_id=? AND user_id=?").bind(reviewId,me.id).run();return json({helpful:false})}
   await e.DB.prepare("INSERT OR IGNORE INTO market_review_helpful(review_id,user_id) VALUES(?,?)").bind(reviewId,me.id).run();return json({helpful:true});
