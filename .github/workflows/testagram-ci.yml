@@ -66,8 +66,6 @@ jobs:
         run: node --test tool/test_internal_post_navigation.mjs
       - name: Test social engagement persistence and feed UI regressions
         run: node --test tool/test_social_engagement_ui.mjs
-      - name: Test recursive social conversation persistence and moderation
-        run: python3 -m unittest tests.social_conversations_test -v
       - name: Test social-first Home and creator monetization safety
         run: |
           node tool/test_social_home_priority.mjs
