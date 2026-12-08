@@ -62,4 +62,10 @@ assert.equal(watchedBoost[0].id, "watched", "watch history contributes a bounded
   ], { now, mutedAuthors: ["https://example.net/muted"], mutedTopics: ["crypto investment"] });
   assert.deepEqual(mutedAcrossSignals.map((post) => post.id), ["allowed"], "muted creators and keyword phrases in titles are excluded");
 }
+{
+  const shortMuteDoesNotOvermatch = rankSocialFeed([
+    { id: "party", title: "A community party announcement", labels: ["Community"], published: ago(1), authorKey: "https://example.net/party" },
+  ], { now, mutedTopics: ["art"] });
+  assert.equal(shortMuteDoesNotOvermatch.length, 1, "muted phrases use word boundaries rather than substring matches");
+}
 console.log("Negative feedback, watch-history affinity and creator/topic diversity regressions passed.");
