@@ -35,11 +35,11 @@ export function HomeDiscovery({ apiBase, signedIn, followedTopics = [], onNaviga
         get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12"),
         get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers"),
       ]);
-      const peopleData = peopleResult.status === "fulfilled" ? peopleResult.value : {};
-      const pagesData = pagesResult.status === "fulfilled" ? pagesResult.value : {};
-      const communitiesData = communitiesResult.status === "fulfilled" ? communitiesResult.value : {};
-      const questionsData = questionsResult.status === "fulfilled" ? questionsResult.value : {};
-      const offersData = offersResult.status === "fulfilled" ? offersResult.value : {};
+      const peopleData = peopleResult.status === "fulfilled" ? peopleResult.value : { suggestions: [] as Person[] };
+      const pagesData = pagesResult.status === "fulfilled" ? pagesResult.value : { pages: [] as Page[] };
+      const communitiesData = communitiesResult.status === "fulfilled" ? communitiesResult.value : { recommendedCommunities: [] as Community[], trendingQuestions: [] as Question[] };
+      const questionsData = questionsResult.status === "fulfilled" ? questionsResult.value : { questions: [] as Question[] };
+      const offersData = offersResult.status === "fulfilled" ? offersResult.value : { offers: [] as Offer[] };
       const pageList = pagesData.pages || [];
       const communityList = communitiesData.recommendedCommunities || [];
       if (active) {
