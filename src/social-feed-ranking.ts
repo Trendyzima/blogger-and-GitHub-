@@ -65,7 +65,9 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const mediaAffinity = item.mediaType && preferredMedia.has(item.mediaType) ? 0.65 : 0;
     const networkAffinity = item.personalized ? 1.8 : 0;
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
-    const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || labels.some((label) => mutedTopics.has(label));
+    const normalizedTitle = normalize(item.title || "");
+    const matchesMutedTitle = Array.from(mutedTopics).some((topic) => topic.length >= 2 && normalizedTitle.includes(topic));
+    const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || labels.some((label) => mutedTopics.has(label)) || matchesMutedTitle;
     return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement, excluded, labels, author };
   }).filter((entry) => !entry.excluded).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
 
