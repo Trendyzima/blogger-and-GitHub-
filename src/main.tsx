@@ -29,7 +29,7 @@ function UnifiedSearchInput({value,onChange}:UnifiedSearchInputProps){
  return <form className="search-field-wrap" role="search" onSubmit={event=>event.preventDefault()}>
   <label className="search-field-label" htmlFor="testagram-unified-search">Search all of Testagram</label>
   <span aria-hidden="true">⌕</span>
-  <input id="testagram-unified-search" type="search" name="q" autoComplete="off" enterKeyHint="search" value={value} onChange={event=>onChange(event.currentTarget.value)} placeholder="Search people, posts, topics, communities and videos…" aria-controls="testagram-search-results" aria-describedby="testagram-search-status"/>
+  <input id="testagram-unified-search" type="search" name="q" aria-label="Search all Testagram content" autoComplete="off" enterKeyHint="search" value={value} onChange={event=>onChange(event.currentTarget.value)} placeholder="Search people, posts, topics, communities and videos…" aria-controls="testagram-search-results" aria-describedby="testagram-search-status"/>
   {value&&<button type="button" aria-label="Clear search" onClick={()=>onChange("")}>×</button>}
  </form>;
 }
