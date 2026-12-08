@@ -119,7 +119,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
   return <section className="community-events" aria-labelledby="community-events-title">
     <header className="community-events-heading">
       <div><span className="community-events-kicker">MEET, LEARN & BUILD TOGETHER</span><h3 id="community-events-title">Community events</h3><p>Host meetups, workshops, AMAs, study sessions and online hangouts.</p></div>
-      <div className="community-events-heading-actions"><span>{upcoming.length} upcoming</span>{isMember && <button type="button" onClick={() => setShowForm(value => !value)}>{showForm ? "Close" : "＋ Host an event"}</button>}</div>
+      <div className="community-events-heading-actions"><span>{upcoming.length} upcoming</span><button type="button" onClick={() => void load()} disabled={loading}>↻ Refresh</button>{isMember && <button type="button" onClick={() => setShowForm(value => !value)}>{showForm ? "Close" : "＋ Host an event"}</button>}</div>
     </header>
     {showForm && <form className="community-event-form" onSubmit={createEvent}>
       <h4>Create an event</h4>
