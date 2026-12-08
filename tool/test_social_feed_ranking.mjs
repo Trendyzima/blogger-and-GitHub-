@@ -95,3 +95,27 @@ const mutedAiSubject = rankSocialFeed([
 ], { now, mutedTopics: ["climate adaptation"] });
 assert.deepEqual(mutedAiSubject.map(post => post.id), ["not-muted"], "muted topics also suppress semantic matches supplied by Gemini");
 console.log("Title, semantic-topic mute and phrase-boundary regressions passed.");
+
+const explainReading = explainSocialFeedItem({ id: "read-creator", title: "A recent post", labels: [], authorKey: "https://example.net/read", mediaType: "video", published: ago(1) }, { now, readAuthors: ["https://example.net/read"], watchedAuthors: ["https://example.net/read"], preferredMedia: ["video"] });
+assert.ok(explainReading.some(reason => reason.includes("spent time reading this creator")), "explanations disclose sustained-reading affinity");
+assert.ok(explainReading.some(reason => reason.includes("watched videos from this creator")), "explanations disclose watch-history affinity");
+assert.ok(explainReading.some(reason => reason.includes("media formats you prefer")), "explanations disclose media preference affinity");
+
+const excludedFromResurface = interleaveResurfacedFeed([...freshMix, ...olderMix], { window: 0, excludeIds: ["older-0"] });
+assert.ok(!excludedFromResurface.slice(0, 8).some(item => item.id === "older-0"), "recently seen posts are not deliberately resurfaced into the fresh lead");
+console.log("Feed explanation and recent-resurface cooldown regressions passed.");
+
+const freshInventory = Array.from({ length: 8 }, (_, index) => ({ id: "fresh-" + index, title: "New discovery " + index, labels: ["Topic " + index], authorKey: "creator-" + index, published: ago(1) }));
+const repeatCooldown = rankSocialFeed([{ id: "seen-followed", title: "Previously viewed favourite", labels: ["Technology"], authorKey: "favourite-creator", published: ago(1) }, ...freshInventory], { now, recentlySeenIds: ["seen-followed"], followedAuthors: ["favourite-creator"], followedTopics: ["Technology"] });
+assert.ok(repeatCooldown.slice(0, 8).every(item => item.id !== "seen-followed"), "when at least eight unseen candidates exist, the lead stays fresh even against a strong favourite affinity");
+assert.equal(repeatCooldown[8].id, "seen-followed", "recently seen content remains available after fresh inventory is exhausted");
+console.log("Fresh-inventory cooldown ranking regression passed.");
+
+const sourceMix = rankSocialFeed([
+  ...Array.from({ length: 12 }, (_, index) => ({ id: "blogger-" + index, title: "Blogger post " + index, labels: ["Blog topic " + index], sourceKey: "blogger", authorKey: "blogger-author-" + index, published: ago(1) })),
+  ...Array.from({ length: 12 }, (_, index) => ({ id: "federation-" + index, title: "Federated post " + index, labels: ["Fediverse topic " + index], sourceKey: "federation", authorKey: "federated-author-" + index, published: ago(1) })),
+], { now, maxPerAuthor: 2, maxPerTopic: 4, maxPerSource: 6 });
+const sourceLead = sourceMix.slice(0, 10);
+assert.ok(sourceLead.filter(item => item.sourceKey === "blogger").length <= 6, "Blogger does not dominate a mixed-source lead");
+assert.ok(sourceLead.filter(item => item.sourceKey === "federation").length >= 4, "Fediverse creators receive meaningful exposure when inventory is available");
+console.log("Mixed-source feed diversity regression passed.");
