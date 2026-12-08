@@ -717,12 +717,31 @@ CREATE INDEX IF NOT EXISTS idx_member_profile_links_user ON member_profile_links
 CREATE TABLE IF NOT EXISTS social_comment_replies(
  id TEXT PRIMARY KEY,
  parent_comment_id TEXT NOT NULL REFERENCES social_comments(id) ON DELETE CASCADE,
+ parent_reply_id TEXT REFERENCES social_comment_replies(id) ON DELETE CASCADE,
  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
  status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden','deleted')),
- created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(parent_reply_id IS NULL OR parent_reply_id<>id)
 );
 CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent ON social_comment_replies(parent_comment_id,status,created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent_recursive ON social_comment_replies(parent_comment_id,parent_reply_id,status,created_at ASC,id ASC);
+CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent_reply ON social_comment_replies(parent_reply_id,status,created_at ASC,id ASC);
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_parent_root_insert
+BEFORE INSERT ON social_comment_replies
+WHEN NEW.parent_reply_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM social_comment_replies parent
+ WHERE parent.id=NEW.parent_reply_id AND parent.parent_comment_id=NEW.parent_comment_id
+)
+BEGIN SELECT RAISE(ABORT,'reply parent must belong to the same root comment'); END;
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_parent_root_update
+BEFORE UPDATE OF parent_reply_id,parent_comment_id ON social_comment_replies
+WHEN NEW.parent_reply_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM social_comment_replies parent
+ WHERE parent.id=NEW.parent_reply_id AND parent.parent_comment_id=NEW.parent_comment_id
+)
+BEGIN SELECT RAISE(ABORT,'reply parent must belong to the same root comment'); END;
+
 
 -- Community operations: private join approvals, moderation state, bans and audit history.
 -- Kept separate from the legacy core tables so this migration is safe to re-run.
@@ -1128,3 +1147,23 @@ BEFORE UPDATE OF creator_id,offer_id ON creator_exclusive_content
 WHEN NOT EXISTS(SELECT 1 FROM creator_offers o WHERE o.id=NEW.offer_id AND o.creator_id=NEW.creator_id)
 BEGIN SELECT RAISE(ABORT,'exclusive content offer must belong to its creator'); END;
 
+
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_no_self_parent_insert
+BEFORE INSERT ON social_comment_replies
+WHEN NEW.parent_reply_id=NEW.id
+BEGIN SELECT RAISE(ABORT,'a reply cannot parent itself'); END;
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_no_self_parent_update
+BEFORE UPDATE OF parent_reply_id ON social_comment_replies
+WHEN NEW.parent_reply_id=NEW.id
+BEGIN SELECT RAISE(ABORT,'a reply cannot parent itself'); END;
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_no_cycle_update
+BEFORE UPDATE OF parent_reply_id ON social_comment_replies
+WHEN NEW.parent_reply_id IS NOT NULL AND EXISTS(
+ WITH RECURSIVE descendants(id) AS (
+  SELECT id FROM social_comment_replies WHERE parent_reply_id=OLD.id
+  UNION ALL
+  SELECT child.id FROM social_comment_replies child JOIN descendants d ON child.parent_reply_id=d.id
+ )
+ SELECT 1 FROM descendants WHERE id=NEW.parent_reply_id
+)
+BEGIN SELECT RAISE(ABORT,'reply nesting cannot create a cycle'); END;
