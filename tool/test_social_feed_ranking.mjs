@@ -95,3 +95,12 @@ const mutedAiSubject = rankSocialFeed([
 ], { now, mutedTopics: ["climate adaptation"] });
 assert.deepEqual(mutedAiSubject.map(post => post.id), ["not-muted"], "muted topics also suppress semantic matches supplied by Gemini");
 console.log("Title, semantic-topic mute and phrase-boundary regressions passed.");
+
+const explainReading = explainSocialFeedItem({ id: "read-creator", title: "A recent post", labels: [], authorKey: "https://example.net/read", mediaType: "video", published: ago(1) }, { now, readAuthors: ["https://example.net/read"], watchedAuthors: ["https://example.net/read"], preferredMedia: ["video"] });
+assert.ok(explainReading.some(reason => reason.includes("spent time reading this creator")), "explanations disclose sustained-reading affinity");
+assert.ok(explainReading.some(reason => reason.includes("watched videos from this creator")), "explanations disclose watch-history affinity");
+assert.ok(explainReading.some(reason => reason.includes("media formats you prefer")), "explanations disclose media preference affinity");
+
+const excludedFromResurface = interleaveResurfacedFeed([...freshMix, ...olderMix], { window: 0, excludeIds: ["older-0"] });
+assert.ok(!excludedFromResurface.slice(0, 8).some(item => item.id === "older-0"), "recently seen posts are not deliberately resurfaced into the fresh lead");
+console.log("Feed explanation and recent-resurface cooldown regressions passed.");
