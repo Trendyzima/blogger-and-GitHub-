@@ -112,6 +112,7 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM saved_posts INDEXED BY idx_saved_posts_post WHERE post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
