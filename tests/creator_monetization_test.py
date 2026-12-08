@@ -45,5 +45,31 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('self','creator','creator',200,10,190,'254712345678')")
 
+
+    def test_entitlements_are_granted_only_from_paid_transactions(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status,period_start,period_end) VALUES('paid-entitlement','creator','supporter','offer',200,10,190,'254712345678','paid','2026-12-01 10:00:00','2027-01-01 10:00:00')")
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('pending-entitlement','creator','supporter','offer',200,10,190,'254712345678','pending')")
+        grant = """INSERT OR IGNORE INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status)
+                   SELECT 'cm_'||lower(hex(randomblob(16))),id,creator_id,supporter_id,offer_id,COALESCE(period_start,CURRENT_TIMESTAMP),period_end,'active'
+                   FROM creator_transactions WHERE status='paid' AND offer_id IS NOT NULL"""
+        self.db.execute(grant)
+        rows = self.db.execute("SELECT transaction_id,member_id,ends_at,status FROM creator_memberships").fetchall()
+        self.assertEqual(rows, [('paid-entitlement','supporter','2027-01-01 10:00:00','active')])
+
+    def test_membership_grant_is_idempotent_per_payment(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('paid-once','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        grant = """INSERT OR IGNORE INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status)
+                   SELECT 'cm_'||lower(hex(randomblob(16))),id,creator_id,supporter_id,offer_id,CURRENT_TIMESTAMP,NULL,'active'
+                   FROM creator_transactions WHERE id='paid-once' AND status='paid'"""
+        self.db.execute(grant)
+        self.db.execute(grant)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_memberships WHERE transaction_id='paid-once'").fetchone()[0], 1)
+
+    def test_expired_membership_does_not_grant_current_access(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('paid-expired','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status) VALUES('membership-expired','paid-expired','creator','supporter','offer','2025-01-01 00:00:00','2025-02-01 00:00:00','active')")
+        active = self.db.execute("SELECT COUNT(*) FROM creator_memberships WHERE member_id='supporter' AND status='active' AND starts_at<=CURRENT_TIMESTAMP AND (ends_at IS NULL OR ends_at>CURRENT_TIMESTAMP)").fetchone()[0]
+        self.assertEqual(active, 0)
+
 if __name__ == '__main__':
     unittest.main()
