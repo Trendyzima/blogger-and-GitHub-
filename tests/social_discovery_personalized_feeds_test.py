@@ -202,7 +202,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
     def test_worker_deploy_runs_specialized_feed_schema_probes_once(self):
         deploy = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         start = deploy.index("for table in")
-        end = deploy.index("\\n          done", start)
+        end = deploy.index("\n          done", start)
         loop = deploy[start:end]
         self.assertNotIn("FROM user_feed_learning", loop)
         self.assertNotIn("FROM feed_topic_annotations", loop)
