@@ -1,7 +1,7 @@
 import React from "react";
 import "./home-discovery.css";
 
-type Props = { apiBase: string; signedIn: boolean; followedTopics?: string[]; onNavigate: (page: string, id?: string) => void };
+type Props = { apiBase: string; signedIn: boolean; accountKey: string; followedTopics?: string[]; onNavigate: (page: string, id?: string) => void };
 type Person = { id: string; display_name: string; avatar_url?: string | null; username?: string | null; bio?: string | null; mutual_following?: number; shared_communities?: number; followers?: number; verified_at?: string };
 type Page = { id: string; name: string; slug: string; description?: string; category?: string; followers?: number; owner_name?: string; is_following?: number | boolean };
 type Community = { id: string; name: string; slug: string; description?: string; topic?: string; members?: number; posts?: number };
@@ -15,7 +15,7 @@ async function get<T>(base: string, path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function HomeDiscovery({ apiBase, signedIn, followedTopics = [], onNavigate }: Props) {
+export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
   const [people, setPeople] = React.useState<Person[]>([]);
   const [pages, setPages] = React.useState<Page[]>([]);
   const [communities, setCommunities] = React.useState<Community[]>([]);
@@ -68,7 +68,7 @@ export function HomeDiscovery({ apiBase, signedIn, followedTopics = [], onNaviga
     };
     void loadDiscovery().catch(() => undefined).finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [apiBase, signedIn]);
+  }, [apiBase, signedIn, accountKey]);
 
   const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const topicTerms = Array.from(new Set(followedTopics.map(normalizeDiscoveryText).filter(Boolean)));
