@@ -39,7 +39,7 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn('method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId', self.runtime)
         self.assertIn('if(signed.digest)headers.set("Digest",signed.digest)', self.runtime)
         self.assertIn('async function remoteFetchSignerForInbound', self.runtime)
-        self.assertIn("f.remote_actor_url=? AND f.direction=\'outbound\' AND f.status=\'accepted\'", self.runtime)
+        self.assertIn("f.remote_actor_url=? AND f.direction IN (\'outbound\',\'inbound\') AND f.status=\'accepted\'", self.runtime)
         self.assertIn('resolveRemoteActor(actorId, keyId, signer)', self.runtime)
         self.assertIn('const signer=await remoteFetchSignerForUser(env,user.id,services)', self.runtime)
 
