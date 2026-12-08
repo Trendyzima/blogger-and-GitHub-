@@ -32,7 +32,7 @@ export type SocialFeedRankingOptions = {
 };
 
 const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase();
-const normalizeTopic = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+const normalizeTopic = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 
 /**
  * Transparent, bounded ranking for the signed-in For You timeline.
