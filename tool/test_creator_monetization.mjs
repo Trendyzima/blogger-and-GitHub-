@@ -8,6 +8,8 @@ const css=readFileSync(new URL('../src/monetization.css',import.meta.url),'utf8'
 assert.match(schema,/CREATE TABLE IF NOT EXISTS creator_offers/);
 assert.match(schema,/CREATE TABLE IF NOT EXISTS creator_transactions/);
 assert.match(schema,/CREATE TABLE IF NOT EXISTS creator_memberships/);
+assert.match(schema,/CREATE TABLE IF NOT EXISTS creator_exclusive_content/);
+assert.match(schema,/trg_creator_exclusive_offer_owner_insert/);
 assert.match(schema,/transaction_id TEXT NOT NULL UNIQUE/);
 assert.match(schema,/UNIQUE/);
 assert.match(schema,/CHECK\(platform_fee_kes\+creator_net_kes=amount_kes\)/);
@@ -17,6 +19,9 @@ assert.match(worker,/if\(p===\\?"\/api\/creator\/monetization\\?"&&r\.method===\
 assert.match(worker,/if\(p===\\?"\/api\/creator\/checkout\\?"&&r\.method===\\?"POST\\?"\)/);
 assert.match(worker,/INSERT OR IGNORE INTO creator_memberships/);
 assert.match(worker,/if\(p===\\?"\/api\/creator\/memberships\\?"&&r\.method===\\?"GET\\?"\)/);
+assert.match(worker,/if\(p===\\?"\/api\/creator\/exclusive-content\\?"&&r\.method===\\?"GET\\?"\)/);
+assert.match(worker,/if\(p===\\?"\/api\/creator\/exclusive-content\\?"&&r\.method===\\?"POST\\?"\)/);
+assert.match(worker,/creator_memberships m WHERE m\.member_id/);
 assert.match(worker,/CREATOR_PAYMENTS_ENABLED!=="true"/,'Creator payments must remain explicitly disabled until compliance and payout gates are cleared');
 assert.match(worker,/Safaricom query did not confirm success/);
 assert.match(worker,/status='paid'.*receipt_number/s);
@@ -27,6 +32,9 @@ assert.match(ui,/Withdrawals are intentionally unavailable/);
 assert.match(ui,/Monthly and yearly offers are not auto-renewing subscriptions/);
 assert.match(ui,/Membership access/);
 assert.match(ui,/Your memberships/);
+assert.match(ui,/Publish exclusive content/);
+assert.match(ui,/Your exclusive content/);
+assert.match(ui,/Audience & publishing analytics/);
 assert.match(ui,/Payments coming soon/);
 assert.ok(app.includes('page==="monetization"&&<React.Suspense'));
 assert.ok(app.includes('page==="monetization"&&<React.Suspense'));
