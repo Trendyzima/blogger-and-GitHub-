@@ -183,6 +183,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("AS is_following", page_route)
         self.assertIn("page_follows f WHERE f.page_id=p.id AND f.user_id=?", page_route)
         self.assertIn(".bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null)", page_route)
+        self.assertIn("pagesData.pages.some(page => Number(page.is_following) !== 0)", self.deploy)
 
     def test_gemini_semantic_topics_feed_trending_velocity_uses_source_scoped_cache_keys(self):
         self.assertIn('geminiFeedTopics[feedAiKey("blogger",post.id)]', self.app)
