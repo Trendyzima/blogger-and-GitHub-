@@ -7,3 +7,62 @@
 .monetization-hero-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}.monetization-hero-actions button{margin:0}.monetization-hero-actions .monetization-secondary-action{border:1px solid #d5dfef;background:#fff;color:#36516f}.monetization-analytics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.monetization-analytics-grid article{padding:12px;border:1px solid #edf0f4;border-radius:12px;background:#fbfcfe}.monetization-analytics-grid small{display:block;color:#778397;font-size:11px;font-weight:700}.monetization-analytics-grid b{display:block;margin-top:5px;color:#24354e;font-size:20px}@media(max-width:520px){.monetization-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.monetization-hero-actions{display:grid;grid-template-columns:1fr}.monetization-hero-actions button{width:100%}}
 
 .monetization-guidance{margin-top:14px;padding:13px;border-radius:13px;background:#f6f8fb;color:#465970}.monetization-guidance b{font-size:12px}.monetization-guidance ul{display:grid;gap:5px;margin:8px 0;padding-left:18px;font-size:12px;line-height:1.45}.monetization-guidance small{color:#788599;font-size:11px;line-height:1.5}
+
+/* Creator Studio — professional financial and audience workspace */
+.monetization-page{gap:20px}
+.monetization-hero{position:relative;isolation:isolate;overflow:hidden;padding:clamp(25px,4vw,40px);border:0;border-radius:25px;background:radial-gradient(ellipse at 88% 8%,rgba(156,175,255,.38),transparent 33%),radial-gradient(ellipse at 8% 110%,rgba(42,207,181,.17),transparent 40%),linear-gradient(120deg,#101a35 0%,#263e83 55%,#5b50b9 100%);box-shadow:0 20px 48px rgba(24,40,96,.2)}
+.monetization-hero:after{position:absolute;z-index:-1;right:-75px;top:-190px;width:380px;height:380px;border:1px solid #ffffff35;border-radius:50%;box-shadow:0 0 0 38px #ffffff0d,0 0 0 76px #ffffff08;content:""}
+.monetization-kicker{color:#d8e1ff;font-size:10px;letter-spacing:.16em}
+.monetization-hero h2{max-width:700px;color:#fff;font-size:clamp(32px,4.6vw,47px);font-weight:950;letter-spacing:-.055em;line-height:1.06}
+.monetization-hero p{max-width:660px;color:#e0e7ff;font-size:15px;line-height:1.8}
+.monetization-hero-meta{gap:9px}
+.monetization-hero-meta span{padding:9px 12px;border:1px solid #ffffff30;border-radius:999px;background:#ffffff12;color:#f0f3ff;font-size:11px;backdrop-filter:blur(8px)}
+.monetization-hero-actions{margin-top:23px}
+.monetization-hero-actions button,.monetization-hero button{min-height:49px;padding:0 20px;border-radius:14px;background:#fff;color:#3b54bd;font-size:12px;box-shadow:0 8px 20px rgba(8,16,40,.18)}
+.monetization-hero-actions .monetization-secondary-action{border:1px solid #ffffff3a;background:#ffffff12;color:#fff;box-shadow:none}
+.monetization-principles{gap:14px}
+.monetization-principles article,.monetization-card{padding:clamp(17px,2.5vw,24px);border:1px solid #e3e9f3;border-radius:21px;box-shadow:0 8px 25px rgba(24,39,75,.04)}
+.monetization-principles article{background:linear-gradient(145deg,#fff,#f9faff)}
+.monetization-principles b{font-size:15px;font-weight:950;color:#1e2d47}
+.monetization-principles p{font-size:13px;line-height:1.75}
+.monetization-payment-state{padding:17px 19px;border:1px solid #eadfc9;border-radius:17px;background:linear-gradient(145deg,#fffaf0,#fffdf8)}
+.monetization-payment-state>b{font-size:14px;color:#6b5125}
+.monetization-payment-state p{margin:7px 0 0;color:#806d4d;font-size:12px;line-height:1.75}
+.monetization-analytics{background:linear-gradient(145deg,#fff,#f7f9ff)}
+.monetization-section-head h3{font-size:19px;font-weight:950;letter-spacing:-.03em}
+.monetization-section-head p{font-size:12px;line-height:1.7}
+.monetization-section-head>span{min-width:40px;height:40px;border-radius:14px;background:#edf1ff;color:#425dc6}
+.monetization-analytics-grid{gap:11px}
+.monetization-analytics-grid article{padding:15px;border:1px solid #e5eaf4;border-radius:15px;background:#fff}
+.monetization-analytics-grid small{font-size:11px;color:#78869b}
+.monetization-analytics-grid b{font-size:24px;letter-spacing:-.04em;color:#1c2b45}
+.monetization-metrics{gap:12px}
+.monetization-metrics article{padding:17px;border:1px solid #e4eaf3;border-radius:17px;background:linear-gradient(145deg,#fff,#f9faff);box-shadow:0 6px 20px rgba(24,39,75,.035)}
+.monetization-metrics b{font-size:clamp(19px,2.7vw,26px);font-weight:950;letter-spacing:-.04em}
+.monetization-payout-note{padding:19px;border-radius:18px}
+.monetization-payout-note b{font-size:14px}
+.monetization-payout-note p{font-size:13px;line-height:1.7}
+.monetization-status{padding:8px 12px;font-size:10px}
+.monetization-columns{gap:16px}
+.monetization-form{gap:14px}
+.monetization-form label{font-size:13px;font-weight:850}
+.monetization-form :where(input,textarea,select),.monetization-checkout input{min-height:49px;padding:12px 14px;border:1px solid #dfe6f1;border-radius:13px;font-size:15px}
+.monetization-form textarea{line-height:1.7}
+.monetization-form>button,.monetization-checkout>button:not(.monetization-cancel){min-height:50px;border-radius:14px;background:linear-gradient(135deg,#5875f4,#354fc6);font-size:13px;box-shadow:0 8px 18px rgba(58,81,195,.18)}
+.monetization-guidance{padding:16px;border:1px solid #e5eaf4;border-radius:16px;background:#f8faff}
+.monetization-guidance b{font-size:13px}
+.monetization-guidance ul{font-size:12px;line-height:1.7}
+.monetization-offer-row,.monetization-transaction{gap:14px;padding:16px 0;border-color:#edf0f6}
+.monetization-offer-row b,.monetization-transaction b{font-size:14px;font-weight:900}
+.monetization-offer-row strong,.monetization-transaction strong{font-size:14px}
+.monetization-offer-row button{min-height:42px;padding-inline:15px;border-radius:12px;font-size:11px}
+.monetization-public-offer{gap:14px;padding:17px 0}
+.monetization-avatar{width:50px;height:50px;border-radius:17px}
+.monetization-public-copy b{font-size:13px}
+.monetization-public-copy strong{font-size:14px}
+.monetization-public-copy p{font-size:12px;line-height:1.6}
+.monetization-public-offer>button{min-height:43px;padding-inline:15px;border-radius:12px;font-size:11px}
+.monetization-checkout{padding:19px;border-radius:18px}
+.monetization-disclaimer{padding:8px 2px;font-size:11px;line-height:1.8}
+@media(max-width:760px){.monetization-hero{padding:23px 19px;border-radius:20px}.monetization-hero h2{font-size:34px}.monetization-hero p{font-size:13px}.monetization-principles,.monetization-columns{grid-template-columns:1fr}.monetization-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.monetization-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.monetization-checkout{grid-template-columns:1fr 1fr}.monetization-checkout>div{grid-column:1/-1}}
+@media(max-width:420px){.monetization-metrics{gap:8px}.monetization-metrics article{padding:13px}.monetization-metrics small{font-size:10px}.monetization-metrics b{font-size:19px}.monetization-hero-actions{display:grid;grid-template-columns:1fr}.monetization-hero-actions button{width:100%}.monetization-public-offer{align-items:flex-start;flex-wrap:wrap}.monetization-public-copy{width:calc(100% - 65px)}.monetization-public-offer>button{margin-left:64px}}

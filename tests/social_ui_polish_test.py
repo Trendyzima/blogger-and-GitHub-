@@ -31,6 +31,69 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .profile-edit-form", STYLE)
         self.assertIn("min-height:48px", STYLE)
 
+    def test_profile_studio_has_live_preview_and_owned_media_photo_picker(self):
+        self.assertIn("profile-live-preview", MAIN)
+        self.assertIn("Profile photo", MAIN)
+        self.assertIn("profileAvatarUrl", MAIN)
+        self.assertIn("/api/media", MAIN)
+        self.assertIn("profile-owner-studio", STYLE)
+        member_pages = (ROOT / "src" / "member-pages.tsx").read_text()
+        self.assertIn("member-profile-social-proof", member_pages)
+
+    def test_communities_and_questions_have_distinct_product_grade_discovery_surfaces(self):
+        self.assertIn(".app-shell .community-intro", STYLE)
+        self.assertIn(".app-shell .community-directory .community-card", STYLE)
+        self.assertIn(".app-shell .community-discussion", STYLE)
+        self.assertIn(".app-shell .question-list-item", STYLE)
+        self.assertIn(".app-shell .answer-card", STYLE)
+        self.assertIn("prefers-reduced-motion:reduce", STYLE)
+
+    def test_home_feed_has_rich_editorial_cards_and_tactile_social_actions(self):
+        self.assertIn(".app-shell .feed-toolbar", STYLE)
+        self.assertIn(".app-shell .feed-tabs", STYLE)
+        self.assertIn(".app-shell .post-card", STYLE)
+        self.assertIn(".app-shell .post-image-grid", STYLE)
+        self.assertIn(".app-shell .post-actions", STYLE)
+        self.assertIn(".app-shell .post-actions .post-more-menu", STYLE)
+
+    def test_marketplace_and_creator_studio_have_rich_responsive_workspaces(self):
+        marketplace = (ROOT / "src" / "marketplace.css").read_text()
+        monetization = (ROOT / "src" / "monetization.css").read_text()
+        self.assertIn(".market-hero", marketplace)
+        self.assertIn(".market-grid{grid-template-columns:repeat(3", marketplace)
+        self.assertIn(".market-product:hover", marketplace)
+        self.assertIn(".monetization-hero", monetization)
+        self.assertIn(".monetization-analytics-grid", monetization)
+        self.assertIn(".monetization-payment-state", monetization)
+        self.assertIn("@media(max-width:760px)", monetization)
+
+    def test_navigation_search_and_notifications_have_consistent_premium_surfaces(self):
+        self.assertIn(".app-shell .sidebar-drawer", STYLE)
+        self.assertIn(".app-shell .drawer-link.chosen", STYLE)
+        self.assertIn(".app-shell .search-page-intro", STYLE)
+        self.assertIn(".app-shell .search-result-groups", STYLE)
+        self.assertIn(".app-shell .notification-popover", STYLE)
+        self.assertIn(".app-shell .mobile-nav", STYLE)
+
+    def test_theme_switch_is_persistent_and_exposed_in_primary_and_drawer_navigation(self):
+        self.assertIn('data-theme={theme}', MAIN)
+        self.assertIn('testagram:theme', MAIN)
+        self.assertIn('setTheme(value=>value==="dark"?"light":"dark")', MAIN)
+        self.assertIn('className="theme-toggle"', MAIN)
+        self.assertIn("Appearance ·", MAIN)
+        self.assertIn('.app-shell[data-theme="dark"]', STYLE)
+        self.assertIn("color-scheme:dark", STYLE)
+
+    def test_search_is_a_rich_discovery_control_not_a_plain_input(self):
+        self.assertIn('className="searchbox-icon"', MAIN)
+        self.assertIn('className="search-quick-topics"', MAIN)
+        self.assertIn('className="search-field-wrap"', MAIN)
+        self.assertIn('className="search-summary"', MAIN)
+        self.assertIn('aria-label="Search Testagram"', MAIN)
+        self.assertIn('window.addEventListener("keydown",onKeyDown)', MAIN)
+        self.assertIn(".app-shell .search-field-wrap", STYLE)
+        self.assertIn(".app-shell .search-quick-topics", STYLE)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
