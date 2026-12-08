@@ -164,8 +164,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
 
     def test_video_player_uses_blogger_thumbnail_and_records_local_playback_history(self):
         self.assertIn("poster={poster}", self.frontend)
-        self.assertIn('localStorage.getItem("testagram:video-history")', self.frontend)
-        self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
+        self.assertIn('localStorage.getItem("testagram:video-history:"+encodeURIComponent(accountKey))', self.frontend)
+        self.assertIn('localStorage.setItem("testagram:video-history:"+encodeURIComponent(accountUser?.id||"anonymous")', self.frontend)
         self.assertIn("playbackRef.current?.()", self.frontend)
 
     def test_world_class_visual_system_has_responsive_profile_and_focus_states(self):
@@ -179,6 +179,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
 
     def test_video_history_is_persisted_and_has_a_dedicated_screen(self):
         self.assertIn("readVideoHistory", self.frontend)
+        self.assertIn('testagram:video-history:"+encodeURIComponent(accountKey)', self.frontend)
+        self.assertIn("videoHistoryAccount", self.frontend)
         self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
         self.assertIn('navigatePage("video-history")', self.frontend)
         self.assertIn('page==="video-history"', self.frontend)
