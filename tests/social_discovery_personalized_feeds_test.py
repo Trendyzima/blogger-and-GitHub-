@@ -133,7 +133,9 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('rankSocialFeed', self.app)
         self.assertIn('followedAuthors:followingProfiles', self.app)
         self.assertIn('followedTopics:topics.filter(topic=>topic.following)', self.app)
-        self.assertIn('if(view!=="latest"||page!=="home")return mixedFeed', self.app)
+        self.assertIn('if(view!=="latest"||page!=="home"||(activeCustomFeed&&activeCustomFeed.sort==="latest"))return mixedFeed', self.app)
+        self.assertIn('explainSocialFeedItem', self.app)
+        self.assertIn('view==="following"?sortCommunityFeedChronologically(combined):combined', self.app)
 
     def test_community_and_question_pages_expose_sort_and_load_more(self):
         for token in ('Most active', 'Recently created', 'Most answered', 'Needs answers', 'Most upvoted', 'loadMoreCommunities', 'loadMoreQuestions'):
