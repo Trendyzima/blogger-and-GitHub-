@@ -32,6 +32,36 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("infer sensitive personal traits", self.worker)
         self.assertIn("feed_topic_annotations", self.deploy)
 
+    def test_account_feed_learning_sync_is_scoped_bounded_and_time_limited(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS user_feed_learning", self.schema)
+        self.assertIn("reading_signals_json", self.schema)
+        self.assertIn('if(p==="/api/feed-learning"&&(r.method==="GET"||r.method==="PUT"))', self.worker)
+        start = self.worker.index('if(p==="/api/feed-learning"')
+        end = self.worker.index('if(p==="/api/custom-feeds"', start)
+        route = self.worker[start:end]
+        self.assertIn("WHERE user_id=?", route)
+        self.assertIn("readAuthors", route)
+        self.assertIn("engagedTopics", route)
+        self.assertIn("24*60*60*1000", route)
+        self.assertIn("slice(-500)", route)
+        self.assertIn("slice(-300)", route)
+        self.assertIn("credentials:\"include\"", self.app)
+        self.assertIn('"/api/feed-learning"', self.app)
+        self.assertIn("feedLearningReadyUser", self.app)
+        self.assertIn("syncedReadAuthors", self.app)
+        self.assertIn("user_feed_learning", self.deploy)
+
+        match = re.search(r"CREATE TABLE IF NOT EXISTS user_feed_learning\([\\s\\S]*?\);", self.schema)
+        self.assertIsNotNone(match)
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE users(id TEXT PRIMARY KEY)")
+        db.executescript(match.group(0))
+        db.executemany("INSERT INTO users(id) VALUES(?)", [("member-a",), ("member-b",)])
+        db.execute("INSERT INTO user_feed_learning(user_id,not_interested_ids_json) VALUES(?,?)", ("member-a", '["post-a"]'))
+        self.assertEqual(db.execute("SELECT not_interested_ids_json FROM user_feed_learning WHERE user_id=?", ("member-a",)).fetchone()[0], '["post-a"]')
+        self.assertIsNone(db.execute("SELECT not_interested_ids_json FROM user_feed_learning WHERE user_id=?", ("member-b",)).fetchone())
+        db.close()
+
     def test_feed_preferences_are_validated_and_bounded(self):
         self.assertIn('.slice(0,12)', self.worker)
         self.assertIn('length<=128', self.worker)
