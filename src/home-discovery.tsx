@@ -70,10 +70,11 @@ export function HomeDiscovery({ apiBase, signedIn, followedTopics = [], onNaviga
     return () => { active = false; };
   }, [apiBase, signedIn]);
 
-  const topicTerms = followedTopics.map(topic => topic.trim().toLocaleLowerCase()).filter(Boolean);
+  const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  const topicTerms = Array.from(new Set(followedTopics.map(normalizeDiscoveryText).filter(Boolean)));
   const topicScore = (value: string) => {
-    const normalized = value.toLocaleLowerCase();
-    return topicTerms.reduce((score, topic) => score + (normalized.includes(topic) ? 1 : 0), 0);
+    const normalized = " " + normalizeDiscoveryText(value) + " ";
+    return topicTerms.reduce((score, topic) => score + (normalized.includes(" " + topic + " ") ? 1 : 0), 0);
   };
   const uniqueQuestions = Array.from(new Map(questions.map(q => [q.id, q])).values()).sort((a, b) =>
     topicScore([b.title, b.body || "", b.topics || ""].join(" ")) - topicScore([a.title, a.body || "", a.topics || ""].join(" ")) ||
