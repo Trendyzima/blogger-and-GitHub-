@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+const themeCss = readFileSync(new URL("../src/theme.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 assert.match(app, /page==="feeds"&&<section className="directory-panel feed-hub"/, "Custom feeds must remain on the existing feeds route");
@@ -9,6 +10,12 @@ assert.doesNotMatch(app, /className="searchbox"/, "The duplicate header search i
 assert.match(app, /aria-label="Open unified search"/, "Desktop navigation must lead to the unified search page");
 assert.match(app, /page==="search"&&<section className="search-page-intro"/, "Unified search must have one dedicated page");
 assert.match(app, /aria-label="Search all Testagram content"/, "The dedicated search page must own the global search input");
+assert.match(app, /role="search"/, "The global search must use semantic search form markup");
+assert.match(app, /type="search"/, "The global search input must expose native search semantics");
+assert.match(app, /aria-live="polite"/, "Search status updates must be announced accessibly");
+assert.match(app, /document\.documentElement\.dataset\.theme=theme/, "Theme selection must reach the document canvas outside the app shell");
+assert.match(themeCss, /\.app-shell\[data-theme=dark\] \.search-field-wrap\{[^}]*background:#101a2b/s, "Dark search surfaces must not revert to white");
+assert.match(themeCss, /prefers-reduced-motion:reduce/, "The shared design system must respect reduced-motion preferences");
 assert.match(app, /const isVideo=\(m\.mime_type\|\|""\)\.startsWith\("video\/"\)/, "Global search must distinguish video assets from images");
 assert.match(app, /search-media-kind/, "Video results must be clearly identified");
 assert.ok(app.includes('fetch(API_BASE+"/api/search?q="'), "The global search must continue using the unified search API");
