@@ -49,3 +49,8 @@ The companion repository is [`Trendyzima/actions-rank`](https://github.com/Trend
 ## Fediverse protocol ownership
 
 See [`FEDERATION_INTEGRATION.md`](./FEDERATION_INTEGRATION.md) for the ActivityPub contract and production activation gates. `federation` is a protocol library, not a second Worker or database. This repository owns identity, visibility, moderation, inbox/outbox routes, D1 state and delivery. Production federation remains disabled until those runtime pieces are implemented and verified.
+
+
+## Recursive social conversations (contract version 13)
+
+Testagram's authoritative Worker stores every local reply with both a stable root-comment anchor and an optional immediate parent-reply relationship. The result is an arbitrarily deep conversation tree without a one-level schema restriction. Reply branches are fetched lazily in bounded, timestamp-and-ID keyset pages; the UI exposes each branch's own reply count, relative and absolute timestamps, and moderation-aware controls. Removing a reply removes its visible descendants from the thread while retaining the root conversation and its audit-safe status. The main repository owns D1 schema and migrations, Worker routes, UI and end-to-end tests; Federation remains a protocol library and Actions Rank only validates the integration contract. Existing one-level rows remain root replies during the additive D1 migration.
