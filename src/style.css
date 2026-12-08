@@ -2312,3 +2312,17 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .creator-featured-work>small{color:var(--tg-muted);font-size:12px;font-weight:650}
 .app-shell .creator-featured-work:focus-visible{outline:3px solid var(--tg-accent);outline-offset:3px}
 @media(max-width:640px){.app-shell .creator-featured-work{padding:15px;border-radius:14px}.app-shell .creator-featured-work>b{font-size:15px}}
+
+.app-shell .creator-portfolio-gallery{margin:16px 0 22px;padding:18px;border:1px solid var(--tg-border);border-radius:19px;background:var(--tg-panel)}
+.app-shell .creator-portfolio-gallery>header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:15px}
+.app-shell .creator-portfolio-gallery>header span{font-size:10px;font-weight:950;letter-spacing:.15em;color:var(--tg-accent)}
+.app-shell .creator-portfolio-gallery>header h3{margin:5px 0 3px;font-size:19px;font-weight:950}
+.app-shell .creator-portfolio-gallery>header p{margin:0;color:var(--tg-muted);font-size:12px}
+.app-shell .creator-portfolio-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.app-shell .creator-portfolio-tile{position:relative;display:block;min-width:0;aspect-ratio:4/5;overflow:hidden;padding:0;border:1px solid var(--tg-border);border-radius:13px;background:var(--tg-panel);cursor:pointer;text-align:left}
+.app-shell .creator-portfolio-tile img,.app-shell .creator-portfolio-tile video{display:block;width:100%;height:100%;object-fit:cover}
+.app-shell .creator-portfolio-tile.is-video:after{position:absolute;inset:35% 0 0;content:"";background:linear-gradient(transparent,rgba(0,0,0,.7));pointer-events:none}
+.app-shell .creator-portfolio-play{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:34px;height:34px;border:1px solid rgba(255,255,255,.5);border-radius:50%;background:rgba(0,0,0,.48);color:white;font-size:13px}
+.app-shell .creator-portfolio-caption{position:absolute;right:10px;bottom:9px;left:10px;z-index:1;overflow:hidden;color:#fff;font-size:11px;font-weight:850;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 5px #000}
+.app-shell .creator-portfolio-empty{padding:24px 12px;border:1px dashed var(--tg-border);border-radius:13px;color:var(--tg-muted);text-align:center;font-size:13px}
+@media(max-width:640px){.app-shell .creator-portfolio-gallery{margin:12px 0;padding:12px;border-radius:15px}.app-shell .creator-portfolio-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.app-shell .creator-portfolio-tile{border-radius:10px}.app-shell .profile-content-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}.app-shell .profile-content-tabs .profile-back{grid-column:1/-1}}
