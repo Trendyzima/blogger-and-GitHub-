@@ -256,6 +256,22 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
       <div className="mosaic-content-heading"><div><span className="eyebrow">VISUAL DISCOVERY</span><h3>Photos, videos and stories</h3></div><button type="button" onClick={()=>navigatePage("media")}>Open media →</button></div>
       <div className="story-mosaic explore-story-mosaic">{posts.filter(p=>p.image||p.video).slice(0,8).map((p,index)=><button type="button" key={p.id} className={"story-mosaic-card "+(index===0?"mosaic-card-0":"mosaic-card-standard")} onClick={()=>openPostDetail(p)} style={p.image?{backgroundImage:"linear-gradient(0deg,rgba(8,15,32,.9),rgba(8,15,32,.02) 78%),url("+JSON.stringify(p.image)+")"}:undefined}><span className="mosaic-card-kind">{p.video?"▶ VIDEO":"PHOTO"}</span><b>{p.title}</b><small>{p.author}</small></button>)}</div>
       <div className="explore-destinations"><button onClick={()=>navigatePage("videos")}>▷ Video feed</button><button onClick={()=>navigatePage("communities")}>◉ Communities</button><button onClick={()=>navigatePage("pages")}>▣ Pages</button><button onClick={()=>navigatePage("questions")}>❔ Questions & answers</button><button onClick={()=>navigatePage("feeds")}>☷ Custom feeds</button><button onClick={()=>navigatePage("curation")}>✦ Starter packs</button></div>
+      <LazySection label="Loading community picks" minHeight={260}>
+        <div className="explore-feature-grid">
+          <section className="explore-feature-module"><header><div><span>COMMUNITY SPACES</span><h3>Communities worth joining</h3></div><button type="button" onClick={()=>navigatePage("communities")}>Explore all →</button></header>
+            {communityRecommended.slice(0,4).map(c=><button type="button" className="explore-feature-row" key={c.id} onClick={()=>{setActiveCommunity(c.id);navigatePage("communities")}}><b>{c.name}</b><small>{c.topic||"Community"} · {Number(c.members||0).toLocaleString()} members · {Number(c.posts||0).toLocaleString()} discussions</small></button>)}
+            {!communityRecommended.length&&<p className="panel-empty">Community recommendations will appear as public spaces are discovered.</p>}
+          </section>
+          <section className="explore-feature-module"><header><div><span>QUESTIONS & ANSWERS</span><h3>Conversations worth answering</h3></div><button type="button" onClick={()=>navigatePage("questions")}>Browse questions →</button></header>
+            {communityDiscoveryQuestions.slice(0,4).map(q=><button type="button" className="explore-feature-row" key={q.id} onClick={()=>{setSelectedQuestion({id:q.id,title:q.title,body:q.body,topics:q.topics,display_name:q.display_name,user_id:q.user_id});navigatePage("questions")}}><b>{q.title}</b><small>{Number(q.answers||0).toLocaleString()} answers · {Number(q.upvotes||0).toLocaleString()} helpful votes</small></button>)}
+            {!communityDiscoveryQuestions.length&&<p className="panel-empty">Fresh questions will appear as the community asks and answers.</p>}
+          </section>
+          <section className="explore-feature-module"><header><div><span>PUBLICATIONS</span><h3>Pages to follow</h3></div><button type="button" onClick={()=>navigatePage("pages")}>Browse Pages →</button></header>
+            {pages.slice(0,4).map((p:any)=><button type="button" className="explore-feature-row" key={p.id} onClick={()=>{window.location.hash="#/pages?slug="+encodeURIComponent(p.slug||"");setPage("pages")}}><b>{p.name}</b><small>{p.category||"Public Page"} · {Number(p.followers||0).toLocaleString()} followers</small></button>)}
+            {!pages.length&&<p className="panel-empty">Public Pages will appear here as they are published.</p>}
+          </section>
+        </div>
+      </LazySection>
     </section></LazySection>}
     {(page==="home"||page==="posts")&&<section className="composer"><div className="composer-avatar">F</div><div className="composer-main"><b>What's on your mind?</b><span>Start a conversation with the community</span></div><button onClick={openComposer} className="composer-button">＋ Create post</button></section>}
     {page!=="post"&&<> <div className="topic-chips">{labels.map(x=><button key={x} className={label===x?"selected":""} onClick={()=>{setLabel("All");if(page==="hashtags")window.location.hash="#/hashtags"}}>{x==="All"?"All topics":"# "+x}</button>)}</div> </>}
