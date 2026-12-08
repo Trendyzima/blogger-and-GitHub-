@@ -54,3 +54,8 @@ See [`FEDERATION_INTEGRATION.md`](./FEDERATION_INTEGRATION.md) for the ActivityP
 ## Recursive social conversations (contract version 13)
 
 The authoritative Worker stores each local reply with a stable root-comment anchor and an optional immediate parent-reply relationship. The UI loads each branch lazily in bounded timestamp-and-ID keyset pages, displays branch reply counts and absolute plus relative timestamps, and supports arbitrarily deep reply composition. Deleting a reply removes its visible descendants from the thread and queues the corresponding federated Delete where the reply was exported. The main repository owns D1 schema, migration, Worker routes, moderation and UI; Federation remains a protocol library and Actions Rank only validates this contract. Existing one-level replies remain root replies during the additive migration.
+
+
+## Gemini intelligence provider
+
+The authoritative Testagram Worker now owns the Gemini integration. Its API key is a Cloudflare Worker secret and must never be placed in frontend variables, repository files or Actions Rank. Gemini creator assistance is explicitly requested by an authenticated creator; Testagram validates the task, rate-limits requests and preserves the user's draft unless the user chooses to apply the returned suggestion. Actions Rank may run provider-contract regression tests but must never receive the API key, user drafts, private feed signals or production database access. Feed enrichment is a later bounded and cached runtime pipeline; the deterministic Testagram ranking engine remains authoritative for feed order, mutes, privacy and safety.
