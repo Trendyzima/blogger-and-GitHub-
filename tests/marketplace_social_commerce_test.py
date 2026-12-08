@@ -24,7 +24,7 @@ class MarketplaceSocialCommerceTests(unittest.TestCase):
     def test_wishlist_collections_and_review_constraints(self):
         db=sqlite3.connect(":memory:")
         db.execute("PRAGMA foreign_keys=ON")
-        db.executescript("CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE market_products(id TEXT PRIMARY KEY,seller_id TEXT REFERENCES users(id)); CREATE TABLE market_orders(id TEXT PRIMARY KEY,buyer_id TEXT REFERENCES users(id));")
+        db.executescript("CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE market_products(id TEXT PRIMARY KEY,seller_id TEXT REFERENCES users(id)); CREATE TABLE market_orders(id TEXT PRIMARY KEY,buyer_id TEXT REFERENCES users(id),status TEXT);")
         db.executescript(MIGRATION)
         db.executemany("INSERT INTO users(id) VALUES(?)",[("buyer",),("seller",)])
         db.execute("INSERT INTO market_products(id,seller_id) VALUES('p1','seller')")
@@ -59,7 +59,7 @@ class MarketplaceSocialCommerceTests(unittest.TestCase):
         self.assertIn("WHERE id=? AND owner_id=?",WORKER)
 
     def test_social_commerce_and_seller_tools_are_connected_to_ui(self):
-        for token in ("Saved (","Questions & answers","Buyer reviews","Verified-purchase review","Seller workspace","Your listings","Submit for review","/api/market/wishlist","/api/market/collections","/api/market/seller/insights","/api/market/seller/products"):
+        for token in ("Saved (","Questions & answers","Buyer reviews","Verified-purchase review","Seller workspace","Your listings","Submit for review","View products","/api/market/wishlist","/api/market/collections","/api/market/seller/insights","/api/market/seller/products"):
             self.assertIn(token,UI)
 
 if __name__=="__main__":
