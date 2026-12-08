@@ -62,3 +62,11 @@ assert.ok(app.includes('page==="monetization"&&<React.Suspense'));
 assert.match(css,/@media\(max-width:760px\)/);
 assert.match(css,/@media\(max-width:420px\)/);
 console.log('PASS: creator offers, explicit payment activation gate, reconciled transaction ledger, truthful payout state and responsive Creator Studio wiring');
+
+assert.match(schema, /creator_exclusive_content/);
+assert.match(schema, /Publish exclusive content/);
+assert.match(schema, /exclusive-content/);
+assert.match(worker,/creator_memberships m WHERE m\.member_id/);
+assert.match(ui,/Publish exclusive content/);
+assert.match(ui,/Your exclusive content/);
+assert.match(ui,/Exclusive content for your memberships/);
