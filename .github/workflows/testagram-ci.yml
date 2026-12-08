@@ -85,6 +85,8 @@ jobs:
         run: npm run test:creator-exclusive-content
       - name: Test modern responsive touch UI and design system
         run: npm run test:ui
+      - name: Test lazy-loaded feature routes and Home discovery boundary
+        run: node --experimental-strip-types tool/test_home_discovery_ui.mjs
       - name: Test premium custom discovery feed builder and live preview
         run: npm run test:custom-feeds-ui
       - name: Test Pages branding, profile identity and image URL validation
