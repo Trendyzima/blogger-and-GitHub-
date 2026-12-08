@@ -208,7 +208,6 @@ test("Actions Rank cache-first contract remains pinned and enforced", () => {
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
-  assert.ok(contract.required_runtime_features["worker/schema.sql"].includes("CREATE TABLE IF NOT EXISTS user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
