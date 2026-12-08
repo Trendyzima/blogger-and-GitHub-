@@ -44,7 +44,7 @@ class BloggerMediaProbeTests(unittest.TestCase):
     def test_verifies_media_bytes_and_expected_content_type(self, urlopen):
         response = MagicMock()
         response.status = 206
-        response.headers = {"Content-Type": "image/jpeg"}
+        response.headers = {"Content-Type": "image/jpeg", "Content-Range": "bytes 0-8/9"}
         response.geturl.return_value = "https://blogger.googleusercontent.com/img/a/test.jpg"
         response.read.return_value = b"jpeg-data"
         response.__enter__.return_value = response
@@ -55,6 +55,82 @@ class BloggerMediaProbeTests(unittest.TestCase):
         self.assertEqual(result["bytesRead"], len(b"jpeg-data"))
         with self.assertRaisesRegex(RuntimeError, "Expected video"):
             verify_media_url("https://blogger.googleusercontent.com/img/a/test.jpg", "video")
+
+
+    @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
+    def test_video_readback_requires_mp4_signature_and_byte_range(self, urlopen):
+        response = MagicMock()
+        response.status = 206
+        response.headers = {"Content-Type": "video/mp4", "Content-Range": "bytes 0-11/12"}
+        response.geturl.return_value = "https://blogger.googleusercontent.com/video/a/test.mp4"
+        response.read.return_value = b"\x00\x00\x00\x18ftypisom"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        urlopen.return_value = response
+        result = verify_media_url("https://blogger.googleusercontent.com/video/a/test.mp4", "video")
+        self.assertTrue(result["rangeVerified"])
+        self.assertEqual(result["contentType"], "video/mp4")
+
+    @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
+    def test_video_readback_rejects_non_range_response(self, urlopen):
+        response = MagicMock()
+        response.status = 200
+        response.headers = {"Content-Type": "video/mp4"}
+        response.geturl.return_value = "https://blogger.googleusercontent.com/video/a/test.mp4"
+        response.read.return_value = b"\x00\x00\x00\x18ftypisom"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        urlopen.return_value = response
+        with self.assertRaisesRegex(RuntimeError, "HTTP 206 required"):
+            verify_media_url("https://blogger.googleusercontent.com/video/a/test.mp4", "video")
+
+
+    @patch("scripts.test_blogger_media_ingestion.time.sleep")
+    @patch("scripts.test_blogger_media_ingestion.verify_media_url")
+    @patch("scripts.test_blogger_media_ingestion.http_json")
+    @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
+    def test_cleanup_waits_and_rechecks_video_media_after_draft_deletion(self, urlopen, http_json, verify_media, sleep):
+        media_url = "https://blogger.googleusercontent.com/video/a/probe.mp4"
+        http_json.side_effect = [
+            {"id": "987654321"},
+            {"status": "DRAFT", "title": "controlled probe", "content": f'<video src="{media_url}"></video>'},
+        ]
+        verify_media.side_effect = [
+            {"status": 206, "contentType": "video/mp4", "bytesRead": 12, "finalHost": "blogger.googleusercontent.com", "rangeVerified": True},
+            {"status": 206, "contentType": "video/mp4", "bytesRead": 12, "finalHost": "blogger.googleusercontent.com", "rangeVerified": True},
+        ]
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        urlopen.return_value = response
+        with tempfile.TemporaryDirectory() as directory:
+            media = Path(directory) / "probe.mp4"
+            media.write_bytes(b"probe video bytes")
+            from scripts.test_blogger_media_ingestion import probe
+            result = probe("123456789012345", "test-token", media, "video", True)
+        self.assertTrue(result["mediaVerified"])
+        self.assertEqual(result["cleanup"], "unpublished draft deleted")
+        self.assertEqual(len(result["delayedReadback"]), 1)
+        sleep.assert_called_once_with(60)
+        self.assertEqual(verify_media.call_count, 2)
+
+    @patch("scripts.test_blogger_media_ingestion.verify_media_url")
+    @patch("scripts.test_blogger_media_ingestion.http_json")
+    @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
+    def test_cleanup_refuses_to_delete_a_post_that_is_not_confirmed_as_draft(self, urlopen, http_json, verify_media):
+        media_url = "https://blogger.googleusercontent.com/video/a/probe.mp4"
+        http_json.side_effect = [
+            {"id": "987654321"},
+            {"status": "LIVE", "published": "2026-12-08T00:00:00Z", "content": f'<video src="{media_url}"></video>'},
+        ]
+        verify_media.return_value = {"status": 206, "contentType": "video/mp4", "bytesRead": 12, "finalHost": "blogger.googleusercontent.com", "rangeVerified": True}
+        with tempfile.TemporaryDirectory() as directory:
+            media = Path(directory) / "probe.mp4"
+            media.write_bytes(b"probe video bytes")
+            from scripts.test_blogger_media_ingestion import probe
+            with self.assertRaisesRegex(RuntimeError, "refusing to delete.*unpublished draft"):
+                probe("123456789012345", "test-token", media, "video", True)
+        urlopen.assert_not_called()
 
     def test_only_recognizes_blogger_media_hosts(self):
         urls = blogger_media_urls(
