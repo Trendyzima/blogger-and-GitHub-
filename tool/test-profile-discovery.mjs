@@ -40,3 +40,15 @@ assert.match(css, /\.x-hashtag-grid/);
 assert.match(css, /@media\(max-width:640px\)/);
 
 console.log("Profile editing, trends, hashtags, mentions and suggested-people checks passed.");
+
+assert.match(main, /profileTab==="featured"/);
+assert.match(main, /setProfileTab\("featured"\)/);
+assert.match(main, /featuredProfilePost/);
+assert.match(main, /verifiedAt/);
+assert.match(main, /creator-verified-mark/);
+assert.match(main, /page!=="settings"&&page!=="profile"/);
+
+assert.match(main, /creator-featured-work/);
+assert.match(main, /featuredProfilePost\.authorUrl===activeProfile\.url/);
+assert.match(css, /\.creator-featured-work/);
+console.log("Creator portfolio featured-work and verification checks passed.");
