@@ -2296,3 +2296,12 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .creator-profile-links span,.app-shell .creator-profile-links a{color:var(--tg-muted);font-size:12px;font-weight:750;text-decoration:none;overflow-wrap:anywhere}
 .app-shell .creator-profile-links a{color:var(--tg-accent)}
 @media(max-width:640px){.app-shell .creator-profile-cover{min-height:145px;padding:12px}.app-shell .creator-profile-links{gap:8px}}
+
+
+/* Creator portfolio phase one: featured work and verification identity */
+.app-shell .creator-profile-identity h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.app-shell .creator-verified-mark{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#2877e7;color:#fff;font-size:12px;font-weight:950;vertical-align:middle;box-shadow:0 0 0 3px color-mix(in srgb,#2877e7 14%,transparent)}
+.app-shell .profile-content-tabs{gap:5px}
+.app-shell .profile-content-tabs button{min-height:46px;padding:0 17px;border-radius:12px 12px 0 0;font-weight:850}
+.app-shell .profile-content-tabs button.selected{background:var(--tg-accent-soft);color:var(--tg-accent);box-shadow:inset 0 -3px var(--tg-accent)}
+@media(max-width:640px){.app-shell .profile-content-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.app-shell .profile-content-tabs button{min-width:0;padding:0 5px;font-size:11px}.app-shell .creator-verified-mark{width:17px;height:17px;font-size:10px}}
