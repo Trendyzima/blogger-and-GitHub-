@@ -31,13 +31,13 @@ function publishedAt(value: string): number {
 
 /**
  * Interleave canonical Blogger posts with attributed public Fediverse posts.
- * The 2:1 source pattern rotates on each two-hour bucket, so all clients see
+ * The 2:1 source pattern rotates on each ten-minute bucket, so all clients see
  * a stable ordering during a bucket and a fresh source mix at the next one.
  */
 export function mixCommunityFeed(
   bloggerPosts: SocialPost[],
   federatedPosts: FederatedDiscoveryPost[],
-  twoHourBucket: number,
+  tenMinuteBucket: number,
 ): CommunityFeedEntry[] {
   const blogger = [...bloggerPosts];
   const seenUrls = new Set(blogger.map((post) => post.url));
@@ -58,7 +58,7 @@ export function mixCommunityFeed(
     ["blogger", "federation", "blogger"],
     ["federation", "blogger", "blogger"],
   ];
-  const pattern = patterns[((twoHourBucket % patterns.length) + patterns.length) % patterns.length];
+  const pattern = patterns[((tenMinuteBucket % patterns.length) + patterns.length) % patterns.length];
   const result: CommunityFeedEntry[] = [];
   let bloggerIndex = 0;
   let federatedIndex = 0;
