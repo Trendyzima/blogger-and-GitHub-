@@ -944,12 +944,14 @@ export async function handleFederationRequest(request: Request, env: FederationE
   return null;
 }
 
-export async function publishLocalReply(env: FederationEnv, userId: string, commentId: string, postKey: string, body: string) {
+export async function publishLocalReply(env: FederationEnv, userId: string, commentId: string, postKey: string, body: string, parentReplyId?: string) {
   const account = await localAccount(env, userId);
   if (!account || !account.enabled || account.is_private) return { published: false, reason: "federation-disabled" };
   const parent = await env.DB.prepare("SELECT object_id,canonical_url FROM federation_local_objects WHERE user_id=(SELECT owner_id FROM blogger_post_owners WHERE post_key=?) AND post_key=?")
     .bind(postKey, postKey).first<{object_id:string;canonical_url:string}>();
   if (!parent) return { published: false, reason: "post-not-shared" };
+  let directParentObjectId=parent.object_id;
+  if(parentReplyId){const directParent=await env.DB.prepare("SELECT object_id FROM federation_local_replies WHERE id=? AND post_key=?").bind(parentReplyId,postKey).first<{object_id:string}>();if(directParent?.object_id)directParentObjectId=directParent.object_id}
   const content = body.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>");
   const objectId = origin(env) + "/ap/objects/" + id("reply");
   const activity = {
@@ -959,14 +961,14 @@ export async function publishLocalReply(env: FederationEnv, userId: string, comm
     to: [PUBLIC], cc: [account.actor_url + "/followers"],
     object: { id: objectId, type: "Note", attributedTo: account.actor_url,
       content, mediaType: "text/html", published: new Date().toISOString(),
-      inReplyTo: parent.object_id, url: parent.canonical_url,
+      inReplyTo: directParentObjectId, url: parent.canonical_url,
       to: [PUBLIC], cc: [account.actor_url + "/followers"] }
   };
   const saved = await env.DB.prepare("INSERT OR IGNORE INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)")
     .bind(commentId,objectId,userId,postKey,JSON.stringify(activity)).run();
   if (Number(saved.meta?.changes || 0) === 1) {
     await deliverToFollowers(env,userId,activity);
-    const participants = await remoteThreadInboxes(env,[parent.object_id,parent.canonical_url,postKey]);
+    const participants = await remoteThreadInboxes(env,[parent.object_id,directParentObjectId,parent.canonical_url,postKey]);
     for (const inbox of participants) await enqueue(env,userId,activity,inbox);
   }
   return { published: Number(saved.meta?.changes || 0) === 1, objectId };
