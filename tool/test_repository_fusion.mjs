@@ -48,14 +48,19 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: d659287aaf60f7c183837bb94555f41b8bc13da0"));
-  assert.equal(contract.contract_version, 28);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 4902a2530f7ffa8bc13d40deb9bfa3058fa421e8"));
+  assert.equal(contract.contract_version, 30);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.tsx"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.css"));
   assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("Compare up to three products at a time"));
   assert.ok(contract.required_runtime_features["src/marketplace.css"].includes("market-compare-grid"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
+  assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
+  assert.ok(contract.required_federation_activity_types.includes("Update"));
+  assert.ok(contract.required_authorized_fetch_tokens.includes("signHttpMessageRequest"));
+  assert.ok(contract.required_federation_protocol_tokens.includes("export async function signHttpMessageRequest"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_learning"));
@@ -242,9 +247,12 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 28);
+  assert.equal(contract.contract_version, 30);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
+  assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
+  assert.ok(contract.required_federation_activity_types.includes("Update"));
+  assert.ok(contract.required_authorized_fetch_tokens.includes("signHttpMessageRequest"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
