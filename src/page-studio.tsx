@@ -6,8 +6,8 @@ type DailyPost={day:string;posts:number};
 type DailyFollower={day:string;followers:number};
 type TeamAudit={id:string;action:string;previous_role:string|null;next_role:string|null;created_at:string;actor_name:string;target_name:string|null};
 type PageAnalytics={page:{id:string;name:string};actorRole:string;totals:{followers:number;new_followers_30d:number;published_posts:number;published_posts_30d:number;team_members:number};dailyPosts:DailyPost[];dailyFollowers:DailyFollower[];recentPosts:Array<{id:string;body:string;created_at:string;display_name:string}>};
-export function PageStudio({apiBase,pageId,signedIn,onSignIn}:{apiBase:string;pageId:string;signedIn:boolean;onSignIn:()=>void}){
- const [tab,setTab]=React.useState<"analytics"|"team">("analytics");
+export function PageStudio({apiBase,pageId,signedIn,onSignIn,initialTab="analytics"}:{apiBase:string;pageId:string;signedIn:boolean;onSignIn:()=>void;initialTab?:"analytics"|"team"}){
+ const [tab,setTab]=React.useState<"analytics"|"team">(initialTab);
  const [team,setTeam]=React.useState<TeamMember[]>([]);
  const [audit,setAudit]=React.useState<TeamAudit[]>([]);
  const [analytics,setAnalytics]=React.useState<PageAnalytics|null>(null);
