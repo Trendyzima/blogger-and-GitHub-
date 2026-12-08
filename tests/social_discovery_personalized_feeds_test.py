@@ -170,6 +170,16 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('onClick={()=>selectCustomFeed(id)}', self.app)
         self.assertIn('fetch(API_BASE+"/api/feed-preferences"', self.app)
 
+    def test_gemini_semantic_topics_feed_trending_velocity_uses_source_scoped_cache_keys(self):
+        self.assertIn('geminiFeedTopics[feedAiKey("blogger",post.id)]', self.app)
+        self.assertIn('geminiFeedTopics[feedAiKey("federation",post.url)]', self.app)
+        self.assertIn('excludeIds:exposureSignals.recentlySeenIds', self.app)
+        self.assertIn("const prioritizeFresh = freshInventory >= Math.min(8, scored.length)", (ROOT / "src" / "social-feed-ranking.ts").read_text(encoding="utf-8"))
+        self.assertIn('testagram:video-history:"+encodeURIComponent(accountKey)', self.app)
+        self.assertIn("videoHistoryAccount===activeAccountKey?videoHistory:[]", self.app)
+        self.assertIn("notInterestedIds:accountLearningReady?notInterestedIds:[]", self.app)
+        self.assertIn("preferredMedia:accountLearningReady?preferredMedia:[]", self.app)
+
     def test_for_you_ranking_uses_explicit_affinity_and_keeps_following_separate(self):
         self.assertIn('rankSocialFeed', self.app)
         self.assertIn('followedAuthors:followingProfiles', self.app)
