@@ -139,4 +139,10 @@ assert.ok(deduplicated.some(item => item.id === "independent-report"), "independ
 assert.equal(deduplicated.filter(item => item.title === "Good morning").length, 2, "short generic titles are not incorrectly deduplicated");
 const deduplicationOptOut = rankSocialFeed(nearDuplicateCandidates, { now, deduplicateNearDuplicates: false });
 assert.equal(deduplicationOptOut.length, nearDuplicateCandidates.length, "near-duplicate suppression can be disabled for explicit custom-feed use");
+const crossSourceCopies = [
+  { id: "blogger-source", title: "Community volunteers organize a nationwide digital skills programme for young creators", labels: ["Community", "Technology"], sourceKey: "blogger", authorKey: "creator-x", published: ago(1) },
+  { id: "federated-source", title: "Community volunteers organize a nationwide digital skills programme for young creators", labels: ["Community", "Technology"], sourceKey: "federation", authorKey: "creator-y", published: ago(1) },
+];
+assert.equal(rankSocialFeed(crossSourceCopies, { now }).length, 1, "strong cross-source copies with shared topic evidence collapse across Blogger and Federation");
+assert.equal(rankSocialFeed(crossSourceCopies, { now, deduplicateNearDuplicates: false }).length, 2, "custom feeds can retain cross-source near-duplicates when requested");
 console.log("Canonical URL, near-duplicate, independent-report and short-title safeguards passed.");
