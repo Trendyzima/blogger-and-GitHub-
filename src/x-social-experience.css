@@ -664,3 +664,82 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 @media(prefers-reduced-motion:reduce){
  .app-shell *{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
 }
+
+
+/* One authoritative feed switcher: sticky, readable and overflow-safe on every viewport. */
+.app-shell { overflow-x: clip; }
+.app-shell .page-grid,
+.app-shell .main-feed,
+.app-shell .posts-list,
+.app-shell .post-card { min-width: 0; }
+.app-shell .feed-tabs {
+  position: sticky;
+  top: 64px;
+  z-index: 8;
+  display: flex;
+  width: 100%;
+  gap: 0;
+  padding: 0 8px;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: rgba(255,255,255,.97);
+  border-bottom: 1px solid var(--tg-line);
+  backdrop-filter: blur(14px);
+  scrollbar-width: none;
+}
+.app-shell .feed-tabs::-webkit-scrollbar { display: none; }
+.app-shell .feed-tabs button {
+  flex: 1 1 0;
+  min-width: 76px;
+  min-height: 54px;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tg-muted);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.app-shell .feed-tabs button.selected {
+  border-bottom-color: var(--tg-blue);
+  background: transparent;
+  color: var(--tg-ink);
+}
+.app-shell .feed-tabs button:focus-visible { outline-offset: -4px; }
+.app-shell .feed-toolbar { min-width: 0; gap: 12px; }
+.app-shell .feed-toolbar > div { min-width: 0; }
+.app-shell .feed-toolbar h2 { overflow-wrap: anywhere; }
+.app-shell .post-card .post-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.app-shell .post-card .post-actions button {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.app-shell .post-card .post-actions button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+  .app-shell .feed-tabs { top: 58px; padding-inline: 4px; }
+  .app-shell .feed-tabs button { min-width: 0; min-height: 52px; padding-inline: 5px; font-size: 13px; }
+  .app-shell .feed-toolbar { padding: 16px 16px 12px; margin: 0; align-items: center; }
+  .app-shell .feed-toolbar h2 { font-size: 22px; line-height: 1.2; }
+  .app-shell .refresh-btn { min-height: 44px; padding: 9px 12px; font-size: 12px; white-space: nowrap; }
+  .app-shell .topic-chips { padding: 12px 14px; gap: 8px; }
+  .app-shell .topic-chips button { min-height: 40px; font-size: 13px; }
+  .app-shell .post-card { padding: 16px 14px; }
+  .app-shell .post-card .post-actions button { min-height: 46px; font-size: 12px; }
+}
+@media (max-width: 380px) {
+  .app-shell .feed-tabs button { font-size: 12px; }
+  .app-shell .post-card .post-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
