@@ -105,6 +105,8 @@ jobs:
         run: node --test tool/test_composer_media_studio.mjs
       - name: Test vertical autoplay video feed and safe Blogger ingestion gate
         run: node --test tool/test_video_experience.mjs
+      - name: Test question answer discovery and sorting
+        run: npm run test:question-answer-discovery
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies
