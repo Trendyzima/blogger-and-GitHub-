@@ -6,7 +6,7 @@ const css=readFileSync("src/community-events.css","utf8");
 const migration=readFileSync("worker/migrations/20261209_community_events.sql","utf8");
 assert.ok(main.includes('import { CommunityEvents } from "./community-events";'));
 assert.ok(main.includes("<CommunityEvents apiBase={API_BASE} communityId={activeCommunity}"));
-for(const token of ["Host an event","Publish event","I'm going","Interested","Join online","Past events","datetime-local","capacity","/api/communities/events/rsvp"]) assert.ok(component.includes(token),token);
+for(const token of ["Host an event","Publish event","I'm going","Interested","Join online","Past events","datetime-local","capacity","/api/communities/events/rsvp","See who’s going","/api/communities/events/attendees"]) assert.ok(component.includes(token),token);
 assert.match(component,/credentials:\s*"include"/);
 assert.match(css,/@media\(max-width:620px\)/);
 assert.match(migration,/PRIMARY KEY\(event_id,user_id\)/);
