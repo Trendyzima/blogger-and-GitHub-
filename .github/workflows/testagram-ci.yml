@@ -81,6 +81,8 @@ jobs:
         run: npm run test:custom-feeds-ui
       - name: Test Pages branding, profile identity and image URL validation
         run: npm run test:pages-branding
+      - name: Test multi-route Page publication and audience experience
+        run: npm run test:pages-ui
       - name: Test Page Studio team permissions and analytics
         run: npm run test:page-studio
       - name: Test unified theme and cross-feature dark surfaces
