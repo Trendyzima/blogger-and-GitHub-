@@ -315,7 +315,7 @@ async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,bod
     const follower=await env.DB.prepare(`SELECT f.local_user_id AS user_id FROM federation_follows f
       JOIN federation_accounts a ON a.user_id=f.local_user_id
       LEFT JOIN member_profile_controls c ON c.user_id=f.local_user_id
-      WHERE f.remote_actor_url=? AND f.direction='outbound' AND f.status='accepted' AND a.enabled=1 AND COALESCE(c.is_private,0)=0 LIMIT 1`)
+      WHERE f.remote_actor_url=? AND f.direction IN ('outbound','inbound') AND f.status='accepted' AND a.enabled=1 AND COALESCE(c.is_private,0)=0 LIMIT 1`)
       .bind(activity.actor).first<{user_id:string}>();
     if(follower)return remoteFetchSignerForUser(env,follower.user_id,services);
   }
