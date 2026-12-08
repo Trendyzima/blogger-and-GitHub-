@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const main=readFileSync("src/main.tsx","utf8");
-const css=readFileSync("src/style.css","utf8");
+const css=readFileSync("src/style.css","utf8")+"\\n"+readFileSync("src/quality-polish.css","utf8");
 assert.match(main,/answerSearch/);
 assert.match(main,/answerSort/);
 assert.match(main,/visibleAnswers/);
