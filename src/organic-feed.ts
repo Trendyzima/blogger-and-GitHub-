@@ -80,3 +80,12 @@ export function mixCommunityFeed(
 
   return result;
 }
+
+/** Strict newest-first ordering for Following; no source interleaving or popularity ranking. */
+export function sortCommunityFeedChronologically(entries: CommunityFeedEntry[]): CommunityFeedEntry[] {
+  return [...entries].sort((a, b) => {
+    const delta = publishedAt(b.post.published) - publishedAt(a.post.published);
+    if (delta !== 0) return delta;
+    return a.post.url.localeCompare(b.post.url);
+  });
+}
