@@ -2618,3 +2618,6 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
   .app-shell .pinned-feed-row button,
   .app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>button{transition:none}
 }
+
+/* The global floating composer is redundant while the dedicated feed builder is open. */
+.app-shell:has(.directory-panel:has(.pinned-feed-manager)) .mobile-nav .mobile-create{display:none!important}
