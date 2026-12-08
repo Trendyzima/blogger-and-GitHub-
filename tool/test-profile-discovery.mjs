@@ -52,3 +52,11 @@ assert.match(main, /creator-featured-work/);
 assert.match(main, /featuredProfilePost\.authorUrl===activeProfile\.url/);
 assert.match(css, /\.creator-featured-work/);
 console.log("Creator portfolio featured-work and verification checks passed.");
+
+assert.match(main, /profileTab==="portfolio"/);
+assert.match(main, /creatorPortfolioPosts/);
+assert.match(main, /creator-portfolio-grid/);
+assert.match(main, /post\.video\?\u003cvideo/);
+assert.match(css, /\.creator-portfolio-grid/);
+assert.match(css, /@media\(max-width:640px\).*creator-portfolio-grid/s);
+console.log("Creator portfolio image/video gallery checks passed.");
