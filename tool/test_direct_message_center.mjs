@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const main=readFileSync("src/main.tsx","utf8");
+const component=readFileSync("src/direct-messages.tsx","utf8");
+const css=readFileSync("src/direct-messages.css","utf8");
+assert.match(main,/React\.lazy\(\(\)=>import\("\.\/direct-messages"\)/);
+assert.match(main,/DirectMessages signedIn=\{!!accountUser\}/);
+for(const token of ["Private messaging","Direct messages","Find a Testagram member","Loading your inbox","No conversations yet","dm-thread-list","dm-compose","Read","onSearchMembers","onOpenConversation","onSendMessage","renderMessageBody","conversationQuery","conversationFilter","visibleConversations","Search conversations","Unread only","Filter conversations","No matching conversations","Clear filters"])assert.ok(component.includes(token),token);
+assert.match(component,/message\.sender_id===accountUser\?\.id/);
+assert.match(component,/conversationFilter==="all"\|\|Number\(message\.unread_count\)>0/);
+assert.match(component,/\},\[accountKey\]\)/);
+assert.match(component,/setConversationQuery\(""\);setConversationFilter\("all"\)/);
+assert.match(css,/dm-inbox-filter/);
+assert.match(css,/dm-conversation-empty/);
+assert.match(css,/dm-inbox-filter select/);
+console.log("Lazy direct-message inbox, search, unread filtering and account-change reset checks passed.");
