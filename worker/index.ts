@@ -1925,7 +1925,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  if(p==="/api/market/collections"&&r.method==="GET"){
   const me=await current(r,e),owner=u.searchParams.get("owner")||"",id=u.searchParams.get("id")||"";
   if(id){const collection=await e.DB.prepare("SELECT c.id,c.owner_id,c.name,c.description,c.visibility,c.created_at,u.display_name AS owner_name FROM market_collections c JOIN users u ON u.id=c.owner_id WHERE c.id=? AND (c.visibility='public' OR c.owner_id=?)").bind(id,me?.id||"").first<any>();if(!collection)return json({error:"Collection not found"},404);const items=await e.DB.prepare("SELECT p.id,p.title,p.price_kes,p.image_url,p.stock,p.category,u.display_name AS seller_name FROM market_collection_items i JOIN market_products p ON p.id=i.product_id JOIN users u ON u.id=p.seller_id WHERE i.collection_id=? AND p.status='active' ORDER BY i.created_at DESC LIMIT 100").bind(id).all();return json({collection,products:items.results||[]})}
-  const rows=await e.DB.prepare("SELECT c.id,c.owner_id,c.name,c.description,c.visibility,c.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM market_collection_items i WHERE i.collection_id=c.id) AS product_count FROM market_collections c JOIN users u ON u.id=c.owner_id WHERE c.visibility='public' OR c.owner_id=? ORDER BY c.updated_at DESC LIMIT 100").bind(me?.id||"").all();
+  const viewerId=me?.id||"";
+  const rows=await e.DB.prepare("SELECT c.id,c.owner_id,c.name,c.description,c.visibility,c.created_at,u.display_name AS owner_name,CASE WHEN ?<>'' AND c.owner_id=? THEN 1 ELSE 0 END AS is_mine,(SELECT COUNT(*) FROM market_collection_items i WHERE i.collection_id=c.id) AS product_count FROM market_collections c JOIN users u ON u.id=c.owner_id WHERE c.visibility='public' OR c.owner_id=? ORDER BY c.updated_at DESC LIMIT 100").bind(viewerId,viewerId,viewerId).all();
   return json({collections:rows.results||[]});
  }
  if(p==="/api/market/collections"&&r.method==="POST"){
