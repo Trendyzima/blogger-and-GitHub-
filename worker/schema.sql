@@ -65,6 +65,18 @@ CREATE TABLE IF NOT EXISTS user_blocks(blocker_id TEXT NOT NULL REFERENCES users
 CREATE TABLE IF NOT EXISTS social_pages(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,slug TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT 'Community',avatar_url TEXT,cover_url TEXT,status TEXT NOT NULL DEFAULT 'active',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS page_members(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL DEFAULT 'editor',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
 CREATE INDEX IF NOT EXISTS idx_page_members_role ON page_members(page_id,role,created_at);
+CREATE TABLE IF NOT EXISTS page_team_audit(
+ id TEXT PRIMARY KEY,
+ page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,
+ actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ target_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+ action TEXT NOT NULL CHECK(action IN ('member_added','role_changed','member_removed')),
+ previous_role TEXT,
+ next_role TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_page_team_audit_page ON page_team_audit(page_id,created_at DESC);
+
 CREATE TABLE IF NOT EXISTS page_follows(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
 CREATE INDEX IF NOT EXISTS idx_page_follows_page ON page_follows(page_id,created_at DESC);
 
