@@ -76,3 +76,13 @@
   .short-video-feed { scroll-behavior: auto; }
   .short-video-card { scroll-snap-stop: normal; }
 }
+
+/* Personal watch-history studio: discover, sort, export and prune local viewing history. */
+.video-history-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.video-history-heading>div:first-child{display:grid;gap:4px}.video-history-heading b{font-size:15px}.video-history-heading small{color:var(--tg-muted,#758198);font-size:11px}
+.video-history-tools{display:flex;flex-wrap:wrap;gap:7px}.video-history-tools button{min-height:36px;padding:0 10px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface-2,#f7f9fd);color:var(--tg-text,#263650);font-size:10px;font-weight:850}
+.video-history-filters{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(190px,1fr) auto;align-items:end;gap:10px;margin:12px 0 16px;padding:13px;border:1px solid var(--tg-line,#e3e8f1);border-radius:13px;background:var(--tg-surface-2,#f7f9fd)}
+.video-history-filters label{display:grid;gap:6px;color:var(--tg-muted,#758198);font-size:10px;font-weight:800}.video-history-filters input,.video-history-filters select{width:100%;min-height:40px;padding:0 11px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font:inherit;font-size:12px}.video-history-filters>small{padding:0 3px 12px;color:var(--tg-muted,#758198);font-size:10px;white-space:nowrap}
+.video-history-remove{min-height:34px;padding:0 10px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:transparent;color:var(--tg-muted,#758198);font-size:10px;font-weight:800}.video-history-remove:hover{border-color:#dc5871;color:#c83c59}
+.video-history-row>div>button{justify-self:start;border:0;background:transparent;padding:0;color:var(--tg-accent,#405ff0);font-size:11px;font-weight:850}
+@media(max-width:640px){.video-history-heading{align-items:flex-start;flex-direction:column}.video-history-filters{grid-template-columns:1fr 1fr}.video-history-filters label:first-child{grid-column:1/-1}.video-history-filters>small{grid-column:1/-1;padding:0}.video-history-row{align-items:flex-start;flex-wrap:wrap}.video-history-row>div{flex:1;min-width:0}.video-history-remove{margin-left:auto}}
