@@ -8,7 +8,7 @@ import { Marketplace } from "./marketplace";
 const Monetization=React.lazy(()=>import("./monetization").then(module=>({default:module.Monetization})));
 import { CurationHub } from "./curation";
 import { PollCard, type TestagramPoll } from "./polls";
-import { ComposerHashtagSuggestions, DiscoveryInsights } from "./discovery-panel";
+import { ComposerHashtagSuggestions } from "./discovery-panel";
 import { mixCommunityFeed, sortCommunityFeedChronologically, type CommunityFeedEntry, type FederatedDiscoveryPost } from "./organic-feed";
 import { explainSocialFeedItem, rankSocialFeed } from "./social-feed-ranking";
 import { FederatedDiscoveryCard } from "./federated-feed-card";
