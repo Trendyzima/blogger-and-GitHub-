@@ -48,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 84aa7943ca8bb1eb95a9a1b14bd128d183e73661"));
-  assert.equal(contract.contract_version, 19);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 6a4023a78c6945643586e7b7c69bcf80102a9b62"));
+  assert.equal(contract.contract_version, 20);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
@@ -59,6 +59,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("federatedDiscoveryPosts.find(item=>item.url===id)"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("data-testagram-post={post.url}"));
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("matchesMutedTopic"));
+  assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("prioritizeFresh"));
+  assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("sourceCounts"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("maxPerSource:6"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('document.addEventListener("visibilitychange",handleVisibility)'));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('geminiFeedTopics[feedAiKey("blogger",post.id)]'));
+  assert.ok(contract.required_runtime_features["tests/cache_scaling_test.py"].includes("videoHistoryAccount"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
@@ -209,7 +215,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 19);
+  assert.equal(contract.contract_version, 20);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
