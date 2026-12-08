@@ -186,7 +186,7 @@ function cors(r:Request,e:Env):Record<string,string>{
  };
 }
 function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
-async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
+async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
 const DEFAULT_COMMUNITY_PERMISSIONS:Record<"admin"|"moderator",CommunityPermission[]>={admin:[...COMMUNITY_PERMISSION_KEYS],moderator:["manage_members","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"]};
