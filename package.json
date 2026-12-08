@@ -24,7 +24,9 @@
     "test:marketplace-discovery": "node tool/test-marketplace-discovery.mjs && node tool/test-member-profile-studio.mjs",
     "test:question-answer-discovery": "node tool/test_question_answer_discovery.mjs",
     "test:creator-ledger-studio": "node --experimental-strip-types tool/test_creator_ledger_studio.mjs && node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v",
-    "test:community-discussion-discovery": "node tool/test_community_discussion_discovery.mjs"
+    "test:community-discussion-discovery": "node tool/test_community_discussion_discovery.mjs",
+    "test:notification-center-discovery": "node tool/test_notification_center_discovery.mjs",
+    "test:direct-message-center": "node tool/test_direct_message_center.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
