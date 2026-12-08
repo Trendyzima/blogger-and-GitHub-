@@ -92,6 +92,14 @@ jobs:
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Upgrade existing D1 databases for recursive replies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_recursive_social_comment_replies.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_reply WHERE parent_reply_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
       - name: Verify required D1 social tables
         shell: bash
         run: |
@@ -105,6 +113,7 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
           echo "Required rate-limit, post-owner, Page-post, Blogger-media metadata, quote-post, profile-link, threaded-reply, creator price, immutable ledger, membership and federation tables/views exist."
       - name: Preserve encryption root and install Blogger OAuth credentials
