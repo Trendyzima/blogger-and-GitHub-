@@ -39,6 +39,9 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn('async function remoteFetchSignerForInbound', self.runtime)
         self.assertIn("f.remote_actor_url=? AND f.direction IN (\'outbound\',\'inbound\') AND f.status=\'accepted\'", self.runtime)
         self.assertIn('resolveRemoteActor(actorId, keyId, signer)', self.runtime)
+        self.assertIn('getSignatureKeyId(request)', self.runtime)
+        self.assertIn('signHttpMessageRequest', self.runtime)
+        self.assertIn('response.status===400||response.status===401', self.runtime)
         self.assertIn('const signer=await remoteFetchSignerForUser(env,user.id,services)', self.runtime)
 
     def test_update_retries_reuse_the_stored_activity_id_for_idempotent_delivery(self):
