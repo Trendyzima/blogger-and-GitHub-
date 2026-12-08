@@ -179,6 +179,8 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("videoHistoryAccount===activeAccountKey?videoHistory:[]", self.app)
         self.assertIn("notInterestedIds:accountLearningReady?notInterestedIds:[]", self.app)
         self.assertIn("preferredMedia:accountLearningReady?preferredMedia:[]", self.app)
+        self.assertIn('document.addEventListener("visibilitychange",handleVisibility)', self.app)
+        self.assertIn('document.visibilityState==="visible"', self.app)
 
     def test_for_you_ranking_uses_explicit_affinity_and_keeps_following_separate(self):
         self.assertIn('rankSocialFeed', self.app)
