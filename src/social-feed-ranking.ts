@@ -2,6 +2,8 @@ export type SocialFeedRankable = {
   id: string;
   title: string;
   labels?: string[];
+  /** Gemini-derived public-content subjects; used only as weak affinity evidence. */
+  aiTopics?: string[];
   published?: string;
   authorKey?: string;
   personalized?: boolean;
@@ -62,18 +64,22 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const recency = 2.4 * Math.exp(-ageHours / 72);
     const author = normalize(item.authorKey || "");
     const labels = (item.labels || []).map((label) => normalize(label.replace(/^#/, "")));
+    const aiTopics = (item.aiTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))).filter(Boolean);
     const authorAffinity = item.authorKey && authors.has(author) ? 3.2 : 0;
     const topicMatches = labels.filter((label) => topics.has(label)).length;
     const topicAffinity = Math.min(3, topicMatches * 1.35);
+    const aiTopicMatches = aiTopics.filter((topic) => topics.has(topic)).length;
+    const aiTopicAffinity = Math.min(1.1, aiTopicMatches * 0.55);
     const readingAffinity = readAuthors.has(author) ? 0.45 : 0;
     const watchAffinity = watchedAuthors.has(author) ? 1.1 : 0;
     const engagedTopicAffinity = Math.min(1.8, labels.filter((label) => engagedTopics.has(label)).length * 0.6);
+    const aiEngagedTopicAffinity = Math.min(0.7, aiTopics.filter((topic) => engagedTopics.has(topic)).length * 0.35);
     const mediaAffinity = item.mediaType && preferredMedia.has(item.mediaType) ? 0.65 : 0;
     const networkAffinity = item.personalized ? 1.8 : 0;
     const exposurePenalty = (recentlySeen.has(item.id) ? 2.2 : 0) + Math.min(2.4, Math.max(0, Number(recentAuthorCounts[author] || 0)) * 0.45) + Math.min(1.8, labels.reduce((sum, label) => sum + Math.min(0.6, Math.max(0, Number(recentTopicCounts[label] || 0)) * 0.18), 0));
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || labels.some((label) => mutedTopics.has(label));
-    return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels, author };
+    return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
 
   // Greedy diversity pass: relevance remains primary, while creator/topic caps
@@ -109,6 +115,12 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
     .map((label) => label.replace(/^#/, ""))));
   if (matchedTopics.length) {
     reasons.push("Matches topics you follow: " + matchedTopics.slice(0, 3).map((topic) => "#" + topic).join(", ") + ".");
+  }
+  const matchedAiTopics = Array.from(new Set((item.aiTopics || [])
+    .filter((topic) => topics.has(normalize(topic.replace(/^#/, ""))))
+    .map((topic) => topic.replace(/^#/, ""))));
+  if (matchedAiTopics.length) {
+    reasons.push("Gemini found related subjects that match your followed topics: " + matchedAiTopics.slice(0, 3).map((topic) => "#" + topic).join(", ") + ".");
   }
   if (item.personalized) {
     reasons.push("This public Fediverse post is from your followed network.");
