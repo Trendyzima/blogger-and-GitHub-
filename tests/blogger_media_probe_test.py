@@ -117,6 +117,25 @@ class BloggerMediaProbeTests(unittest.TestCase):
     @patch("scripts.test_blogger_media_ingestion.verify_media_url")
     @patch("scripts.test_blogger_media_ingestion.http_json")
     @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
+    def test_cleanup_retains_draft_when_no_media_url_passes_verification(self, urlopen, http_json, verify_media):
+        http_json.side_effect = [
+            {"id": "987654321"},
+            {"id": "987654321", "status": "DRAFT", "title": "Testagram Blogger video ingestion probe abc123", "content": "<p>Probe metadata only</p>"},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            media = Path(directory) / "probe.mp4"
+            media.write_bytes(b"probe video bytes")
+            from scripts.test_blogger_media_ingestion import probe
+            result = probe("123456789012345", "test-token", media, "video", True)
+        self.assertFalse(result["mediaVerified"])
+        self.assertIn("draft retained for inspection", result["cleanup"])
+        self.assertIn("media verification failed", result["delayedReadback"])
+        verify_media.assert_not_called()
+        urlopen.assert_not_called()
+
+    @patch("scripts.test_blogger_media_ingestion.verify_media_url")
+    @patch("scripts.test_blogger_media_ingestion.http_json")
+    @patch("scripts.test_blogger_media_ingestion.urllib.request.urlopen")
     def test_cleanup_refuses_to_delete_a_post_that_is_not_confirmed_as_draft(self, urlopen, http_json, verify_media):
         media_url = "https://blogger.googleusercontent.com/video/a/probe.mp4"
         http_json.side_effect = [
