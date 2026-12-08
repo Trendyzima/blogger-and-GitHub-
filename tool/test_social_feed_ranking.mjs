@@ -81,3 +81,17 @@ assert.ok(mixedA.some(x => x.id.startsWith("older-")), "worthwhile older posts r
 assert.notEqual(mixedA.find(x => x.id.startsWith("older-"))?.id, mixedB.find(x => x.id.startsWith("older-"))?.id, "resurfacing rotates deterministically between mix windows");
 assert.deepEqual(interleaveResurfacedFeed(freshMix, { window: 0 }), freshMix, "feeds without older quality content remain unchanged");
 console.log("Ten-minute freshness and deterministic resurfacing regressions passed.");
+
+const mutedPhrase = rankSocialFeed([
+  { id: "muted-title", title: "A detailed report about Artificial Intelligence in Kenya", labels: ["Technology"], published: ago(1) },
+  { id: "muted-ai-topic", title: "Farming tools", labels: [], aiTopics: ["Artificial Intelligence"], published: ago(2) },
+  { id: "allowed-boundary", title: "A party in the city", labels: [], published: ago(3) },
+], { now, mutedTopics: ["artificial intelligence", "art"] });
+assert.deepEqual(mutedPhrase.map(post => post.id), ["allowed-boundary"], "muted topic phrases apply to titles and Gemini subjects without partial-word false positives");
+
+const mutedAiSubject = rankSocialFeed([
+  { id: "ai-muted", title: "A public post", labels: ["Community"], aiTopics: ["Climate adaptation"], published: ago(1) },
+  { id: "not-muted", title: "Climate change", labels: ["Weather"], published: ago(2) },
+], { now, mutedTopics: ["climate adaptation"] });
+assert.deepEqual(mutedAiSubject.map(post => post.id), ["not-muted"], "muted topics also suppress semantic matches supplied by Gemini");
+console.log("Title, semantic-topic mute and phrase-boundary regressions passed.");
