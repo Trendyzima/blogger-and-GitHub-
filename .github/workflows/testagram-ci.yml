@@ -95,6 +95,8 @@ jobs:
         run: npm run test:pages-ui
       - name: Test Page Studio team permissions and analytics
         run: npm run test:page-studio
+      - name: Test creator profile publication studio and marketplace discovery
+        run: npm run test:marketplace-discovery
       - name: Test unified theme and cross-feature dark surfaces
         run: npm run test:theme-ui
       - name: Test profile editing, trends, hashtags, mentions and suggested people
