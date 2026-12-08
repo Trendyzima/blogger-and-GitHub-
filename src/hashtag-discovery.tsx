@@ -45,22 +45,22 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
   }, [apiBase, signedIn]);
 
   const topicItems = React.useMemo(() => {
-    const byKey = new Map<string, { name: string; count: number; latest: string; creators: Set<string>; media: number; related: Map<string, number> }>();
+    const byKey = new Map<string, { name: string; count: number; latest: string; creators: Set<string>; media: number; related: Map<string, number>; recent: number; previous: number }>();
     const add = (name: string, author: string, published: string, hasMedia: boolean, tags: string[]) => {
       const display = clean(name); const key = keyOf(display); if (display.length < 2 || !key) return;
       let item = byKey.get(key);
-      if (!item) { item = { name: display, count: 0, latest: "", creators: new Set(), media: 0, related: new Map() }; byKey.set(key, item); }
-      item.count += 1; if (time(published) > time(item.latest)) item.latest = published;
+      if (!item) { item = { name: display, count: 0, latest: "", creators: new Set(), media: 0, related: new Map(), recent: 0, previous: 0 }; byKey.set(key, item); }
+      item.count += 1; if (time(published) > time(item.latest)) item.latest = published; const age = Date.now() - time(published); if (age >= 0 && age <= 86400000) item.recent += 1; else if (age > 86400000 && age <= 604800000) item.previous += 1;
       if (author) item.creators.add(author); if (hasMedia) item.media += 1;
       for (const related of tags) { const other = keyOf(related); if (other && other !== key) item.related.set(other, (item.related.get(other) || 0) + 1); }
     };
     for (const post of posts) { const tags = Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])); for (const tag of tags) add(tag, post.authorUrl || post.author, post.published, !!(post.image || post.video || post.images?.length), tags); }
     for (const post of federatedPosts) { const tags = Array.from(new Set([...(post.labels || []), ...extractTags(post.title || "")])); for (const tag of tags) add(tag, post.actorUrl || post.handle, post.published, false, tags); }
-    for (const name of followed) { const key = keyOf(name); if (key && !byKey.has(key)) byKey.set(key, { name: clean(name), count: 0, latest: "", creators: new Set(), media: 0, related: new Map() }); }
+    for (const name of followed) { const key = keyOf(name); if (key && !byKey.has(key)) byKey.set(key, { name: clean(name), count: 0, latest: "", creators: new Set(), media: 0, related: new Map(), recent: 0, previous: 0 }); }
     const trendByKey = new Map(trends.map(item => [keyOf(item.tag), item]));
     return Array.from(byKey.entries()).map(([key, item]): TopicItem => {
       const trend = trendByKey.get(key);
-      return { name: item.name, key, count: item.count, latest: item.latest, creators: item.creators.size, media: item.media, rising: !!trend?.rising, emerging: !!trend?.emerging, velocity: Number(trend?.velocityPerHour || 0), related: Array.from(item.related.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([relatedKey])=>byKey.get(relatedKey)?.name || "") };
+      return { name: item.name, key, count: item.count, latest: item.latest, creators: item.creators.size, media: item.media, rising: !!trend?.rising || (item.recent >= 2 && item.recent > item.previous / 6), emerging: !!trend?.emerging || (item.recent >= 2 && item.previous === 0), velocity: Number(trend?.velocityPerHour ?? item.recent / 24), related: Array.from(item.related.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([relatedKey])=>byKey.get(relatedKey)?.name || "") };
     }).sort((a,b)=>b.count-a.count || time(b.latest)-time(a.latest));
   }, [posts, federatedPosts, trends, followed]);
 
@@ -117,7 +117,7 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
     </section>}
     <section className="hashtag-topic-directory"><div className="hashtag-topic-directory-head"><div><span className="hashtag-eyebrow">{tab==="trending"?"MOMENTUM & DISCOVERY":tab==="latest"?"RECENTLY ACTIVE":tab==="media"?"VISUAL CONVERSATIONS":"YOUR INTERESTS"}</span><h3>{tab==="trending"?"Topics gaining attention":tab==="latest"?"Recently active hashtags":tab==="media"?"Hashtags with visual stories":"Your followed hashtags"}</h3></div><span>{visibleTopics.length} topics</span></div>
       <div className="hashtag-topic-grid">{visibleTopics.slice(0,showAll?60:18).map((item,index)=><article className={"hashtag-topic-card"+(active?.key===item.key?" selected":"")} key={item.key}>
-        <button type="button" className="hashtag-topic-open" onClick={()=>onSelectTopic(item.name)}><span className="hashtag-topic-rank">{index+1}</span><span className="hashtag-topic-copy"><b>#{item.name}</b><small>{item.count} loaded posts · {item.creators} creators · {item.media} media</small>{item.rising&&<em>↗ Rising</em>}{item.emerging&&<em>✦ Emerging</em>}</span><span className="hashtag-topic-arrow">→</span></button>
+        <button type="button" className="hashtag-topic-open" onClick={()=>onSelectTopic(item.name)}><span className="hashtag-topic-rank">{index+1}</span><span className="hashtag-topic-copy"><b>#{item.name}</b><small>{item.count} loaded posts · {item.creators} creators · {item.media} media</small>{item.rising&&<em>↗ Rising · {item.recent} in 24h</em>}{item.emerging&&<em>✦ Emerging</em>}</span><span className="hashtag-topic-arrow">→</span></button>
         <div className="hashtag-topic-card-actions"><button type="button" disabled={!signedIn||busyKey===item.key} onClick={()=>void toggleFollow(item)}>{followedKeys.has(item.key)?"Following":"＋ Follow"}</button><button type="button" disabled={!signedIn||mutedKeys.has(item.key)} onClick={()=>void onMuteTopic(item.name)}>Mute</button></div>
       </article>)}</div>
       {!visibleTopics.length&&<p className="hashtag-studio-empty">{tab==="following"?"You haven't followed any hashtags yet. Explore Trending and follow topics to build this list.":"No matching hashtags have arrived in the loaded posts yet. Publish posts with topic labels or try a broader search."}</p>}
