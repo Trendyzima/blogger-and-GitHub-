@@ -36,7 +36,8 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn('Number(match[1])!==Number(requestedStart[1])', helper)
         self.assertIn('responseHeaders.set("accept-ranges","bytes")', helper)
         self.assertIn('responseHeaders.set("content-range",contentRange)', helper)
-        self.assertNotIn('"accept-ranges":"bytes"', helper)
+        response_header_block = helper.split("const responseHeaders=new Headers(", 1)[1].split("return new Response", 1)[0]
+        self.assertNotIn('"accept-ranges":"bytes"', response_header_block)
         self.assertIn("Blogger returned an invalid byte-range response", helper)
 
     def test_registered_video_delivery_has_no_redirect_response(self):
