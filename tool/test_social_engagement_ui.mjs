@@ -1,10 +1,3 @@
-import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-const app=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
-const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
-const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
-const federation=readFileSync(new URL("../worker/federation.ts",import.meta.url),"utf8");
-const styles=readFileSync(new URL("../src/quality-polish.css",import.meta.url),"utf8");
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,6 +6,7 @@ const app = readFileSync("src/main.tsx", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
+const federation = readFileSync("worker/federation.ts", "utf8");
 
 test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
   for (const route of ["/api/reactions", "/api/reposts", "/api/bookmarks"]) {
