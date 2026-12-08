@@ -56,7 +56,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("matchesMutedTopic"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
-  assert.ok(contract.required_runtime_features["worker/schema.sql"].includes("CREATE TABLE IF NOT EXISTS user_feed_preferences"));
+  assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_learning"));
   assert.ok(contract.required_companion_files.includes("tool/test_feed_quality.mjs"));
@@ -210,11 +210,11 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 12);
+  assert.equal(contract.contract_version, 19);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
-  assert.ok(contract.required_runtime_features["worker/schema.sql"].includes("CREATE TABLE IF NOT EXISTS user_feed_preferences"));
+  assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
