@@ -14,7 +14,8 @@
     "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql",
     "test:ui": "node tool/test-mobile-touch-ui.mjs",
     "test:feed-ui": "node tool/test-feed-navigation-ui.mjs",
-    "test:pages-ui": "node tool/test-pages-experience.mjs"
+    "test:pages-ui": "node tool/test-pages-experience.mjs",
+    "test:profile-discovery": "node tool/test-profile-discovery.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
