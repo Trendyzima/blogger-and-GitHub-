@@ -9,67 +9,88 @@ type Question = { id: string; title: string; body?: string; topics?: string; dis
 type Offer = { id: string; creator_id: string; title: string; description?: string; display_name?: string; username?: string; price_kes?: number; currency?: string };
 type Publication = { id: string; body: string; created_at: string; display_name?: string; user_id?: string; page_id?: string; community_id?: string; source_name: string; source_topic?: string; source_followed?: number };
 
-async function get<T>(base: string, path: string): Promise<T> {
-  const response = await fetch(base + path, { credentials: "include", cache: "no-store" });
+async function get<T>(base: string, path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(base + path, { credentials: "include", cache: "no-store", signal });
   if (!response.ok) throw new Error("Discovery source unavailable");
   return response.json() as Promise<T>;
 }
 
-export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
-  const [people, setPeople] = React.useState<Person[]>([]);
-  const [pages, setPages] = React.useState<Page[]>([]);
-  const [communities, setCommunities] = React.useState<Community[]>([]);
-  const [questions, setQuestions] = React.useState<Question[]>([]);
-  const [offers, setOffers] = React.useState<Offer[]>([]);
-  const [publications, setPublications] = React.useState<Publication[]>([]);
-  const [loaded, setLoaded] = React.useState(false);
-  const [loadedAccountKey, setLoadedAccountKey] = React.useState("");
+function useNearViewport<T extends HTMLElement>() {
+  const ref = React.useRef<T | null>(null);
+  const [near, setNear] = React.useState(false);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setLoaded(false); setLoadedAccountKey("");
+    setPeople([]); setPages([]); setCommunities([]); setQuestions([]); setOffers([]); setPublications([]);
+    setQuestionsLoaded(false); setOffersLoaded(false); setPublicationsLoaded(false);
+    const safeGet = async <T,>(path: string, fallback: T): Promise<T> => {
+      try { return await get<T>(apiBase, path, signal); } catch { return fallback; }
+    };
+    const loadCore = async () => {
+      const peopleData = await safeGet<{ suggestions?: Person[] }>("/api/members/suggested", { suggestions: [] });
+      if (signal.aborted) return;
+      setPeople(peopleData.suggestions || []);
+      const pagesData = await safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] });
+      if (signal.aborted) return;
+      setPages(pagesData.pages || []);
+      const communitiesData = await safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] });
+      if (signal.aborted) return;
+      setCommunities(communitiesData.recommendedCommunities || []);
+      setQuestions(communitiesData.trendingQuestions || []);
+      setLoadedAccountKey(accountKey); setLoaded(true);
+    };
+    void loadCore();
+    return () => controller.abort();
+  }, [apiBase, signedIn, accountKey]);
 
   React.useEffect(() => {
-    let active = true;
-    setLoaded(false);
-    const loadDiscovery = async () => {
-      const [peopleResult, pagesResult, communitiesResult, questionsResult, offersResult] = await Promise.allSettled([
-        get<{ suggestions?: Person[] }>(apiBase, "/api/members/suggested"),
-        get<{ pages?: Page[] }>(apiBase, "/api/pages"),
-        get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery"),
-        get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12"),
-        get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers"),
-      ]);
-      const peopleData = peopleResult.status === "fulfilled" ? peopleResult.value : { suggestions: [] as Person[] };
-      const pagesData = pagesResult.status === "fulfilled" ? pagesResult.value : { pages: [] as Page[] };
-      const communitiesData = communitiesResult.status === "fulfilled" ? communitiesResult.value : { recommendedCommunities: [] as Community[], trendingQuestions: [] as Question[] };
-      const questionsData = questionsResult.status === "fulfilled" ? questionsResult.value : { questions: [] as Question[] };
-      const offersData = offersResult.status === "fulfilled" ? offersResult.value : { offers: [] as Offer[] };
-      const pageList = pagesData.pages || [];
-      const communityList = communitiesData.recommendedCommunities || [];
-      if (active) {
-        setPeople(peopleData.suggestions || []);
-        setPages(pageList);
-        setCommunities(communityList);
-        const mergedQuestions = [...(communitiesData.trendingQuestions || []), ...(questionsData.questions || [])];
-        setQuestions(Array.from(new Map(mergedQuestions.map(question => [question.id, question])).values()));
-        setOffers(offersData.offers || []);
+    if (!loaded || !questionsNear || questionsLoaded) return;
+    const controller = new AbortController();
+    void get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12", controller.signal)
+      .then(data => { if (!controller.signal.aborted) setQuestions(current => Array.from(new Map([...current, ...(data.questions || [])].map(item => [item.id, item])).values())); })
+      .catch(() => undefined)
+      .finally(() => { if (!controller.signal.aborted) setQuestionsLoaded(true); });
+    return () => controller.abort();
+  }, [apiBase, loaded, questionsNear, questionsLoaded, accountKey]);
+
+  React.useEffect(() => {
+    if (!loaded || !offersNear || offersLoaded) return;
+    const controller = new AbortController();
+    void get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers", controller.signal)
+      .then(data => { if (!controller.signal.aborted) setOffers(data.offers || []); })
+      .catch(() => undefined)
+      .finally(() => { if (!controller.signal.aborted) setOffersLoaded(true); });
+    return () => controller.abort();
+  }, [apiBase, loaded, offersNear, offersLoaded, accountKey]);
+
+  React.useEffect(() => {
+    if (!loaded || !publicationsNear || publicationsLoaded) return;
+    const controller = new AbortController();
+    const loadPublications = async () => {
+      const orderedPages = [...pages].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 3);
+      const orderedCommunities = [...communities].slice(0, 2);
+      const results: Publication[] = [];
+      for (const page of orderedPages) {
+        if (controller.signal.aborted) return;
+        try {
+          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id), controller.signal);
+          results.push(...(response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication)));
+        } catch { /* Continue with other public publishers. */ }
       }
-      const orderedPages = [...pageList].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 6);
-      const orderedCommunities = [...communityList].slice(0, 4);
-      const publicationJobs: Array<Promise<Publication[]>> = [
-        ...orderedPages.map(async page => {
-          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id));
-          return (response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication));
-        }),
-        ...orderedCommunities.map(async community => {
-          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id));
-          return (response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication));
-        }),
-      ];
-      const publicationResults = await Promise.allSettled(publicationJobs);
-      const allPublications: Publication[] = publicationResults.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 30);
-      if (active) setPublications(allPublications);
+      for (const community of orderedCommunities) {
+        if (controller.signal.aborted) return;
+        try {
+          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id), controller.signal);
+          results.push(...(response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication)));
+        } catch { /* Continue with the next community. */ }
+      }
+      if (!controller.signal.aborted) setPublications(results.slice(0, 15));
     };
-    void loadDiscovery().catch(() => undefined).finally(() => { if (active) { setLoadedAccountKey(accountKey); setLoaded(true); } });
-    return () => { active = false; };
-  }, [apiBase, signedIn, accountKey]);
+    void loadPublications().catch(() => undefined).finally(() => { if (!controller.signal.aborted) setPublicationsLoaded(true); });
+    return () => controller.abort();
+  }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey]);
+
 
   const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const topicTerms = Array.from(new Set(followedTopics.map(normalizeDiscoveryText).filter(Boolean)));
