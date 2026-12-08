@@ -121,10 +121,20 @@ export function federationRetryDelaySeconds(attempt: number, random: () => numbe
   return Math.min(21600, base + Math.floor(sample * (jitterWindow + 1)));
 }
 
-async function fetchJson(urlValue: string, maxBytes = 65536): Promise<any> {
+type RemoteFetchSigner = { keyId:string; privateKeyPem:string };
+async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetchSigner): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
+  const headers = new Headers({ accept: "application/activity+json, application/ld+json, application/json" });
+  if (signer) {
+    // Mastodon instances with Authorized Fetch require signed GET requests for
+    // actor documents. Sign the empty GET body with the requesting Testagram actor.
+    const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
+    headers.set("Date",signed.date);
+    headers.set("Digest",signed.digest);
+    headers.set("Signature",signed.signature);
+  }
   const response = await fetch(url, {
-    headers: { accept: "application/activity+json, application/ld+json, application/json" },
+    headers,
     redirect: "error",
     signal: AbortSignal.timeout(10000)
   });
@@ -168,9 +178,9 @@ function keyFromActor(actor: RemoteActor, keyId: string) {
   if (!key || key.publicKeyPem!.length > 8192) throw new TypeError("The signing key is not owned by the claimed actor");
   return key;
 }
-async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
+async function resolveRemoteActor(actorValue: string, expectedKeyId?: string, signer?:RemoteFetchSigner): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
   const actorId = safeRemoteUrl(actorValue, "remote actor ID");
-  const actor = await fetchJson(actorId) as RemoteActor;
+  const actor = await fetchJson(actorId,65536,signer) as RemoteActor;
   if (!actor || actor.id !== actorId || actor.type !== "Person" && actor.type !== "Service" && actor.type !== "Application" && actor.type !== "Organization") {
     throw new TypeError("Invalid ActivityPub actor document");
   }
@@ -183,7 +193,7 @@ async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): P
   if (!key || !key.id || !key.publicKeyPem) throw new TypeError("Remote actor has no usable public key");
   return { actor, key, inbox: shared || inbox };
 }
-async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
+async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
   const input = value.trim();
   let handle = "";
   if (/^acct:/i.test(input) || /^@?[A-Za-z0-9_.-]{1,100}@[A-Za-z0-9.-]{1,253}$/.test(input)) {
@@ -196,7 +206,7 @@ async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; k
     const mastodonProfile = /^\/@([A-Za-z0-9_.-]{1,100})\/?$/.exec(profileUrl.pathname);
     if (mastodonProfile) handle = mastodonProfile[1] + "@" + profileUrl.hostname;
   }
-  if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"));
+  if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"),undefined,signer);
   const domain = handle.split("@")[1];
   const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + handle);
   const document = await fetchJson(webfingerUrl, 32768);
@@ -204,7 +214,7 @@ async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; k
   const self = links.find((link:any) => link?.rel === "self" && typeof link.href === "string" &&
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
   if (!self) throw new TypeError("Remote WebFinger did not publish an ActivityPub actor link");
-  return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"));
+  return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"),undefined,signer);
 }
 async function saveRemoteActor(env: FederationEnv, actor: RemoteActor, key: { id?: string; owner?: string; publicKeyPem?: string }, inbox: string) {
   const url = new URL(actor.id);
@@ -267,6 +277,46 @@ async function localAccount(env: FederationEnv, userId: string) {
     FROM federation_accounts f JOIN social_profiles p ON p.user_id=f.user_id
     JOIN users u ON u.id=f.user_id LEFT JOIN member_profile_controls c ON c.user_id=f.user_id
     WHERE f.user_id=?`).bind(userId).first<any>();
+}
+async function remoteFetchSignerForUser(env:FederationEnv,userId:string,services:FederationServices):Promise<RemoteFetchSigner|undefined>{
+  const account=await localAccount(env,userId);
+  if(!account?.enabled||Number(account.is_private)||!account.key_id||!account.private_key_encrypted)return undefined;
+  return {keyId:String(account.key_id),privateKeyPem:await services.decrypt(String(account.private_key_encrypted))};
+}
+async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,body:Uint8Array,services:FederationServices):Promise<RemoteFetchSigner|undefined>{
+  let activity:any;
+  try{activity=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(body));}catch{return undefined;}
+  const candidateActors:string[]=[];
+  const addActor=(value:unknown)=>{
+    if(typeof value!=="string")return;
+    const candidate=value.replace(/\/followers\/?$/,"" );
+    if(candidate.startsWith(origin(env)+"/ap/actors/"))candidateActors.push(candidate);
+  };
+  const actorInbox=/^\/ap\/actors\/([^/]+)\/inbox$/.exec(new URL(request.url).pathname);
+  if(actorInbox){try{addActor(actorUrl(env,decodeURIComponent(actorInbox[1])));}catch{}}
+  if(activity?.type==="Follow")addActor(activity.object);
+  for(const address of [...(Array.isArray(activity?.to)?activity.to:[]),...(Array.isArray(activity?.cc)?activity.cc:[]),...(Array.isArray(activity?.object?.to)?activity.object.to:[]),...(Array.isArray(activity?.object?.cc)?activity.object.cc:[])])addActor(address);
+  for(const candidate of [...new Set(candidateActors)]){
+    const row=await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=? AND enabled=1 LIMIT 1").bind(candidate).first<{user_id:string}>();
+    if(row){const signer=await remoteFetchSignerForUser(env,row.user_id,services);if(signer)return signer;}
+  }
+  const objectId=typeof activity?.object==="string"?activity.object:activity?.object?.id;
+  if(typeof objectId==="string"){
+    const owner=await env.DB.prepare("SELECT user_id FROM federation_local_objects WHERE object_id=? UNION SELECT user_id FROM federation_local_replies WHERE object_id=? LIMIT 1").bind(objectId,objectId).first<{user_id:string}>();
+    if(owner){const signer=await remoteFetchSignerForUser(env,owner.user_id,services);if(signer)return signer;}
+  }
+  // Shared-inbox deliveries often address Public plus a followers collection.
+  // Use a local actor who actually follows the sending remote actor, never an
+  // unrelated member identity, for Authorized Fetch on the actor document.
+  if(typeof activity?.actor==="string"){
+    const follower=await env.DB.prepare(`SELECT f.local_user_id AS user_id FROM federation_follows f
+      JOIN federation_accounts a ON a.user_id=f.local_user_id
+      LEFT JOIN member_profile_controls c ON c.user_id=f.local_user_id
+      WHERE f.remote_actor_url=? AND f.direction='outbound' AND f.status='accepted' AND a.enabled=1 AND COALESCE(c.is_private,0)=0 LIMIT 1`)
+      .bind(activity.actor).first<{user_id:string}>();
+    if(follower)return remoteFetchSignerForUser(env,follower.user_id,services);
+  }
+  return undefined;
 }
 async function enqueue(env: FederationEnv, userId: string, activity: any, inbox: string) {
   const safeInbox = safeRemoteUrl(inbox, "delivery inbox");
@@ -389,12 +439,13 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
   }
   return localAccount(env, userId);
 }
-async function resolveSignedActor(request: Request, body: Uint8Array) {
+async function resolveSignedActor(env:FederationEnv,request: Request, body: Uint8Array,services:FederationServices) {
   const header = request.headers.get("Signature") || request.headers.get("Authorization")?.replace(/^Signature\s+/i, "") || "";
   const parsed = parseSignatureHeader(header);
   const keyId = safeRemoteUrl(parsed.keyid, "signature key ID");
   const actorId = new URL(keyId).href.split("#")[0];
-  const resolved = await resolveRemoteActor(actorId, keyId);
+  const signer=await remoteFetchSignerForInbound(env,request,body,services);
+  const resolved = await resolveRemoteActor(actorId, keyId, signer);
   const verified = await verifyHttpSignature({ request, bodyBytes: body, publicKeyPem: resolved.key!.publicKeyPem! });
   if (!verified.valid || verified.actorId !== resolved.actor.id) throw new TypeError("Activity signature verification failed");
   return { actor: resolved.actor, key: resolved.key!, inbox: resolved.inbox };
@@ -437,7 +488,7 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   let bytes:Uint8Array;
   try{bytes=await readBoundedRequestBody(request,MAX_ACTIVITY_BYTES)}
   catch{return json({error:"Activity body exceeds its byte limit or has an invalid Content-Length"},413)}
-  const verified = await resolveSignedActor(request, bytes);
+  const verified = await resolveSignedActor(env,request,bytes,services);
   let activity: any;
   try { activity = JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
   try { validateInboundActivity(activity); } catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid activity" }, 400); }
@@ -645,7 +696,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
       return json({ error: "Use a Fediverse handle such as @username@server." }, 400);
     }
     try {
-      const resolved = await resolveActorInput(handle);
+      const viewer=await services.current();
+      const signer=viewer?await remoteFetchSignerForUser(env,viewer.id,services):undefined;
+      const resolved = await resolveActorInput(handle,signer);
       const actorUrl = safeRemoteUrl(resolved.actor.id, "resolved actor URL");
       const candidate = typeof resolved.actor.url === "string" ? resolved.actor.url : actorUrl;
       const profileUrl = safeRemoteUrl(candidate, "resolved profile URL");
@@ -824,7 +877,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const body = await request.json() as { actorUrl?: string };
     if (!body.actorUrl) return json({ error:"actorUrl is required" },400);
     if (request.method === "POST") {
-      const resolved = await resolveActorInput(body.actorUrl);
+      const signer=await remoteFetchSignerForUser(env,user.id,services);
+      const resolved = await resolveActorInput(body.actorUrl,signer);
       const resolvedActorId = resolved.actor.id;
       if (resolvedActorId === account.actor_url) return json({ error:"You cannot follow your own actor" },400);
       await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
@@ -921,7 +975,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (request.method === "POST") {
       const known = await env.DB.prepare("SELECT actor_url FROM federation_remote_actors WHERE actor_url=?").bind(actorId).first();
       if (!known) {
-        const resolved = await resolveRemoteActor(actorId);
+        const signer=account?.enabled?await remoteFetchSignerForUser(env,user.id,services):undefined;
+        const resolved = await resolveRemoteActor(actorId,undefined,signer);
         await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
       }
       const interactions = await env.DB.prepare("SELECT i.object_id,i.activity_json,a.inbox_url FROM federation_local_interactions i JOIN federation_objects o ON o.object_id=i.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE i.local_user_id=? AND o.actor_url=?").bind(user.id,actorId).all<any>();
