@@ -31,5 +31,5 @@ test("Blogger upload endpoint explains the official API limitation and does not 
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("test_blog_id:"));
  assert.ok(workflow.includes("Require both independent media probes to pass"));
- assert.ok(mediaDocs.includes("delayed media availability after draft cleanup"));
+ assert.ok(mediaDocs.includes("waits 60 seconds after deletion"));
 });
