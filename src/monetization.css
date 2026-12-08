@@ -83,3 +83,12 @@
 .creator-analytics-bars span{width:100%;max-width:16px;min-height:3px;border-radius:4px 4px 1px 1px;background:var(--tg-accent)}
 .creator-analytics-bars small{font-size:7px;color:var(--tg-muted);writing-mode:vertical-rl;transform:rotate(180deg)}
 @media(max-width:680px){.creator-analytics-details{grid-template-columns:1fr}.creator-analytics-bars{gap:2px}}
+
+/* Creator transaction ledger discovery and export controls. */
+.monetization-ledger-tools{display:grid;grid-template-columns:minmax(180px,1.5fr) minmax(130px,.8fr) minmax(130px,.8fr) auto;align-items:end;gap:9px;margin:14px 0;padding:13px;border:1px solid var(--tg-line,#e3e8f1);border-radius:13px;background:var(--tg-surface-2,#f7f9fd)}
+.monetization-ledger-tools label{display:grid;gap:6px;color:var(--tg-muted,#758198);font-size:10px;font-weight:850}
+.monetization-ledger-tools input,.monetization-ledger-tools select{width:100%;min-height:39px;padding:0 10px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font:inherit;font-size:11px}
+.monetization-ledger-tools>button{min-height:39px;padding:0 12px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font-size:10px;font-weight:900}
+.monetization-ledger-tools>button:disabled{opacity:.45;cursor:not-allowed}
+.monetization-ledger-tools>small{grid-column:1/-1;color:var(--tg-muted,#758198);font-size:10px}
+@media(max-width:680px){.monetization-ledger-tools{grid-template-columns:1fr 1fr}.monetization-ledger-tools label:first-child{grid-column:1/-1}.monetization-ledger-tools>button{grid-column:1/-1}}

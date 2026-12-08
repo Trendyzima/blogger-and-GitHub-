@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const component=readFileSync("src/monetization.tsx","utf8");
+const css=readFileSync("src/monetization.css","utf8");
+for(const token of ["transactionQuery","transactionStatus","transactionSort","visibleTransactions","Search creator transactions","Filter creator transactions by status","Sort creator transactions","Highest amount","Newest first","Oldest first","transactionStatuses","testagram-creator-transactions.csv","Platform fee KES","Creator net KES","Export CSV","recent records"]) assert.ok(component.includes(token),token);
+assert.match(component,/tx\.supporter_name,tx\.offer_title\|\|"",tx\.id/);
+assert.match(component,/URL\.createObjectURL\(new Blob\(\[csv\]/);
+assert.match(css,/monetization-ledger-tools/);
+assert.match(css,/@media\(max-width:680px\)/);
+console.log("Creator transaction search, status filters, sorting and CSV ledger export checks passed.");

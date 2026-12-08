@@ -83,6 +83,8 @@ jobs:
           python3 -m unittest tests.creator_monetization_test -v
       - name: Test creator-exclusive-content publishing and access
         run: npm run test:creator-exclusive-content
+      - name: Test creator transaction ledger discovery and export
+        run: npm run test:creator-ledger-studio
       - name: Test modern responsive touch UI and design system
         run: npm run test:ui
       - name: Test lazy-loaded feature routes and Home discovery boundary
