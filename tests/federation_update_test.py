@@ -1,0 +1,37 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FederationUpdateInteropTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runtime = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        cls.ui = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
+        cls.protocol = (ROOT.parent / "federation" / "src" / "index.js").read_text(encoding="utf-8")
+
+    def test_inbound_update_is_restricted_to_signing_actors_own_note(self):
+        self.assertIn('activity.type === "Update" && activity.object?.type === "Note"', self.runtime)
+        self.assertIn('WHERE object_id=? AND actor_url=? AND deleted=0', self.runtime)
+        self.assertIn('note.attributedTo', self.protocol)
+
+    def test_visibility_downgrade_removes_public_note_material(self):
+        self.assertIn("if (!isPublicAddressed(note))", self.runtime)
+        self.assertIn("visibility='followers',content_html='',content_text='',attachments_json='[]'", self.runtime)
+
+    def test_public_note_update_refreshes_content_and_attachments(self):
+        self.assertIn("content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=?,visibility='public',attachments_json=?,deleted=0", self.runtime)
+
+    def test_outbound_edit_preserves_object_id_and_sends_update(self):
+        self.assertIn('note.id = existing.object_id', self.runtime)
+        self.assertIn('type:"Update", actor:account.actor_url', self.runtime)
+        self.assertIn('await deliverToFollowers(env,user.id,activity)', self.runtime)
+
+    def test_member_can_resync_edited_blogger_post(self):
+        self.assertIn("Sync latest edits", self.ui)
+        self.assertIn("syncPost(p.post_key)", self.ui)
+
+
+if __name__ == "__main__":
+    unittest.main()
