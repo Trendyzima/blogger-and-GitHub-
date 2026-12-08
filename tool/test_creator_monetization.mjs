@@ -64,8 +64,8 @@ assert.match(css,/@media\(max-width:420px\)/);
 console.log('PASS: creator offers, explicit payment activation gate, reconciled transaction ledger, truthful payout state and responsive Creator Studio wiring');
 
 assert.match(schema, /creator_exclusive_content/);
-assert.match(schema,/title TEXT NOT NULL CHECK\\(length\\(title\\) BETWEEN 3 AND 120\\)/);
-assert.match(schema,/body TEXT NOT NULL CHECK\\(length\\(body\\) BETWEEN 1 AND 30000\\)/);
+assert.ok(schema.includes("title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 120)"));
+assert.ok(schema.includes("body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 30000)"));
 assert.ok(schema.includes("trg_creator_exclusive_offer_owner_insert"));
 assert.ok(schema.includes("trg_creator_exclusive_offer_owner_update"));
 assert.ok(worker.includes('if(p==="/api/creator/exclusive-content"&&r.method==="GET")'));
