@@ -54,7 +54,7 @@ class CommunityEventsTests(unittest.TestCase):
         self.assertIn("INSERT INTO community_event_rsvps(event_id,user_id,status) SELECT", WORKER)
         self.assertIn("user_id<>?", WORKER)
         self.assertIn("This event has reached its RSVP capacity", WORKER)
-        self.assertIn("status=\"interested\"", WORKER)
+        self.assertIn("?='interested'", WORKER)
 
     def test_event_cancellation_is_limited_to_host_or_moderator_and_audited(self):
         self.assertIn('event.creator_id===me.id||await hasCommunityPermission(e,event.community_id,me.id,"moderate_content")', WORKER)
