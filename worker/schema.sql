@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS user_blocks(blocker_id TEXT NOT NULL REFERENCES users
 
 CREATE TABLE IF NOT EXISTS social_pages(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,slug TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT 'Community',avatar_url TEXT,cover_url TEXT,status TEXT NOT NULL DEFAULT 'active',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS page_members(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL DEFAULT 'editor',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
+CREATE INDEX IF NOT EXISTS idx_page_members_role ON page_members(page_id,role,created_at);
 CREATE TABLE IF NOT EXISTS page_follows(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
 CREATE INDEX IF NOT EXISTS idx_page_follows_page ON page_follows(page_id,created_at DESC);
 
@@ -251,6 +252,7 @@ CREATE INDEX IF NOT EXISTS idx_publish_requests_status ON publish_requests(statu
 -- Public posts published by Page owners and editors.
 CREATE TABLE IF NOT EXISTS page_posts(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_page_posts_feed ON page_posts(page_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_page_posts_analytics ON page_posts(page_id,status,created_at DESC);
 
 
 -- Moderator decisions and audit notes for user-submitted abuse reports.
