@@ -41,6 +41,7 @@ class CommunityEventsTests(unittest.TestCase):
         self.assertIn('if(!member)return json({error:"Join this community before hosting an event"},403)', WORKER)
         self.assertIn('if(!member)return json({error:"Join this community before responding to an event"},403)', WORKER)
         self.assertIn("community_bans WHERE community_id=? AND user_id=?", WORKER)
+        self.assertIn('if(!member)return json({error:"Join this community to view event attendees"},403)', WORKER)
 
     def test_event_creation_validates_dates_capacity_urls_and_rate_limits(self):
         self.assertIn('write:community-event', WORKER)
@@ -55,13 +56,15 @@ class CommunityEventsTests(unittest.TestCase):
         self.assertIn("user_id<>?", WORKER)
         self.assertIn("This event has reached its RSVP capacity", WORKER)
         self.assertIn("?='interested'", WORKER)
+        self.assertIn("write:community-event-rsvp", WORKER)
+        self.assertIn("RSVPs are closed because this event has already started", WORKER)
 
     def test_event_cancellation_is_limited_to_host_or_moderator_and_audited(self):
         self.assertIn('event.creator_id===me.id||await hasCommunityPermission(e,event.community_id,me.id,"moderate_content")', WORKER)
         self.assertIn("'event_cancelled'", WORKER)
 
     def test_frontend_supports_hosting_rsvps_online_links_and_past_events(self):
-        for token in ("Host an event", "Publish event", "I'm going", "Interested", "Join online", "Past events", "/api/communities/events/rsvp", "/api/communities/events/manage"):
+        for token in ("Host an event", "Publish event", "I'm going", "Interested", "Join online", "Past events", "/api/communities/events/rsvp", "/api/communities/events/manage", "See who’s going", "/api/communities/events/attendees"):
             self.assertIn(token, COMPONENT)
 
 
