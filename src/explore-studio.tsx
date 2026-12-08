@@ -24,7 +24,6 @@ type Props = {
   questions: DiscoveryQuestion[];
   pages: DiscoveryPage[];
   onOpenPost: (post: DiscoveryPost) => void;
-  onOpenTopic: (topic: string) => void;
   onNavigate: (page: string) => void;
 };
 
@@ -34,7 +33,7 @@ const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export function ExploreStudio({
-  posts, labels, communities, questions, pages, onOpenPost, onOpenTopic, onNavigate,
+  posts, labels, communities, questions, pages, onOpenPost, onNavigate,
 }: Props) {
   const [mode, setMode] = React.useState<Mode>("for-you");
   const [query, setQuery] = React.useState("");
@@ -115,6 +114,10 @@ export function ExploreStudio({
           <section><header><div><span className="eyebrow">OPEN QUESTIONS</span><h3>Knowledge worth sharing</h3></div><button type="button" onClick={() => onNavigate("questions")}>All questions →</button></header>
             {questions.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("questions")}><b>{item.title}</b><small>{Number(item.answers || 0).toLocaleString()} answers · {Number(item.upvotes || 0).toLocaleString()} helpful votes</small></button>)}
             {!questions.length && <p className="explore-studio-empty">Questions from the community will appear here.</p>}
+          </section>
+          <section><header><div><span className="eyebrow">PUBLICATIONS</span><h3>Independent voices</h3></div><button type="button" onClick={() => onNavigate("pages")}>All Pages →</button></header>
+            {pages.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("pages")}><b>{item.name}</b><small>{item.category || "Public Page"} · {Number(item.followers || 0).toLocaleString()} followers</small></button>)}
+            {!pages.length && <p className="explore-studio-empty">Publications will appear here as Pages become active.</p>}
           </section>
         </div>
       ) : (
