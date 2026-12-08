@@ -75,6 +75,8 @@ assert.match(main, /Explore communities/);
 assert.match(main, /Conversations worth answering/);
 assert.match(main, /Pages to follow/);
 assert.match(main, /preload="none"/);
+assert.match(members, /visibleMemberCount/);
+assert.match(members, /Load more members/);
 assert.match(members, /visiblePostCount/);
 assert.match(members, /Load more posts/);
 assert.match(members, /visibleConnectionCount/);
