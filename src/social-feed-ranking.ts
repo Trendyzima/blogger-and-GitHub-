@@ -12,6 +12,8 @@ export type SocialFeedRankable = {
   reposts?: number;
   replies?: number;
   mediaType?: "image" | "video" | "text";
+  /** Canonical source URL, used to collapse the same object arriving through multiple paths. */
+  canonicalUrl?: string;
 };
 
 export type SocialFeedRankingOptions = {
@@ -31,10 +33,48 @@ export type SocialFeedRankingOptions = {
   maxPerAuthor?: number;
   maxPerTopic?: number;
   maxPerSource?: number;
+  deduplicateNearDuplicates?: boolean;
+  nearDuplicateThreshold?: number;
 };
 
 const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase();
 const normalizeTopic = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+
+
+const duplicateStopWords = new Set(["a","an","and","are","as","at","be","by","for","from","in","is","it","of","on","or","the","to","was","were","with"]);
+function duplicateTokens(value: string): string[] {
+  return Array.from(new Set(normalizeTopic(value).split(" ").filter(token => token.length > 1 && !duplicateStopWords.has(token))));
+}
+function tokenSimilarity(left: string[], right: string[]): number {
+  if (!left.length || !right.length) return 0;
+  const rightSet = new Set(right);
+  const intersection = left.filter(token => rightSet.has(token)).length;
+  return intersection / (left.length + right.length - intersection);
+}
+function normalizedCanonicalUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return "";
+    url.hash = "";
+    for (const key of Array.from(url.searchParams.keys())) if (/^(utm_|fbclid$|gclid$|ref$)/i.test(key)) url.searchParams.delete(key);
+    return url.toString().replace(/\/$/, "");
+  } catch { return ""; }
+}
+function isNearDuplicate(candidate: { item: SocialFeedRankable; author: string; labels: string[]; tokens: string[] }, previous: { item: SocialFeedRankable; author: string; labels: string[]; tokens: string[] }, threshold: number): boolean {
+  const candidateUrl = normalizedCanonicalUrl(candidate.item.canonicalUrl || "");
+  const previousUrl = normalizedCanonicalUrl(previous.item.canonicalUrl || "");
+  if (candidateUrl && previousUrl && candidateUrl === previousUrl) return true;
+  const a = candidate.tokens, b = previous.tokens;
+  if (a.length < 4 || b.length < 4) return false;
+  const similarity = tokenSimilarity(a, b);
+  if (similarity < threshold) return false;
+  const sameAuthor = !!candidate.author && candidate.author === previous.author;
+  const sameSource = (candidate.item.sourceKey || "default") === (previous.item.sourceKey || "default");
+  const leftLabels = new Set(candidate.labels), rightLabels = new Set(previous.labels);
+  const sharedLabels = Array.from(leftLabels).filter(label => rightLabels.has(label)).length;
+  const labelOverlap = leftLabels.size && rightLabels.size ? sharedLabels / Math.max(leftLabels.size, rightLabels.size) : 0;
+  return sameAuthor || (!sameSource && similarity >= Math.max(0.94, threshold) && labelOverlap >= 0.5);
+}
 
 /**
  * Transparent, bounded ranking for the signed-in For You timeline.
@@ -99,12 +139,22 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
 
   // Greedy diversity pass: relevance remains primary, while creator/topic caps
   // stop one prolific account or repeated subject from filling the whole page.
+  const threshold = Math.max(0.75, Math.min(1, options.nearDuplicateThreshold ?? 0.88));
+  const deduplicated: typeof scored = [];
+  for (const entry of scored) {
+    const candidate = { item: entry.item, author: entry.author, labels: entry.labels, tokens: duplicateTokens(entry.item.title || "") };
+    const duplicate = options.deduplicateNearDuplicates === false ? false : deduplicated.some(previous =>
+      isNearDuplicate(candidate, { item: previous.item, author: previous.author, labels: previous.labels, tokens: duplicateTokens(previous.item.title || "") }, threshold)
+    );
+    if (!duplicate) deduplicated.push(entry);
+  }
+
   const authorCounts = new Map<string, number>();
   const topicCounts = new Map<string, number>();
   const sourceCounts = new Map<string, number>();
-  const deferred: typeof scored = [];
-  const selected: typeof scored = [];
-  for (const entry of scored) {
+  const deferred: typeof deduplicated = [];
+  const selected: typeof deduplicated = [];
+  for (const entry of deduplicated) {
     const authorCount = entry.author ? authorCounts.get(entry.author) || 0 : 0;
     const topicCount = entry.labels.length ? Math.max(...entry.labels.map((label) => topicCounts.get(label) || 0)) : 0;
     const sourceCount = sourceCounts.get(entry.sourceKey) || 0;
