@@ -129,3 +129,24 @@
     background: rgba(17,26,43,.96) !important;
   }
 }
+
+/* Additional legacy white surfaces found during mobile dark-theme audit. */
+.app-shell[data-theme="dark"] :is(
+  .social-discovery-rail,.searchbox,.search-field-wrap,
+  .market-tabs,.monetization-guidance,.monetization-payment-state,
+  .market-payment-note,.compose-video-publish-source,
+  .compose-video-library-item,.post-more-menu>div,
+  .profile-cover-picker,.status-panel,.member-connection-list,
+  .profile-links-list,.community-contributor-row,.community-member-row,
+  .community-report-row,.rail-menu,.rail-promo
+) {
+  background-color: var(--tg-surface) !important;
+  border-color: var(--tg-line) !important;
+  color: var(--tg-text) !important;
+}
+.app-shell[data-theme="dark"] .search-field-wrap {
+  background: var(--tg-surface-2) !important;
+}
+@media (max-width:720px) {
+  body:has(.app-shell[data-theme="dark"]) { background: #0e1728 !important; }
+}
