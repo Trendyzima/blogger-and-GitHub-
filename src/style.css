@@ -2489,3 +2489,125 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .search-media-item{position:relative;overflow:hidden;border:1px solid #e5eaf3;border-radius:14px;background:#fff;text-align:left}
 .app-shell .search-media-item video{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#101828}
 .app-shell .search-media-kind{position:absolute;top:9px;left:9px;padding:5px 8px;border-radius:8px;background:rgba(13,20,38,.78);color:#fff;font-size:9px;font-weight:900;letter-spacing:.04em}
+
+
+/* 2026-12-08: complete dark-surface parity for discovery and feed chrome.
+   Keep one real search input on the unified Search page; header Search is navigation only. */
+.app-shell[data-theme="dark"]{
+  color-scheme:dark;
+  --page-surface:#0d1423;
+  --panel-surface:#151f32;
+  --panel-raised:#1b2940;
+  --panel-border:#2a3850;
+}
+.app-shell[data-theme="dark"] :is(.page-grid,.main-feed,.left-rail,.right-rail,.feed-toolbar,.feed-controls,.feed-tabs,.hashtag-directory,.search-deep-results){
+  background:transparent;
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] :is(.search-page-intro,.search-deep-results,.hashtag-directory,.x-discovery-directory){
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .search-field-wrap{
+  border:1px solid #405273!important;
+  background:#101a2b!important;
+  box-shadow:inset 0 1px 0 #ffffff08,0 8px 24px #0002;
+}
+.app-shell[data-theme="dark"] .search-field-wrap>span{color:#a9bcff}
+.app-shell[data-theme="dark"] .search-field-wrap input{
+  border:0!important;
+  outline:none;
+  background:transparent!important;
+  color:#f0f4ff!important;
+  caret-color:#a9bcff;
+}
+.app-shell[data-theme="dark"] .search-field-wrap input::placeholder{color:#9aa9c2!important}
+.app-shell[data-theme="dark"] .search-field-wrap button{
+  border:1px solid var(--tg-line);
+  background:var(--tg-surface-2);
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .search-quick-topics{
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .search-quick-topics button,
+.app-shell[data-theme="dark"] :is(.topic-chips button,.feed-tabs button,.feed-controls button,.hashtag-back){
+  border-color:var(--tg-line);
+  background:var(--tg-surface-2);
+  color:#c5d1e8;
+}
+.app-shell[data-theme="dark"] .search-quick-topics button:hover,
+.app-shell[data-theme="dark"] :is(.topic-chips button:hover,.feed-tabs button:hover,.feed-controls button:hover){
+  border-color:#526ba8;
+  background:#25375a;
+  color:#edf2ff;
+}
+.app-shell[data-theme="dark"] .search-summary{
+  border-color:var(--tg-line);
+  color:var(--tg-muted);
+}
+.app-shell[data-theme="dark"] .search-summary button{
+  border-color:var(--tg-line);
+  background:var(--tg-surface-2);
+  color:#c5d1e8;
+}
+.app-shell[data-theme="dark"] .search-result-groups>div{
+  border-color:var(--tg-line);
+  background:var(--tg-surface);
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .search-result-groups button{
+  border-color:var(--tg-line);
+  background:transparent;
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] :is(.feed-toolbar h2,.feed-section-heading h3,.hashtag-directory h2,.search-page-intro h3){
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] :is(.feed-toolbar p,.feed-section-heading p,.hashtag-directory p,.search-page-intro p,.search-summary span){
+  color:var(--tg-muted);
+}
+.app-shell[data-theme="dark"] :is(.topic-chips,.feed-tabs,.feed-controls,.hashtag-grid){
+  border-color:var(--tg-line);
+}
+.app-shell[data-theme="dark"] .hashtag-grid>button{
+  border-color:var(--tg-line);
+  background:var(--tg-surface);
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .hashtag-grid>button:hover{background:var(--tg-surface-2)}
+.app-shell[data-theme="dark"] .hashtag-grid small{color:var(--tg-muted)}
+.app-shell[data-theme="dark"] :is(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.empty-state,.question-card,.answer-card,.pages-discovery-card,.community-page-card){
+  background:var(--tg-surface);
+  border-color:var(--tg-line);
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .composer :is(button,a){
+  color:inherit;
+}
+.app-shell[data-theme="dark"] .post-actions button{
+  border-color:var(--tg-line);
+  background:var(--tg-surface-2);
+  color:#c5d1e8;
+}
+.app-shell[data-theme="dark"] .post-actions button:hover{background:#293958}
+.app-shell[data-theme="dark"] :is(.feed-controls,.feed-tabs){background:transparent}
+.app-shell[data-theme="dark"] :is(.topic-chips,.feed-tabs) button.selected,
+.app-shell[data-theme="dark"] .feed-tabs button.active{
+  border-color:#526ba8;
+  background:#25375a;
+  color:#d3ddff;
+}
+.app-shell[data-theme="dark"] :is(.composer-avatar,.post-avatar,.community-avatar){
+  border-color:var(--tg-line);
+  background:#263653;
+  color:#c5d1ff;
+}
+.app-shell[data-theme="dark"] :is(.search-page-intro,.search-deep-results,.hashtag-directory) a{color:#b9c9ff}
+.app-shell[data-theme="dark"] :is(.search-page-intro,.search-deep-results,.hashtag-directory) :focus-visible{
+  outline:2px solid #91a8ff;
+  outline-offset:3px;
+}
+@media(max-width:720px){
+  .app-shell[data-theme="dark"] .search-page-intro{background:linear-gradient(135deg,#14254a,#263d79 58%,#344c91);border:1px solid #344a75}
+  .app-shell[data-theme="dark"] .search-field-wrap{min-height:54px}
+}
