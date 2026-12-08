@@ -113,6 +113,15 @@ class SocialConversationSchemaTests(unittest.TestCase):
         self.assertIn("idx_social_comment_replies_parent_recursive", indexes)
         self.assertIn("idx_social_comment_replies_parent_reply", indexes)
         self.assertIn("idx_saved_posts_post", indexes)
+        tables = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertIn("feed_engagement_versions", tables)
+
+    def test_feed_engagement_versions_increment_for_cache_invalidation(self):
+        self.db.execute("INSERT INTO feed_engagement_versions(post_key,version) VALUES('post:one',1)")
+        self.db.execute("INSERT INTO feed_engagement_versions(post_key,version) VALUES('post:one',1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP")
+        version = self.db.execute("SELECT version FROM feed_engagement_versions WHERE post_key='post:one'").fetchone()[0]
+        self.assertEqual(version, 2)
+
         self.assertIn("social_comment_replies_parent_root_insert", triggers)
         self.assertIn("social_comment_replies_parent_root_update", triggers)
 
