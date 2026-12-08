@@ -37,8 +37,28 @@ const STOP_WORDS = new Set(
 );
 
 function normalize(value: string): string {
-  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  return value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+
+function postIdentity(post: TrendingSignalPost, timestamp: number): string {
+  if (post.url) {
+    try {
+      const url = new URL(post.url);
+      url.hash = "";
+      if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\\/+$/, "");
+      return "url:" + url.toString();
+    } catch {
+      return "url:" + post.url.trim();
+    }
+  }
+  if (post.id) return (post.source || "local") + ":id:" + post.id;
+  return [
+    post.source || "local",
+    normalize(post.authorKey || ""),
+    timestamp,
+    normalize(post.title || ""),
+  ].join(":");
 }
 
 function extractTopics(post: TrendingSignalPost): Map<string, string> {
@@ -48,13 +68,15 @@ function extractTopics(post: TrendingSignalPost): Map<string, string> {
     const key = normalize(display);
     if (key.length >= 2) topics.set(key, display);
   }
-  const words = normalize(post.title || "").split(" ").filter((word) =>
-    word.length >= 3 && !STOP_WORDS.has(word) && !/^\d+$/.test(word),
-  );
+  const words = normalize(post.title || "").split(" ");
+  const validWord = (word: string) =>
+    word.length >= 3 && !STOP_WORDS.has(word) && !/^\\d+$/.test(word);
   for (const word of words) {
-    if (!topics.has(word)) topics.set(word, word);
+    if (validWord(word) && !topics.has(word)) topics.set(word, word);
   }
+  // Only form phrases from adjacent original tokens; never bridge stop words.
   for (let i = 0; i < words.length - 1; i += 1) {
+    if (!validWord(words[i]) || !validWord(words[i + 1])) continue;
     const phrase = words[i] + " " + words[i + 1];
     if (!topics.has(phrase)) topics.set(phrase, phrase);
   }
@@ -86,7 +108,7 @@ export function rankTrendingVelocity(
   for (const post of posts) {
     const timestamp = Date.parse(post.published || "");
     if (!Number.isFinite(timestamp) || timestamp > now || timestamp < now - (baselineDays * 86_400_000 + windowMs * 2)) continue;
-    const postKey = post.id || post.url || [post.source || "local", normalize(post.authorKey || ""), timestamp, normalize(post.title || "")].join(":");
+    const postKey = postIdentity(post, timestamp);
     if (seenPosts.has(postKey)) continue;
     seenPosts.add(postKey);
     const age = now - timestamp;
