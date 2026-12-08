@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "05a8ab4d4c134ad677dadfa8b775aad19b4686c1";
+const federationCommit = "6c2645a424803cf91748110ebea6bdabe643b56c";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -48,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: d479341191dbf90665fdfebad352073ac569ade2"));
-  assert.equal(contract.contract_version, 11);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5df6a2a869fa3668d8f1cd73a68835c78cb78bbf"));
+  assert.equal(contract.contract_version, 12);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
@@ -205,7 +205,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 11);
+  assert.equal(contract.contract_version, 12);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));

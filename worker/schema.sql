@@ -64,6 +64,19 @@ CREATE TABLE IF NOT EXISTS user_blocks(blocker_id TEXT NOT NULL REFERENCES users
 
 CREATE TABLE IF NOT EXISTS social_pages(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,slug TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT 'Community',avatar_url TEXT,cover_url TEXT,status TEXT NOT NULL DEFAULT 'active',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS page_members(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL DEFAULT 'editor',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
+CREATE INDEX IF NOT EXISTS idx_page_members_role ON page_members(page_id,role,created_at);
+CREATE TABLE IF NOT EXISTS page_team_audit(
+ id TEXT PRIMARY KEY,
+ page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,
+ actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ target_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+ action TEXT NOT NULL CHECK(action IN ('member_added','role_changed','member_removed')),
+ previous_role TEXT,
+ next_role TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
 CREATE TABLE IF NOT EXISTS page_follows(page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(page_id,user_id));
 CREATE INDEX IF NOT EXISTS idx_page_follows_page ON page_follows(page_id,created_at DESC);
 
@@ -251,6 +264,7 @@ CREATE INDEX IF NOT EXISTS idx_publish_requests_status ON publish_requests(statu
 -- Public posts published by Page owners and editors.
 CREATE TABLE IF NOT EXISTS page_posts(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES social_pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_page_posts_feed ON page_posts(page_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_page_posts_analytics ON page_posts(page_id,status,created_at DESC);
 
 
 -- Moderator decisions and audit notes for user-submitted abuse reports.
@@ -1090,3 +1104,27 @@ CREATE TABLE IF NOT EXISTS creator_memberships(
 CREATE INDEX IF NOT EXISTS idx_creator_memberships_member ON creator_memberships(member_id,status,ends_at);
 CREATE INDEX IF NOT EXISTS idx_creator_memberships_creator ON creator_memberships(creator_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_creator_memberships_offer ON creator_memberships(offer_id,member_id,status);
+
+CREATE TABLE IF NOT EXISTS creator_exclusive_content(
+ id TEXT PRIMARY KEY,
+ creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ offer_id TEXT NOT NULL REFERENCES creator_offers(id) ON DELETE RESTRICT,
+ title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 120),
+ preview TEXT NOT NULL DEFAULT '' CHECK(length(preview)<=500),
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 30000),
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published','archived')),
+ published_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_creator_exclusive_content_creator ON creator_exclusive_content(creator_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_creator_exclusive_content_offer ON creator_exclusive_content(offer_id,status,published_at DESC);
+CREATE TRIGGER IF NOT EXISTS trg_creator_exclusive_offer_owner_insert
+BEFORE INSERT ON creator_exclusive_content
+WHEN NOT EXISTS(SELECT 1 FROM creator_offers o WHERE o.id=NEW.offer_id AND o.creator_id=NEW.creator_id)
+BEGIN SELECT RAISE(ABORT,'exclusive content offer must belong to its creator'); END;
+CREATE TRIGGER IF NOT EXISTS trg_creator_exclusive_offer_owner_update
+BEFORE UPDATE OF creator_id,offer_id ON creator_exclusive_content
+WHEN NOT EXISTS(SELECT 1 FROM creator_offers o WHERE o.id=NEW.offer_id AND o.creator_id=NEW.creator_id)
+BEGIN SELECT RAISE(ABORT,'exclusive content offer must belong to its creator'); END;
+

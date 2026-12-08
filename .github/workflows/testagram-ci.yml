@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 05a8ab4d4c134ad677dadfa8b775aad19b4686c1
+          ref: 6c2645a424803cf91748110ebea6bdabe643b56c
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: d479341191dbf90665fdfebad352073ac569ade2
+          ref: 5df6a2a869fa3668d8f1cd73a68835c78cb78bbf
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -71,8 +71,20 @@ jobs:
           node tool/test_social_home_priority.mjs
           node tool/test_creator_monetization.mjs
           python3 -m unittest tests.creator_monetization_test -v
+      - name: Test creator-exclusive-content publishing and access
+        run: npm run test:creator-exclusive-content
       - name: Test modern responsive touch UI and design system
         run: npm run test:ui
+      - name: Test premium custom discovery feed builder and live preview
+        run: npm run test:custom-feeds-ui
+      - name: Test Pages branding, profile identity and image URL validation
+        run: npm run test:pages-branding
+      - name: Test Page Studio team permissions and analytics
+        run: npm run test:page-studio
+      - name: Test unified theme and cross-feature dark surfaces
+        run: npm run test:theme-ui
+      - name: Test profile editing, trends, hashtags, mentions and suggested people
+        run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
         run: node --test tool/test_composer_media_studio.mjs
       - name: Test vertical autoplay video feed and safe Blogger ingestion gate
@@ -149,6 +161,8 @@ jobs:
               "creator_journals",
               "creator_journal_lines",
               "creator_memberships",
+              "creator_exclusive_content",
+              "page_team_audit",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)

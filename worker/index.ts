@@ -740,6 +740,40 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const memberships=(rows.results||[]).map((row:any)=>({...row,accessActive:row.status==="active"&&(!row.ends_at||Date.parse(row.ends_at.replace(" ","T")+"Z")>Date.now())}));
   return json({memberships});
  }
+ if(p==="/api/creator/exclusive-content"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const contentId=(u.searchParams.get("contentId")||"").trim();
+  if(contentId){
+   const item=await e.DB.prepare("SELECT c.id,c.creator_id,c.offer_id,c.title,c.preview,c.body,c.status,c.published_at,c.created_at,u.display_name AS creator_name,p.username AS creator_username,o.title AS offer_title FROM creator_exclusive_content c JOIN users u ON u.id=c.creator_id LEFT JOIN social_profiles p ON p.user_id=c.creator_id JOIN creator_offers o ON o.id=c.offer_id WHERE c.id=? AND (c.creator_id=? OR (c.status='published' AND EXISTS(SELECT 1 FROM creator_memberships m WHERE m.member_id=? AND m.creator_id=c.creator_id AND m.offer_id=c.offer_id AND m.status='active' AND m.starts_at<=CURRENT_TIMESTAMP AND (m.ends_at IS NULL OR m.ends_at>CURRENT_TIMESTAMP))))").bind(contentId,me.id,me.id).first<any>();
+   return item?json({content:item}):json({error:"Exclusive content not found or access has expired"},404);
+  }
+  const mine=u.searchParams.get("mine")==="1";
+  const rows=mine
+   ?await e.DB.prepare("SELECT c.id,c.creator_id,c.offer_id,c.title,c.preview,c.status,c.published_at,c.created_at,o.title AS offer_title FROM creator_exclusive_content c JOIN creator_offers o ON o.id=c.offer_id WHERE c.creator_id=? ORDER BY c.updated_at DESC LIMIT 50").bind(me.id).all()
+   :await e.DB.prepare("SELECT c.id,c.creator_id,c.offer_id,c.title,c.preview,c.published_at,c.created_at,u.display_name AS creator_name,p.username AS creator_username,o.title AS offer_title FROM creator_exclusive_content c JOIN creator_offers o ON o.id=c.offer_id JOIN users u ON u.id=c.creator_id LEFT JOIN social_profiles p ON p.user_id=c.creator_id WHERE c.status='published' AND (c.creator_id=? OR EXISTS(SELECT 1 FROM creator_memberships m WHERE m.member_id=? AND m.creator_id=c.creator_id AND m.offer_id=c.offer_id AND m.status='active' AND m.starts_at<=CURRENT_TIMESTAMP AND (m.ends_at IS NULL OR m.ends_at>CURRENT_TIMESTAMP))) ORDER BY c.published_at DESC LIMIT 50").bind(me.id,me.id).all();
+  return json({content:rows.results||[]});
+ }
+ if(p==="/api/creator/exclusive-content"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {id?:string;offerId?:string;title?:string;preview?:string;body?:string;status?:string};
+  const title=(b.title||"").trim(),preview=(b.preview||"").trim(),body=(b.body||"").trim(),status=b.status||"draft";
+  if(title.length<3||title.length>120)return json({error:"Title must be 3–120 characters"},400);
+  if(preview.length>500)return json({error:"Preview must be 500 characters or fewer"},400);
+  if(!body||body.length>30000)return json({error:"Exclusive content must contain 1–30,000 characters"},400);
+  if(!["draft","published","archived"].includes(status))return json({error:"Choose draft, published or archived"},400);
+  const offer=await e.DB.prepare("SELECT id,status FROM creator_offers WHERE id=? AND creator_id=?").bind(b.offerId||"",me.id).first<any>();
+  if(!offer)return json({error:"Choose one of your own creator offers"},404);
+  if(status==="published"&&offer.status!=="active")return json({error:"Activate this offer before publishing exclusive content"},409);
+  if(b.id){
+   const existing=await e.DB.prepare("SELECT id FROM creator_exclusive_content WHERE id=? AND creator_id=?").bind(b.id,me.id).first();
+   if(!existing)return json({error:"Exclusive content not found"},404);
+   await e.DB.prepare("UPDATE creator_exclusive_content SET offer_id=?,title=?,preview=?,body=?,status=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,CURRENT_TIMESTAMP) ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND creator_id=?").bind(offer.id,title,preview,body,status,status,b.id,me.id).run();
+   return json({updated:true,id:b.id});
+  }
+  const id="cec_"+rnd(16);
+  await e.DB.prepare("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,preview,body,status,published_at) VALUES(?,?,?,?,?,?,?,CASE WHEN ?='published' THEN CURRENT_TIMESTAMP ELSE NULL END)").bind(id,me.id,offer.id,title,preview,body,status,status).run();
+  return json({created:true,id},201);
+ }
  if(p==="/api/creator/checkout"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"write:creator-checkout",10,60,me.id))return json({error:"Too many creator payment attempts. Please wait before trying again."},429);
@@ -789,7 +823,63 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/blocks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {userId?:string};if(!b.userId||b.userId===me.id)return json({error:"Valid userId required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO user_blocks(blocker_id,blocked_id) VALUES(?,?)").bind(me.id,b.userId).run();else await e.DB.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?").bind(me.id,b.userId).run();return json({blocked:r.method==="POST"})}
  if(p==="/api/pages/follow"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT page_id FROM page_follows WHERE user_id=?").bind(me.id).all<{page_id:string}>();return json({following:(rows.results||[]).map(x=>x.page_id)})}
  if(p==="/api/pages"&&r.method==="GET"){const me=await current(r,e);const rows=await e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.slug,p.description,p.category,p.avatar_url,p.cover_url,p.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM page_follows f WHERE f.page_id=p.id) AS followers,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM page_members m WHERE m.page_id=p.id AND m.user_id=? AND m.role IN ('owner','admin','editor')) THEN 1 ELSE 0 END AS can_post FROM social_pages p JOIN users u ON u.id=p.owner_id WHERE p.status='active' ORDER BY followers DESC,p.created_at DESC LIMIT 100").bind(me?.id||null,me?.id||null).all();return json({pages:rows.results||[]})}
- if(p==="/api/pages"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {name?:string;description?:string;category?:string;avatarUrl?:string;coverUrl?:string};const name=(b.name||"").trim();if(name.length<2||name.length>80)return json({error:"Page name must be 2–80 characters"},400);const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+"-"+rnd(4).toLowerCase();const id=rnd(16);await e.DB.prepare("INSERT INTO social_pages(id,owner_id,name,slug,description,category,avatar_url,cover_url) VALUES(?,?,?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,500), (b.category||"Community").slice(0,40),b.avatarUrl||null,b.coverUrl||null).run();await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();return json({page:{id,name,slug,description:b.description||"",category:b.category||"Community",owner_id:me.id,owner_name:me.display_name,followers:0,can_post:1},created:true},201)}
+ if(p==="/api/pages"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {name?:string;description?:string;category?:string;avatarUrl?:string;coverUrl?:string};const name=(b.name||"").trim();if(name.length<2||name.length>80)return json({error:"Page name must be 2–80 characters"},400);const imageUrl=(value?:string)=>{if(!value)return null;try{const image=new URL(value);if(image.protocol!=="https:"||image.username||image.password||image.href.length>2048)return null;return image.href}catch{return null}};const avatarUrl=imageUrl(b.avatarUrl),coverUrl=imageUrl(b.coverUrl);if((b.avatarUrl&&!avatarUrl)||(b.coverUrl&&!coverUrl))return json({error:"Page branding images must use valid HTTPS URLs without credentials and stay under 2,048 characters."},400);const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+"-"+rnd(4).toLowerCase();const id=rnd(16);await e.DB.prepare("INSERT INTO social_pages(id,owner_id,name,slug,description,category,avatar_url,cover_url) VALUES(?,?,?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,500), (b.category||"Community").slice(0,40),avatarUrl,coverUrl).run();await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();return json({page:{id,name,slug,description:b.description||"",category:b.category||"Community",owner_id:me.id,owner_name:me.display_name,followers:0,can_post:1,avatar_url:avatarUrl,cover_url:coverUrl},created:true},201)}
+ if(p==="/api/pages/team"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const pageId=(u.searchParams.get("pageId")||"").trim();if(!pageId)return json({error:"pageId required"},400);
+  const page=await e.DB.prepare("SELECT id,owner_id FROM social_pages WHERE id=? AND status='active'").bind(pageId).first<any>();if(!page)return json({error:"Page not found"},404);
+  const membership=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(pageId,me.id).first<any>();
+  const actorRole=page.owner_id===me.id?"owner":membership?.role||"";
+  if(!["owner","admin"].includes(actorRole))return json({error:"Page owner or admin access required"},403);
+  const [rows,audit]=await Promise.all([
+   e.DB.prepare("SELECT m.user_id,m.role,m.created_at,u.display_name,p.username,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM page_members m JOIN users u ON u.id=m.user_id LEFT JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE m.page_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'editor' THEN 2 WHEN 'analyst' THEN 3 ELSE 4 END,m.created_at ASC").bind(pageId).all(),
+   e.DB.prepare("SELECT a.id,a.action,a.previous_role,a.next_role,a.created_at,actor.display_name AS actor_name,target.display_name AS target_name FROM page_team_audit a JOIN users actor ON actor.id=a.actor_id LEFT JOIN users target ON target.id=a.target_id WHERE a.page_id=? ORDER BY a.created_at DESC LIMIT 20").bind(pageId).all()
+  ]);
+  return json({team:rows.results||[],audit:audit.results||[],actorRole,canManage:true});
+ }
+ if(p==="/api/pages/team"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:page-team",20,60,me.id))return json({error:"Too many Page team changes. Please wait before trying again."},429);
+  const b=await r.json() as {pageId?:string;userId?:string;role?:string;action?:"set-role"|"remove"};
+  const pageId=(b.pageId||"").trim(),userId=(b.userId||"").trim(),action=b.action||"set-role";
+  if(!pageId||!userId||userId.length>128)return json({error:"Page and member are required"},400);
+  if(!["set-role","remove"].includes(action))return json({error:"Unsupported team action"},400);
+  const page=await e.DB.prepare("SELECT id,owner_id FROM social_pages WHERE id=? AND status='active'").bind(pageId).first<any>();if(!page)return json({error:"Page not found"},404);
+  const actorMembership=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(pageId,me.id).first<any>();
+  const actorRole=page.owner_id===me.id?"owner":actorMembership?.role||"";
+  if(!["owner","admin"].includes(actorRole))return json({error:"Page owner or admin access required"},403);
+  if(userId===page.owner_id)return json({error:"The Page owner cannot be changed or removed from the team"},409);
+  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first<any>();if(!target)return json({error:"Testagram member not found"},404);
+  const existing=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(pageId,userId).first<any>();
+  if(action==="remove"){
+   if(!existing)return json({error:"This member is not on the Page team"},404);
+   if(actorRole==="admin"&&!["editor","analyst"].includes(existing.role))return json({error:"Admins can only remove editors and analysts"},403);
+   await e.DB.prepare("DELETE FROM page_members WHERE page_id=? AND user_id=? AND user_id<>?").bind(pageId,userId,page.owner_id).run();
+   await e.DB.prepare("INSERT INTO page_team_audit(id,page_id,actor_id,target_id,action,previous_role,next_role) VALUES(?,?,?,?,?,?,NULL)").bind(rnd(16),pageId,me.id,userId,"member_removed",existing.role).run();
+   return json({removed:true,userId});
+  }
+  const role=(b.role||"").trim();
+  if(!["admin","editor","analyst"].includes(role))return json({error:"Choose admin, editor or analyst"},400);
+  if(actorRole==="admin"&&role==="admin")return json({error:"Only the Page owner can appoint or change admins"},403);
+  if(actorRole==="admin"&&existing&&!["editor","analyst"].includes(existing.role))return json({error:"Admins cannot change another admin's role"},403);
+  await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,?) ON CONFLICT(page_id,user_id) DO UPDATE SET role=excluded.role").bind(pageId,userId,role).run();
+  await e.DB.prepare("INSERT INTO page_team_audit(id,page_id,actor_id,target_id,action,previous_role,next_role) VALUES(?,?,?,?,?,?,?)").bind(rnd(16),pageId,me.id,userId,existing?"role_changed":"member_added",existing?.role||null,role).run();
+  return json({saved:true,userId,role});
+ }
+ if(p==="/api/pages/analytics"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const pageId=(u.searchParams.get("pageId")||"").trim();if(!pageId)return json({error:"pageId required"},400);
+  const page=await e.DB.prepare("SELECT id,owner_id,name FROM social_pages WHERE id=? AND status='active'").bind(pageId).first<any>();if(!page)return json({error:"Page not found"},404);
+  const membership=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(pageId,me.id).first<any>();
+  const actorRole=page.owner_id===me.id?"owner":membership?.role||"";
+  if(!["owner","admin","analyst"].includes(actorRole))return json({error:"Page analytics access required"},403);
+  const [totals,daily,dailyFollowers,recent]=await Promise.all([
+   e.DB.prepare("SELECT (SELECT COUNT(*) FROM page_follows WHERE page_id=?) AS followers,(SELECT COUNT(*) FROM page_follows WHERE page_id=? AND created_at>=datetime('now','-30 days')) AS new_followers_30d,(SELECT COUNT(*) FROM page_posts WHERE page_id=? AND status='visible') AS published_posts,(SELECT COUNT(*) FROM page_posts WHERE page_id=? AND status='visible' AND created_at>=datetime('now','-30 days')) AS published_posts_30d,(SELECT COUNT(*) FROM page_members WHERE page_id=?) AS team_members").bind(pageId,pageId,pageId,pageId,pageId).first<any>(),
+   e.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS posts FROM page_posts WHERE page_id=? AND status='visible' AND created_at>=datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").bind(pageId).all(),
+   e.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS followers FROM page_follows WHERE page_id=? AND created_at>=datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").bind(pageId).all(),e.DB.prepare("SELECT p.id,p.body,p.created_at,u.display_name FROM page_posts p JOIN users u ON u.id=p.user_id WHERE p.page_id=? AND p.status='visible' ORDER BY p.created_at DESC LIMIT 5").bind(pageId).all()
+  ]);
+  return json({page:{id:page.id,name:page.name},actorRole,totals:totals||{followers:0,new_followers_30d:0,published_posts:0,published_posts_30d:0,team_members:0},dailyPosts:daily.results||[],dailyFollowers:dailyFollowers.results||[],recentPosts:recent.results||[]});
+ }
  if(p==="/api/pages/posts"&&r.method==="GET"){const pageId=u.searchParams.get("pageId")||"";if(!pageId)return json({error:"pageId required"},400);const page=await e.DB.prepare("SELECT id FROM social_pages WHERE id=? AND status='active'").bind(pageId).first();if(!page)return json({error:"Page not found"},404);const rows=await e.DB.prepare("SELECT p.id,p.body,p.created_at,u.id AS user_id,u.display_name,u.avatar_url FROM page_posts p JOIN users u ON u.id=p.user_id WHERE p.page_id=? AND p.status='visible' ORDER BY p.created_at DESC LIMIT 100").bind(pageId).all();return json({posts:rows.results||[]})}
  if(p==="/api/pages/posts"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string;body?:string};const body=(b.body||"").trim();if(!b.pageId||!body||body.length>5000)return json({error:"Page and post (1–5,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This Page post is not allowed on Testagram’s general-audience platform"},400);const member=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first<{role:string}>();if(!member||!["owner","admin","editor"].includes(member.role))return json({error:"Only Page owners and editors can publish"},403);const id=rnd(16);await e.DB.prepare("INSERT INTO page_posts(id,page_id,user_id,body) VALUES(?,?,?,?)").bind(id,b.pageId,me.id,body).run();const followers=await e.DB.prepare("SELECT user_id FROM page_follows WHERE page_id=? AND user_id<>? LIMIT 500").bind(b.pageId,me.id).all<any>();for(const f of followers.results||[])await notifyUser(e,f.user_id,me.id,"page_post",id);await notifyMentions(e,me.id,body,id);return json({post:{id,body,created_at:new Date().toISOString(),user_id:me.id,display_name:me.display_name,avatar_url:me.avatar_url},created:true},201)}
  if(p==="/api/pages/follow"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string};if(!b.pageId)return json({error:"pageId required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first();await e.DB.prepare("INSERT OR IGNORE INTO page_follows(page_id,user_id) VALUES(?,?)").bind(b.pageId,me.id).run();if(!existed){const page=await e.DB.prepare("SELECT owner_id FROM social_pages WHERE id=?").bind(b.pageId).first<any>();if(page)await notifyUser(e,page.owner_id,me.id,"page_follow",b.pageId)}}else await e.DB.prepare("DELETE FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).run();return json({following:r.method==="POST"})}
