@@ -20,6 +20,7 @@ type Entry = {
   title: string;
   author: string;
   authorKey: string;
+  profileUrl: string;
   published: string;
   source: "Blogger" | "Fediverse";
   media: boolean;
@@ -70,6 +71,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       title: post.title || "Community post",
       author: post.author || "Testagram creator",
       authorKey: post.authorUrl || post.author || "",
+      profileUrl: post.authorUrl || "",
       published: post.published,
       source: "Blogger" as const,
       media: !!(post.image || post.video || post.images?.length),
@@ -79,6 +81,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       title: post.title || "Fediverse post",
       author: post.author || post.handle || "Fediverse creator",
       authorKey: post.actorUrl || post.handle || "",
+      profileUrl: post.actorUrl || "",
       published: post.published,
       source: "Fediverse" as const,
       media: false,
@@ -86,28 +89,35 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
   ].filter(entry => entry.key), [posts, federatedPosts]);
 
   const topics = React.useMemo<Topic[]>(() => {
-    if (period === "24h") {
-      const byName = new Map<string, Topic>();
-      for (const item of trends) {
-        const key = normalize(item.tag);
-        if (!key) continue;
-        const authors = new Set(entries.filter(entry => Date.now() - timestamp(entry.published) <= 86_400_000 && timestamp(entry.published) > 0 && (
-          posts.some(post => (post.url || post.id) === entry.key && (post.labels || []).some(label => normalize(label.replace(/^#/, "")) === key)) ||
-          federatedPosts.some(post => post.url === entry.key && (post.labels || []).some(label => normalize(label.replace(/^#/, "")) === key))
-        )).map(entry => entry.authorKey).filter(Boolean)).size;
-        byName.set(key, { name: item.tag, count: item.count, rising: !!item.rising, emerging: !!item.emerging, velocity: Number(item.velocityPerHour || 0), authors, score: item.count });
-      }
-      return Array.from(byName.values());
-    }
     const signals = [
       ...posts.map(post => ({ id: post.id, url: post.url, title: post.title || "", labels: post.labels || [], published: post.published, authorKey: post.authorUrl || post.author, source: "blogger" })),
       ...federatedPosts.map(post => ({ id: post.url, url: post.url, title: post.title || "", labels: post.labels || [], published: post.published, authorKey: post.actorUrl || post.handle, source: "federation" })),
     ];
-    return rankTrendingVelocity(signals, { windowHours: 168, baselineDays: 14, minimumPosts: 2, minimumAuthors: 1, limit: 40 }).map(item => ({
+    const computed = rankTrendingVelocity(signals, {
+      windowHours: period === "24h" ? 24 : 168,
+      baselineDays: period === "24h" ? 7 : 14,
+      minimumPosts: 2,
+      minimumAuthors: 1,
+      limit: 40,
+    });
+    if (period === "7d") return computed.map(item => ({
       name: item.display, count: item.currentPosts, rising: item.rising, emerging: item.emerging,
       velocity: item.velocityPerHour, authors: item.uniqueAuthors, score: item.score,
     }));
-  }, [period, trends, entries, posts, federatedPosts]);
+    const computedByName = new Map(computed.map(item => [normalize(item.display), item]));
+    return trends.map(item => {
+      const measured = computedByName.get(normalize(item.tag));
+      return {
+        name: item.tag,
+        count: item.count,
+        rising: !!item.rising,
+        emerging: !!item.emerging,
+        velocity: Number(item.velocityPerHour ?? measured?.velocityPerHour ?? 0),
+        authors: measured?.uniqueAuthors ?? 0,
+        score: measured?.score ?? item.count,
+      };
+    });
+  }, [period, trends, posts, federatedPosts]);
 
   const people = React.useMemo<Person[]>(() => {
     const cutoff = Date.now() - (period === "24h" ? 86_400_000 : 7 * 86_400_000);
@@ -118,7 +128,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       if (!publishedAt || publishedAt < cutoff || publishedAt > Date.now() || seen.has(entry.key)) continue;
       seen.add(entry.key);
       const key = entry.authorKey || entry.author;
-      const current = byAuthor.get(key) || { key, name: entry.author, url: entry.authorKey, source: entry.source, posts: 0, latest: entry.published, media: 0 };
+      const current = byAuthor.get(key) || { key, name: entry.author, url: entry.profileUrl, source: entry.source, posts: 0, latest: entry.published, media: 0 };
       current.posts += 1;
       current.media += Number(entry.media);
       if (publishedAt > timestamp(current.latest)) current.latest = entry.published;
