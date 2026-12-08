@@ -8,3 +8,5 @@
 .federation-key-rotation>div{display:grid;gap:.35rem;min-width:0}
 .federation-key-rotation small{opacity:.75;line-height:1.45}
 @media(max-width:560px){.federation-key-rotation{align-items:stretch;flex-direction:column}}
+
+.federation-attachments{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.federation-attachment{max-width:100%}.federation-attachment img{display:block;max-width:min(100%,420px);max-height:420px;object-fit:contain;border-radius:12px;background:var(--surface-muted,#eee)}.federation-attachments>small{flex-basis:100%;color:var(--muted,#777)}
