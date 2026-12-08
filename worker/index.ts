@@ -1912,7 +1912,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  // Testagram Marketplace: public catalog; seller-owned listings; persistent cart; buyer/seller order lifecycle.
  if(p==="/api/market/wishlist"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const rows=await e.DB.prepare("SELECT p.id,p.seller_id,p.title,p.description,p.category,p.price_kes,p.stock,p.image_url,p.status,u.display_name AS seller_name,(SELECT ROUND(AVG(rv.rating),1) FROM market_product_reviews rv WHERE rv.product_id=p.id AND rv.status='visible') AS average_rating,(SELECT COUNT(*) FROM market_product_reviews rv WHERE rv.product_id=p.id AND rv.status='visible') AS review_count FROM market_saved_products s JOIN market_products p ON p.id=s.product_id JOIN users u ON u.id=p.seller_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 200").bind(me.id).all();
+  const rows=await e.DB.prepare("SELECT p.id,p.seller_id,p.title,p.description,p.category,p.price_kes,p.stock,p.image_url,p.status,u.display_name AS seller_name,(SELECT ROUND(AVG(rv.rating),1) FROM market_product_reviews rv WHERE rv.product_id=p.id AND rv.status='visible') AS average_rating,(SELECT COUNT(*) FROM market_product_reviews rv WHERE rv.product_id=p.id AND rv.status='visible') AS review_count FROM market_saved_products s JOIN market_products p ON p.id=s.product_id JOIN users u ON u.id=p.seller_id WHERE s.user_id=? AND p.status<>'removed' ORDER BY s.created_at DESC LIMIT 200").bind(me.id).all();
   return json({products:rows.results||[]});
  }
  if(p==="/api/market/wishlist"&&(r.method==="POST"||r.method==="DELETE")){
