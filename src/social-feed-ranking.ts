@@ -83,7 +83,16 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
     return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
-  }).filter((entry) => !entry.excluded).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
+  }).filter((entry) => !entry.excluded);
+  const freshInventory = scored.filter((entry) => !recentlySeen.has(entry.item.id)).length;
+  const prioritizeFresh = freshInventory >= Math.min(8, scored.length);
+  scored.sort((a, b) => {
+    if (prioritizeFresh) {
+      const exposureOrder = Number(recentlySeen.has(a.item.id)) - Number(recentlySeen.has(b.item.id));
+      if (exposureOrder) return exposureOrder;
+    }
+    return b.score - a.score || b.published - a.published || a.index - b.index;
+  });
 
   // Greedy diversity pass: relevance remains primary, while creator/topic caps
   // stop one prolific account or repeated subject from filling the whole page.
