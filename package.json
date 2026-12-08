@@ -28,7 +28,8 @@
     "test:notification-center-discovery": "node tool/test_notification_center_discovery.mjs",
     "test:direct-message-center": "node tool/test_direct_message_center.mjs",
     "db:migrate-community-events": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_community_events.sql",
-    "test:community-events": "node tool/test-community-events.mjs && python3 -m unittest tests.community_events_test -v"
+    "test:community-events": "node tool/test-community-events.mjs && python3 -m unittest tests.community_events_test -v",
+    "test:explore-studio": "node tool/test_explore_studio.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
