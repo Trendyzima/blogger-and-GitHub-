@@ -582,7 +582,7 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
           .bind(objectId,verified.actor.id).run();
       } else {
         const canonicalUrl = typeof note.url === "string" ? safeRemoteUrl(note.url,"updated remote post URL") : null;
-        await env.DB.prepare("UPDATE federation_objects SET content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=?,visibility='public',attachments_json=?,deleted=0 WHERE object_id=? AND actor_url=?")
+        await env.DB.prepare("UPDATE federation_objects SET content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=COALESCE(?,in_reply_to),visibility='public',attachments_json=?,deleted=0 WHERE object_id=? AND actor_url=?")
           .bind(html,plainText(html),canonicalUrl,replyTarget || null,JSON.stringify(attachments),objectId,verified.actor.id).run();
       }
     } else if (activity.type === "Delete") {
@@ -633,7 +633,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   if (!account || !account.enabled || account.is_private) throw new Error("Enable federation on a public profile first");
   const owner = await env.DB.prepare("SELECT blog_id,blogger_post_id,post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey, user.id).first<any>();
   if (!owner) throw new Error("Only a Blogger post owned by your account can be federated");
-  const existing = await env.DB.prepare("SELECT object_id,content_html,canonical_url FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string;content_html:string;canonical_url:string}>();
+  const existing = await env.DB.prepare("SELECT object_id,content_html,canonical_url,activity_json FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string;content_html:string;canonical_url:string;activity_json:string}>();
   const token = await services.accessToken(user.id);
   const blogResponse = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}?view=ADMIN`, { headers:{authorization:"Bearer "+token}, signal:AbortSignal.timeout(10000) });
   if (!blogResponse.ok) throw new Error("Blogger could not verify the connected blog visibility");
@@ -663,7 +663,12 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   note.cc = [account.actor_url + "/followers"];
   if (existing) {
     if (existing.content_html === html && existing.canonical_url === canonicalUrl) {
-      return { published:false, alreadyPublished:true, objectId:existing.object_id };
+      // Reuse the last Update ID to safely fill any delivery jobs that failed
+      // after the object snapshot was saved. The unique activity/inbox key makes
+      // this idempotent for recipients that already received it.
+      let recipientsQueued=0;
+      try{const previous=JSON.parse(existing.activity_json);if(previous.type==="Update")recipientsQueued=await deliverToFollowers(env,user.id,previous);}catch{}
+      return { published:false, alreadyPublished:true, objectId:existing.object_id, recipientsQueued };
     }
     // Preserve the original Note ID so Mastodon edits the existing status rather
     // than displaying a second post. The Update is explicitly addressed publicly.
