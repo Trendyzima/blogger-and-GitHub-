@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 393a7dc28135acad4b0ac8dfbcc7b155795daea4
+          ref: 759e70edee412cc6a46aafed46bd9b60c6f2c0d5
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -38,10 +38,14 @@ jobs:
           node-version: 22
       - name: Run Testagram automation unit and safety tests
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
+      - name: Test social discovery pagination and personalized feed preferences
+        run: python3 -m unittest tests.social_discovery_personalized_feeds_test -v
       - name: Test discovery ranking, phrase boundaries and place signals
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
       - name: Test two-hour organic Blogger and Fediverse feed mixing
         run: node --experimental-strip-types tool/test_organic_feed.mjs
+      - name: Test personalized social feed ranking
+        run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
       - name: Run Web Push VAPID and endpoint security tests
         run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Test unified local and federated conversation persistence

@@ -65,6 +65,24 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
  const feed=payload.feed;
  return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
+export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
+ const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
+ const [bloggerResult,testagramResult]=await Promise.allSettled([
+  loadBloggerFeedPage(safeSize,safeStart,apiBase),
+  apiBase?loadTestagramPostsPage(safeSize,safeStart,apiBase):Promise.resolve({posts:[],total:0}),
+ ]);
+ if(bloggerResult.status==="rejected"&&testagramResult.status==="rejected")throw new Error("Both Testagram feed sources are temporarily unavailable.");
+ const blogger=bloggerResult.status==="fulfilled"?bloggerResult.value:{posts:[],total:0};
+ const testagram=testagramResult.status==="fulfilled"?testagramResult.value:{posts:[],total:0};
+ const seen=new Set<string>();
+ const posts=[...blogger.posts,...testagram.posts].filter(isGeneralAudiencePost).filter(post=>{
+  const plain=(post.html||"").replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim().toLowerCase();
+  const key=post.url||[post.authorUrl,post.title.toLowerCase(),plain].join("|");
+  if(seen.has(key))return false;seen.add(key);return true;
+ }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
+ return {posts,total:blogger.total+testagram.total,hasMore:safeStart<=Math.max(blogger.total,testagram.total),nextStartIndex:safeStart+safeSize};
+}
+
 export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
  const targetCount=Math.max(1,Math.min(5000,Math.floor(Number(maxResults)||30))),pageSize=Math.min(500,targetCount);
  const firstPromise=loadBloggerFeedPage(pageSize,1,apiBase);

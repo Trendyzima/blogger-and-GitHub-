@@ -1,0 +1,160 @@
+from pathlib import Path
+import re
+import sqlite3
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
+    def setUp(self):
+        self.worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
+        self.schema = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
+        self.app = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
+        self.deploy = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+
+    def test_user_feed_preferences_are_account_scoped_and_persisted(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS user_feed_preferences", self.schema)
+        self.assertIn('if(p==="/api/feed-preferences"&&(r.method==="GET"||r.method==="PUT"))', self.worker)
+        self.assertIn('if(!me)return json({error:"Sign in required"},401)', self.worker)
+        self.assertIn('Only feeds you own or follow can be pinned', self.worker)
+        self.assertIn('The default feed must be one of your pinned feeds', self.worker)
+        self.assertIn("ON CONFLICT(user_id) DO UPDATE SET pinned_feed_ids_json=excluded.pinned_feed_ids_json", self.worker)
+        self.assertIn("user_feed_preferences", self.deploy)
+
+    def test_feed_preferences_are_validated_and_bounded(self):
+        self.assertIn('.slice(0,12)', self.worker)
+        self.assertIn('length<=128', self.worker)
+        self.assertIn('JSON.stringify(pinnedFeedIds)', self.worker)
+        self.assertIn('json_each(?)', self.worker)
+
+    def test_community_directory_supports_bounded_sorted_pages(self):
+        route = self.worker[self.worker.index('if(p==="/api/communities"&&r.method==="GET"){'):]
+        route = route[:route.index('if(p==="/api/communities"&&r.method==="POST")')]
+        self.assertIn('u.searchParams.get("limit")||24', route)
+        self.assertIn('u.searchParams.get("cursor")||0', route)
+        self.assertIn('"popular","active","newest"', route)
+        self.assertIn('LIMIT ? OFFSET ?', route)
+        self.assertIn('nextCursor:hasMore?String(offset+limit):null', route)
+        self.assertIn('aps.status=\'visible\'', route)
+
+    def test_question_directory_uses_stable_keyset_pagination_and_whitelisted_sorts(self):
+        route = self.worker[self.worker.index('if(p==="/api/questions"&&r.method==="GET"){'):]
+        route = route[:route.index('if(p==="/api/questions"&&r.method==="POST")')]
+        for sort in ('popular', 'newest', 'unanswered', 'votes'):
+            self.assertIn(f'"{sort}"', route)
+        self.assertIn('parts.length!==5', route)
+        self.assertIn('cursorWhere="(created_at<? OR (created_at=? AND id<?))"', route)
+        self.assertIn('cursorWhere="(answers>? OR (answers=? AND (created_at<? OR (created_at=? AND id<?))))"', route)
+        self.assertIn('LIMIT ?', route)
+        self.assertIn('nextCursor', route)
+        self.assertIn("c.privacy='private'", route)
+        self.assertIn("community_members m WHERE m.community_id=c.id AND m.user_id=?", route)
+
+    def test_question_keyset_query_executes_and_excludes_private_nonmember_content(self):
+        route = self.worker[self.worker.index('if(p==="/api/questions"&&r.method==="GET"){'):]
+        query_start = route.index('e.DB.prepare("WITH question_rows AS (') + len('e.DB.prepare("')
+        query_end = route.index('").bind(', query_start)
+        query = route[query_start:query_end].replace('"+cursorWhere+"', '1=1').replace('"+orderBy+"', 'answers DESC,upvotes DESC,created_at DESC,id DESC')
+        db = sqlite3.connect(":memory:")
+        db.executescript("""
+          CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT,avatar_url TEXT);
+          CREATE TABLE questions(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,body TEXT,topics TEXT,created_at TEXT,status TEXT);
+          CREATE TABLE answers(id TEXT PRIMARY KEY,question_id TEXT,status TEXT);
+          CREATE TABLE answer_votes(answer_id TEXT,user_id TEXT,value INTEGER);
+          CREATE TABLE community_question_links(question_id TEXT,community_id TEXT);
+          CREATE TABLE communities(id TEXT PRIMARY KEY,privacy TEXT);
+          CREATE TABLE community_members(community_id TEXT,user_id TEXT);
+          INSERT INTO users VALUES('author','Author',NULL),('viewer','Viewer',NULL);
+          INSERT INTO communities VALUES('private-room','private');
+          INSERT INTO questions VALUES
+            ('q1','author','Two answers','Body','topic','2026-12-08 08:00:00','open'),
+            ('q2','author','One answer','Body','topic','2026-12-08 08:30:00','open'),
+            ('q3','author','No answers A','Body','topic','2026-12-08 08:45:00','open'),
+            ('q4','author','No answers B','Body','topic','2026-12-08 08:50:00','open'),
+            ('private-q','author','Private question','Body','topic','2026-12-08 08:59:00','open');
+          INSERT INTO answers VALUES('a1','q1','visible'),('a2','q1','visible'),('a3','q2','visible');
+          INSERT INTO answer_votes VALUES('a1','viewer',1),('a2','viewer',1),('a3','viewer',1);
+          INSERT INTO community_question_links VALUES('private-q','private-room');
+        """)
+        common = ("viewer","viewer","","%","%","%","viewer")
+        first = db.execute(query, (*common, 3)).fetchall()
+        self.assertEqual([row[0] for row in first], ["q1","q2","q4"])
+        first_page, has_more = first[:2], len(first) > 2
+        self.assertTrue(has_more)
+        last = first_page[-1]
+        cursor_where = "(answers<? OR (answers=? AND upvotes<?) OR (answers=? AND upvotes=? AND (created_at<? OR (created_at=? AND id<?))))"
+        cursor_query = query.replace("WHERE 1=1 ORDER BY", "WHERE "+cursor_where+" ORDER BY")
+        cursor_order = "answers DESC,upvotes DESC,created_at DESC,id DESC"
+        cursor_query = cursor_query.replace("answers DESC,upvotes DESC,created_at DESC,id DESC LIMIT ?", cursor_order+" LIMIT ?")
+        cursor_binds = (last[8],last[8],last[9],last[8],last[9],last[4],last[4],last[0])
+        second = db.execute(cursor_query, (*common,*cursor_binds,3)).fetchall()
+        self.assertEqual([row[0] for row in second], ["q4","q3"])
+        self.assertNotIn("private-q", [row[0] for row in first+second])
+
+    def test_community_sorted_offset_query_executes_with_bounded_pages(self):
+        route = self.worker[self.worker.index('if(p==="/api/communities"&&r.method==="GET"){'):]
+        query_start = route.index('e.DB.prepare("SELECT c.id,c.name') + len('e.DB.prepare("')
+        query_end = route.index('").bind(', query_start)
+        query = route[query_start:query_end]
+        db = sqlite3.connect(":memory:")
+        db.executescript("""
+          CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT);
+          CREATE TABLE communities(id TEXT PRIMARY KEY,name TEXT,slug TEXT,description TEXT,topic TEXT,privacy TEXT,created_at TEXT,status TEXT,owner_id TEXT);
+          CREATE TABLE community_members(community_id TEXT,user_id TEXT);
+          CREATE TABLE community_join_requests(community_id TEXT,user_id TEXT,status TEXT);
+          CREATE TABLE community_settings(community_id TEXT,guidelines TEXT,welcome_message TEXT,allow_questions INTEGER,allow_member_posts INTEGER);
+          CREATE TABLE community_posts(id TEXT,community_id TEXT,created_at TEXT);
+          CREATE TABLE community_post_states(post_id TEXT,status TEXT);
+          INSERT INTO users VALUES('owner','Owner'),('viewer','Viewer');
+          INSERT INTO communities VALUES
+            ('c1','Popular','popular','Desc','Tech','public','2026-12-01','active','owner'),
+            ('c2','Active','active','Desc','Tech','public','2026-12-02','active','owner'),
+            ('c3','Private','private','Desc','Tech','private','2026-12-03','active','owner');
+          INSERT INTO community_members VALUES('c1','owner'),('c1','viewer'),('c2','owner'),('c2','viewer'),('c3','owner');
+          INSERT INTO community_posts VALUES('p1','c2',datetime('now')),('p2','c2',datetime('now'));
+          INSERT INTO community_post_states VALUES('p1','visible'),('p2','visible');
+        """)
+        binds = ("viewer","viewer","viewer","viewer","viewer","viewer",0,0,"viewer","viewer","viewer","","%%","%%","%%","","","popular","popular","popular",2,0)
+        first = db.execute(query, binds).fetchall()
+        self.assertEqual(len(first), 2)
+        self.assertEqual(first[0][0], "c2")
+        next_page = db.execute(query, (*binds[:-2],2,2)).fetchall()
+        self.assertEqual(len(next_page), 1)
+        self.assertEqual(next_page[0][0], "c3")
+
+    def test_frontend_offers_pin_reorder_default_and_independent_timelines(self):
+        for token in ('pinnedFeedIds', 'defaultFeedId', 'movePinnedFeed', 'chooseDefaultFeed', 'Pin to Home', 'Your pinned timelines'):
+            self.assertIn(token, self.app)
+        self.assertIn('onClick={()=>selectCustomFeed(id)}', self.app)
+        self.assertIn('fetch(API_BASE+"/api/feed-preferences"', self.app)
+
+    def test_for_you_ranking_uses_explicit_affinity_and_keeps_following_separate(self):
+        self.assertIn('rankSocialFeed', self.app)
+        self.assertIn('followedAuthors:followingProfiles', self.app)
+        self.assertIn('followedTopics:topics.filter(topic=>topic.following)', self.app)
+        self.assertIn('if(view!=="latest"||page!=="home")return mixedFeed', self.app)
+
+    def test_community_and_question_pages_expose_sort_and_load_more(self):
+        for token in ('Most active', 'Recently created', 'Most answered', 'Needs answers', 'Most upvoted', 'loadMoreCommunities', 'loadMoreQuestions'):
+            self.assertIn(token, self.app)
+        self.assertIn('Load more communities', self.app)
+        self.assertIn('Load more questions', self.app)
+
+    def test_desktop_rail_has_discovery_and_mobile_breakpoints(self):
+        css = (ROOT / "src" / "x-social-experience.css").read_text(encoding="utf-8")
+        self.assertIn('social-discovery-rail', self.app)
+        self.assertIn('.app-shell .right-rail{display:grid', css)
+        self.assertIn('@media(min-width:1360px)', css)
+        self.assertIn('@media(max-width:1199px)', css)
+        self.assertIn('overscroll-behavior:contain', css)
+
+    def test_feed_loading_uses_small_batches_and_append_pagination(self):
+        self.assertIn('loadBloggerFeedBatch(30,1,API_BASE)', self.app)
+        self.assertIn('loadBloggerFeedBatch(30,feedCursor,API_BASE)', self.app)
+        self.assertIn('nextStartIndex:safeStart+safeSize', (ROOT / "src" / "blogger.ts").read_text(encoding="utf-8"))
+        self.assertIn('Load more posts', self.app)
+
+
+if __name__ == "__main__":
+    unittest.main()
