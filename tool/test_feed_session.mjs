@@ -19,6 +19,9 @@ assert.ok(!summary.readAuthors.includes("creator-b"), "brief impressions do not 
 assert.ok(summary.engagedTopics.includes("tech"), "sustained reading contributes a topic affinity");
 assert.ok(!summary.engagedTopics.includes("culture"), "brief exposure does not create topic affinity");
 assert.ok(summary.averageVisibleMs > 0);
+recordFeedExposure({ id: "private-device-post", authorKey: "account-a-creator", topics: ["Account A"], visibleMs: 9000 }, 150000, storage, "account-a");
+assert.equal(readFeedExposures(storage, "account-b").length, 0, "one signed-in account never inherits another account’s reading history");
+assert.equal(readFeedExposures(storage, "account-a").length, 1, "reading history is retained under its owning account");
 const aged = summarizeFeedExposures(readFeedExposures(storage), 100000 + 30 * 60 * 60 * 1000);
 assert.equal(aged.recentlySeenIds.length, 0, "old impressions age out instead of permanently suppressing content");
 console.log("Feed-session exposure and reading-duration tests passed.");
