@@ -9,10 +9,27 @@ type Question = { id: string; title: string; body?: string; topics?: string; dis
 type Offer = { id: string; creator_id: string; title: string; description?: string; display_name?: string; username?: string; price_kes?: number; currency?: string };
 type Publication = { id: string; body: string; created_at: string; display_name?: string; user_id?: string; page_id?: string; community_id?: string; source_name: string; source_topic?: string; source_followed?: number };
 
-async function get<T>(base: string, path: string): Promise<T> {
-  const response = await fetch(base + path, { credentials: "include", cache: "no-store" });
+async function get<T>(base: string, path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(base + path, { credentials: "include", cache: "no-store", signal });
   if (!response.ok) throw new Error("Discovery source unavailable");
   return response.json() as Promise<T>;
+}
+
+function useNearViewport<T extends HTMLElement>(enabled: boolean) {
+  const ref = React.useRef<T | null>(null);
+  const [near, setNear] = React.useState(false);
+  React.useEffect(() => {
+    if (!enabled) return;
+    const node = ref.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setNear(true); observer.disconnect(); }
+    }, { rootMargin: "520px 0px", threshold: 0.01 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [enabled]);
+  return [ref, near] as const;
 }
 
 export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
@@ -24,52 +41,86 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   const [publications, setPublications] = React.useState<Publication[]>([]);
   const [loaded, setLoaded] = React.useState(false);
   const [loadedAccountKey, setLoadedAccountKey] = React.useState("");
+  const [questionsLoaded, setQuestionsLoaded] = React.useState(false);
+  const [offersLoaded, setOffersLoaded] = React.useState(false);
+  const [publicationsLoaded, setPublicationsLoaded] = React.useState(false);
+  const [questionsRef, questionsNear] = useNearViewport<HTMLDivElement>(loaded);
+  const [offersRef, offersNear] = useNearViewport<HTMLDivElement>(loaded);
+  const [publicationsRef, publicationsNear] = useNearViewport<HTMLDivElement>(loaded);
 
   React.useEffect(() => {
-    let active = true;
-    setLoaded(false);
-    const loadDiscovery = async () => {
-      const [peopleResult, pagesResult, communitiesResult, questionsResult, offersResult] = await Promise.allSettled([
-        get<{ suggestions?: Person[] }>(apiBase, "/api/members/suggested"),
-        get<{ pages?: Page[] }>(apiBase, "/api/pages"),
-        get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery"),
-        get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12"),
-        get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers"),
-      ]);
-      const peopleData = peopleResult.status === "fulfilled" ? peopleResult.value : { suggestions: [] as Person[] };
-      const pagesData = pagesResult.status === "fulfilled" ? pagesResult.value : { pages: [] as Page[] };
-      const communitiesData = communitiesResult.status === "fulfilled" ? communitiesResult.value : { recommendedCommunities: [] as Community[], trendingQuestions: [] as Question[] };
-      const questionsData = questionsResult.status === "fulfilled" ? questionsResult.value : { questions: [] as Question[] };
-      const offersData = offersResult.status === "fulfilled" ? offersResult.value : { offers: [] as Offer[] };
-      const pageList = pagesData.pages || [];
-      const communityList = communitiesData.recommendedCommunities || [];
-      if (active) {
-        setPeople(peopleData.suggestions || []);
-        setPages(pageList);
-        setCommunities(communityList);
-        const mergedQuestions = [...(communitiesData.trendingQuestions || []), ...(questionsData.questions || [])];
-        setQuestions(Array.from(new Map(mergedQuestions.map(question => [question.id, question])).values()));
-        setOffers(offersData.offers || []);
-      }
-      const orderedPages = [...pageList].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 6);
-      const orderedCommunities = [...communityList].slice(0, 4);
-      const publicationJobs: Array<Promise<Publication[]>> = [
-        ...orderedPages.map(async page => {
-          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id));
-          return (response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication));
-        }),
-        ...orderedCommunities.map(async community => {
-          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id));
-          return (response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication));
-        }),
-      ];
-      const publicationResults = await Promise.allSettled(publicationJobs);
-      const allPublications: Publication[] = publicationResults.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 30);
-      if (active) setPublications(allPublications);
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setLoaded(false); setLoadedAccountKey("");
+    setPeople([]); setPages([]); setCommunities([]); setQuestions([]); setOffers([]); setPublications([]);
+    setQuestionsLoaded(false); setOffersLoaded(false); setPublicationsLoaded(false);
+    const safeGet = async <T,>(path: string, fallback: T): Promise<T> => {
+      try { return await get<T>(apiBase, path, signal); } catch { return fallback; }
     };
-    void loadDiscovery().catch(() => undefined).finally(() => { if (active) { setLoadedAccountKey(accountKey); setLoaded(true); } });
-    return () => { active = false; };
+    const loadCore = async () => {
+      const peopleData = await safeGet<{ suggestions?: Person[] }>("/api/members/suggested", { suggestions: [] });
+      if (signal.aborted) return;
+      setPeople(peopleData.suggestions || []);
+      const pagesData = await safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] });
+      if (signal.aborted) return;
+      setPages(pagesData.pages || []);
+      const communitiesData = await safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] });
+      if (signal.aborted) return;
+      setCommunities(communitiesData.recommendedCommunities || []);
+      setQuestions(communitiesData.trendingQuestions || []);
+      setLoadedAccountKey(accountKey); setLoaded(true);
+    };
+    void loadCore();
+    return () => controller.abort();
   }, [apiBase, signedIn, accountKey]);
+
+  React.useEffect(() => {
+    if (!loaded || !questionsNear || questionsLoaded) return;
+    const controller = new AbortController();
+    void get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12", controller.signal)
+      .then(data => { if (!controller.signal.aborted) setQuestions(current => Array.from(new Map([...current, ...(data.questions || [])].map(item => [item.id, item])).values())); })
+      .catch(() => undefined)
+      .finally(() => { if (!controller.signal.aborted) setQuestionsLoaded(true); });
+    return () => controller.abort();
+  }, [apiBase, loaded, questionsNear, questionsLoaded, accountKey]);
+
+  React.useEffect(() => {
+    if (!loaded || !offersNear || offersLoaded) return;
+    const controller = new AbortController();
+    void get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers", controller.signal)
+      .then(data => { if (!controller.signal.aborted) setOffers(data.offers || []); })
+      .catch(() => undefined)
+      .finally(() => { if (!controller.signal.aborted) setOffersLoaded(true); });
+    return () => controller.abort();
+  }, [apiBase, loaded, offersNear, offersLoaded, accountKey]);
+
+  React.useEffect(() => {
+    if (!loaded || !publicationsNear || publicationsLoaded) return;
+    const controller = new AbortController();
+    const loadPublications = async () => {
+      const orderedPages = [...pages].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 3);
+      const orderedCommunities = [...communities].slice(0, 2);
+      const results: Publication[] = [];
+      for (const page of orderedPages) {
+        if (controller.signal.aborted) return;
+        try {
+          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id), controller.signal);
+          results.push(...(response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication)));
+        } catch { /* Continue with other public publishers. */ }
+      }
+      for (const community of orderedCommunities) {
+        if (controller.signal.aborted) return;
+        try {
+          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id), controller.signal);
+          results.push(...(response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication)));
+        } catch { /* Continue with the next community. */ }
+      }
+      if (!controller.signal.aborted) setPublications(results.slice(0, 15));
+    };
+    void loadPublications().catch(() => undefined).finally(() => { if (!controller.signal.aborted) setPublicationsLoaded(true); });
+    return () => controller.abort();
+  }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey]);
+
 
   const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const topicTerms = Array.from(new Set(followedTopics.map(normalizeDiscoveryText).filter(Boolean)));
@@ -101,7 +152,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
 
   return <section className="home-discovery" aria-label="Discover across Testagram" data-testid="home-discovery">
     <header className="home-discovery-heading"><div><span>BEYOND YOUR TIMELINE</span><h2>Discover across Testagram</h2><p>Fresh people, conversations, communities and creators from across the platform.</p></div><button type="button" onClick={() => onNavigate("explore")}>Explore everything <span aria-hidden="true">→</span></button></header>
-    {!!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{visiblePublications.map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
+
     <section className="home-discovery-studio" aria-label="Ways to explore Testagram">
       <div className="home-discovery-studio-copy"><span>YOUR NEXT GOOD DISCOVERY</span><h3>There’s more than one way to find your people.</h3><p>Follow a curiosity, join a conversation, or discover a creator. Your home gets more interesting as your world grows.</p></div>
       <div className="home-discovery-paths">
@@ -121,8 +172,12 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       {!!visiblePeople.length && <section className="home-discovery-module"><header><div><span>PEOPLE</span><h3>Creators to know</h3></div><button onClick={() => onNavigate("people")}>See all →</button></header><div className="home-discovery-people">{visiblePeople.map(person => <button className="home-discovery-person" key={person.id} onClick={() => onNavigate("profile", person.id)}><span className="home-discovery-avatar">{person.avatar_url ? <img src={person.avatar_url} alt="" loading="lazy"/> : (person.display_name || "?").slice(0,1).toUpperCase()}</span><span><b>{person.display_name}</b><small>{person.username ? "@" + person.username : `${person.followers || 0} followers`}</small>{person.mutual_following ? <small>{person.mutual_following} mutual connections</small> : null}</span><i>＋</i></button>)}</div></section>}
       {!!visiblePages.length && <section className="home-discovery-module"><header><div><span>PAGES</span><h3>Brands & publications</h3></div><button onClick={() => onNavigate("pages")}>See all →</button></header>{visiblePages.map(page => <button className="home-discovery-row" key={page.id} onClick={() => onNavigate("pages", page.slug)}><span className="home-discovery-symbol">▣</span><span><b>{page.name}</b><small>{page.category || "Public Page"} · {page.followers || 0} followers</small><small>{page.description || "Publishing updates and stories"}</small></span><i>↗</i></button>)}</section>}
       {!!visibleCommunities.length && <section className="home-discovery-module"><header><div><span>COMMUNITIES</span><h3>Conversations to join</h3></div><button onClick={() => onNavigate("communities")}>See all →</button></header>{visibleCommunities.map(community => <button className="home-discovery-row" key={community.id} onClick={() => onNavigate("communities", community.id)}><span className="home-discovery-symbol">◉</span><span><b>{community.name}</b><small>{community.topic || "Community"} · {community.members || 0} members</small><small>{community.posts || 0} discussions</small></span><i>↗</i></button>)}</section>}
+      <div ref={questionsRef} className="home-discovery-load-sentinel" aria-hidden="true"/>
       {!!uniqueQuestions.length && <section className="home-discovery-module"><header><div><span>QUESTIONS</span><h3>Worth answering</h3></div><button onClick={() => onNavigate("questions")}>See all →</button></header>{uniqueQuestions.map(question => <button className="home-discovery-row" key={question.id} onClick={() => onNavigate("questions", question.id)}><span className="home-discovery-symbol">?</span><span><b>{question.title}</b><small>{question.answers || 0} answers · {question.upvotes || 0} helpful votes</small></span><i>↗</i></button>)}</section>}
+      <div ref={offersRef} className="home-discovery-load-sentinel" aria-hidden="true"/>
       {!!visibleOffers.length && <section className="home-discovery-module"><header><div><span>CREATOR ECONOMY</span><h3>Creator offerings</h3></div><button onClick={() => onNavigate("monetization")}>See all →</button></header>{visibleOffers.map(offer => <button className="home-discovery-row" key={offer.id} onClick={() => onNavigate("profile", offer.creator_id)}><span className="home-discovery-symbol">✦</span><span><b>{offer.title}</b><small>By {offer.display_name || offer.username || "Testagram creator"}</small><small>{offer.description || "Explore this creator's offering"}</small></span><i>↗</i></button>)}</section>}
     </div>
+    <div ref={publicationsRef} className="home-discovery-load-sentinel" aria-hidden="true"/>
+    {!!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{visiblePublications.map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
   </section>;
 }
