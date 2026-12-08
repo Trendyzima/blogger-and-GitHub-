@@ -8,12 +8,22 @@ export type SocialFeedRankable = {
   likes?: number;
   reposts?: number;
   replies?: number;
+  mediaType?: "image" | "video" | "text";
 };
 
 export type SocialFeedRankingOptions = {
   followedAuthors?: string[];
   followedTopics?: string[];
   now?: number;
+  readAuthors?: string[];
+  watchedAuthors?: string[];
+  engagedTopics?: string[];
+  mutedAuthors?: string[];
+  mutedTopics?: string[];
+  notInterestedIds?: string[];
+  preferredMedia?: Array<"image" | "video" | "text">;
+  maxPerAuthor?: number;
+  maxPerTopic?: number;
 };
 
 const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase();
@@ -30,31 +40,50 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
   const now = options.now ?? Date.now();
   const authors = new Set((options.followedAuthors || []).map(normalize));
   const topics = new Set((options.followedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const readAuthors = new Set((options.readAuthors || []).map(normalize));
+  const watchedAuthors = new Set((options.watchedAuthors || []).map(normalize));
+  const engagedTopics = new Set((options.engagedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const mutedAuthors = new Set((options.mutedAuthors || []).map(normalize));
+  const mutedTopics = new Set((options.mutedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const notInterested = new Set(options.notInterestedIds || []);
+  const preferredMedia = new Set(options.preferredMedia || []);
+  const maxPerAuthor = Math.max(1, Math.min(5, options.maxPerAuthor ?? 2));
+  const maxPerTopic = Math.max(1, Math.min(8, options.maxPerTopic ?? 4));
 
-  return items.map((item, index) => {
+  const scored = items.map((item, index) => {
     const published = Date.parse(item.published || "");
     const ageHours = Number.isFinite(published) ? Math.max(0, (now - published) / 3_600_000) : 168;
     const recency = 2.4 * Math.exp(-ageHours / 72);
-    const authorAffinity = item.authorKey && authors.has(normalize(item.authorKey)) ? 3.2 : 0;
-    const topicMatches = (item.labels || []).reduce((count, label) => {
-      return count + (topics.has(normalize(label.replace(/^#/, ""))) ? 1 : 0);
-    }, 0);
+    const author = normalize(item.authorKey || "");
+    const labels = (item.labels || []).map((label) => normalize(label.replace(/^#/, "")));
+    const authorAffinity = item.authorKey && authors.has(author) ? 3.2 : 0;
+    const topicMatches = labels.filter((label) => topics.has(label)).length;
     const topicAffinity = Math.min(3, topicMatches * 1.35);
+    const readingAffinity = readAuthors.has(author) ? 0.45 : 0;
+    const watchAffinity = watchedAuthors.has(author) ? 1.1 : 0;
+    const engagedTopicAffinity = Math.min(1.8, labels.filter((label) => engagedTopics.has(label)).length * 0.6);
+    const mediaAffinity = item.mediaType && preferredMedia.has(item.mediaType) ? 0.65 : 0;
     const networkAffinity = item.personalized ? 1.8 : 0;
-    const realEngagement = Math.min(
-      1.6,
-      0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2
-        + Math.max(0, Number(item.reposts || 0)) * 3
-        + Math.max(0, Number(item.replies || 0)) * 2),
-    );
-    return {
-      item,
-      index,
-      score: recency + authorAffinity + topicAffinity + networkAffinity + realEngagement,
-      published: Number.isFinite(published) ? published : 0,
-    };
-  }).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index)
-    .map(({ item }) => item);
+    const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
+    const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || labels.some((label) => mutedTopics.has(label));
+    return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement, excluded, labels, author };
+  }).filter((entry) => !entry.excluded).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
+
+  // Greedy diversity pass: relevance remains primary, while creator/topic caps
+  // stop one prolific account or repeated subject from filling the whole page.
+  const authorCounts = new Map<string, number>();
+  const topicCounts = new Map<string, number>();
+  const deferred: typeof scored = [];
+  const selected: typeof scored = [];
+  for (const entry of scored) {
+    const authorCount = entry.author ? authorCounts.get(entry.author) || 0 : 0;
+    const topicCount = entry.labels.length ? Math.max(...entry.labels.map((label) => topicCounts.get(label) || 0)) : 0;
+    if ((entry.author && authorCount >= maxPerAuthor) || (entry.labels.length && topicCount >= maxPerTopic)) { deferred.push(entry); continue; }
+    selected.push(entry);
+    if (entry.author) authorCounts.set(entry.author, authorCount + 1);
+    for (const label of entry.labels) topicCounts.set(label, (topicCounts.get(label) || 0) + 1);
+  }
+  return [...selected, ...deferred].map(({ item }) => item);
 }
 
 /** Explain the strongest observable reasons for a For You placement. */
