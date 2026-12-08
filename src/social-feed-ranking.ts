@@ -11,6 +11,10 @@ export type SocialFeedRankable = {
   likes?: number;
   reposts?: number;
   replies?: number;
+  /** Distinct visible participants in this post’s public conversation. */
+  uniqueParticipants?: number;
+  /** Replies created in the last 24 hours, from the live engagement aggregate. */
+  recentReplies?: number;
   mediaType?: "image" | "video" | "text";
   /** Canonical source URL, used to collapse the same object arriving through multiple paths. */
   canonicalUrl?: string;
@@ -18,6 +22,11 @@ export type SocialFeedRankable = {
 
 export type SocialFeedRankingOptions = {
   followedAuthors?: string[];
+  prioritizedAuthors?: string[];
+  savedAuthors?: string[];
+  savedTopics?: string[];
+  /** Explicit, member-provided coarse location terms; never inferred from GPS. */
+  localTopics?: string[];
   followedTopics?: string[];
   now?: number;
   readAuthors?: string[];
@@ -88,6 +97,10 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
 ): T[] {
   const now = options.now ?? Date.now();
   const authors = new Set((options.followedAuthors || []).map(normalize));
+  const prioritizedAuthors = new Set((options.prioritizedAuthors || []).map(normalize));
+  const savedAuthors = new Set((options.savedAuthors || []).map(normalize));
+  const savedTopics = new Set((options.savedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))));
+  const localTopics = new Set((options.localTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))).filter(Boolean));
   const topics = new Set((options.followedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))));
   const readAuthors = new Set((options.readAuthors || []).map(normalize));
   const watchedAuthors = new Set((options.watchedAuthors || []).map(normalize));
@@ -113,8 +126,12 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const normalizedTitle = " " + normalizeTopic(item.title || "") + " ";
     const matchesMutedTopic = Array.from(mutedTopics).some((topic) => labels.includes(topic) || aiTopics.includes(topic) || normalizedTitle.includes(" " + topic + " "));
     const authorAffinity = item.authorKey && authors.has(author) ? 3.2 : 0;
+    const creatorPriorityAffinity = item.authorKey && prioritizedAuthors.has(author) ? 2.4 : 0;
+    const savedAuthorAffinity = item.authorKey && savedAuthors.has(author) ? 0.9 : 0;
     const topicMatches = labels.filter((label) => topics.has(label)).length;
     const topicAffinity = Math.min(3, topicMatches * 1.35);
+    const savedTopicAffinity = Math.min(1.2, labels.filter((label) => savedTopics.has(label)).length * 0.4);
+    const localTopicAffinity = Math.min(0.75, labels.filter((label) => localTopics.has(label)).length * 0.4);
     const aiTopicMatches = aiTopics.filter((topic) => topics.has(topic)).length;
     const aiTopicAffinity = Math.min(1.1, aiTopicMatches * 0.55);
     const readingAffinity = readAuthors.has(author) ? 0.45 : 0;
@@ -124,9 +141,12 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const mediaAffinity = item.mediaType && preferredMedia.has(item.mediaType) ? 0.65 : 0;
     const networkAffinity = item.personalized ? 1.8 : 0;
     const exposurePenalty = (recentlySeen.has(item.id) ? 2.2 : 0) + Math.min(2.4, Math.max(0, Number(recentAuthorCounts[author] || 0)) * 0.45) + Math.min(1.8, labels.reduce((sum, label) => sum + Math.min(0.6, Math.max(0, Number(recentTopicCounts[label] || 0)) * 0.18), 0));
-    const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
+    const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3));
+    // Recent conversation growth and distinct voices are useful discovery signals,
+    // but their combined contribution is deliberately capped below explicit follows.
+    const communityActivity = Math.min(0.8, 0.22 * Math.log1p(Math.max(0, Number(item.recentReplies || 0)))) + Math.min(0.6, 0.12 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))));
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
-    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
+    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + savedAuthorAffinity + topicAffinity + savedTopicAffinity + localTopicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + communityActivity - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded);
   // Sort by relevance first so the strongest representative survives each
   // duplicate cluster, then calculate fresh inventory after duplicate removal.
@@ -178,6 +198,10 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   options: SocialFeedRankingOptions = {},
 ): string[] {
   const authors = new Set((options.followedAuthors || []).map(normalize));
+  const prioritizedAuthors = new Set((options.prioritizedAuthors || []).map(normalize));
+  const savedAuthors = new Set((options.savedAuthors || []).map(normalize));
+  const savedTopics = new Set((options.savedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))));
+  const localTopics = new Set((options.localTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))).filter(Boolean));
   const topics = new Set((options.followedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
   const reasons: string[] = [];
   const readAuthors = new Set((options.readAuthors || []).map(normalize));
@@ -185,6 +209,18 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   const preferredMedia = new Set(options.preferredMedia || []);
   if (item.authorKey && authors.has(normalize(item.authorKey))) {
     reasons.push("You follow this creator.");
+  }
+  if (item.authorKey && prioritizedAuthors.has(normalize(item.authorKey))) {
+    reasons.push("You chose to prioritize this creator.");
+  }
+  if (item.authorKey && savedAuthors.has(normalize(item.authorKey))) {
+    reasons.push("You have saved posts from this creator.");
+  }
+  if ((item.labels || []).some(label => savedTopics.has(normalizeTopic(label.replace(/^#/, ""))))) {
+    reasons.push("Matches topics from posts you have saved.");
+  }
+  if ((item.labels || []).some(label => localTopics.has(normalizeTopic(label.replace(/^#/, ""))))) {
+    reasons.push("Matches a place in your explicitly provided profile location.");
   }
   if (item.authorKey && readAuthors.has(normalize(item.authorKey))) {
     reasons.push("You have spent time reading this creator’s posts recently.");
@@ -225,7 +261,8 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   const engagement = Math.max(0, Number(item.likes || 0))
     + Math.max(0, Number(item.reposts || 0))
     + Math.max(0, Number(item.replies || 0));
-  if (engagement > 0) reasons.push("Real likes, reposts and replies contributed modestly to relevance.");
+  if (engagement > 0) reasons.push("Real likes and reposts contributed modestly to relevance.");
+  if (Number(item.recentReplies || 0) > 0 || Number(item.uniqueParticipants || 0) > 0) reasons.push("Recent conversation activity and distinct public participants contributed a small, capped discovery signal.");
   if (!reasons.length) reasons.push("A recent public post from the wider community.");
   return reasons;
 }
