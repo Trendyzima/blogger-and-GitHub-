@@ -25,6 +25,18 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-dup-position", "profile-owner", "Duplicate", "https://example.net", 1))
 
+    def test_profile_branding_keeps_custom_avatar_separate_from_google_identity(self):
+        self.db.execute("INSERT INTO member_profile_branding(user_id,avatar_url) VALUES(?,?)", ("profile-owner", "https://blogger.googleusercontent.com/custom-avatar.jpg"))
+        self.assertEqual(self.db.execute("SELECT avatar_url FROM member_profile_branding WHERE user_id=?", ("profile-owner",)).fetchone()[0], "https://blogger.googleusercontent.com/custom-avatar.jpg")
+        self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM member_profile_branding").fetchone()[0], 0)
+
+    def test_profile_avatar_write_is_limited_to_owned_uploaded_images(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        self.assertIn("Choose a profile photo from your own uploaded image library", worker)
+        self.assertIn("FROM media_assets WHERE owner_id=? AND media_url=? AND mime_type LIKE 'image/%'", worker)
+        self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", worker)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
