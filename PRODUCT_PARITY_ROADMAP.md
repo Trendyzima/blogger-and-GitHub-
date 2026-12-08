@@ -89,6 +89,10 @@ The product must remain Testagram-owned and preserve the authoritative productio
 - Observability: structured logs, request IDs, health checks, latency/error metrics, queue depth, delivery outcomes and deployment rollback guidance.
 - Data retention, privacy policy, consent and age-appropriate safety controls.
 
+## Creator economy contract
+
+The detailed product, ledger, payment-security, Kenya-first M-Pesa, payout, fairness and release-acceptance contract is maintained in [`docs/CREATOR_ECONOMY_PRODUCT_CONTRACT.md`](docs/CREATOR_ECONOMY_PRODUCT_CONTRACT.md). Treat subscriptions, tips, paid content and creator payouts as separate deliverables. The current creator analytics endpoint is engagement-only, and marketplace M-Pesa payments are not creator payouts. Do not advertise monetization as live until its end-to-end acceptance gates pass.
+
 ## Delivery sequence
 
 Work follows Build → Integrate → Run → Fix → Verify. Ship coherent vertical slices, not disconnected mock screens.
