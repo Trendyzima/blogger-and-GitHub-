@@ -1,0 +1,60 @@
+import React from "react";
+import "./home-discovery.css";
+
+type Props = { apiBase: string; signedIn: boolean; onNavigate: (page: string, id?: string) => void };
+type Person = { id: string; display_name: string; avatar_url?: string | null; username?: string | null; bio?: string | null; mutual_following?: number; shared_communities?: number; followers?: number; verified_at?: string };
+type Page = { id: string; name: string; slug: string; description?: string; category?: string; followers?: number; owner_name?: string };
+type Community = { id: string; name: string; slug: string; description?: string; topic?: string; members?: number; posts?: number };
+type Question = { id: string; title: string; body?: string; topics?: string; display_name?: string; answers?: number; upvotes?: number; trend_score?: number };
+type Offer = { id: string; creator_id: string; title: string; description?: string; display_name?: string; username?: string; price_kes?: number; currency?: string };
+type Publication = { id: string; body: string; created_at: string; display_name?: string; user_id?: string; page_id?: string; community_id?: string; source_name: string };
+
+async function get<T>(base: string, path: string): Promise<T> {
+  const response = await fetch(base + path, { credentials: "include", cache: "no-store" });
+  if (!response.ok) throw new Error("Discovery source unavailable");
+  return response.json() as Promise<T>;
+}
+
+export function HomeDiscovery({ apiBase, signedIn, onNavigate }: Props) {
+  const [people, setPeople] = React.useState<Person[]>([]);
+  const [pages, setPages] = React.useState<Page[]>([]);
+  const [communities, setCommunities] = React.useState<Community[]>([]);
+  const [questions, setQuestions] = React.useState<Question[]>([]);
+  const [offers, setOffers] = React.useState<Offer[]>([]);
+  const [publications, setPublications] = React.useState<Publication[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    const jobs = [
+      get<{ suggestions?: Person[] }>(apiBase, "/api/members/suggested").then(d => { if (active) setPeople(d.suggestions || []); }),
+      get<{ pages?: Page[] }>(apiBase, "/api/pages").then(d => { if (active) setPages(d.pages || []); }),
+      get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery").then(d => { if (active) { setCommunities(d.recommendedCommunities || []); setQuestions(d.trendingQuestions || []); } }),
+      get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12").then(d => { if (active && d.questions?.length) setQuestions(current => [...current, ...d.questions!]); }).catch(() => undefined),
+      get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers").then(d => { if (active) setOffers(d.offers || []); }).catch(() => undefined),
+      get<{ pages?: Page[] }>(apiBase, "/api/pages").then(async d => { const batches = await Promise.allSettled((d.pages || []).slice(0, 6).map(async page => { const posts = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id)); return (posts.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id })); })); if (active) setPublications(current => [...current.filter(item => item.page_id), ...batches.flatMap(result => result.status === "fulfilled" ? result.value : [])].slice(0, 16)); }).catch(() => undefined),
+      get<{ recommendedCommunities?: Community[] }>(apiBase, "/api/communities/discovery").then(async d => { const batches = await Promise.allSettled((d.recommendedCommunities || []).slice(0, 4).map(async community => { const posts = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id)); return (posts.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id })); })); if (active) setPublications(current => [...current.filter(item => item.community_id), ...batches.flatMap(result => result.status === "fulfilled" ? result.value : [])].slice(0, 24)); }).catch(() => undefined),
+    ];
+    void Promise.allSettled(jobs).finally(() => { if (active) setLoaded(true); });
+    return () => { active = false; };
+  }, [apiBase, signedIn]);
+
+  const uniqueQuestions = Array.from(new Map(questions.map(q => [q.id, q])).values()).sort((a, b) => Number(b.trend_score || 0) - Number(a.trend_score || 0) || Number(b.answers || 0) - Number(a.answers || 0)).slice(0, 4);
+  const visiblePages = pages.slice(0, 4);
+  const visiblePeople = people.slice(0, 5);
+  const visibleCommunities = communities.slice(0, 4);
+  const visibleOffers = offers.slice(0, 3);
+  if (!loaded || (!visiblePages.length && !visiblePeople.length && !visibleCommunities.length && !uniqueQuestions.length && !visibleOffers.length && !publications.length)) return null;
+
+  return <section className="home-discovery" aria-label="Discover across Testagram" data-testid="home-discovery">
+    <header className="home-discovery-heading"><div><span>BEYOND YOUR TIMELINE</span><h2>Discover across Testagram</h2><p>Fresh people, conversations, communities and creators from across the platform.</p></div><button type="button" onClick={() => onNavigate("explore")}>Explore everything <span aria-hidden="true">→</span></button></header>
+    {!!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{[...publications].sort((a,b) => Date.parse(b.created_at || "") - Date.parse(a.created_at || "")).slice(0,8).map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
+    <div className="home-discovery-grid">
+      {!!visiblePeople.length && <section className="home-discovery-module"><header><div><span>PEOPLE</span><h3>Creators to know</h3></div><button onClick={() => onNavigate("people")}>See all →</button></header><div className="home-discovery-people">{visiblePeople.map(person => <button className="home-discovery-person" key={person.id} onClick={() => onNavigate("profile", person.id)}><span className="home-discovery-avatar">{person.avatar_url ? <img src={person.avatar_url} alt="" loading="lazy"/> : (person.display_name || "?").slice(0,1).toUpperCase()}</span><span><b>{person.display_name}</b><small>{person.username ? "@" + person.username : `${person.followers || 0} followers`}</small>{person.mutual_following ? <small>{person.mutual_following} mutual connections</small> : null}</span><i>＋</i></button>)}</div></section>}
+      {!!visiblePages.length && <section className="home-discovery-module"><header><div><span>PAGES</span><h3>Brands & publications</h3></div><button onClick={() => onNavigate("pages")}>See all →</button></header>{visiblePages.map(page => <button className="home-discovery-row" key={page.id} onClick={() => onNavigate("pages", page.slug)}><span className="home-discovery-symbol">▣</span><span><b>{page.name}</b><small>{page.category || "Public Page"} · {page.followers || 0} followers</small><small>{page.description || "Publishing updates and stories"}</small></span><i>↗</i></button>)}</section>}
+      {!!visibleCommunities.length && <section className="home-discovery-module"><header><div><span>COMMUNITIES</span><h3>Conversations to join</h3></div><button onClick={() => onNavigate("communities")}>See all →</button></header>{visibleCommunities.map(community => <button className="home-discovery-row" key={community.id} onClick={() => onNavigate("communities", community.id)}><span className="home-discovery-symbol">◉</span><span><b>{community.name}</b><small>{community.topic || "Community"} · {community.members || 0} members</small><small>{community.posts || 0} discussions</small></span><i>↗</i></button>)}</section>}
+      {!!uniqueQuestions.length && <section className="home-discovery-module"><header><div><span>QUESTIONS</span><h3>Worth answering</h3></div><button onClick={() => onNavigate("questions")}>See all →</button></header>{uniqueQuestions.map(question => <button className="home-discovery-row" key={question.id} onClick={() => onNavigate("questions", question.id)}><span className="home-discovery-symbol">?</span><span><b>{question.title}</b><small>{question.answers || 0} answers · {question.upvotes || 0} helpful votes</small></span><i>↗</i></button>)}</section>}
+      {!!visibleOffers.length && <section className="home-discovery-module"><header><div><span>CREATOR ECONOMY</span><h3>Creator offerings</h3></div><button onClick={() => onNavigate("monetization")}>See all →</button></header>{visibleOffers.map(offer => <button className="home-discovery-row" key={offer.id} onClick={() => onNavigate("profile", offer.creator_id)}><span className="home-discovery-symbol">✦</span><span><b>{offer.title}</b><small>By {offer.display_name || offer.username || "Testagram creator"}</small><small>{offer.description || "Explore this creator's offering"}</small></span><i>↗</i></button>)}</section>}
+    </div>
+  </section>;
+}
