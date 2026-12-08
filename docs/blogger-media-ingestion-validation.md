@@ -43,7 +43,7 @@ Each media type passes only if all of these are true:
 4. The media URL can be fetched independently and returns the expected content type and non-empty bytes.
 5. The media remains readable after the draft post is closed/deleted and after a delay.
 
-The current script checks steps 1–4: it fetches each returned Blogger media URL with a byte-range request and verifies a non-empty response and image/video Content-Type. Step 5 (continued availability after a delay and after draft cleanup) still requires a separate delayed readback check. If the endpoint rejects the multipart request, does not return a Blogger media URL, or the URL fails byte/MIME verification, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
+The current script checks all five steps when `--cleanup-posts` is enabled: it verifies a non-empty Blogger media response, exact supported MIME type and byte-range behavior, confirms the post is an unpublished draft before deleting it, waits 60 seconds after deletion, then repeats the media byte-range readback. A published or ambiguous post is never deleted by the probe. If the media URL stops working after cleanup, the probe fails and the application upload gate stays closed. If the endpoint rejects the multipart request, does not return a Blogger media URL, or the URL fails byte/MIME verification, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
 
 ## Architecture after proof
 
@@ -61,4 +61,4 @@ Before running it:
 
 The workflow refuses the production blog ID, never runs on pushes or deployments, and does not expose OAuth tokens. Image and video probes use separate steps and both are attempted even if one fails. The workflow succeeds only when both independently pass. If either fails, keep `POST /api/upload` disabled and continue using Blogger's native upload tools.
 
-A successful run is only the first proof stage. Before enabling the application upload bridge, also verify delayed media availability after draft cleanup, browser image rendering, and video playback with byte-range requests. The application must not treat a successful draft-post response alone as proof that the binary asset is durable.
+A successful run is only the first proof stage. Before enabling the application upload bridge, also verify browser image rendering and real video playback/seek behavior with byte-range requests on mobile and desktop browsers. The application must not treat a successful draft-post response alone as proof that the binary asset is durable.
