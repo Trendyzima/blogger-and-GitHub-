@@ -1,3 +1,10 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const app=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
+const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
+const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
+const federation=readFileSync(new URL("../worker/federation.ts",import.meta.url),"utf8");
+const styles=readFileSync(new URL("../src/quality-polish.css",import.meta.url),"utf8");
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -58,4 +65,23 @@ test("Blogger multi-image galleries and external link previews render from parse
   assert.match(styles, /\.post-image-grid/);
   assert.match(styles, /\.post-link-preview/);
   assert.match(styles, /prefers-reduced-motion:reduce/);
+});
+
+test("local comments support arbitrarily nested replies, stable pagination and timestamped thread controls", () => {
+  assert.match(app, /function ConversationReplyBranch/);
+  assert.match(app, /<ConversationReplyBranch rootCommentId=\{rootCommentId\} parentReplyId=\{item.id\}/);
+  assert.match(app, /<ConversationReplyBranch rootCommentId=\{c.id\} directCount=/);
+  assert.match(app, /aria-expanded=\{expanded\}/);
+  assert.match(app, /dateTime=\{item.created_at\}/);
+  assert.match(app, /Load more replies/);
+  assert.match(worker, /parent_reply_id/);
+  assert.match(worker, /WITH RECURSIVE reply_tree/);
+  assert.match(worker, /write:comment-replies/);
+  assert.match(worker, /nextCursor/);
+  assert.match(schema, /idx_social_comment_replies_parent_reply/);
+  assert.match(schema, /social_comment_replies_parent_root_insert/);
+  assert.match(federation, /parentReplyId/);
+  assert.match(federation, /directParentObjectId/);
+  assert.match(styles, /\.conversation-thread-children/);
+  assert.match(styles, /var\(--tg-surface\)/);
 });
