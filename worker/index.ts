@@ -50,25 +50,34 @@ async function invalidateBloggerPublicPostsCache(request:Request){
 }
 
 type CachedPollCounts={id:string;postKey:string;question:string;endsAt:number;ended:boolean;options:Array<{id:string;text:string;votes:number;position:number}>;totalVotes:number};
-type CachedFeedEngagementCounts={reactions:Record<string,number>;reposts:Record<string,number>;polls:Record<string,CachedPollCounts>};
+type CachedFeedEngagementCounts={reactions:Record<string,number>;reposts:Record<string,number>;comments:Record<string,number>;bookmarks:Record<string,number>;quotes:Record<string,number>;polls:Record<string,CachedPollCounts>};
 const feedEngagementRefreshes=new Map<string,Promise<CachedFeedEngagementCounts>>();
 async function refreshFeedEngagementCounts(e:Env,cache:Cache,freshKey:Request,staleKey:Request,keys:string[]):Promise<CachedFeedEngagementCounts>{
  const key=freshKey.url,existing=feedEngagementRefreshes.get(key);if(existing)return existing;
  const task=(async()=>{
   const keyJson=JSON.stringify(keys);
-  const [likes,reposts,pollRows]=await Promise.all([
+  const [likes,reposts,pollRows,localComments,localReplies,federatedReplies,bloggerComments,bookmarks,quotes]=await Promise.all([
    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reactions WHERE reaction='like' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reposts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
-   e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN (SELECT value FROM json_each(?)) ORDER BY p.created_at DESC,po.position").bind(keyJson).all<any>()
+   e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN (SELECT value FROM json_each(?)) ORDER BY p.created_at DESC,po.position").bind(keyJson).all<any>(),
+   e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM social_comments WHERE status='visible' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("WITH RECURSIVE tree(post_key,id) AS (SELECT c.post_key,r.id FROM social_comments c JOIN social_comment_replies r ON r.parent_comment_id=c.id WHERE c.status='visible' AND r.status='visible' AND r.parent_reply_id IS NULL AND c.post_key IN (SELECT value FROM json_each(?)) UNION ALL SELECT tree.post_key,child.id FROM social_comment_replies child JOIN tree ON child.parent_reply_id=tree.id WHERE child.status='visible') SELECT post_key,COUNT(*) AS count FROM tree GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("WITH RECURSIVE tree(post_key,object_id) AS (SELECT root.post_key,remote.object_id FROM federation_objects remote JOIN federation_local_objects root ON (remote.in_reply_to=root.object_id OR remote.in_reply_to=root.canonical_url) WHERE root.post_key IN (SELECT value FROM json_each(?)) AND remote.deleted=0 AND remote.visibility='public' UNION ALL SELECT tree.post_key,child.object_id FROM federation_objects child JOIN tree ON child.in_reply_to=tree.object_id WHERE child.deleted=0 AND child.visibility='public') SELECT post_key,COUNT(*) AS count FROM tree GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM blogger_native_comments WHERE source_status='published' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM saved_posts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
+   e.DB.prepare("SELECT original_post_key AS post_key,COUNT(*) AS count FROM quote_posts WHERE original_post_key IN (SELECT value FROM json_each(?)) GROUP BY original_post_key").bind(keyJson).all<{post_key:string;count:number}>()
   ]);
-  const reactionCounts:Record<string,number>={},repostCounts:Record<string,number>={},polls:Record<string,CachedPollCounts>={};
+  const reactionCounts:Record<string,number>={},repostCounts:Record<string,number>={},commentCounts:Record<string,number>={},bookmarkCounts:Record<string,number>={},quoteCounts:Record<string,number>={},polls:Record<string,CachedPollCounts>={};
   for(const row of likes.results||[])reactionCounts[row.post_key]=Number(row.count||0);
   for(const row of reposts.results||[])repostCounts[row.post_key]=Number(row.count||0);
+  for(const rows of [localComments.results||[],localReplies.results||[],federatedReplies.results||[],bloggerComments.results||[]])for(const row of rows)commentCounts[row.post_key]=(commentCounts[row.post_key]||0)+Number(row.count||0);
+  for(const row of bookmarks.results||[])bookmarkCounts[row.post_key]=Number(row.count||0);
+  for(const row of quotes.results||[])quoteCounts[row.post_key]=Number(row.count||0);
   for(const row of pollRows.results||[]){
    const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0});
    const votes=Number(row.votes||0);poll.options.push({id:row.option_id,text:row.option_text,votes,position:Number(row.position)});poll.totalVotes+=votes;
   }
-  const payload={reactions:reactionCounts,reposts:repostCounts,polls};
+  const payload={reactions:reactionCounts,reposts:repostCounts,comments:commentCounts,bookmarks:bookmarkCounts,quotes:quoteCounts,polls};
   const fresh=new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=10"}});
   const stale=new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60"}});
   await Promise.all([cache.put(freshKey,fresh),cache.put(staleKey,stale)]);
@@ -560,7 +569,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){const me=await current(r,e);if(!
    for(const key of keys){reactions[key]={count:Number(cached.data.reactions[key]||0),liked:liked.has(key)};repostsMap[key]={count:Number(cached.data.reposts[key]||0),reposted:reposted.has(key)}}
    const polls:Record<string,any>={};
    for(const [postKey,poll] of Object.entries(cached.data.polls)){const myVote=votes.get(poll.id)||null,visible=!!myVote||poll.ended;polls[postKey]={...poll,myVote,totalVotes:visible?poll.totalVotes:0,options:poll.options.map(option=>({...option,votes:visible?option.votes:0}))}}
-   const result=json({reactions,reposts:repostsMap,polls,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
+   const result=json({reactions,reposts:repostsMap,comments:cached.data.comments||{},bookmarks:cached.data.bookmarks||{},quotes:cached.data.quotes||{},polls,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
   }
  if(p==="/api/comment-replies"&&r.method==="GET"){
   const parentCommentId=(u.searchParams.get("parentCommentId")||"").trim(),parentReplyId=(u.searchParams.get("parentReplyId")||"").trim();
