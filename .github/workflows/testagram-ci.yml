@@ -79,6 +79,8 @@ jobs:
         run: npm run test:custom-feeds-ui
       - name: Test Pages branding, profile identity and image URL validation
         run: npm run test:pages-branding
+      - name: Test Page Studio team permissions and analytics
+        run: npm run test:page-studio
       - name: Test unified theme and cross-feature dark surfaces
         run: npm run test:theme-ui
       - name: Test profile editing, trends, hashtags, mentions and suggested people
@@ -160,6 +162,7 @@ jobs:
               "creator_journal_lines",
               "creator_memberships",
               "creator_exclusive_content",
+              "page_team_audit",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
