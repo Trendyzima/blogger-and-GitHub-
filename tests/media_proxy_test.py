@@ -26,6 +26,17 @@ class BloggerVideoProxyTests(unittest.TestCase):
             self.assertIn(required, helper)
         self.assertNotIn("location:", helper)
 
+    def test_worker_validates_partial_content_and_never_fakes_range_support(self):
+        start = WORKER.index("async function proxyBloggerVideo")
+        end = WORKER.index("async function run(", start)
+        helper = WORKER[start:end]
+        self.assertIn("if(range&&upstream.status!==206&&!(upstream.status===200&&ifRange))", helper)
+        self.assertIn('contentRange.match(/^bytes \\d+-\\d+\\/(\\d+|\\*)$/i)', helper)
+        self.assertIn('responseHeaders.set("accept-ranges","bytes")', helper)
+        self.assertIn('responseHeaders.set("content-range",contentRange)', helper)
+        self.assertNotIn('"accept-ranges":"bytes"', helper)
+        self.assertIn("Blogger returned an invalid byte-range response", helper)
+
     def test_registered_video_delivery_has_no_redirect_response(self):
         start = WORKER.index('if(p.startsWith("/media/")&&r.method==="GET")')
         end = WORKER.index('if(p==="/api/upload"', start)
