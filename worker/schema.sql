@@ -181,6 +181,15 @@ CREATE TABLE IF NOT EXISTS user_feed_preferences(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Shared public-content semantic annotations; never stores member-specific interests.
+CREATE TABLE IF NOT EXISTS feed_topic_annotations(
+ cache_key TEXT PRIMARY KEY,
+ topics_json TEXT NOT NULL DEFAULT '[]',
+ expires_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_feed_topic_annotations_expiry ON feed_topic_annotations(expires_at);
+
 
 -- Blogger is the canonical media store; D1 stores metadata and ownership only.
 CREATE TABLE IF NOT EXISTS media_assets(
