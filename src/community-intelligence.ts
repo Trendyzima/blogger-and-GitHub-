@@ -37,5 +37,5 @@ export function rankCommunityPulse<T extends CommunityPulseCandidate>(
     item.score > 0
   ).sort((a, b) => b.score - a.score || b.ageHours - a.ageHours || a.index - b.index)
     .slice(0, boundedLimit)
-    .map(({ index: _index, ...item }) => item);
+    .map(({ index: _index, ...item }) => item as T & { score: number; ageHours: number });
 }
