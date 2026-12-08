@@ -131,7 +131,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const topicMatches = labels.filter((label) => topics.has(label)).length;
     const topicAffinity = Math.min(3, topicMatches * 1.35);
     const savedTopicAffinity = Math.min(1.2, labels.filter((label) => savedTopics.has(label)).length * 0.4);
-    const localTopicAffinity = Math.min(0.75, labels.filter((label) => localTopics.has(label)).length * 0.25);
+    const localTopicAffinity = Math.min(0.75, labels.filter((label) => localTopics.has(label)).length * 0.4);
     const aiTopicMatches = aiTopics.filter((topic) => topics.has(topic)).length;
     const aiTopicAffinity = Math.min(1.1, aiTopicMatches * 0.55);
     const readingAffinity = readAuthors.has(author) ? 0.45 : 0;
