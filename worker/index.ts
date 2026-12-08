@@ -1690,14 +1690,15 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    const now=Date.now(),cutoff=now-24*60*60*1000,valid=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)&&value>=cutoff&&value<=now+300000;
    const readAuthors=Object.entries(signals.authors&&typeof signals.authors==="object"?signals.authors:{}).filter(([key,value])=>key.length<=2048&&valid(value)).map(([key])=>key).slice(-300);
    const engagedTopics=Object.entries(signals.topics&&typeof signals.topics==="object"?signals.topics:{}).filter(([key,value])=>key.length<=48&&valid(value)).map(([key])=>key).slice(-100);
-   return json({configured:!!row,notInterestedIds:parseList(row?.not_interested_ids_json||"[]",500,128),preferredMedia:parseList(row?.preferred_media_json||"[]",3,16).filter((item:string)=>["image","video","text"].includes(item)),readAuthors,engagedTopics});
+   return json({configured:!!row,notInterestedIds:parseList(row?.not_interested_ids_json||"[]",500,2048),preferredMedia:parseList(row?.preferred_media_json||"[]",3,16).filter((item:string)=>["image","video","text"].includes(item)),readAuthors,engagedTopics});
   }
   if(!me)return json({error:"Sign in required"},401);
-  const declaredLength=Number(r.headers.get("content-length")||0);if(declaredLength>16000)return json({error:"Feed learning request is too large"},413);
-  const raw=await r.text();if(raw.length>16000)return json({error:"Feed learning request is too large"},413);
+  if(await rateLimited(r,e,"feed-learning-sync",30,60,me.id))return json({error:"Feed preference sync is temporarily rate limited"},429);
+  const declaredLength=Number(r.headers.get("content-length")||0);if(declaredLength>128000)return json({error:"Feed learning request is too large"},413);
+  const raw=await r.text();if(raw.length>128000)return json({error:"Feed learning request is too large"},413);
   let body:any;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON request"},400)}
   const cleanList=(value:unknown,maxItems:number,maxLength:number)=>Array.isArray(value)?Array.from(new Set(value.filter((item):item is string=>typeof item==="string"&&item.trim().length>0&&item.length<=maxLength).map(item=>item.trim()))).slice(-maxItems):[];
-  const incomingNotInterested=cleanList(body?.notInterestedIds,500,128);
+  const incomingNotInterested=cleanList(body?.notInterestedIds,500,2048);
   const preferredMedia=cleanList(body?.preferredMedia,3,16).filter(item=>["image","video","text"].includes(item));
   const readAuthors=cleanList(body?.readAuthors,300,2048);
   const engagedTopics=cleanList(body?.engagedTopics,100,48);
