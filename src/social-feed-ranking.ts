@@ -22,6 +22,7 @@ export type SocialFeedRankable = {
 
 export type SocialFeedRankingOptions = {
   followedAuthors?: string[];
+  prioritizedAuthors?: string[];
   followedTopics?: string[];
   now?: number;
   readAuthors?: string[];
@@ -92,6 +93,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
 ): T[] {
   const now = options.now ?? Date.now();
   const authors = new Set((options.followedAuthors || []).map(normalize));
+  const prioritizedAuthors = new Set((options.prioritizedAuthors || []).map(normalize));
   const topics = new Set((options.followedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))));
   const readAuthors = new Set((options.readAuthors || []).map(normalize));
   const watchedAuthors = new Set((options.watchedAuthors || []).map(normalize));
@@ -117,6 +119,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const normalizedTitle = " " + normalizeTopic(item.title || "") + " ";
     const matchesMutedTopic = Array.from(mutedTopics).some((topic) => labels.includes(topic) || aiTopics.includes(topic) || normalizedTitle.includes(" " + topic + " "));
     const authorAffinity = item.authorKey && authors.has(author) ? 3.2 : 0;
+    const creatorPriorityAffinity = item.authorKey && prioritizedAuthors.has(author) ? 2.4 : 0;
     const topicMatches = labels.filter((label) => topics.has(label)).length;
     const topicAffinity = Math.min(3, topicMatches * 1.35);
     const aiTopicMatches = aiTopics.filter((topic) => topics.has(topic)).length;
@@ -133,7 +136,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     // but their combined contribution is deliberately capped below explicit follows.
     const communityActivity = Math.min(0.8, 0.22 * Math.log1p(Math.max(0, Number(item.recentReplies || 0)))) + Math.min(0.6, 0.12 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))));
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
-    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + communityActivity - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
+    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + communityActivity - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded);
   // Sort by relevance first so the strongest representative survives each
   // duplicate cluster, then calculate fresh inventory after duplicate removal.
@@ -185,6 +188,7 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   options: SocialFeedRankingOptions = {},
 ): string[] {
   const authors = new Set((options.followedAuthors || []).map(normalize));
+  const prioritizedAuthors = new Set((options.prioritizedAuthors || []).map(normalize));
   const topics = new Set((options.followedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
   const reasons: string[] = [];
   const readAuthors = new Set((options.readAuthors || []).map(normalize));
@@ -192,6 +196,9 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   const preferredMedia = new Set(options.preferredMedia || []);
   if (item.authorKey && authors.has(normalize(item.authorKey))) {
     reasons.push("You follow this creator.");
+  }
+  if (item.authorKey && prioritizedAuthors.has(normalize(item.authorKey))) {
+    reasons.push("You chose to prioritize this creator.");
   }
   if (item.authorKey && readAuthors.has(normalize(item.authorKey))) {
     reasons.push("You have spent time reading this creator’s posts recently.");
