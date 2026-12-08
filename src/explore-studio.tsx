@@ -1,17 +1,8 @@
 import React from "react";
 import "./explore-studio.css";
+import type { SocialPost } from "./blogger";
 
-type DiscoveryPost = {
-  id: string;
-  title?: string;
-  author?: string;
-  published?: string;
-  created_at?: string;
-  image?: string | null;
-  video?: string | null;
-  labels?: string[];
-  url?: string;
-};
+type DiscoveryPost = SocialPost;
 
 type DiscoveryCommunity = { id: string; name: string; topic?: string; members?: number; posts?: number };
 type DiscoveryQuestion = { id: string; title: string; answers?: number; upvotes?: number };
@@ -80,7 +71,7 @@ export function ExploreStudio({
 
       <label className="explore-studio-search">
         <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search posts, creators and topics" aria-label="Search discovery posts, creators and topics" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts, creators and topics" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
 
