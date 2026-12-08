@@ -179,6 +179,8 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("Number(Boolean(b.is_following))", home)
         self.assertIn('normalized.includes(" " + topic + " ")', home)
         self.assertIn('followedTopics={topics.filter(topic=>topic.following).map(topic=>topic.name)}', self.app)
+        self.assertIn('accountKey={accountUser?.id||"anonymous"}', self.app)
+        self.assertIn("[apiBase, signedIn, accountKey]", home)
         page_route = self.worker[self.worker.index('if(p==="/api/pages"&&r.method==="GET")'):self.worker.index('if(p==="/api/pages"&&r.method==="POST")')]
         self.assertIn("AS is_following", page_route)
         self.assertIn("page_follows f WHERE f.page_id=p.id AND f.user_id=?", page_route)
