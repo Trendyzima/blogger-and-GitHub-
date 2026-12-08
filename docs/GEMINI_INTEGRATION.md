@@ -33,3 +33,13 @@ Authenticated creators can ask Gemini to improve a draft or suggest hashtags. Th
 ## Next integration stage
 
 Feed enrichment will use a separate bounded, cached pipeline with explicit data minimization and evaluation. Gemini must not rank users directly, override mutes or safety controls, or interrupt an active reading/video session. Testagram's ranking engine remains the final authority.
+
+## Gemini-assisted personalized feeds
+
+Gemini supplies bounded semantic subject annotations for public posts already eligible for the signed-in member's feed. The client submits at most 18 records per batch containing a short title, public labels and (for Blogger posts) a short plain-text excerpt. The same path supports eligible public Fediverse posts. No member profile, private content, direct messages, GPS, engagement history or account identifier is sent for topic classification.
+
+The Worker validates each annotation and caches it in D1 using a SHA-256 key derived only from normalized public content. Cache entries expire after seven days and expired entries are pruned during cache reads. Cache hits do not call Gemini or consume the per-member provider rate limit. The browser keeps a bounded local annotation cache to avoid repeat requests during a session.
+
+Gemini does not choose post order or generate a member profile. The deterministic Testagram ranker gives AI-derived subjects a small affinity only when they match topics the member explicitly follows or has meaningfully engaged with. Sustained visible reading contributes a creator signal after eight seconds and a topic signal after five seconds in the recent exposure window. Brief impressions do not create interests. Existing mute, block, not-interested, privacy, freshness and creator/topic diversity controls remain authoritative. The Following view remains chronological.
+
+If Gemini is unavailable, rate-limited or returns invalid annotations, the feed continues using the existing deterministic signals. AI enrichment is optional and never blocks feed rendering or refresh.

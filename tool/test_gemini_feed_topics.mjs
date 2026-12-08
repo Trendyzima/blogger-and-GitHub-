@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "../worker/feed-topic-ai.ts";
+import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "../worker/feed-topic-ai.ts";
 const candidates=sanitizeFeedTopicCandidates([{id:"p1",title:" AI in Kenya ",labels:["Technology","AI","AI"],excerpt:"Public post text"},{id:"p1",title:"duplicate"},{id:"",title:"missing id"},{id:"p2",title:"x".repeat(240)}]);
 assert.equal(candidates.length,2);assert.equal(candidates[0].title,"AI in Kenya");assert.deepEqual(candidates[0].labels,["Technology","AI"]);assert.equal(candidates[1].title.length,180);
 const parsed=parseFeedTopicAnnotations(JSON.stringify({items:[{id:"p1",topics:["Artificial Intelligence","Kenya","Artificial Intelligence"]},{id:"other",topics:["Ignore"]},{id:"p2",topics:[""]}]}),["p1","p2"]);
 assert.deepEqual(parsed,[{id:"p1",topics:["Artificial Intelligence","Kenya"]}],"only requested IDs and bounded non-empty topics are accepted");
 assert.deepEqual(parseFeedTopicAnnotations("not json",["p1"]),[]);
+const key=await feedTopicCacheKey(candidates[0]);
+assert.match(key,/^[a-f0-9]{64}$/,"cache keys are stable SHA-256 content fingerprints");
+assert.equal(key,await feedTopicCacheKey({...candidates[0],labels:[...candidates[0].labels].reverse()}),"label order does not fragment shared cache entries");
+assert.notEqual(key,await feedTopicCacheKey({...candidates[0],excerpt:"different public excerpt"}),"different content receives a different cache key");
 console.log("Gemini feed topic input and output validation tests passed.");

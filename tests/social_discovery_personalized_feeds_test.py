@@ -22,6 +22,16 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("ON CONFLICT(user_id) DO UPDATE SET pinned_feed_ids_json=excluded.pinned_feed_ids_json", self.worker)
         self.assertIn("user_feed_preferences", self.deploy)
 
+    def test_gemini_semantic_feed_cache_is_shared_content_only_and_expiring(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS feed_topic_annotations", self.schema)
+        self.assertIn("idx_feed_topic_annotations_expiry", self.schema)
+        self.assertIn("feedTopicCacheKey", self.worker)
+        self.assertIn("expires_at>CURRENT_TIMESTAMP", self.worker)
+        self.assertIn("datetime('now','+7 days')", self.worker)
+        self.assertIn("cachedCount", self.worker)
+        self.assertIn("infer sensitive personal traits", self.worker)
+        self.assertIn("feed_topic_annotations", self.deploy)
+
     def test_feed_preferences_are_validated_and_bounded(self):
         self.assertIn('.slice(0,12)', self.worker)
         self.assertIn('length<=128', self.worker)
