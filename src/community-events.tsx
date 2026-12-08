@@ -7,6 +7,7 @@ type EventItem = {
   creator_name: string; going_count: number; interested_count: number; my_rsvp?: "going" | "interested" | "";
   is_creator?: number;
 };
+type Attendee = { id: string; display_name: string; avatar_url?: string | null; status: "going" | "interested" };
 type Props = { apiBase: string; communityId: string; isMember: boolean };
 
 function eventDate(value: string) {
@@ -29,6 +30,9 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
   const [location, setLocation] = React.useState("");
   const [meetingUrl, setMeetingUrl] = React.useState("");
   const [capacity, setCapacity] = React.useState("");
+  const [attendeesByEvent, setAttendeesByEvent] = React.useState<Record<string, Attendee[]>>({});
+  const [expandedAttendees, setExpandedAttendees] = React.useState("");
+  const [attendeesBusy, setAttendeesBusy] = React.useState("");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -79,6 +83,22 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
     finally { setBusy(""); }
   }
 
+  async function toggleAttendees(item: EventItem) {
+    if (expandedAttendees === item.id) { setExpandedAttendees(""); return; }
+    setExpandedAttendees(item.id);
+    if (attendeesByEvent[item.id]) return;
+    setAttendeesBusy(item.id);
+    try {
+      const response = await fetch(apiBase + "/api/communities/events/attendees?eventId=" + encodeURIComponent(item.id), { credentials: "include", cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Attendees could not be loaded");
+      setAttendeesByEvent(current => ({ ...current, [item.id]: Array.isArray(data.attendees) ? data.attendees : [] }));
+    } catch (error) {
+      setExpandedAttendees("");
+      setMessage(error instanceof Error ? error.message : "Attendees could not be loaded");
+    } finally { setAttendeesBusy(""); }
+  }
+
   async function cancelEvent(item: EventItem) {
     if (!window.confirm("Cancel this community event? Members will no longer be able to RSVP.")) return;
     setBusy(item.id); setMessage("");
@@ -116,6 +136,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
         <div className="community-event-date"><b>{new Date(item.starts_at).getDate()}</b><span>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(item.starts_at))}</span></div>
         <div className="community-event-main"><div className="community-event-meta"><span>{eventDate(item.starts_at)}</span>{item.capacity && <span>{item.going_count}/{item.capacity} places</span>}</div><h4>{item.title}</h4>{item.description && <p>{item.description}</p>}<div className="community-event-details">{item.location && <span>⌖ {item.location}</span>}{item.meeting_url && <a href={item.meeting_url} target="_blank" rel="noopener noreferrer">Join online ↗</a>}</div><small>Hosted by {item.creator_name} · {item.going_count} going · {item.interested_count} interested</small>
           <div className="community-event-actions">{isMember && <><button type="button" className={item.my_rsvp === "going" ? "selected" : ""} disabled={busy === item.id} onClick={() => void rsvp(item, item.my_rsvp === "going" ? "cancel" : "going")}>{item.my_rsvp === "going" ? "✓ Going" : "I'm going"}</button><button type="button" className={item.my_rsvp === "interested" ? "selected" : ""} disabled={busy === item.id} onClick={() => void rsvp(item, item.my_rsvp === "interested" ? "cancel" : "interested")}>{item.my_rsvp === "interested" ? "★ Interested" : "Interested"}</button></>}{!!item.is_creator && <button type="button" className="community-event-cancel" disabled={busy === item.id} onClick={() => void cancelEvent(item)}>Cancel event</button>}</div>
+          {isMember && <div className="community-event-attendee-control"><button type="button" onClick={() => void toggleAttendees(item)}>{attendeesBusy === item.id ? "Loading attendees…" : expandedAttendees === item.id ? "Hide attendees" : "See who’s going"}</button>{expandedAttendees === item.id && <div className="community-event-attendees">{(attendeesByEvent[item.id] || []).map(person => <span key={person.id}>{person.display_name}<small>{person.status === "going" ? "Going" : "Interested"}</small></span>)}{!attendeesBusy && !(attendeesByEvent[item.id] || []).length && <small>No RSVPs yet. Be the first to join.</small>}</div>}</div>}
         </div>
       </article>)}</div>}
       {!upcoming.length && <div className="community-events-empty"><b>No upcoming events yet</b><p>{isMember ? "Start something useful for your community—host a meetup, workshop or live discussion." : "Join this community to RSVP and help shape its next event."}</p></div>}
