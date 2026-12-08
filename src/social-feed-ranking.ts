@@ -261,7 +261,7 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   const engagement = Math.max(0, Number(item.likes || 0))
     + Math.max(0, Number(item.reposts || 0))
     + Math.max(0, Number(item.replies || 0));
-  if (engagement > 0) reasons.push("Real likes, reposts and replies contributed modestly to relevance.");
+  if (engagement > 0) reasons.push("Real likes and reposts contributed modestly to relevance.");
   if (Number(item.recentReplies || 0) > 0 || Number(item.uniqueParticipants || 0) > 0) reasons.push("Recent conversation activity and distinct public participants contributed a small, capped discovery signal.");
   if (!reasons.length) reasons.push("A recent public post from the wider community.");
   return reasons;
