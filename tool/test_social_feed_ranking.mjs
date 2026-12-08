@@ -158,3 +158,11 @@ const pulse = rankCommunityPulse([
 ], pulseNow, 4);
 assert.deepEqual(pulse.map(item => item.id), ["active", "small"], "community pulse favors fresh multi-voice discussions over stale or popularity-only posts");
 console.log("Live community pulse regressions passed.");
+const activityAware = rankSocialFeed([
+  { id: "fresh-relevant", title: "A fresh post", labels: ["Technology"], published: ago(1), authorKey: "fresh-author" },
+  { id: "older-buzz", title: "A very active older conversation", labels: ["Culture"], published: ago(160), authorKey: "busy-author", recentReplies: 10000, uniqueParticipants: 10000, replies: 10000 },
+], { now });
+assert.equal(activityAware[0].id, "fresh-relevant", "community activity remains capped and cannot turn old popularity into feed dominance");
+const activityExplain = explainSocialFeedItem({ id: "active", title: "An active discussion", labels: [], recentReplies: 4, uniqueParticipants: 3 }, { now });
+assert.ok(activityExplain.some(reason => reason.includes("distinct public participants")), "the reason card discloses community participation signals");
+
