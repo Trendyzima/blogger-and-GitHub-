@@ -112,6 +112,7 @@ class SocialConversationSchemaTests(unittest.TestCase):
         triggers = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
         self.assertIn("idx_social_comment_replies_parent_recursive", indexes)
         self.assertIn("idx_social_comment_replies_parent_reply", indexes)
+        self.assertIn("idx_saved_posts_post", indexes)
         self.assertIn("social_comment_replies_parent_root_insert", triggers)
         self.assertIn("social_comment_replies_parent_root_update", triggers)
 
