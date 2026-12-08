@@ -48,6 +48,14 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .answer-card", STYLE)
         self.assertIn("prefers-reduced-motion:reduce", STYLE)
 
+    def test_home_feed_has_rich_editorial_cards_and_tactile_social_actions(self):
+        self.assertIn(".app-shell .feed-toolbar", STYLE)
+        self.assertIn(".app-shell .feed-tabs", STYLE)
+        self.assertIn(".app-shell .post-card", STYLE)
+        self.assertIn(".app-shell .post-image-grid", STYLE)
+        self.assertIn(".app-shell .post-actions", STYLE)
+        self.assertIn(".app-shell .post-actions .post-more-menu", STYLE)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
