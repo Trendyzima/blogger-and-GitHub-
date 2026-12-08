@@ -128,18 +128,12 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
     return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded);
-  const freshInventory = scored.filter((entry) => !recentlySeen.has(entry.item.id)).length;
-  const prioritizeFresh = freshInventory >= Math.min(8, scored.length);
-  scored.sort((a, b) => {
-    if (prioritizeFresh) {
-      const exposureOrder = Number(recentlySeen.has(a.item.id)) - Number(recentlySeen.has(b.item.id));
-      if (exposureOrder) return exposureOrder;
-    }
-    return b.score - a.score || b.published - a.published || a.index - b.index;
-  });
+  // Sort by relevance first so the strongest representative survives each
+  // duplicate cluster, then calculate fresh inventory after duplicate removal.
+  scored.sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
 
-  // Greedy diversity pass: relevance remains primary, while creator/topic caps
-  // stop one prolific account or repeated subject from filling the whole page.
+  // Canonical URL duplicates are always collapsed. Near-identical title
+  // suppression is enabled for For You but can be disabled by custom feeds.
   const threshold = Math.max(0.75, Math.min(1, options.nearDuplicateThreshold ?? 0.88));
   const deduplicated: typeof scored = [];
   for (const entry of scored) {
@@ -149,6 +143,15 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
       (options.deduplicateNearDuplicates !== false && isNearDuplicate(candidate, { item: previous.item, author: previous.author, labels: previous.labels, tokens: duplicateTokens(previous.item.title || "") }, threshold))
     );
     if (!duplicate) deduplicated.push(entry);
+  }
+
+  const freshInventory = deduplicated.filter((entry) => !recentlySeen.has(entry.item.id)).length;
+  const prioritizeFresh = freshInventory >= Math.min(8, deduplicated.length);
+  if (prioritizeFresh) {
+    deduplicated.sort((a, b) =>
+      Number(recentlySeen.has(a.item.id)) - Number(recentlySeen.has(b.item.id)) ||
+      b.score - a.score || b.published - a.published || a.index - b.index
+    );
   }
 
   const authorCounts = new Map<string, number>();
