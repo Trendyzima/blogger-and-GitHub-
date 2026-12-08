@@ -109,6 +109,8 @@ jobs:
         run: node --test tool/test_video_experience.mjs
       - name: Test question answer discovery and sorting
         run: npm run test:question-answer-discovery
+      - name: Test community discussion search and pinned-first sorting
+        run: npm run test:community-discussion-discovery
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies

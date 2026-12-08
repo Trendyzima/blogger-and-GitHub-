@@ -2579,3 +2579,10 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .answer-discovery-tools>small{padding:0 3px 12px;color:var(--tg-muted,#758198);font-size:10px;white-space:nowrap}
 .answer-discovery-empty{margin:12px 0;padding:18px;border:1px dashed var(--tg-line,#dbe2ef);border-radius:12px;color:var(--tg-muted,#758198);font-size:12px;text-align:center}
 @media(max-width:620px){.answer-discovery-tools{grid-template-columns:1fr 1fr}.answer-discovery-tools label:first-child{grid-column:1/-1}.answer-discovery-tools>small{grid-column:1/-1;padding:0}}
+
+/* Community discussion discovery: keep pinned posts visible while searching and sorting. */
+.community-post-discovery{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,.65fr);gap:9px;align-items:end;margin:13px 0;padding:12px;border:1px solid var(--tg-line,#e3e8f1);border-radius:13px;background:var(--tg-surface-2,#f7f9fd)}
+.community-post-discovery label{display:grid;gap:6px;color:var(--tg-muted,#758198);font-size:10px;font-weight:850}
+.community-post-discovery input,.community-post-discovery select{width:100%;min-height:39px;padding:0 10px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font:inherit;font-size:12px}
+.community-post-discovery>small{grid-column:1/-1;color:var(--tg-muted,#758198);font-size:10px}
+@media(max-width:560px){.community-post-discovery{grid-template-columns:1fr}.community-post-discovery>small{grid-column:1}}
