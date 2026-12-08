@@ -13,7 +13,7 @@ concurrency:
 jobs:
   automation-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +22,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck frontend and Worker
+        run: npm run typecheck
+      - name: Build production frontend and Worker types
+        run: npm run build
       - name: Validate automation Python
         run: |
           python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_weekly_intelligence.py scripts/testagram_automation_health.py
@@ -46,3 +52,7 @@ jobs:
         run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
       - name: Validate editorial queue and publishing ledger
         run: python3 scripts/testagram_automation_health.py
+      - name: Test notification center discovery and filters
+        run: npm run test:notification-center-discovery
+      - name: Test lazy direct-message inbox and conversation thread
+        run: npm run test:direct-message-center
