@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { explainSocialFeedItem, rankSocialFeed } from "../src/social-feed-ranking.ts";
+import { rankCommunityPulse } from "../src/community-intelligence.ts";
 
 const now = Date.parse("2026-12-08T09:00:00.000Z");
 const ago = (hours) => new Date(now - hours * 3_600_000).toISOString();
@@ -146,3 +147,14 @@ const crossSourceCopies = [
 assert.equal(rankSocialFeed(crossSourceCopies, { now }).length, 1, "strong cross-source copies with shared topic evidence collapse across Blogger and Federation");
 assert.equal(rankSocialFeed(crossSourceCopies, { now, deduplicateNearDuplicates: false }).length, 2, "custom feeds can retain cross-source near-duplicates when requested");
 console.log("Canonical URL, near-duplicate, independent-report and short-title safeguards passed.");
+
+const pulseNow = Date.parse("2026-12-09T12:00:00.000Z");
+const pulseAt = hours => new Date(pulseNow - hours * 3_600_000).toISOString();
+const pulse = rankCommunityPulse([
+  { id: "active", title: "A fresh community discussion", published: pulseAt(2), recentReplies: 8, uniqueParticipants: 6 },
+  { id: "popular-only", title: "A post with one voice", published: pulseAt(1), recentReplies: 0, uniqueParticipants: 1 },
+  { id: "stale", title: "A stale thread", published: pulseAt(100), recentReplies: 100, uniqueParticipants: 40 },
+  { id: "small", title: "A smaller discussion", published: pulseAt(5), recentReplies: 2, uniqueParticipants: 3 },
+], pulseNow, 4);
+assert.deepEqual(pulse.map(item => item.id), ["active", "small"], "community pulse favors fresh multi-voice discussions over stale or popularity-only posts");
+console.log("Live community pulse regressions passed.");
