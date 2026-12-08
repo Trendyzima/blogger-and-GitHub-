@@ -2485,3 +2485,7 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 }
 
 .app-shell .mobile-nav.feed-builder-active .mobile-create{display:none!important}
+
+.app-shell .search-media-item{position:relative;overflow:hidden;border:1px solid #e5eaf3;border-radius:14px;background:#fff;text-align:left}
+.app-shell .search-media-item video{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#101828}
+.app-shell .search-media-kind{position:absolute;top:9px;left:9px;padding:5px 8px;border-radius:8px;background:rgba(13,20,38,.78);color:#fff;font-size:9px;font-weight:900;letter-spacing:.04em}
