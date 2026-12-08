@@ -43,7 +43,7 @@ export function ExploreStudio({
     });
     if (mode === "fresh") {
       return [...filtered].sort((a, b) =>
-        Date.parse(b.published || b.created_at || "") - Date.parse(a.published || a.created_at || ""));
+        Date.parse(b.published || "") - Date.parse(a.published || ""));
     }
     return filtered;
   }, [posts, query, activeTopic, mode]);
