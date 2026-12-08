@@ -330,7 +330,8 @@ jobs:
           const me = await request("/api/me");
           if (me.status !== 200 || (await me.json()).user !== null) throw new Error("Unauthenticated /api/me must return HTTP 200 with user=null");
           const pages = await request("/api/pages");
-          if (pages.status !== 200 || !Array.isArray((await pages.json()).pages)) throw new Error("Public Pages directory must return HTTP 200");
+          const pagesData = await pages.json();
+          if (pages.status !== 200 || !Array.isArray(pagesData.pages) || pagesData.pages.some(page => Number(page.is_following) !== 0)) throw new Error("Unauthenticated Pages discovery must return follow-aware rows without exposing a member follow state");
           const feeds = await request("/api/custom-feeds");
           if (feeds.status !== 200 || !Array.isArray((await feeds.json()).feeds)) throw new Error("Public custom-feed directory must return HTTP 200");
           const feedPreferences = await request("/api/feed-preferences");
