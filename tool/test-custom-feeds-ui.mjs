@@ -23,5 +23,6 @@ assert.match(css, /\.feed-hub-hero/, "The page must have a distinctive discovery
 assert.match(css, /grid-template-columns:minmax\(0,1fr\)/, "The mobile builder must collapse to a single column");
 assert.match(css, /min-height:49px/, "Mobile form controls must have comfortable touch dimensions");
 assert.match(css, /\.feed-live-preview\{position:sticky/, "Desktop preview must remain visible while configuring the feed");
-assert.match(css, /\.mobile-nav \.mobile-create\{display:none!important\}/, "The duplicate floating composer action must be hidden on the feed builder");
+assert.match(app, /feed-builder-active/, "The feed builder must identify its mobile navigation state");
+assert.match(css, /\.mobile-nav\.feed-builder-active \.mobile-create\{display:none!important\}/, "The duplicate floating composer action must be hidden on the feed builder");
 console.log("PASS: custom feed route/API, live preview, builder, responsive layout and touch target contracts verified");
