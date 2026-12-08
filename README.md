@@ -1,5 +1,7 @@
 # Testagram Social — Blogger-first
 
+> **Repository tag: `TESTAGRAM-MAIN`** — authoritative product, frontend, Cloudflare Worker/D1 runtime, production-domain and release repository. Federation protocol primitives live in `Trendyzima/federation`; cross-repository contract checks live in `Trendyzima/actions-rank`.
+
 Blogger is the canonical content and media platform. This repository contains the social-reading interface, build pipeline, and explicitly dispatched publishing automation.
 
 ## Architecture
