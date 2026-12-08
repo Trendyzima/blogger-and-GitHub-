@@ -119,3 +119,20 @@ const sourceLead = sourceMix.slice(0, 10);
 assert.ok(sourceLead.filter(item => item.sourceKey === "blogger").length <= 6, "Blogger does not dominate a mixed-source lead");
 assert.ok(sourceLead.filter(item => item.sourceKey === "federation").length >= 4, "Fediverse creators receive meaningful exposure when inventory is available");
 console.log("Mixed-source feed diversity regression passed.");
+
+const duplicateCandidates = [
+  { id: "canonical-original", title: "Kenyan creators are building a stronger digital economy with local technology", labels: ["Technology", "Kenya"], sourceKey: "blogger", canonicalUrl: "https://www.testagram.site/posts/kenya-digital?utm_source=feed", authorKey: "creator-a", published: ago(2) },
+  { id: "same-url-copy", title: "A completely different cached title", labels: ["Technology"], sourceKey: "federation", canonicalUrl: "https://www.testagram.site/posts/kenya-digital", authorKey: "creator-b", published: ago(1) },
+  { id: "same-author-rewrite", title: "Kenyan creators are building a stronger digital economy with local technology today", labels: ["Technology", "Kenya"], sourceKey: "blogger", authorKey: "creator-a", published: ago(1) },
+  { id: "independent-report", title: "Kenyan farmers are using mobile tools to improve crop yields across counties", labels: ["Agriculture", "Kenya"], sourceKey: "blogger", authorKey: "creator-c", published: ago(1) },
+  { id: "short-greeting-a", title: "Good morning", labels: [], authorKey: "creator-d", published: ago(1) },
+  { id: "short-greeting-b", title: "Good morning", labels: [], authorKey: "creator-e", published: ago(1) },
+];
+const deduplicated = rankSocialFeed(duplicateCandidates, { now });
+assert.equal(deduplicated.filter(item => item.id === "canonical-original" || item.id === "same-url-copy").length, 1, "tracking parameters do not bypass canonical URL deduplication");
+assert.equal(deduplicated.filter(item => item.id === "canonical-original" || item.id === "same-author-rewrite").length, 1, "near-identical posts from one creator are collapsed");
+assert.ok(deduplicated.some(item => item.id === "independent-report"), "independent reporting on a related local topic remains discoverable");
+assert.equal(deduplicated.filter(item => item.title === "Good morning").length, 2, "short generic titles are not incorrectly deduplicated");
+const deduplicationOptOut = rankSocialFeed(duplicateCandidates, { now, deduplicateNearDuplicates: false });
+assert.equal(deduplicationOptOut.length, duplicateCandidates.length, "deduplication can be disabled for explicit custom-feed use");
+console.log("Canonical URL, near-duplicate, independent-report and short-title safeguards passed.");
