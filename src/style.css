@@ -2402,6 +2402,7 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .feed-form-footer>button{width:100%;min-height:51px;border:0;border-radius:13px;background:linear-gradient(120deg,#667af4,#514bd9);color:#fff;font:850 13px Inter,system-ui,sans-serif;box-shadow:0 9px 20px rgba(79,91,222,.2);transition:transform .18s,box-shadow .18s}
 .app-shell .feed-form-footer>button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 13px 25px rgba(79,91,222,.28)}
 .app-shell .feed-form-footer>button:disabled{opacity:.55;cursor:wait}
+.app-shell .feed-form-footer>.feed-cancel-edit{background:transparent;color:var(--tg-muted);border:1px solid var(--tg-line);box-shadow:none}
 .app-shell .feed-live-preview{position:sticky;top:18px;overflow:hidden;border:1px solid #e1e7f1;border-radius:22px;background:#fff;box-shadow:0 12px 30px rgba(28,43,74,.055)}
 .app-shell .feed-preview-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 17px 12px}
 .app-shell .feed-preview-pulse{display:flex;align-items:center;gap:6px;color:#5f9b83;font-size:9px;font-weight:800}

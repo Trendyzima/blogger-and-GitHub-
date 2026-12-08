@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "3bf6873069caffb6dba30bb88d23860e376af43e";
+const federationCommit = "6c2645a424803cf91748110ebea6bdabe643b56c";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -48,7 +48,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 7f5f291336b960f65eb513b4b8a4d7024ff61bd0"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5df6a2a869fa3668d8f1cd73a68835c78cb78bbf"));
   assert.equal(contract.contract_version, 12);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
