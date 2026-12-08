@@ -71,7 +71,7 @@ export function ExploreStudio({
 
       <label className="explore-studio-search">
         <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts, creators and topics" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
 
