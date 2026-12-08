@@ -55,3 +55,21 @@ const watchedBoost = rankSocialFeed([
 ], { now, watchedAuthors: ["https://example.net/watched"] });
 assert.equal(watchedBoost[0].id, "watched", "watch history contributes a bounded personalization signal");
 console.log("Negative feedback, watch-history affinity and creator/topic diversity regressions passed.");
+
+
+import { interleaveResurfacedFeed } from "../src/social-feed-ranking.ts";
+const mixNow = Date.now();
+const freshMix = Array.from({ length: 12 }, (_, index) => ({
+  id: `fresh-${index}`, title: `Fresh ${index}`, published: new Date(mixNow - index * 60_000).toISOString(),
+}));
+const olderMix = Array.from({ length: 4 }, (_, index) => ({
+  id: `older-${index}`, title: `Worthwhile older ${index}`,
+  published: new Date(mixNow - (30 + index) * 3_600_000).toISOString(), likes: 5 + index,
+}));
+const mixedA = interleaveResurfacedFeed([...freshMix, ...olderMix], { window: 0 });
+const mixedB = interleaveResurfacedFeed([...freshMix, ...olderMix], { window: 1 });
+assert.deepEqual(mixedA.slice(0, 5).map(x => x.id), freshMix.slice(0, 5).map(x => x.id), "the newest five items remain untouched");
+assert.ok(mixedA.some(x => x.id.startsWith("older-")), "worthwhile older posts resurface below fresh content");
+assert.notEqual(mixedA.find(x => x.id.startsWith("older-"))?.id, mixedB.find(x => x.id.startsWith("older-"))?.id, "resurfacing rotates deterministically between mix windows");
+assert.deepEqual(interleaveResurfacedFeed(freshMix, { window: 0 }), freshMix, "feeds without older quality content remain unchanged");
+console.log("Ten-minute freshness and deterministic resurfacing regressions passed.");

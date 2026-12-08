@@ -42,10 +42,12 @@ jobs:
         run: python3 -m unittest tests.social_discovery_personalized_feeds_test -v
       - name: Test discovery ranking, phrase boundaries and place signals
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
-      - name: Test two-hour organic Blogger and Fediverse feed mixing
+      - name: Test ten-minute organic Blogger and Fediverse feed mixing
         run: node --experimental-strip-types tool/test_organic_feed.mjs
       - name: Test personalized social feed ranking
         run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
+      - name: Test Gemini provider authentication and response privacy
+        run: node --experimental-strip-types tool/test_gemini_provider.mjs
       - name: Run Web Push VAPID and endpoint security tests
         run: node --experimental-strip-types tool/test_webpush.mjs
       - name: Test unified local and federated conversation persistence

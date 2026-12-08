@@ -118,3 +118,43 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   if (!reasons.length) reasons.push("A recent public post from the wider community.");
   return reasons;
 }
+
+
+export type FeedResurfaceOptions = {
+  window: number;
+  afterHours?: number;
+  every?: number;
+  maxItems?: number;
+};
+
+/** Preserve the fresh lead and rotate a small set of worthwhile older posts below it. */
+export function interleaveResurfacedFeed<T extends SocialFeedRankable>(
+  items: T[],
+  options: FeedResurfaceOptions,
+): T[] {
+  const afterHours = Math.max(12, Math.min(24 * 30, options.afterHours ?? 24));
+  const every = Math.max(4, Math.min(20, Math.floor(options.every ?? 6)));
+  const maxItems = Math.max(0, Math.min(20, Math.floor(options.maxItems ?? 8)));
+  if (items.length <= every || maxItems === 0) return items;
+  const now = Date.now();
+  const fresh: T[] = [];
+  const candidates: T[] = [];
+  for (const item of items) {
+    const published = Date.parse(item.published || "");
+    const ageHours = Number.isFinite(published) && published > 0 ? Math.max(0, (now - published) / 3_600_000) : 0;
+    const quality = Math.max(0, Number(item.likes || 0)) + Math.max(0, Number(item.reposts || 0)) * 2 + Math.max(0, Number(item.replies || 0)) * 2;
+    if (ageHours >= afterHours && ageHours <= 24 * 30 && quality > 0) candidates.push(item);
+    else fresh.push(item);
+  }
+  if (!candidates.length) return items;
+  const offset = Math.abs(Math.floor(options.window)) % candidates.length;
+  const rotated = [...candidates.slice(offset), ...candidates.slice(0, offset)].slice(0, maxItems);
+  const result: T[] = [];
+  let freshIndex = 0, resurfacedIndex = 0;
+  while (freshIndex < fresh.length || resurfacedIndex < rotated.length) {
+    const slots = result.length < every ? every - result.length : every - 1;
+    for (let i = 0; i < slots && freshIndex < fresh.length; i++) result.push(fresh[freshIndex++]);
+    if (resurfacedIndex < rotated.length) result.push(rotated[resurfacedIndex++]);
+  }
+  return result;
+}
