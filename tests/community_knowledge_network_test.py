@@ -1,4 +1,5 @@
 import pathlib
+import re
 import sqlite3
 import unittest
 
@@ -217,8 +218,11 @@ class CommunityKnowledgeNetworkTests(unittest.TestCase):
             "answer_revisions", "community_member_expertise", "community_appeals",
             "featured_answers", "community_submissions", "community_role_permissions",
         )
+        match = re.search(r"required_tables=\(\s*(.*?)\s*\)", workflow, re.DOTALL)
+        self.assertIsNotNone(match, "Worker deployment must keep its required D1 table array")
+        configured = set(match.group(1).split())
         for table in required:
-            self.assertIn(" " + table + " ", workflow)
+            self.assertIn(table, configured)
 
     def test_staff_permission_overrides_are_scoped_and_enforced(self):
         db = sqlite3.connect(":memory:")
