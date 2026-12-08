@@ -164,6 +164,13 @@ const creatorPriority = rankSocialFeed([
 ], { now, prioritizedAuthors: ["chosen-creator"] });
 assert.equal(creatorPriority[0].id, "chosen-creator", "explicit creator prioritization influences For You");
 assert.ok(explainSocialFeedItem(creatorPriority[0], { now, prioritizedAuthors: ["chosen-creator"] }).some(reason => reason.includes("chose to prioritize")), "creator prioritization is explained");
+const savedAffinity = rankSocialFeed([
+  { id: "fresh-unrelated", title: "A fresh unrelated item", labels: ["Music"], published: ago(1), authorKey: "fresh-author" },
+  { id: "saved-creator-topic", title: "A post by a creator whose work I saved", labels: ["Technology"], published: ago(12), authorKey: "saved-creator" },
+], { now, savedAuthors: ["saved-creator"], savedTopics: ["Technology"] });
+assert.equal(savedAffinity[0].id, "saved-creator-topic", "saved creators and topics contribute bounded feedback to recommendations");
+assert.ok(explainSocialFeedItem(savedAffinity[0], { now, savedAuthors: ["saved-creator"], savedTopics: ["Technology"] }).some(reason => reason.includes("posts from this creator")), "saved creator affinity is explained");
+
 
 const activityAware = rankSocialFeed([
   { id: "fresh-relevant", title: "A fresh post", labels: ["Technology"], published: ago(1), authorKey: "fresh-author" },
