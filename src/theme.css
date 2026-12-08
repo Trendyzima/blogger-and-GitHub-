@@ -273,3 +273,159 @@ html[data-theme=light],body[data-theme=light]{color-scheme:light}
 }
 .app-shell[data-theme=dark] :where(th){background:#1b2940;color:#edf2ff}
 .app-shell[data-theme=dark] :where(th,td){border-color:var(--tg-line)}
+
+
+/* Cross-feature surface contract: eliminate legacy light-only panels from
+   profiles, communities, Pages, Questions, the feed and composer. */
+.app-shell :where(.main-feed,.post-card,.composer,.stories-panel,.side-panel,
+  .community-card,.directory-panel,.question-card,.answer-card,
+  .pages-discovery-card,.community-page-card,.member-card,.people-panel,
+  .profile-studio-card,.profile-portfolio-card,.profile-gallery-panel,
+  .creator-portfolio-panel,.creator-analytics,.social-discovery-rail,
+  .rail-promo,.testagram-poll,.post-detail-actions button,
+  .directory-pagination button,.feed-tabs,.post-more-menu>div){
+  background-color:var(--tg-surface);
+  color:var(--tg-text);
+  border-color:var(--tg-line);
+}
+.app-shell :where(.post-media,.post-gallery,.post-image-grid,.post-image-tile){
+  background-color:var(--tg-surface-2);
+}
+.app-shell :where(.post-card,.question-card,.answer-card,.community-card,
+  .pages-discovery-card,.community-page-card,.profile-studio-card,
+  .profile-portfolio-card,.profile-gallery-panel,.creator-portfolio-panel,
+  .creator-analytics,.social-discovery-rail,.rail-promo,.testagram-poll){
+  box-shadow:var(--tg-shadow-sm);
+}
+.app-shell :where(.post-detail-actions button,.directory-pagination button,
+  .post-card .post-actions>button,.post-more-menu>div button){
+  border:1px solid var(--tg-line);
+  border-radius:var(--tg-control-radius);
+}
+.app-shell :where(.profile-portfolio-card,.profile-gallery-panel,
+  .creator-portfolio-panel,.creator-analytics,.community-manage-panel,
+  .community-question-panel,.community-thread-panel,.community-discovery-controls,
+  .question-sort,.pages-discovery-card,.page-create-form,.question-card,
+  .answer-card){
+  min-width:0;
+  color:var(--tg-text);
+}
+.app-shell :where(.profile-portfolio-card,.profile-gallery-panel,
+  .creator-portfolio-panel,.community-manage-panel,.community-question-panel,
+  .community-thread-panel,.pages-discovery-card,.question-card,.answer-card){
+  border-color:var(--tg-line);
+}
+.app-shell :where(.post-card .post-copy,.post-detail-copy,
+  .question-card p,.answer-card p,.community-card p,
+  .pages-discovery-card p,.profile-portfolio-card p){
+  color:var(--tg-text);
+}
+.app-shell :where(.post-card small,.post-byline small,.question-card small,
+  .answer-card small,.community-card small,.pages-discovery-card small,
+  .profile-portfolio-card small){
+  color:var(--tg-muted);
+}
+.app-shell .feed-tabs{
+  background:color-mix(in srgb,var(--tg-surface) 96%,transparent);
+  border-color:var(--tg-line);
+}
+.app-shell .feed-tabs button{
+  color:var(--tg-muted);
+}
+.app-shell .feed-tabs button.selected{
+  color:var(--tg-accent-strong);
+  border-bottom-color:var(--tg-accent);
+}
+.app-shell .post-card .post-actions>button,
+.app-shell .post-card .post-actions .post-more-menu>summary,
+.app-shell .testagram-poll .poll-option,
+.app-shell .post-detail-actions button{
+  background:var(--tg-surface-2);
+  color:var(--tg-text);
+  border-color:var(--tg-line);
+}
+.app-shell .post-card .post-actions>button:hover,
+.app-shell .post-card .post-actions .post-more-menu>summary:hover,
+.app-shell .testagram-poll .poll-option:hover,
+.app-shell .post-detail-actions button:hover{
+  background:var(--tg-accent-soft);
+  color:var(--tg-accent-strong);
+  border-color:var(--tg-accent);
+}
+.app-shell .testagram-poll{
+  border-color:var(--tg-line);
+  background:var(--tg-surface);
+}
+.app-shell .testagram-poll .poll-option.selected{
+  background:var(--tg-accent-soft);
+  color:var(--tg-accent-strong);
+  border-color:var(--tg-accent);
+}
+.app-shell .right-rail .social-discovery-rail{
+  background:var(--tg-surface);
+  border-color:var(--tg-line);
+}
+.app-shell .social-discovery-rail .rail-discovery-item{
+  color:var(--tg-text);
+  border-color:var(--tg-line);
+}
+.app-shell .directory-pagination button{
+  background:var(--tg-surface-2);
+  color:var(--tg-text);
+}
+.app-shell[data-theme=dark] :where(.main-feed,.post-card,.composer,
+  .stories-panel,.side-panel,.community-card,.directory-panel,.question-card,
+  .answer-card,.pages-discovery-card,.community-page-card,.member-card,
+  .people-panel,.profile-studio-card,.profile-portfolio-card,
+  .profile-gallery-panel,.creator-portfolio-panel,.creator-analytics,
+  .social-discovery-rail,.rail-promo,.testagram-poll,
+  .post-detail-actions button,.directory-pagination button,.feed-tabs,
+  .post-more-menu>div,.post-media,.post-gallery,.post-image-grid,.post-image-tile){
+  background:var(--tg-surface)!important;
+  color:var(--tg-text)!important;
+  border-color:var(--tg-line)!important;
+}
+.app-shell[data-theme=dark] :where(.post-media,.post-gallery,.post-image-grid,.post-image-tile){
+  background:var(--tg-surface-2)!important;
+}
+.app-shell[data-theme=dark] :where(.post-card .post-copy,.post-detail-copy,
+  .question-card p,.answer-card p,.community-card p,
+  .pages-discovery-card p,.profile-portfolio-card p,
+  .social-discovery-rail .rail-discovery-item){
+  color:var(--tg-text)!important;
+}
+.app-shell[data-theme=dark] :where(.post-card small,.post-byline small,
+  .question-card small,.answer-card small,.community-card small,
+  .pages-discovery-card small,.profile-portfolio-card small,
+  .social-discovery-rail small){
+  color:var(--tg-muted)!important;
+}
+.app-shell[data-theme=dark] .feed-tabs{
+  background:color-mix(in srgb,var(--tg-surface) 96%,transparent)!important;
+}
+.app-shell[data-theme=dark] .post-card .post-actions>button,
+.app-shell[data-theme=dark] .post-card .post-actions .post-more-menu>summary,
+.app-shell[data-theme=dark] .testagram-poll .poll-option,
+.app-shell[data-theme=dark] .post-detail-actions button,
+.app-shell[data-theme=dark] .directory-pagination button{
+  background:var(--tg-surface-2)!important;
+  color:var(--tg-text)!important;
+  border-color:var(--tg-line)!important;
+}
+.app-shell[data-theme=dark] .post-card .post-actions>button:hover,
+.app-shell[data-theme=dark] .post-card .post-actions .post-more-menu>summary:hover,
+.app-shell[data-theme=dark] .testagram-poll .poll-option:hover,
+.app-shell[data-theme=dark] .post-detail-actions button:hover{
+  background:var(--tg-accent-soft)!important;
+  color:var(--tg-accent-strong)!important;
+  border-color:var(--tg-accent)!important;
+}
+.app-shell[data-theme=dark] .testagram-poll .poll-option.selected{
+  background:var(--tg-accent-soft)!important;
+  color:var(--tg-accent-strong)!important;
+  border-color:var(--tg-accent)!important;
+}
+.app-shell[data-theme=dark] .social-discovery-rail .rail-discovery-item{
+  color:var(--tg-text)!important;
+  border-color:var(--tg-line)!important;
+}
