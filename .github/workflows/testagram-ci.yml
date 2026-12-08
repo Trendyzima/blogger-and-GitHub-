@@ -99,6 +99,8 @@ jobs:
         run: npm run test:page-studio
       - name: Test creator profile publication studio and marketplace discovery
         run: npm run test:marketplace-discovery
+      - name: Test marketplace social commerce, reviews and seller workspace
+        run: npm run test:marketplace-social-commerce
       - name: Test unified theme and cross-feature dark surfaces
         run: npm run test:theme-ui
       - name: Test profile editing, trends, hashtags, mentions and suggested people
@@ -178,6 +180,12 @@ jobs:
               "blogger_public_posts",
               "community_submissions",
               "community_role_permissions",
+              "market_saved_products",
+              "market_collections",
+              "market_collection_items",
+              "market_product_questions",
+              "market_product_reviews",
+              "market_review_helpful",
               "creator_offers",
               "creator_offer_prices",
               "creator_transactions",
