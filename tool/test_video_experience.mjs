@@ -26,7 +26,7 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
 test("Blogger video feed parser recognizes media$content URLs as well as video tags and embeds",()=>{
  const parser=readFileSync("src/blogger.ts","utf8");
  assert.ok(parser.includes('entry["media$content"]||[]'));
- assert.ok(parser.includes('item.type?.toLowerCase().startsWith("video/")'));
+ assert.ok(parser.includes('["video/mp4","video/webm","video/ogg"].includes((item.type||"").split(";")[0].trim().toLowerCase())'));
  assert.ok(parser.includes("mediaVideo"));
  assert.ok(parser.includes('video[src],video source[src]'));
 });
