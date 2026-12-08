@@ -5,6 +5,8 @@ ALTER TABLE social_comment_replies
 
 DROP INDEX IF EXISTS idx_social_comment_replies_parent;
 
+DROP INDEX IF EXISTS idx_social_comment_replies_parent;
+
 CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent
   ON social_comment_replies(parent_comment_id,parent_reply_id,status,created_at ASC,id ASC);
 
