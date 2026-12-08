@@ -6,7 +6,7 @@ const main = read('src/main.tsx'), detail = read('src/product-experience.tsx'), 
 test('feed story, post title, menu and media open in Testagram', () => {
  assert.match(main,/const openPostDetail=\(post:SocialPost\)=>\{[^}]*setPage\("post"\)/);
  assert.match(main,/className="post-title-link" onClick=\{\(\)=>openPostDetail\(p\)\}/);
- assert.match(main,/className="post-media" onClick=\{\(\)=>openPostDetail\(p\)\}/);
+ assert.match(main,/className="post-image-tile" key=\{imageUrl\+"-"\+index\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
  assert.match(main,/className="story-tile" key=\{p\.id\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
  assert.doesNotMatch(main,/href=\{p\.url\}/);
  assert.doesNotMatch(main,/href=\{item\.url\}/);
