@@ -123,8 +123,8 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     ];
     void Promise.allSettled(publicationJobs).then(results => {
       if (controller.signal.aborted) return;
-      const allPublications = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
-      setPublications(allPublications.slice(0, 15));
+      const allPublications = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 15);
+      setPublications(allPublications);
     }).catch(() => undefined).finally(() => {
       if (!controller.signal.aborted) setPublicationsLoaded(true);
     });
