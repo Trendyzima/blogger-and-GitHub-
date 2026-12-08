@@ -22,7 +22,7 @@ type TopicItem = { name: string; key: string; count: number; latest: string; cre
 
 const clean = (value: string) => value.normalize("NFKC").replace(/^#+/, "").trim();
 const keyOf = (value: string) => clean(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
-const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\\p{L}\\p{N}_])#([\\p{L}\\p{N}\\p{M}_]{2,48})/gu), match => match[1]);
+const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}\p{M}_]{2,48})/gu), match => match[1]);
 const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; };
 const relative = (value: string) => { const age = Math.max(0, Date.now() - time(value)); if (!time(value)) return "Date unavailable"; const minutes = Math.floor(age / 60000); return minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 86400) + "d ago"; };
 
