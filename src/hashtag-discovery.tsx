@@ -18,7 +18,7 @@ type Props = {
   onUnmuteTopic: (topic: string) => Promise<void>;
 };
 
-type TopicItem = { name: string; key: string; count: number; latest: string; creators: number; media: number; rising: boolean; emerging: boolean; velocity: number; related: string[] };
+type TopicItem = { name: string; key: string; count: number; latest: string; creators: number; media: number; rising: boolean; emerging: boolean; velocity: number; recent: number; related: string[] };
 
 const clean = (value: string) => value.normalize("NFKC").replace(/^#+/, "").trim();
 const keyOf = (value: string) => clean(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
@@ -60,7 +60,7 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
     const trendByKey = new Map(trends.map(item => [keyOf(item.tag), item]));
     return Array.from(byKey.entries()).map(([key, item]): TopicItem => {
       const trend = trendByKey.get(key);
-      return { name: item.name, key, count: item.count, latest: item.latest, creators: item.creators.size, media: item.media, rising: !!trend?.rising || (item.recent >= 2 && item.recent > item.previous / 6), emerging: !!trend?.emerging || (item.recent >= 2 && item.previous === 0), velocity: Number(trend?.velocityPerHour ?? item.recent / 24), related: Array.from(item.related.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([relatedKey])=>byKey.get(relatedKey)?.name || "") };
+      return { name: item.name, key, count: item.count, latest: item.latest, creators: item.creators.size, media: item.media, rising: !!trend?.rising || (item.recent >= 2 && item.recent > item.previous / 6), emerging: !!trend?.emerging || (item.recent >= 2 && item.previous === 0), velocity: Number(trend?.velocityPerHour ?? item.recent / 24), recent: item.recent, related: Array.from(item.related.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([relatedKey])=>byKey.get(relatedKey)?.name || "") };
     }).sort((a,b)=>b.count-a.count || time(b.latest)-time(a.latest));
   }, [posts, federatedPosts, trends, followed]);
 
