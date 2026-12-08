@@ -66,6 +66,8 @@ jobs:
         run: node --test tool/test_internal_post_navigation.mjs
       - name: Test social engagement persistence and feed UI regressions
         run: node --test tool/test_social_engagement_ui.mjs
+      - name: Test Pages publishing experience and branding safety
+        run: node tool/test_pages_experience.mjs
       - name: Test social-first Home and creator monetization safety
         run: |
           node tool/test_social_home_priority.mjs
