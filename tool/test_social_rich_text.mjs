@@ -45,7 +45,7 @@ test("federated mention resolution uses WebFinger and returns the canonical prof
   };
   try {
     const request = new Request("https://testagram.site/api/federation/resolve?handle=alice%40social.example");
-    const response = await handleFederationRequest(request, {} as never, { rateLimitScoped: async () => false } as never);
+    const response = await handleFederationRequest(request, {}, { rateLimitScoped: async () => false });
     assert.ok(response);
     assert.equal(response.status, 200);
     const result = await response.json();
@@ -61,15 +61,15 @@ test("federated mention resolution uses WebFinger and returns the canonical prof
 test("federated mention resolver rejects malformed and private-host handles", async () => {
   const invalid = await handleFederationRequest(
     new Request("https://testagram.site/api/federation/resolve?handle=not-a-handle"),
-    {} as never,
-    { rateLimitScoped: async () => false } as never
+    {},
+    { rateLimitScoped: async () => false }
   );
   assert.ok(invalid);
   assert.equal(invalid.status, 400);
   const privateHost = await handleFederationRequest(
     new Request("https://testagram.site/api/federation/resolve?handle=alice%40localhost"),
-    {} as never,
-    { rateLimitScoped: async () => false } as never
+    {},
+    { rateLimitScoped: async () => false }
   );
   assert.ok(privateHost);
   assert.equal(privateHost.status, 404);
