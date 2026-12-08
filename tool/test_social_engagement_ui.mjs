@@ -50,3 +50,12 @@ test("media and cards use responsive framing, touch-sized actions and reduced-mo
   assert.match(styles, /\.media-grid img,.app-shell \.media-grid \.media-placeholder/);
   assert.match(styles, /\.post-detail-image,.app-shell \.post-detail-video/);
 });
+
+test("Blogger multi-image galleries and external link previews render from parsed post metadata", () => {
+  assert.match(app, /p\.images\?\.length/);
+  assert.match(app, /p\.linkPreview&&<a className="post-link-preview"/);
+  assert.match(app, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(styles, /\.post-image-grid/);
+  assert.match(styles, /\.post-link-preview/);
+  assert.match(styles, /prefers-reduced-motion:reduce/);
+});
