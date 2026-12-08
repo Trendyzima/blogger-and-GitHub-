@@ -55,6 +55,13 @@ const watchedBoost = rankSocialFeed([
 ], { now, watchedAuthors: ["https://example.net/watched"] });
 assert.equal(watchedBoost[0].id, "watched", "watch history contributes a bounded personalization signal");
 console.log("Negative feedback, watch-history affinity and creator/topic diversity regressions passed.");
+const aiSemantic = rankSocialFeed([
+  { id: "semantic", title: "How machine learning supports local farmers", labels: [], aiTopics: ["Agricultural AI", "Food systems"], published: ago(18) },
+  { id: "unrelated-semantic", title: "A fresh music update", labels: [], aiTopics: ["Music"], published: ago(1) },
+], { now, followedTopics: ["agricultural ai"] });
+assert.equal(aiSemantic[0].id, "semantic", "Gemini semantic topics create a bounded affinity across different wording");
+assert.ok(explainSocialFeedItem(aiSemantic[0], { now, followedTopics: ["agricultural ai"] }).some(reason => reason.includes("Gemini found related subjects")), "AI-assisted relevance is explained transparently");
+
 
 
 import { interleaveResurfacedFeed } from "../src/social-feed-ranking.ts";
