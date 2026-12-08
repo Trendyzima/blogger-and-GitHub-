@@ -37,6 +37,21 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("FROM media_assets WHERE owner_id=? AND media_url=? AND mime_type LIKE 'image/%'", worker)
         self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", worker)
 
+    def test_effective_avatar_flows_into_authenticated_actions_and_federated_actor(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        federation = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
+        self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u", worker)
+        self.assertIn("LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=?", worker)
+        self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", federation)
+        self.assertIn("iconUrl: profile.avatar_url || undefined", federation)
+        self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", worker)
+        self.assertIn("COALESCE(pb.avatar_url,other.avatar_url) AS avatar_url", worker)
+        self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS creator_avatar", worker)
+        member_ui = (ROOT / "src/member-pages.tsx").read_text(encoding="utf-8")
+        self.assertIn("profile photo", member_ui)
+        self.assertIn("member-cover-image", member_ui)
+        self.assertIn("onError={()=>setFailed(true)}", member_ui)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))

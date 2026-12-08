@@ -59,6 +59,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         db.executescript("""
           CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT,avatar_url TEXT);
+          CREATE TABLE member_profile_branding(user_id TEXT PRIMARY KEY,avatar_url TEXT);
           CREATE TABLE questions(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,body TEXT,topics TEXT,created_at TEXT,status TEXT);
           CREATE TABLE answers(id TEXT PRIMARY KEY,question_id TEXT,status TEXT);
           CREATE TABLE answer_votes(answer_id TEXT,user_id TEXT,value INTEGER);

@@ -29,7 +29,7 @@ interface FederationServices {
   rateLimitScoped?: (scope:string,limit:number,windowSeconds:number) => Promise<boolean>;
 }
 interface LocalProfile {
-  user_id: string; username: string; display_name: string; bio: string;
+  user_id: string; username: string; display_name: string; bio: string; avatar_url: string | null;
   is_private: number; enabled: number; actor_url: string; public_key_pem: string;
   private_key_encrypted: string; key_id: string; accept_follow_requests: number;
 }
@@ -247,7 +247,7 @@ function attachmentRefs(note: any) {
   });
 }
 async function localProfile(env: FederationEnv, username: string): Promise<LocalProfile | null> {
-  return env.DB.prepare(`SELECT u.id AS user_id,p.username,u.display_name,p.bio,COALESCE(c.is_private,0) AS is_private,
+  return env.DB.prepare(`SELECT u.id AS user_id,p.username,u.display_name,p.bio,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(c.is_private,0) AS is_private,
     COALESCE(f.enabled,0) AS enabled,COALESCE(f.actor_url,'') AS actor_url,COALESCE(f.public_key_pem,'') AS public_key_pem,
     COALESCE(f.private_key_encrypted,'') AS private_key_encrypted,COALESCE(f.key_id,'') AS key_id,
     COALESCE(f.accept_follow_requests,1) AS accept_follow_requests
@@ -257,7 +257,7 @@ async function localProfile(env: FederationEnv, username: string): Promise<Local
     WHERE lower(p.username)=lower(?) LIMIT 1`).bind(username).first<LocalProfile>();
 }
 async function localProfileById(env: FederationEnv, userId: string): Promise<LocalProfile | null> {
-  const sql = "SELECT u.id AS user_id,p.username,u.display_name,p.bio,COALESCE(c.is_private,0) AS is_private,COALESCE(f.enabled,0) AS enabled,COALESCE(f.actor_url,'') AS actor_url,COALESCE(f.public_key_pem,'') AS public_key_pem,COALESCE(f.private_key_encrypted,'') AS private_key_encrypted,COALESCE(f.key_id,'') AS key_id,COALESCE(f.accept_follow_requests,1) AS accept_follow_requests FROM users u JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN federation_accounts f ON f.user_id=u.id WHERE u.id=? LIMIT 1";
+  const sql = "SELECT u.id AS user_id,p.username,u.display_name,p.bio,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(f.enabled,0) AS enabled,COALESCE(f.actor_url,'') AS actor_url,COALESCE(f.public_key_pem,'') AS public_key_pem,COALESCE(f.private_key_encrypted,'') AS private_key_encrypted,COALESCE(f.key_id,'') AS key_id,COALESCE(f.accept_follow_requests,1) AS accept_follow_requests FROM users u JOIN social_profiles p ON p.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN federation_accounts f ON f.user_id=u.id WHERE u.id=? LIMIT 1";
   return env.DB.prepare(sql).bind(userId).first<LocalProfile>();
 }
 async function localAccount(env: FederationEnv, userId: string) {
@@ -316,7 +316,7 @@ async function hasPendingRevocation(env: FederationEnv, userId: string) {
 }
 async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   const actor = buildActor({ origin: origin(env), username: profile.username, displayName: profile.display_name,
-    summary: profile.bio || "", publicKeyPem: profile.public_key_pem }) as any;
+    summary: profile.bio || "", publicKeyPem: profile.public_key_pem, iconUrl: profile.avatar_url || undefined }) as any;
   actor.id = profile.actor_url;
   actor.url = profile.actor_url;
   actor.inbox = profile.actor_url + "/inbox";
