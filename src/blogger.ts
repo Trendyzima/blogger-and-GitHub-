@@ -95,5 +95,21 @@ export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:S
  const unique=new Map<string,SocialPost>();
  for(const post of posts){if(!unique.has(post.url))unique.set(post.url,post)}
  const sorted=[...unique.values()].sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
- return {posts:sorted.slice(0,targetCount),total:first.total+testagramFirst.total};
+ // The same Blogger article can appear in both the native feed and Testagram's
+ // indexed feed under different canonical URLs. Collapse exact same-author,
+ // same-title and same-body copies published within 48 hours; keep the newest.
+ const contentSeen=new Map<string,number>();
+ const deduplicated=sorted.filter(post=>{
+  const plain=(post.html||"").replace(/<\/(?:p|div|li|br|h[1-6])\s*>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().toLowerCase();
+  const normalize=(value:string)=>value.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  const key=[normalize(post.authorUrl||post.author),normalize(post.title),normalize(plain)].join("|");
+  if(!plain||!post.title.trim())return true;
+  const timestamp=Date.parse(post.published||"");
+  if(!Number.isFinite(timestamp))return true;
+  const previous=contentSeen.get(key);
+  if(previous!==undefined&&Math.abs(previous-timestamp)<=48*60*60*1000)return false;
+  contentSeen.set(key,timestamp);
+  return true;
+ });
+ return {posts:deduplicated.slice(0,targetCount),total:first.total+testagramFirst.total};
 }
