@@ -1,4 +1,5 @@
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -14,6 +15,16 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertNotIn(";", table_list)
         self.assertRegex(workflow, r'for table in "\$\{required_tables\[@\]\}"; do')
         self.assertTrue(table_list.split(), "The required D1 table list must not be empty")
+
+    def test_required_d1_probe_block_passes_bash_syntax_validation(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        lines = workflow.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.strip() == "- name: Verify required D1 social tables")
+        run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+        end = next((i for i in range(run + 1, len(lines)) if lines[i].startswith("      - name: ")), len(lines))
+        script = "\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\n"
+        result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_every_probed_table_exists_in_authoritative_schema(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
