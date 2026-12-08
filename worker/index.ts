@@ -563,7 +563,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){const me=await current(r,e);if(!
  if(p==="/api/reposts"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM reposts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first();await e.DB.prepare("INSERT OR IGNORE INTO reposts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();if(!existed)await notifyPostOwner(e,me.id,b.postKey,"repost",b.postKey)}else await e.DB.prepare("DELETE FROM reposts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reposts WHERE post_key=?").bind(b.postKey).first<{count:number}>();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({reposted:r.method==="POST",count:count?.count||0})}
  if(p==="/api/feed/engagement"&&r.method==="GET"){
    const keys=Array.from(new Set((u.searchParams.get("postKeys")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100).sort();
-   if(!keys.length)return json({reactions:{},reposts:{},polls:{}});
+   if(!keys.length)return json({reactions:{},reposts:{},community:{},polls:{}});
    let cached:{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"};
    try{cached=await getCachedFeedEngagementCounts(e,r.url,keys,ctx)}catch(error){console.error("Feed engagement counts unavailable",error instanceof Error?error.message:"unknown");return json({error:"Feed engagement is temporarily unavailable."},503)}
    let me:User|null=null,stateAvailable=true;
@@ -576,7 +576,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){const me=await current(r,e);if(!
    for(const key of keys){reactions[key]={count:Number(cached.data.reactions[key]||0),liked:liked.has(key)};repostsMap[key]={count:Number(cached.data.reposts[key]||0),reposted:reposted.has(key)}}
    const polls:Record<string,any>={};
    for(const [postKey,poll] of Object.entries(cached.data.polls)){const myVote=votes.get(poll.id)||null,visible=!!myVote||poll.ended;polls[postKey]={...poll,myVote,totalVotes:visible?poll.totalVotes:0,options:poll.options.map(option=>({...option,votes:visible?option.votes:0}))}}
-   const result=json({reactions,reposts:repostsMap,comments:cached.data.comments||{},bookmarks:cached.data.bookmarks||{},quotes:cached.data.quotes||{},polls,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
+   const result=json({reactions,reposts:repostsMap,comments:cached.data.comments||{},bookmarks:cached.data.bookmarks||{},quotes:cached.data.quotes||{},community:cached.data.community||{},polls,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
   }
  if(p==="/api/comment-replies"&&r.method==="GET"){
   const parentCommentId=(u.searchParams.get("parentCommentId")||"").trim(),parentReplyId=(u.searchParams.get("parentReplyId")||"").trim();
