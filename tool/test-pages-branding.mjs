@@ -13,11 +13,13 @@ assert.match(app, /avatarUrl:pageAvatarUrl\.trim\(\)\|\|undefined/, "The Page cr
 assert.match(app, /coverUrl:pageCoverUrl\.trim\(\)\|\|undefined/, "The Page creation request must submit the cover URL");
 assert.match(app, /pg\.avatar_url\?<img src=\{pg\.avatar_url\}/, "Discovery cards must render saved Page logos");
 assert.match(app, /selectedPage\.avatar_url\?<img src=\{selectedPage\.avatar_url\}/, "Page profiles must render saved Page logos");
-assert.match(app, /selectedPage\.cover_url\?\{backgroundImage:/, "Page profiles must render saved cover artwork");
+assert.match(app, /selectedPage\.cover_url&&<img className="pages-profile-cover-image"/, "Page profiles must render saved cover artwork as a safe image element");
+assert.match(app, /pg\.cover_url&&<img className="pages-card-cover-image"/, "Discovery cards must render saved cover artwork as a safe image element");
 assert.match(worker, /const imageUrl=\(value\?:string\)=>/, "The Worker must validate Page branding URLs");
 assert.match(worker, /image\.protocol!==\"https:\"\|\|image\.username\|\|image\.password\|\|image\.href\.length>2048/, "Branding URLs must be HTTPS, credential-free and bounded");
 assert.match(worker, /avatar_url:avatarUrl,cover_url:coverUrl/, "The create response must return the persisted Page branding");
+assert.match(worker, /if\(\(b\.avatarUrl&&!avatarUrl\)\|\|\(b\.coverUrl&&!coverUrl\)\)return json\(\{error:/, "Invalid branding URLs must be rejected rather than silently discarded");
 assert.match(css, /\.pages-branding-fields/, "Page branding controls must have a designed surface");
-assert.match(css, /\.pages-profile-cover\{background-size:cover/, "Page cover art must fill the profile cover area");
+assert.match(css, /\.pages-profile-cover-image\{position:absolute;inset:0;width:100%;height:100%;object-fit:cover/, "Page cover art must fill the profile cover area safely");
 assert.match(css, /@media\(max-width:560px\)/, "Page branding controls must adapt to mobile");
 console.log("PASS: Page category, validated logo/cover persistence, branded cards/profiles and responsive controls");
