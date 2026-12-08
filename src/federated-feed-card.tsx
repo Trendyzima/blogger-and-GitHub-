@@ -24,7 +24,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, feedReason }:
   if (!postUrl) return null;
 
   return (
-    <article className="post-card federated-post-card" data-testagram-source="federation">
+    <article className="post-card federated-post-card" data-testagram-source="federation" data-testagram-post={post.url}>
       <div className="post-top">
         <span className="post-avatar federated-post-avatar">F</span>
         <div className="post-byline">
