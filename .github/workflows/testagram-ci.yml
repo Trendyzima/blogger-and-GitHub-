@@ -167,6 +167,7 @@ jobs:
           required_indexes = {
               "idx_reactions_post",
               "idx_reposts_post",
+              "idx_saved_posts_post",
               "idx_poll_votes_poll_user",
               "idx_federation_objects_replies",
               "idx_federation_local_objects_post",
