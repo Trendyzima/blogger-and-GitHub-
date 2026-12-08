@@ -31,7 +31,9 @@ class BloggerVideoProxyTests(unittest.TestCase):
         end = WORKER.index("async function run(", start)
         helper = WORKER[start:end]
         self.assertIn("if(range&&upstream.status!==206&&!(upstream.status===200&&ifRange))", helper)
-        self.assertIn('contentRange.match(/^bytes \\d+-\\d+\\/(\\d+|\\*)$/i)', helper)
+        self.assertIn('contentRange.match(/^bytes ', helper)
+        self.assertIn('Number(match[2])<Number(match[1])', helper)
+        self.assertIn('Number(match[1])!==Number(requestedStart[1])', helper)
         self.assertIn('responseHeaders.set("accept-ranges","bytes")', helper)
         self.assertIn('responseHeaders.set("content-range",contentRange)', helper)
         self.assertNotIn('"accept-ranges":"bytes"', helper)
