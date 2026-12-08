@@ -28,6 +28,13 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn('type:"Update", actor:account.actor_url', self.runtime)
         self.assertIn('await deliverToFollowers(env,user.id,activity)', self.runtime)
 
+    def test_mastodon_authorized_fetch_uses_the_actual_local_recipient_key(self):
+        self.assertIn('method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId', self.runtime)
+        self.assertIn('async function remoteFetchSignerForInbound', self.runtime)
+        self.assertIn("f.remote_actor_url=? AND f.direction=\'outbound\' AND f.status=\'accepted\'", self.runtime)
+        self.assertIn('resolveRemoteActor(actorId, keyId, signer)', self.runtime)
+        self.assertIn('const signer=await remoteFetchSignerForUser(env,user.id,services)', self.runtime)
+
     def test_member_can_resync_edited_blogger_post(self):
         self.assertIn("Sync latest edits", self.ui)
         self.assertIn("syncPost(p.post_key)", self.ui)
