@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mixCommunityFeed } from "../src/organic-feed.ts";
+import { mixCommunityFeed, sortCommunityFeedChronologically } from "../src/organic-feed.ts";
 
 function blogger(id, published = "2026-12-06T10:00:00Z") {
   return {
@@ -75,4 +75,23 @@ test("a single available source is returned in full", () => {
   const remote = [fediverse("one"), fediverse("two")];
   assert.deepEqual(mixCommunityFeed([], remote, 0).map((entry) => entry.source), ["federation", "federation"]);
   assert.deepEqual(mixCommunityFeed([blogger("one")], [], 0).map((entry) => entry.source), ["blogger"]);
+});
+
+test("Following feed is strictly newest-first across Blogger and Fediverse sources", () => {
+  const entries = [
+    { source: "blogger", post: blogger("old", "2026-12-05T10:00:00Z") },
+    { source: "federation", post: fediverse("newest", "2026-12-07T12:00:00Z", true) },
+    { source: "blogger", post: blogger("middle", "2026-12-06T10:00:00Z") },
+  ];
+  const sorted = sortCommunityFeedChronologically(entries);
+  assert.deepEqual(sorted.map((entry) => entry.post.url), [
+    "https://social.example/@remote/newest",
+    "https://blog.example/posts/middle",
+    "https://blog.example/posts/old",
+  ]);
+  assert.deepEqual(entries.map((entry) => entry.post.url), [
+    "https://blog.example/posts/old",
+    "https://social.example/@remote/newest",
+    "https://blog.example/posts/middle",
+  ], "the source array is not mutated");
 });
