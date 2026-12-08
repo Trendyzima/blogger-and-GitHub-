@@ -2512,3 +2512,15 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .pages-profile-avatar{overflow:hidden;display:grid;place-items:center}
 .app-shell .pages-branding-fields input:focus-visible,.app-shell .pages-branding-fields>summary:focus-visible{outline:3px solid color-mix(in srgb,var(--tg-accent) 35%,transparent);outline-offset:2px}
 @media(max-width:560px){.app-shell .pages-branding-fields>summary{align-items:flex-start;flex-wrap:wrap}.app-shell .pages-branding-fields>summary span{margin-left:0;width:100%}}
+
+
+/* Professional member identity: resilient profile photography and clear fallbacks. */
+.app-shell .member-cover{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(120deg,var(--tg-accent-soft,#e9efff),var(--tg-surface-soft,#f3f5fa));}
+.app-shell .member-cover-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;}
+.app-shell .member-cover-fallback{position:absolute;inset:0;background:radial-gradient(ellipse at 80% 20%,color-mix(in srgb,var(--tg-accent) 24%,transparent),transparent 48%),linear-gradient(120deg,var(--tg-surface-soft),var(--tg-line));}
+.app-shell .member-avatar{display:block;overflow:hidden;object-fit:cover;object-position:center;border-radius:50%;background:var(--tg-surface-soft);color:var(--tg-text);}
+.app-shell .member-avatar.fallback{display:grid;place-items:center;background:var(--tg-accent-soft);color:var(--tg-accent);font-weight:850;}
+.app-shell .member-profile-main>.member-avatar.large{object-fit:cover;}
+.app-shell[data-theme="dark"] .member-avatar.fallback{background:color-mix(in srgb,var(--tg-accent) 20%,var(--tg-surface));color:var(--tg-text);}
+.app-shell .member-avatar:focus-visible,.app-shell .member-card-open:focus-visible,.app-shell .member-connection-person:focus-visible{outline:3px solid var(--tg-accent);outline-offset:3px;}
+@media(prefers-reduced-motion:reduce){.app-shell .member-cover-image,.app-shell .member-avatar{transition:none!important;}}
