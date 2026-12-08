@@ -40,6 +40,14 @@ class SocialUiPolishTests(unittest.TestCase):
         member_pages = (ROOT / "src" / "member-pages.tsx").read_text()
         self.assertIn("member-profile-social-proof", member_pages)
 
+    def test_communities_and_questions_have_distinct_product_grade_discovery_surfaces(self):
+        self.assertIn(".app-shell .community-intro", STYLE)
+        self.assertIn(".app-shell .community-directory .community-card", STYLE)
+        self.assertIn(".app-shell .community-discussion", STYLE)
+        self.assertIn(".app-shell .question-list-item", STYLE)
+        self.assertIn(".app-shell .answer-card", STYLE)
+        self.assertIn("prefers-reduced-motion:reduce", STYLE)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
