@@ -75,6 +75,8 @@ jobs:
         run: npm run test:ui
       - name: Test premium custom discovery feed builder and live preview
         run: npm run test:custom-feeds-ui
+      - name: Test Pages branding, profile identity and image URL validation
+        run: npm run test:pages-branding
       - name: Test profile editing, trends, hashtags, mentions and suggested people
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
