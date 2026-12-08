@@ -140,6 +140,9 @@ jobs:
               "blogger_public_posts",
               "community_submissions",
               "community_role_permissions",
+              "creator_offers",
+              "creator_transactions",
+              "creator_memberships",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
