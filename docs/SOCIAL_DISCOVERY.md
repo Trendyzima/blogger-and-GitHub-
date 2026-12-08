@@ -10,6 +10,14 @@ Testagram is a social application, not a content website. The primary surfaces a
 - **Custom feeds** retain their own include-topic, include-keyword, exclude-keyword, media-only and sort rules. Public feeds must be followed before pinning; private feeds are owner-only. A member can pin up to twelve feeds, reorder them, and select a default. Preferences are stored per account in `user_feed_preferences`, not in shared browser state.
 - Federated posts are attributed to their actor and filtered by the same topic/keyword rules where the feed's data permits. A media-only custom feed does not pretend that a federated text-only item contains media.
 
+## Live community intelligence
+
+- The shared feed-engagement aggregate now includes a per-post community summary: distinct participants across visible Testagram comments/replies and public Fediverse replies, plus replies created in the last 24 hours. It returns aggregate counts only, never participant identities.
+- Home refreshes engagement aggregates on initial load, when the tab becomes visible, and every 60 seconds while the page is open. The existing short cache and engagement-version invalidation remain in place.
+- The Home community pulse selects recent conversations with actual reply activity or multiple distinct participants. Its score combines freshness, recent reply volume and participant breadth; likes and reposts do not determine pulse placement.
+- The For You ranker receives recent reply velocity and distinct participant counts as separate, bounded signals. The combined community contribution is capped at 1.4, while reply totals are excluded from the general popularity score. Explicit follows, freshness, personal reading/watch signals, source diversity and exposure cooldowns remain independent.
+- The pulse currently measures visible Testagram-native and public Fediverse conversation participants. Blogger-native comment authors are not counted as distinct participants because that source does not provide a stable Testagram member identity in the engagement aggregate.
+
 ## Discovery directories
 
 - Communities support `popular`, `active` and `newest` sort modes. Directory pages are bounded to 30 rows and use a numeric offset cursor with a deterministic tie-break order. Private communities remain visible only to owners and members where applicable; `mine=1` requires authentication.
