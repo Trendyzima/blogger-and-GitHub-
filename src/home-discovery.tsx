@@ -19,6 +19,34 @@ function useNearViewport<T extends HTMLElement>() {
   const ref = React.useRef<T | null>(null);
   const [near, setNear] = React.useState(false);
   React.useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setNear(true); observer.disconnect(); }
+    }, { rootMargin: "520px 0px", threshold: 0.01 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, near] as const;
+}
+
+export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
+  const [people, setPeople] = React.useState<Person[]>([]);
+  const [pages, setPages] = React.useState<Page[]>([]);
+  const [communities, setCommunities] = React.useState<Community[]>([]);
+  const [questions, setQuestions] = React.useState<Question[]>([]);
+  const [offers, setOffers] = React.useState<Offer[]>([]);
+  const [publications, setPublications] = React.useState<Publication[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
+  const [loadedAccountKey, setLoadedAccountKey] = React.useState("");
+  const [questionsLoaded, setQuestionsLoaded] = React.useState(false);
+  const [offersLoaded, setOffersLoaded] = React.useState(false);
+  const [publicationsLoaded, setPublicationsLoaded] = React.useState(false);
+  const [questionsRef, questionsNear] = useNearViewport<HTMLDivElement>();
+  const [offersRef, offersNear] = useNearViewport<HTMLDivElement>();
+  const [publicationsRef, publicationsNear] = useNearViewport<HTMLDivElement>();
+
+  React.useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
     setLoaded(false); setLoadedAccountKey("");
