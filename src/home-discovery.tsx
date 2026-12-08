@@ -44,6 +44,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   const [questionsLoaded, setQuestionsLoaded] = React.useState(false);
   const [offersLoaded, setOffersLoaded] = React.useState(false);
   const [publicationsLoaded, setPublicationsLoaded] = React.useState(false);
+  const [discoveryFilter, setDiscoveryFilter] = React.useState<"all" | "people" | "communities" | "questions" | "creators" | "publishers">("all");
   const [questionsRef, questionsNear] = useNearViewport<HTMLDivElement>(loaded);
   const [offersRef, offersNear] = useNearViewport<HTMLDivElement>(loaded);
   const [publicationsRef, publicationsNear] = useNearViewport<HTMLDivElement>(loaded);
@@ -58,14 +59,16 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       try { return await get<T>(apiBase, path, signal); } catch { return fallback; }
     };
     const loadCore = async () => {
-      const peopleData = await safeGet<{ suggestions?: Person[] }>("/api/members/suggested", { suggestions: [] });
+      // These discovery sources are independent. Load them together so one slow
+      // endpoint cannot serialize the entire Home discovery experience.
+      const [peopleData, pagesData, communitiesData] = await Promise.all([
+        safeGet<{ suggestions?: Person[] }>("/api/members/suggested", { suggestions: [] }),
+        safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] }),
+        safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] })
+      ]);
       if (signal.aborted) return;
       setPeople(peopleData.suggestions || []);
-      const pagesData = await safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] });
-      if (signal.aborted) return;
       setPages(pagesData.pages || []);
-      const communitiesData = await safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] });
-      if (signal.aborted) return;
       setCommunities(communitiesData.recommendedCommunities || []);
       setQuestions(communitiesData.trendingQuestions || []);
       setLoadedAccountKey(accountKey); setLoaded(true);
@@ -147,7 +150,11 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     topicScore([b.name, b.category || "", b.description || ""].join(" ")) - topicScore([a.name, a.category || "", a.description || ""].join(" ")) ||
     Number(b.followers || 0) - Number(a.followers || 0)
   ).slice(0, 4);
-  const visiblePeople = people.slice(0, 5);
+  const visiblePeople = [...people].sort((a, b) =>
+    (Number(b.mutual_following || 0) * 3 + Number(b.shared_communities || 0) * 2 + topicScore([b.display_name, b.bio || ""].join(" "))) -
+    (Number(a.mutual_following || 0) * 3 + Number(a.shared_communities || 0) * 2 + topicScore([a.display_name, a.bio || ""].join(" "))) ||
+    Number(b.followers || 0) - Number(a.followers || 0)
+  ).slice(0, 5);
   const visibleCommunities = [...communities].sort((a, b) =>
     topicScore([b.name, b.topic || "", b.description || ""].join(" ")) - topicScore([a.name, a.topic || "", a.description || ""].join(" ")) ||
     Number(b.members || 0) - Number(a.members || 0)
@@ -176,18 +183,28 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     </section>
     <section className="home-discovery-rhythm" aria-label="A simple way to get more from Testagram">
       <div><span>MAKE IT YOURS</span><h3>A little more signal. A lot less sameness.</h3><p>Build a timeline with different voices and formats. Follow people, save useful posts, and tune recommendations as your interests change.</p></div>
-      <div className="home-discovery-rhythm-actions"><button type="button" onClick={() => onNavigate("people")}>Find people <span>↗</span></button><button type="button" onClick={() => onNavigate("feeds")}>Build a custom feed <span>↗</span></button><button type="button" onClick={() => onNavigate("trending")}>See what’s moving <span>↗</span></button></div>
+      <div className="home-discovery-rhythm-actions"><button type="button" onClick={() => onNavigate("people")}>Find people <span>↗</span></button><button type="button" onClick={() => onNavigate("feeds")}>Build a custom feed <span>↗</span></button><button type="button" onClick={() => onNavigate("trending")}>See what’s moving <span>↗</span></button><button type="button" onClick={() => onNavigate("curation")}>Starter packs <span>↗</span></button></div>
     </section>
+    <nav className="home-discovery-filters" aria-label="Filter discovery modules">
+      {([
+        ["all", "Everything"],
+        ["people", "People"],
+        ["communities", "Communities"],
+        ["questions", "Questions"],
+        ["creators", "Creators"],
+        ["publishers", "Pages & publishers"]
+      ] as const).map(([id, label]) => <button key={id} type="button" className={discoveryFilter === id ? "active" : ""} aria-pressed={discoveryFilter === id} onClick={() => setDiscoveryFilter(id)}>{label}</button>)}
+    </nav>
     <div className="home-discovery-grid">
-      {!!visiblePeople.length && <section className="home-discovery-module"><header><div><span>PEOPLE</span><h3>Creators to know</h3></div><button onClick={() => onNavigate("people")}>See all →</button></header><div className="home-discovery-people">{visiblePeople.map(person => <button className="home-discovery-person" key={person.id} onClick={() => onNavigate("profile", person.id)}><span className="home-discovery-avatar">{person.avatar_url ? <img src={person.avatar_url} alt="" loading="lazy"/> : (person.display_name || "?").slice(0,1).toUpperCase()}</span><span><b>{person.display_name}</b><small>{person.username ? "@" + person.username : `${person.followers || 0} followers`}</small>{person.mutual_following ? <small>{person.mutual_following} mutual connections</small> : null}</span><i>＋</i></button>)}</div></section>}
-      {!!visiblePages.length && <section className="home-discovery-module"><header><div><span>PAGES</span><h3>Brands & publications</h3></div><button onClick={() => onNavigate("pages")}>See all →</button></header>{visiblePages.map(page => <button className="home-discovery-row" key={page.id} onClick={() => onNavigate("pages", page.slug)}><span className="home-discovery-symbol">▣</span><span><b>{page.name}</b><small>{page.category || "Public Page"} · {page.followers || 0} followers</small><small>{page.description || "Publishing updates and stories"}</small></span><i>↗</i></button>)}</section>}
-      {!!visibleCommunities.length && <section className="home-discovery-module"><header><div><span>COMMUNITIES</span><h3>Conversations to join</h3></div><button onClick={() => onNavigate("communities")}>See all →</button></header>{visibleCommunities.map(community => <button className="home-discovery-row" key={community.id} onClick={() => onNavigate("communities", community.id)}><span className="home-discovery-symbol">◉</span><span><b>{community.name}</b><small>{community.topic || "Community"} · {community.members || 0} members</small><small>{community.posts || 0} discussions</small></span><i>↗</i></button>)}</section>}
+      {(discoveryFilter === "all" || discoveryFilter === "people") && !!visiblePeople.length && <section className="home-discovery-module"><header><div><span>PEOPLE</span><h3>Creators to know</h3></div><button onClick={() => onNavigate("people")}>See all →</button></header><div className="home-discovery-people">{visiblePeople.map(person => <button className="home-discovery-person" key={person.id} onClick={() => onNavigate("profile", person.id)}><span className="home-discovery-avatar">{person.avatar_url ? <img src={person.avatar_url} alt="" loading="lazy"/> : (person.display_name || "?").slice(0,1).toUpperCase()}</span><span><b>{person.display_name}</b><small>{person.username ? "@" + person.username : `${person.followers || 0} followers`}</small>{person.mutual_following ? <small>{person.mutual_following} mutual connections</small> : null}</span><i>＋</i></button>)}</div></section>}
+      {(discoveryFilter === "all" || discoveryFilter === "publishers") && !!visiblePages.length && <section className="home-discovery-module"><header><div><span>PAGES</span><h3>Brands & publications</h3></div><button onClick={() => onNavigate("pages")}>See all →</button></header>{visiblePages.map(page => <button className="home-discovery-row" key={page.id} onClick={() => onNavigate("pages", page.slug)}><span className="home-discovery-symbol">▣</span><span><b>{page.name}</b><small>{page.category || "Public Page"} · {page.followers || 0} followers</small><small>{page.description || "Publishing updates and stories"}</small></span><i>↗</i></button>)}</section>}
+      {(discoveryFilter === "all" || discoveryFilter === "communities") && !!visibleCommunities.length && <section className="home-discovery-module"><header><div><span>COMMUNITIES</span><h3>Conversations to join</h3></div><button onClick={() => onNavigate("communities")}>See all →</button></header>{visibleCommunities.map(community => <button className="home-discovery-row" key={community.id} onClick={() => onNavigate("communities", community.id)}><span className="home-discovery-symbol">◉</span><span><b>{community.name}</b><small>{community.topic || "Community"} · {community.members || 0} members</small><small>{community.posts || 0} discussions</small></span><i>↗</i></button>)}</section>}
       <div ref={questionsRef} className="home-discovery-load-sentinel" aria-hidden="true"/>
-      {!!uniqueQuestions.length && <section className="home-discovery-module"><header><div><span>QUESTIONS</span><h3>Worth answering</h3></div><button onClick={() => onNavigate("questions")}>See all →</button></header>{uniqueQuestions.map(question => <button className="home-discovery-row" key={question.id} onClick={() => onNavigate("questions", question.id)}><span className="home-discovery-symbol">?</span><span><b>{question.title}</b><small>{question.answers || 0} answers · {question.upvotes || 0} helpful votes</small></span><i>↗</i></button>)}</section>}
+      {(discoveryFilter === "all" || discoveryFilter === "questions") && !!uniqueQuestions.length && <section className="home-discovery-module"><header><div><span>QUESTIONS</span><h3>Worth answering</h3></div><button onClick={() => onNavigate("questions")}>See all →</button></header>{uniqueQuestions.map(question => <button className="home-discovery-row" key={question.id} onClick={() => onNavigate("questions", question.id)}><span className="home-discovery-symbol">?</span><span><b>{question.title}</b><small>{question.answers || 0} answers · {question.upvotes || 0} helpful votes</small></span><i>↗</i></button>)}</section>}
       <div ref={offersRef} className="home-discovery-load-sentinel" aria-hidden="true"/>
-      {!!visibleOffers.length && <section className="home-discovery-module"><header><div><span>CREATOR ECONOMY</span><h3>Creator offerings</h3></div><button onClick={() => onNavigate("monetization")}>See all →</button></header>{visibleOffers.map(offer => <button className="home-discovery-row" key={offer.id} onClick={() => onNavigate("profile", offer.creator_id)}><span className="home-discovery-symbol">✦</span><span><b>{offer.title}</b><small>By {offer.display_name || offer.username || "Testagram creator"}</small><small>{offer.description || "Explore this creator's offering"}</small></span><i>↗</i></button>)}</section>}
+      {(discoveryFilter === "all" || discoveryFilter === "creators") && !!visibleOffers.length && <section className="home-discovery-module"><header><div><span>CREATOR ECONOMY</span><h3>Creator offerings</h3></div><button onClick={() => onNavigate("monetization")}>See all →</button></header>{visibleOffers.map(offer => <button className="home-discovery-row" key={offer.id} onClick={() => onNavigate("profile", offer.creator_id)}><span className="home-discovery-symbol">✦</span><span><b>{offer.title}</b><small>By {offer.display_name || offer.username || "Testagram creator"}</small><small>{offer.description || "Explore this creator's offering"}</small></span><i>↗</i></button>)}</section>}
     </div>
     <div ref={publicationsRef} className="home-discovery-load-sentinel" aria-hidden="true"/>
-    {!!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{visiblePublications.map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
+    {(discoveryFilter === "all" || discoveryFilter === "publishers") && !!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{visiblePublications.map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
   </section>;
 }
