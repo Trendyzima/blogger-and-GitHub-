@@ -70,3 +70,181 @@ html[data-theme=light],body[data-theme=light]{color-scheme:light}
 .app-shell[data-theme=dark] :where(.post-avatar,.composer-avatar,.community-avatar){border-color:var(--tg-line)}
 @media(max-width:760px){.app-shell{width:100%;min-width:0;overflow-x:clip}.app-shell .topbar{gap:clamp(7px,2vw,12px);padding-inline:12px}.app-shell .brand{min-width:0}.app-shell .search-page-intro{padding:clamp(18px,5vw,25px);border-radius:22px}.app-shell .search-page-intro h3{font-size:clamp(27px,7.4vw,38px);line-height:1.1}.app-shell .search-field-wrap{min-height:56px;padding-inline:12px;gap:8px}.app-shell .search-field-wrap input[type=search]{height:46px;font-size:14px}.app-shell .search-result-groups{grid-template-columns:minmax(0,1fr)}.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card){border-radius:18px}.app-shell .mobile-nav{padding-bottom:max(8px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){.app-shell,.app-shell *{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+
+/* Premium component contract — feature pages share these surfaces rather
+   than inventing per-page colour, radius, spacing and interaction rules. */
+.app-shell{
+  --tg-space-1:4px;
+  --tg-space-2:8px;
+  --tg-space-3:12px;
+  --tg-space-4:16px;
+  --tg-space-5:20px;
+  --tg-space-6:24px;
+  --tg-space-8:32px;
+  --tg-control-height:44px;
+  --tg-control-height-lg:50px;
+  --tg-card-radius:22px;
+  --tg-control-radius:13px;
+  --tg-panel-border:1px solid var(--tg-line);
+  --tg-panel-bg:var(--tg-surface);
+  --tg-panel-shadow:var(--tg-shadow-sm);
+  --tg-hover-bg:var(--tg-surface-2);
+}
+.app-shell :where(h1,h2,h3,h4,h5){letter-spacing:-.025em}
+.app-shell :where(p,li){line-height:1.65}
+.app-shell :where(button,input,textarea,select){font-family:var(--tg-font-ui)}
+.app-shell :where(input,textarea,select){
+  max-width:100%;
+  border-radius:var(--tg-control-radius);
+  border-color:var(--tg-line);
+  background-color:var(--tg-surface);
+}
+.app-shell :where(input,textarea,select):focus-visible{
+  border-color:var(--tg-accent);
+  box-shadow:var(--tg-focus);
+}
+.app-shell :where(textarea){min-height:112px;resize:vertical}
+.app-shell :where(button){
+  min-height:var(--tg-control-height);
+  border-radius:var(--tg-control-radius);
+  transition:background-color var(--tg-motion-fast) var(--tg-ease),
+    border-color var(--tg-motion-fast) var(--tg-ease),
+    color var(--tg-motion-fast) var(--tg-ease),
+    box-shadow var(--tg-motion-fast) var(--tg-ease),
+    transform var(--tg-motion-fast) var(--tg-ease);
+}
+.app-shell :where(button:disabled){cursor:not-allowed;opacity:.58;transform:none}
+.app-shell :where(a){text-underline-offset:3px}
+.app-shell :where(.directory-panel,.page-create-form,.profile-edit-form,.profile-studio-card,.follow-request-panel,.creator-analytics,.notification-preferences,.mute-controls,.market-orders,.market-form,.monetization-card,.community-manage-panel,.community-question-panel,.community-thread-panel,.feed-settings-panel){
+  min-width:0;
+  border:var(--tg-panel-border);
+  border-radius:var(--tg-card-radius);
+  background:var(--tg-panel-bg);
+  box-shadow:var(--tg-panel-shadow);
+  color:var(--tg-text);
+}
+.app-shell :where(.directory-panel,.page-create-form,.profile-edit-form,.profile-studio-card,.creator-analytics,.notification-preferences,.mute-controls){padding:clamp(16px,2.5vw,26px)}
+.app-shell :where(.page-create-form,.profile-edit-form,.profile-studio-form,.mute-controls,.notification-preferences) :where(label){color:var(--tg-text)}
+.app-shell :where(.page-create-form,.profile-edit-form,.profile-studio-form,.mute-controls,.notification-preferences) :where(input,textarea,select){
+  width:100%;
+  min-height:var(--tg-control-height);
+  padding:11px 13px;
+  border:var(--tg-panel-border);
+  background:var(--tg-surface-2);
+  color:var(--tg-text);
+}
+.app-shell :where(.page-create-form,.profile-edit-form,.profile-studio-form,.mute-controls,.notification-preferences) :where(input[type=checkbox],input[type=radio]){
+  width:18px;
+  min-height:18px;
+  accent-color:var(--tg-accent);
+}
+.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.profile-studio-card,.market-product,.monetization-card){
+  background:var(--tg-surface);
+  color:var(--tg-text);
+  border:var(--tg-panel-border);
+  box-shadow:var(--tg-panel-shadow);
+}
+.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.profile-studio-card,.market-product,.monetization-card){
+  border-radius:var(--tg-card-radius);
+}
+.app-shell :where(.post-card,.community-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.market-product) :where(h2,h3,h4,b,strong){color:var(--tg-text)}
+.app-shell :where(.post-card,.community-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.market-product) :where(p,small,time){color:var(--tg-muted)}
+.app-shell :where(.post-actions,.profile-tabs,.community-tabs,.page-tabs,.feed-tabs,.topic-chips){min-width:0}
+.app-shell :where(.profile-tabs,.community-tabs,.page-tabs,.feed-tabs) button[aria-current=page],
+.app-shell :where(.profile-tabs,.community-tabs,.page-tabs,.feed-tabs) button[aria-selected=true]{
+  color:var(--tg-accent-strong);
+  border-color:var(--tg-accent);
+  background:var(--tg-accent-soft);
+}
+.app-shell :where(.post-actions button,.feed-tabs button,.topic-chips button,.profile-tabs button,.community-tabs button,.page-tabs button){
+  max-width:100%;
+  border:1px solid var(--tg-line);
+  background:var(--tg-surface-2);
+  color:var(--tg-text);
+}
+.app-shell :where(.post-actions button:hover,.feed-tabs button:hover,.topic-chips button:hover,.profile-tabs button:hover,.community-tabs button:hover,.page-tabs button:hover){
+  border-color:color-mix(in srgb,var(--tg-accent) 48%,var(--tg-line));
+  background:var(--tg-accent-soft);
+  color:var(--tg-accent-strong);
+}
+.app-shell :where(.create-top,.drawer-create,.primary-button,.settings-action){
+  min-height:var(--tg-control-height-lg);
+  border:1px solid color-mix(in srgb,var(--tg-accent) 45%,transparent);
+  background:linear-gradient(135deg,var(--tg-accent),var(--tg-accent-strong));
+  color:#fff;
+  font-weight:700;
+  box-shadow:0 8px 22px color-mix(in srgb,var(--tg-accent) 22%,transparent);
+}
+.app-shell :where(.create-top,.drawer-create,.primary-button,.settings-action):hover{
+  box-shadow:0 12px 28px color-mix(in srgb,var(--tg-accent) 30%,transparent);
+  transform:translateY(-1px);
+}
+.app-shell :where(.empty-state,.panel-empty,.search-empty-state){
+  border:1px dashed var(--tg-line);
+  border-radius:var(--tg-card-radius);
+  background:var(--tg-surface-2);
+  color:var(--tg-muted);
+}
+.app-shell :where(.post-image-grid,.video-history-list,.search-result-groups,.creator-analytics-grid){
+  min-width:0;
+}
+.app-shell :where(img,video,iframe){max-width:100%}
+.app-shell :where(.post-image-tile,.video-history-thumb){overflow:hidden;border-radius:var(--tg-radius-md)}
+.app-shell :where(.post-image-tile img,.video-history-thumb img){display:block;width:100%;height:100%;object-fit:cover}
+.app-shell :where(.topbar,.mobile-nav,.sidebar-drawer,.notification-popover){
+  color:var(--tg-text);
+  border-color:var(--tg-line);
+}
+.app-shell :where(.drawer-link,.mobile-nav button,.mobile-nav a){
+  color:var(--tg-text);
+  border-radius:var(--tg-control-radius);
+}
+.app-shell :where(.drawer-link:hover,.mobile-nav button:hover,.mobile-nav a:hover){
+  background:var(--tg-hover-bg);
+}
+.app-shell[data-theme=dark]{
+  --tg-panel-bg:#141e30;
+  --tg-hover-bg:#22324b;
+  --tg-panel-border:1px solid #2a3952;
+  --tg-panel-shadow:0 8px 26px rgba(0,0,0,.2);
+}
+.app-shell[data-theme=dark] :where(.directory-panel,.page-create-form,.profile-edit-form,.profile-studio-card,.follow-request-panel,.creator-analytics,.notification-preferences,.mute-controls,.market-orders,.market-form,.monetization-card,.community-manage-panel,.community-question-panel,.community-thread-panel,.feed-settings-panel){
+  background:var(--tg-surface);
+  border-color:var(--tg-line);
+  color:var(--tg-text);
+}
+.app-shell[data-theme=dark] :where(input,textarea,select){
+  background-color:var(--tg-surface-2);
+  border-color:var(--tg-line);
+  color:var(--tg-text);
+}
+.app-shell[data-theme=dark] :where(input,textarea,select)::placeholder{color:var(--tg-muted)}
+.app-shell[data-theme=dark] :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.profile-studio-card,.market-product,.monetization-card){
+  background:var(--tg-surface);
+  border-color:var(--tg-line);
+  color:var(--tg-text);
+}
+.app-shell[data-theme=dark] :where(.empty-state,.panel-empty,.search-empty-state){
+  background:#101a2b;
+  border-color:var(--tg-line);
+  color:var(--tg-muted);
+}
+.app-shell[data-theme=dark] :where(.post-actions button,.feed-tabs button,.topic-chips button,.profile-tabs button,.community-tabs button,.page-tabs button){
+  background:var(--tg-surface-2);
+  border-color:var(--tg-line);
+  color:#d4def2;
+}
+.app-shell[data-theme=dark] :where(.post-actions button:hover,.feed-tabs button:hover,.topic-chips button:hover,.profile-tabs button:hover,.community-tabs button:hover,.page-tabs button:hover){
+  background:#293b5a;
+  color:#f1f4ff;
+}
+.app-shell[data-theme=dark] :where(.create-top,.drawer-create,.primary-button,.settings-action){
+  color:#fff;
+}
+@media(max-width:760px){
+  .app-shell :where(.directory-panel,.page-create-form,.profile-edit-form,.profile-studio-card,.creator-analytics,.notification-preferences,.mute-controls){padding:16px}
+  .app-shell :where(.post-actions button,.feed-tabs button,.topic-chips button){min-height:42px}
+  .app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel){border-radius:18px}
+  .app-shell :where(.directory-panel,.page-create-form,.profile-edit-form,.profile-studio-card,.creator-analytics,.notification-preferences,.mute-controls){max-width:100%;overflow-wrap:anywhere}
+}
