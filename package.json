@@ -27,7 +27,8 @@
     "test:community-discussion-discovery": "node tool/test_community_discussion_discovery.mjs",
     "test:notification-center-discovery": "node tool/test_notification_center_discovery.mjs",
     "test:direct-message-center": "node tool/test_direct_message_center.mjs",
-    "test:explore-studio": "node tool/test_explore_studio.mjs"
+    "test:explore-studio": "node tool/test_explore_studio.mjs",
+    "test:hashtag-discovery": "node tool/test_hashtag_discovery.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
