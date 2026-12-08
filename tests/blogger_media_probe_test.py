@@ -127,7 +127,8 @@ class BloggerMediaProbeTests(unittest.TestCase):
             media = Path(directory) / "probe.mp4"
             media.write_bytes(b"probe video bytes")
             from scripts.test_blogger_media_ingestion import probe
-            result = probe("123456789012345", "test-token", media, "video", True)
+            with patch("scripts.test_blogger_media_ingestion.secrets.token_hex", return_value="abc123"):
+                result = probe("123456789012345", "test-token", media, "video", True)
         self.assertFalse(result["mediaVerified"])
         self.assertIn("draft retained for inspection", result["cleanup"])
         self.assertIn("media verification failed", result["delayedReadback"])
