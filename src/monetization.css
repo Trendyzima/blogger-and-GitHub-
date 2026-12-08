@@ -66,3 +66,9 @@
 .monetization-disclaimer{padding:8px 2px;font-size:11px;line-height:1.8}
 @media(max-width:760px){.monetization-hero{padding:23px 19px;border-radius:20px}.monetization-hero h2{font-size:34px}.monetization-hero p{font-size:13px}.monetization-principles,.monetization-columns{grid-template-columns:1fr}.monetization-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.monetization-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.monetization-checkout{grid-template-columns:1fr 1fr}.monetization-checkout>div{grid-column:1/-1}}
 @media(max-width:420px){.monetization-metrics{gap:8px}.monetization-metrics article{padding:13px}.monetization-metrics small{font-size:10px}.monetization-metrics b{font-size:19px}.monetization-hero-actions{display:grid;grid-template-columns:1fr}.monetization-hero-actions button{width:100%}.monetization-public-offer{align-items:flex-start;flex-wrap:wrap}.monetization-public-copy{width:calc(100% - 65px)}.monetization-public-offer>button{margin-left:64px}}
+
+/* Creator-exclusive publishing surfaces share the platform theme tokens. */
+.monetization-exclusive-reader{gap:14px}
+.monetization-exclusive-body{margin:0;padding:16px;border:1px solid var(--tg-line,#e5ebf3);border-radius:14px;background:var(--tg-surface-2,#fbfcff);color:var(--tg-text,#27364b);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font-size:15px}
+.monetization-exclusive-reader .monetization-section-head>button{flex:none}
+@media(max-width:760px){.monetization-exclusive-body{padding:13px;font-size:14px}}
