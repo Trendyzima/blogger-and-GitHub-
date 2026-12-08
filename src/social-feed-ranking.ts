@@ -122,6 +122,13 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   if (matchedAiTopics.length) {
     reasons.push("Gemini found related subjects that match your followed topics: " + matchedAiTopics.slice(0, 3).map((topic) => "#" + topic).join(", ") + ".");
   }
+  const engaged = new Set((options.engagedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const matchedReadingTopics = Array.from(new Set((item.aiTopics || [])
+    .filter((topic) => engaged.has(normalize(topic.replace(/^#/, ""))))
+    .map((topic) => topic.replace(/^#/, ""))));
+  if (matchedReadingTopics.length) {
+    reasons.push("Gemini connected this post to subjects you have spent time reading: " + matchedReadingTopics.slice(0, 3).map((topic) => "#" + topic).join(", ") + ".");
+  }
   if (item.personalized) {
     reasons.push("This public Fediverse post is from your followed network.");
   }
