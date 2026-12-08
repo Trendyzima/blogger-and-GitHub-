@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { readFeedExposures, recordFeedExposure, summarizeFeedExposures } from "../src/feed-session.ts";
+
+const store = new Map();
+const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+const first = recordFeedExposure({ id: "post-1", authorKey: "creator-a", topics: ["Tech", "AI"], mediaType: "video", visibleMs: 4200 }, 100000, storage);
+assert.equal(first.length, 1);
+const second = recordFeedExposure({ id: "post-1", authorKey: "creator-a", topics: ["Tech"], mediaType: "video", visibleMs: 1800 }, 110000, storage);
+assert.equal(second[0].viewCount, 2, "repeat views increment bounded exposure count");
+assert.equal(second[0].visibleMs, 6000, "reading/visible time accumulates");
+recordFeedExposure({ id: "post-2", authorKey: "creator-a", topics: ["Tech"], mediaType: "text", visibleMs: 2500 }, 120000, storage);
+recordFeedExposure({ id: "post-3", authorKey: "creator-b", topics: ["Culture"], mediaType: "image", visibleMs: 3000 }, 130000, storage);
+const summary = summarizeFeedExposures(readFeedExposures(storage), 140000);
+assert.ok(summary.recentlySeenIds.includes("post-1"));
+assert.equal(summary.authorCounts["creator-a"], 2, "recent author repetition is measured");
+assert.equal(summary.topicCounts.tech, 2, "recent topic repetition is measured");
+assert.ok(summary.averageVisibleMs > 0);
+const aged = summarizeFeedExposures(readFeedExposures(storage), 100000 + 30 * 60 * 60 * 1000);
+assert.equal(aged.recentlySeenIds.length, 0, "old impressions age out instead of permanently suppressing content");
+console.log("Feed-session exposure and reading-duration tests passed.");

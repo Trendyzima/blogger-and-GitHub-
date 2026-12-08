@@ -44,6 +44,12 @@ jobs:
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
       - name: Test ten-minute organic Blogger and Fediverse feed mixing
         run: node --experimental-strip-types tool/test_organic_feed.mjs
+      - name: Test Gemini feed topic validation
+        run: node --experimental-strip-types tool/test_gemini_feed_topics.mjs
+      - name: Test time-windowed trending velocity and emerging topics
+        run: node --experimental-strip-types tool/test_trending_velocity.mjs
+      - name: Test feed-session exposure and reading duration
+        run: node --experimental-strip-types tool/test_feed_session.mjs
       - name: Test personalized social feed ranking
         run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
       - name: Test Gemini provider authentication and response privacy
