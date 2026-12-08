@@ -43,4 +43,12 @@ assert.equal(rankTrendingVelocity(posts, { now, minimumAuthors: 5 }).find((item)
   ], { now, minimumPosts: 2, minimumAuthors: 2 });
   assert.equal(crossSourceDuplicate.find((item) => item.topic === "creator economy")?.currentPosts, 2, "canonical URL identity suppresses cross-source duplicates");
 }
+
+{
+  const accented = rankTrendingVelocity([
+    { id: "accent-1", title: "Café technology", labels: ["Café technology"], published: new Date(now - 1_000).toISOString(), authorKey: "one" },
+    { id: "accent-2", title: "Cafe technology", labels: ["Cafe technology"], published: new Date(now - 2_000).toISOString(), authorKey: "two" },
+  ], { now, minimumPosts: 2, minimumAuthors: 2 });
+  assert.equal(accented.find((item) => item.topic === "cafe technology")?.currentPosts, 2, "Unicode accents normalize consistently");
+}
 console.log("trending velocity tests passed");
