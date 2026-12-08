@@ -37,8 +37,8 @@ const STOP_WORDS = new Set(
 );
 
 function normalize(value: string): string {
-  return value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
-    .toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
 function postIdentity(post: TrendingSignalPost, timestamp: number): string {
@@ -46,7 +46,7 @@ function postIdentity(post: TrendingSignalPost, timestamp: number): string {
     try {
       const url = new URL(post.url);
       url.hash = "";
-      if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\\/+$/, "");
+      if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, "");
       return "url:" + url.toString();
     } catch {
       return "url:" + post.url.trim();
@@ -70,7 +70,7 @@ function extractTopics(post: TrendingSignalPost): Map<string, string> {
   }
   const words = normalize(post.title || "").split(" ");
   const validWord = (word: string) =>
-    word.length >= 3 && !STOP_WORDS.has(word) && !/^\\d+$/.test(word);
+    word.length >= 3 && !STOP_WORDS.has(word) && !/^\d+$/.test(word);
   for (const word of words) {
     if (validWord(word) && !topics.has(word)) topics.set(word, word);
   }
