@@ -111,6 +111,8 @@ jobs:
         run: npm run test:question-answer-discovery
       - name: Test community discussion search and pinned-first sorting
         run: npm run test:community-discussion-discovery
+      - name: Test community event creation, visibility, capacity and RSVPs
+        run: npm run test:community-events
       - name: Test notification center search and activity filters
         run: npm run test:notification-center-discovery
       - name: Test lazy direct-message inbox and conversation thread
