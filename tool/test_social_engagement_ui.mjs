@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync("src/main.tsx", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
+const css = styles;
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
 
