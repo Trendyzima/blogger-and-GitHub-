@@ -18,4 +18,22 @@ assert.equal(clean.emerging, true);
 assert.ok(!ranked.some((item) => item.topic === "football"), "stale topics do not enter current trends");
 assert.deepEqual(rankTrendingVelocity(posts, { now }), rankTrendingVelocity(posts, { now }), "ranking is deterministic");
 assert.equal(rankTrendingVelocity(posts, { now, minimumAuthors: 5 }).find((item) => item.topic === "clean energy")?.emerging, false);
+
+{
+  const boundary = rankTrendingVelocity([
+    { id: "a", title: "Clean and renewable energy", labels: [], published: new Date(now - 1_000).toISOString(), authorKey: "one" },
+    { id: "b", title: "Clean and renewable future", labels: [], published: new Date(now - 2_000).toISOString(), authorKey: "two" },
+    { id: "c", title: "Clean and renewable power", labels: [], published: new Date(now - 3_000).toISOString(), authorKey: "three" },
+  ], { now, minimumPosts: 2, minimumAuthors: 2 });
+  assert.ok(!boundary.some((item) => item.topic === "clean renewable"), "phrases must not bridge stop words");
+}
+{
+  const duplicate = rankTrendingVelocity([
+    { id: "same", title: "Creator economy", labels: ["Creator economy"], published: new Date(now - 1_000).toISOString(), authorKey: "one" },
+    { id: "same", title: "Creator economy", labels: ["Creator economy"], published: new Date(now - 1_000).toISOString(), authorKey: "one" },
+    { id: "second", title: "Creator economy", labels: ["Creator economy"], published: new Date(now - 2_000).toISOString(), authorKey: "two" },
+  ], { now, minimumPosts: 2, minimumAuthors: 2 });
+  assert.equal(duplicate.find((item) => item.topic === "creator economy")?.currentPosts, 2, "duplicate IDs count once");
+}
 console.log("trending velocity tests passed");
+
