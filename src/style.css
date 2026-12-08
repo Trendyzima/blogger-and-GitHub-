@@ -2287,3 +2287,12 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
  .app-shell .profile-asset-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
  .app-shell .profile-cover-assets{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.app-shell .creator-profile-page{overflow:hidden}
+.app-shell .creator-profile-cover{position:relative;display:flex;align-items:flex-end;min-height:190px;padding:16px 20px;background-position:center;background-size:cover}
+.app-shell .creator-cover-label{padding:7px 10px;border:1px solid rgba(255,255,255,.25);border-radius:999px;background:rgba(13,20,38,.55);color:#fff;font-size:9px;font-weight:950;letter-spacing:.13em;backdrop-filter:blur(12px)}
+.app-shell .creator-profile-identity p{max-width:680px;white-space:pre-wrap;overflow-wrap:anywhere}
+.app-shell .creator-profile-links{display:flex;flex-wrap:wrap;gap:9px 15px;margin-top:10px}
+.app-shell .creator-profile-links span,.app-shell .creator-profile-links a{color:var(--tg-muted);font-size:12px;font-weight:750;text-decoration:none;overflow-wrap:anywhere}
+.app-shell .creator-profile-links a{color:var(--tg-accent)}
+@media(max-width:640px){.app-shell .creator-profile-cover{min-height:145px;padding:12px}.app-shell .creator-profile-links{gap:8px}}
