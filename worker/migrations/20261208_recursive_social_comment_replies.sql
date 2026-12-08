@@ -12,3 +12,5 @@ CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent
 
 CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent_reply
   ON social_comment_replies(parent_reply_id,status,created_at ASC,id ASC);
+
+CREATE INDEX IF NOT EXISTS idx_saved_posts_post ON saved_posts(post_key,saved_at DESC);
