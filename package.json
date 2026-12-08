@@ -33,7 +33,8 @@
     "db:migrate-marketplace-social-commerce": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_marketplace_social_commerce.sql",
     "db:migrate-community-events": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_community_events.sql",
     "test:community-events": "node tool/test-community-events.mjs && python3 -m unittest tests.community_events_test -v",
-    "test:trending-discovery": "node tool/test_trending_discovery.mjs"
+    "test:trending-discovery": "node tool/test_trending_discovery.mjs",
+    "test:social-rich-text": "node --experimental-strip-types --test tool/test_social_rich_text.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

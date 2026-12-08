@@ -93,6 +93,8 @@ jobs:
         run: npm run test:hashtag-discovery
       - name: Test interactive trends and creator discovery
         run: npm run test:trending-discovery
+      - name: Test clickable hashtags and local/Fediverse mentions
+        run: npm run test:social-rich-text
       - name: Test Explore discovery studio search, topic filters and responsive views
         run: npm run test:explore-studio
       - name: Test premium custom discovery feed builder and live preview

@@ -1,9 +1,11 @@
 import type { FederatedDiscoveryPost } from "./organic-feed";
+import { RichText } from "./social-rich-text";
 
 type Props = {
   post: FederatedDiscoveryPost;
   timeAgo: (value: string) => string;
   onHashtag: (tag: string) => void;
+  onMention: (handle: string) => void;
   feedReason?: string[];
 };
 
@@ -16,7 +18,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, feedReason }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const fullText = post.title.trim();
@@ -36,7 +38,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, feedReason }:
         <span className="federated-source-pill">Fediverse</span>
       </div>
       {feedReason?.length ? <details className="feed-reason"><summary>Why this post?</summary><ul>{feedReason.map((reason) => <li key={reason}>{reason}</li>)}</ul></details> : null}
-      <p className="federated-post-content"><a href={postUrl} target="_blank" rel="noopener noreferrer">{preview}</a></p>
+      <p className="federated-post-content"><RichText value={preview} onHashtag={onHashtag} onMention={onMention}/></p>
       {!!post.labels.length && (
         <div className="post-tags">
           {post.labels.slice(0, 5).map((tag) => (
