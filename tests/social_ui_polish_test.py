@@ -67,6 +67,14 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".monetization-payment-state", monetization)
         self.assertIn("@media(max-width:760px)", monetization)
 
+    def test_navigation_search_and_notifications_have_consistent_premium_surfaces(self):
+        self.assertIn(".app-shell .sidebar-drawer", STYLE)
+        self.assertIn(".app-shell .drawer-link.chosen", STYLE)
+        self.assertIn(".app-shell .search-page-intro", STYLE)
+        self.assertIn(".app-shell .search-result-groups", STYLE)
+        self.assertIn(".app-shell .notification-popover", STYLE)
+        self.assertIn(".app-shell .mobile-nav", STYLE)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
