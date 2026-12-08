@@ -32,6 +32,7 @@ export type SocialFeedRankingOptions = {
 };
 
 const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase();
+const normalizeTopic = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
 
 /**
  * Transparent, bounded ranking for the signed-in For You timeline.
@@ -44,12 +45,12 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
 ): T[] {
   const now = options.now ?? Date.now();
   const authors = new Set((options.followedAuthors || []).map(normalize));
-  const topics = new Set((options.followedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const topics = new Set((options.followedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))));
   const readAuthors = new Set((options.readAuthors || []).map(normalize));
   const watchedAuthors = new Set((options.watchedAuthors || []).map(normalize));
-  const engagedTopics = new Set((options.engagedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const engagedTopics = new Set((options.engagedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))));
   const mutedAuthors = new Set((options.mutedAuthors || []).map(normalize));
-  const mutedTopics = new Set((options.mutedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const mutedTopics = new Set((options.mutedTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))).filter(Boolean));
   const notInterested = new Set(options.notInterestedIds || []);
   const preferredMedia = new Set(options.preferredMedia || []);
   const recentlySeen = new Set(options.recentlySeenIds || []);
@@ -63,8 +64,10 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const ageHours = Number.isFinite(published) ? Math.max(0, (now - published) / 3_600_000) : 168;
     const recency = 2.4 * Math.exp(-ageHours / 72);
     const author = normalize(item.authorKey || "");
-    const labels = (item.labels || []).map((label) => normalize(label.replace(/^#/, "")));
-    const aiTopics = (item.aiTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))).filter(Boolean);
+    const labels = (item.labels || []).map((label) => normalizeTopic(label.replace(/^#/, ""))).filter(Boolean);
+    const aiTopics = (item.aiTopics || []).map((topic) => normalizeTopic(topic.replace(/^#/, ""))).filter(Boolean);
+    const normalizedTitle = " " + normalizeTopic(item.title || "") + " ";
+    const matchesMutedTopic = Array.from(mutedTopics).some((topic) => labels.includes(topic) || aiTopics.includes(topic) || normalizedTitle.includes(" " + topic + " "));
     const authorAffinity = item.authorKey && authors.has(author) ? 3.2 : 0;
     const topicMatches = labels.filter((label) => topics.has(label)).length;
     const topicAffinity = Math.min(3, topicMatches * 1.35);
@@ -78,7 +81,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const networkAffinity = item.personalized ? 1.8 : 0;
     const exposurePenalty = (recentlySeen.has(item.id) ? 2.2 : 0) + Math.min(2.4, Math.max(0, Number(recentAuthorCounts[author] || 0)) * 0.45) + Math.min(1.8, labels.reduce((sum, label) => sum + Math.min(0.6, Math.max(0, Number(recentTopicCounts[label] || 0)) * 0.18), 0));
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
-    const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || labels.some((label) => mutedTopics.has(label));
+    const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
     return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
 
