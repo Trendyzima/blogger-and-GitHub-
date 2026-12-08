@@ -61,6 +61,7 @@ const aiSemantic = rankSocialFeed([
 ], { now, followedTopics: ["agricultural ai"] });
 assert.equal(aiSemantic[0].id, "semantic", "Gemini semantic topics create a bounded affinity across different wording");
 assert.ok(explainSocialFeedItem(aiSemantic[0], { now, followedTopics: ["agricultural ai"] }).some(reason => reason.includes("Gemini found related subjects")), "AI-assisted relevance is explained transparently");
+assert.ok(explainSocialFeedItem(aiSemantic[0], { now, engagedTopics: ["agricultural ai"] }).some(reason => reason.includes("subjects you have spent time reading")), "AI matches to reading interests are explained transparently");
 
 
 
