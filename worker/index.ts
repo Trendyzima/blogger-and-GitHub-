@@ -740,6 +740,42 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const memberships=(rows.results||[]).map((row:any)=>({...row,accessActive:row.status==="active"&&(!row.ends_at||Date.parse(row.ends_at.replace(" ","T")+"Z")>Date.now())}));
   return json({memberships});
  }
+ if(p==="/api/creator/exclusive-content"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const contentId=(u.searchParams.get("contentId")||"").trim();
+  const entitlementSql="EXISTS(SELECT 1 FROM creator_memberships m JOIN creator_transactions t ON t.id=m.transaction_id AND t.status='paid' JOIN creator_journals j ON j.transaction_id=t.id JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2 WHERE m.member_id=? AND m.creator_id=c.creator_id AND m.offer_id=c.offer_id AND m.status='active' AND m.starts_at<=CURRENT_TIMESTAMP AND (m.ends_at IS NULL OR m.ends_at>CURRENT_TIMESTAMP))";
+  if(contentId){
+   const item=await e.DB.prepare("SELECT c.id,c.creator_id,c.offer_id,c.title,c.preview,c.body,c.status,c.published_at,c.created_at,u.display_name AS creator_name,p.username AS creator_username,o.title AS offer_title FROM creator_exclusive_content c JOIN users u ON u.id=c.creator_id LEFT JOIN social_profiles p ON p.user_id=c.creator_id JOIN creator_offers o ON o.id=c.offer_id WHERE c.id=? AND (c.creator_id=? OR (c.status='published' AND "+entitlementSql+"))").bind(contentId,me.id,me.id).first<any>();
+   return item?json({content:item}):json({error:"Exclusive content not found or access has expired"},404);
+  }
+  const mine=u.searchParams.get("mine")==="1";
+  const rows=mine
+   ?await e.DB.prepare("SELECT c.id,c.creator_id,c.offer_id,c.title,c.preview,c.status,c.published_at,c.created_at,o.title AS offer_title FROM creator_exclusive_content c JOIN creator_offers o ON o.id=c.offer_id WHERE c.creator_id=? ORDER BY c.updated_at DESC LIMIT 50").bind(me.id).all()
+   :await e.DB.prepare("SELECT c.id,c.creator_id,c.offer_id,c.title,c.preview,c.published_at,c.created_at,u.display_name AS creator_name,p.username AS creator_username,o.title AS offer_title FROM creator_exclusive_content c JOIN creator_offers o ON o.id=c.offer_id JOIN users u ON u.id=c.creator_id LEFT JOIN social_profiles p ON p.user_id=c.creator_id WHERE c.status='published' AND (c.creator_id=? OR "+entitlementSql+") ORDER BY c.published_at DESC LIMIT 50").bind(me.id,me.id).all();
+  return json({content:rows.results||[]});
+ }
+ if(p==="/api/creator/exclusive-content"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:creator-exclusive-content",20,60,me.id))return json({error:"Too many exclusive-content updates. Please wait and try again."},429);
+  const b=await r.json() as {id?:string;offerId?:string;title?:string;preview?:string;body?:string;status?:string};
+  const title=(b.title||"").trim(),preview=(b.preview||"").trim(),body=(b.body||"").trim(),status=b.status||"draft";
+  if(title.length<3||title.length>120)return json({error:"Title must be 3–120 characters"},400);
+  if(preview.length>500)return json({error:"Member teaser must be 500 characters or fewer"},400);
+  if(!body||body.length>30000)return json({error:"Exclusive content must contain 1–30,000 characters"},400);
+  if(!["draft","published","archived"].includes(status))return json({error:"Choose draft, published or archived"},400);
+  const offer=await e.DB.prepare("SELECT id,status FROM creator_offers WHERE id=? AND creator_id=?").bind(b.offerId||"",me.id).first<any>();
+  if(!offer)return json({error:"Choose one of your own creator offers"},404);
+  if(status==="published"&&offer.status!=="active")return json({error:"Activate this offer before publishing exclusive content"},409);
+  if(b.id){
+   const existing=await e.DB.prepare("SELECT id FROM creator_exclusive_content WHERE id=? AND creator_id=?").bind(b.id,me.id).first();
+   if(!existing)return json({error:"Exclusive content not found"},404);
+   await e.DB.prepare("UPDATE creator_exclusive_content SET offer_id=?,title=?,preview=?,body=?,status=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,CURRENT_TIMESTAMP) ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND creator_id=?").bind(offer.id,title,preview,body,status,status,b.id,me.id).run();
+   return json({updated:true,id:b.id});
+  }
+  const id="cec_"+rnd(16);
+  await e.DB.prepare("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,preview,body,status,published_at) VALUES(?,?,?,?,?,?,?,CASE WHEN ?='published' THEN CURRENT_TIMESTAMP ELSE NULL END)").bind(id,me.id,offer.id,title,preview,body,status,status).run();
+  return json({created:true,id},201);
+ }
  if(p==="/api/creator/checkout"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"write:creator-checkout",10,60,me.id))return json({error:"Too many creator payment attempts. Please wait before trying again."},429);
