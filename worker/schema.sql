@@ -260,6 +260,7 @@ CREATE INDEX IF NOT EXISTS idx_report_reviews_moderator ON report_reviews(modera
 
 -- Extended Testagram member profile presentation fields; Blogger/Google remain identity authorities.
 CREATE TABLE IF NOT EXISTS member_profile_details(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,website TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '',cover_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS member_profile_branding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,avatar_url TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 
 
 -- Testagram privacy, follow requests and trust controls.
