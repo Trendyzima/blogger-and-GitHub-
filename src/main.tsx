@@ -1,23 +1,28 @@
 import React from "react";
-import { PageExperience, type PageSection } from "./page-experience";
+import type { PageSection } from "./page-experience";
+const PageExperience=React.lazy(()=>import("./page-experience").then(module=>({default:module.PageExperience})));
 import { createRoot } from "react-dom/client";
 import { loadBloggerFeed, loadBloggerFeedBatch, type SocialPost } from "./blogger";
 import "./style.css";
 import "./quality-polish.css";
-import { MemberDirectory, MemberProfile } from "./member-pages";
-import { Marketplace } from "./marketplace";
+const MemberDirectory=React.lazy(()=>import("./member-pages").then(module=>({default:module.MemberDirectory})));
+const MemberProfile=React.lazy(()=>import("./member-pages").then(module=>({default:module.MemberProfile})));
+const Marketplace=React.lazy(()=>import("./marketplace").then(module=>({default:module.Marketplace})));
 const Monetization=React.lazy(()=>import("./monetization").then(module=>({default:module.Monetization})));
-import { CurationHub } from "./curation";
-import { PollCard, type TestagramPoll } from "./polls";
-import { ComposerHashtagSuggestions } from "./discovery-panel";
-import { HomeDiscovery } from "./home-discovery";
+const CurationHub=React.lazy(()=>import("./curation").then(module=>({default:module.CurationHub})));
+import type { TestagramPoll } from "./polls";
+const PollCard=React.lazy(()=>import("./polls").then(module=>({default:module.PollCard})));
+const ComposerHashtagSuggestions=React.lazy(()=>import("./discovery-panel").then(module=>({default:module.ComposerHashtagSuggestions})));
+const HomeDiscovery=React.lazy(()=>import("./home-discovery").then(module=>({default:module.HomeDiscovery})));
 import { mixCommunityFeed, sortCommunityFeedChronologically, type CommunityFeedEntry, type FederatedDiscoveryPost } from "./organic-feed";
 import { explainSocialFeedItem, interleaveResurfacedFeed, rankSocialFeed } from "./social-feed-ranking";
 import { readFeedExposures, recordFeedExposure, summarizeFeedExposures } from "./feed-session";
 import { rankTrendingVelocity } from "./trending-velocity";
 import { FederatedDiscoveryCard } from "./federated-feed-card";
-import { FederationPanel } from "./federation";
-import { ProfileLinksEditor, SuggestedPeopleRail, PostDetail } from "./product-experience";
+const FederationPanel=React.lazy(()=>import("./federation").then(module=>({default:module.FederationPanel})));
+const ProfileLinksEditor=React.lazy(()=>import("./product-experience").then(module=>({default:module.ProfileLinksEditor})));
+const SuggestedPeopleRail=React.lazy(()=>import("./product-experience").then(module=>({default:module.SuggestedPeopleRail})));
+const PostDetail=React.lazy(()=>import("./product-experience").then(module=>({default:module.PostDetail})));
 import "./product-experience.css";
 import "./composer-usability.css";
 import "./x-social-experience.css";
@@ -559,4 +564,4 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
   <footer className="legal-footer"><span>© Testagram Social</span><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms of Service</a><a href="mailto:testagramreels@gmail.com">Contact</a></footer></div><nav className={"mobile-nav"+(mobileNavHidden?" is-hidden":"")+(page==="feeds"?" feed-builder-active":"")} aria-label="Main navigation"><button onClick={()=>navigatePage("home")} className={page==="home"?"active":""}>⌂<small>Home</small></button><button onClick={()=>navigatePage("explore")} className={page==="explore"?"active":""}>✦<small>Explore</small></button><button onClick={()=>navigatePage("search")} className={page==="search"?"active":""}>⌕<small>Search</small></button><button onClick={()=>navigatePage("videos")} className={page==="videos"?"active":""}>▷<small>Videos</small></button><button onClick={()=>navigatePage("notifications")} className={page==="notifications"?"active":""}>♧<small>Alerts</small>{unreadCount>0&&<em className="notification-count">{unreadCount>99?"99+":unreadCount}</em>}</button><button onClick={()=>accountUser?openMemberProfile(accountUser.id):setAccountOpen(true)} className={page==="profile"?"active":""}>◉<small>Profile</small></button><button className="mobile-create" onClick={openComposer} aria-label="Create post">＋</button></nav>
  </div>
 }
-createRoot(document.getElementById("root")!).render(<React.StrictMode><App/></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(<React.StrictMode><React.Suspense fallback={<main className="app-loading" role="status" aria-live="polite">Loading Testagram…</main>}><App/></React.Suspense></React.StrictMode>);
