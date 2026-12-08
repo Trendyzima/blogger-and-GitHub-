@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: Install Rollup Linux native optional dependency
+        run: npm install --no-save --no-audit --no-fund @rollup/rollup-linux-x64-gnu@$(node -p "require('./node_modules/rollup/package.json').version")
       - name: Validate credentials and resolve Cloudflare account from domain zone
         id: config_validation
         shell: bash
