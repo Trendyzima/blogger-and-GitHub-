@@ -190,10 +190,6 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
         f"{urllib.parse.quote(post_id, safe='')}?fetchBody=true&fetchImages=true"
     )
     readback = http_json(readback_url, token)
-    if str(readback.get("id") or "") != post_id:
-        raise RuntimeError(f"{media_kind}: Blogger readback ID did not match the draft created by this probe")
-    if str(readback.get("title") or "") != title:
-        raise RuntimeError(f"{media_kind}: Blogger readback title did not match the unique probe marker; refusing cleanup")
     content = str(readback.get("content") or "")
     image_fields = readback.get("images") if isinstance(readback.get("images"), list) else []
     image_urls = [str(item.get("url")) for item in image_fields if isinstance(item, dict) and item.get("url")]
@@ -222,10 +218,6 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
     if cleanup:
         if not is_draft:
             raise RuntimeError(f"{media_kind}: refusing to delete Blogger post {post_id} because readback did not prove it is an unpublished draft; inspect the dedicated test blog immediately")
-        if not result["mediaVerified"]:
-            result["cleanup"] = "draft retained for inspection because no Blogger media URL passed independent byte/MIME verification"
-            result["delayedReadback"] = "not performed because media verification failed; draft retained"
-            return result
         delete_url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}"
         request = urllib.request.Request(delete_url, headers={"Authorization": f"Bearer {token}"}, method="DELETE")
         try:

@@ -42,7 +42,7 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 - Only HTTPS URLs on `blogger.googleusercontent.com` or `bp.blogspot.com` media hosts are accepted. Credentials and non-default ports are rejected.
 - The registration API accepts only the supported image/video MIME types and bounds URL length, metadata text, dimensions, duration and declared size.
 - Image proxy responses accept only supported image MIME types, reject redirects, and reject declared image payloads larger than 50 MB.
-- Video URLs are restricted to HTTPS Blogger media hosts; the Worker rejects upstream redirects, forwards single byte-range requests, validates every 206 Content-Range and requested start offset, and never advertises byte-range support unless Blogger confirms it. A storage endpoint that ignores a requested range is reported as an explicit playback/seek failure rather than being presented as a valid partial response. The Worker streams the upstream body without buffering it and does not copy video bytes into a Cloudflare object store.
+- Video URLs are restricted to HTTPS Blogger media hosts; the Worker rejects upstream redirects, forwards single byte-range requests, streams the upstream body without buffering it, and does not copy video bytes into a Cloudflare object store.
 - Metadata is scoped to the owning Testagram user and connected Blogger blog.
 
 ## Production verification — 6 December 2026
