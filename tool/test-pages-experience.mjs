@@ -49,3 +49,6 @@ assert.match(experience,/Share a resource/);
 assert.match(experience,/Preview update/);
 assert.match(experience,/Clear draft/);
 assert.match(experienceCss,/page-experience-composer-tools/);
+assert.match(experience,/label="Search followers"/);
+assert.match(experience,/label="Sort followers"/);
+assert.match(experienceCss,/page-experience-follower-tools/);
