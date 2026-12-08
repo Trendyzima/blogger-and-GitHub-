@@ -30,3 +30,23 @@ WHEN NEW.parent_reply_id IS NOT NULL AND NOT EXISTS(
  WHERE parent.id=NEW.parent_reply_id AND parent.parent_comment_id=NEW.parent_comment_id
 )
 BEGIN SELECT RAISE(ABORT,'reply parent must belong to the same root comment'); END;
+
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_no_self_parent_insert
+BEFORE INSERT ON social_comment_replies
+WHEN NEW.parent_reply_id=NEW.id
+BEGIN SELECT RAISE(ABORT,'a reply cannot parent itself'); END;
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_no_self_parent_update
+BEFORE UPDATE OF parent_reply_id ON social_comment_replies
+WHEN NEW.parent_reply_id=NEW.id
+BEGIN SELECT RAISE(ABORT,'a reply cannot parent itself'); END;
+CREATE TRIGGER IF NOT EXISTS social_comment_replies_no_cycle_update
+BEFORE UPDATE OF parent_reply_id ON social_comment_replies
+WHEN NEW.parent_reply_id IS NOT NULL AND EXISTS(
+ WITH RECURSIVE descendants(id) AS (
+  SELECT id FROM social_comment_replies WHERE parent_reply_id=OLD.id
+  UNION ALL
+  SELECT child.id FROM social_comment_replies child JOIN descendants d ON child.parent_reply_id=d.id
+ )
+ SELECT 1 FROM descendants WHERE id=NEW.parent_reply_id
+)
+BEGIN SELECT RAISE(ABORT,'reply nesting cannot create a cycle'); END;
