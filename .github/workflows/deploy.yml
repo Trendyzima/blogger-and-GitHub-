@@ -40,6 +40,8 @@ jobs:
           set -euo pipefail
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "VITE_BLOGGER_BLOG_ID=$BLOGGER_BLOG_ID" >> "$GITHUB_ENV"
+      - name: Run profile and Home discovery regressions
+        run: npm run test:profile-discovery
       - name: Typecheck and build
         run: npm run build
         env:

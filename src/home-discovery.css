@@ -11,3 +11,11 @@
 @media(prefers-reduced-motion:reduce){.home-discovery-path{transition:none}.home-discovery-path:hover{transform:none}}
 
 .home-discovery-load-sentinel{height:1px;min-height:1px;pointer-events:none}
+
+
+/* Discovery filters keep the Home surface browsable without loading new data. */
+.home-discovery-filters{display:flex;gap:7px;overflow-x:auto;padding:2px 1px 10px;margin:4px 0 12px;scrollbar-width:thin}
+.home-discovery-filters button{flex:0 0 auto;min-height:38px;padding:0 13px;border:1px solid var(--tg-line,rgba(128,128,128,.2));border-radius:999px;background:var(--tg-surface-2,transparent);color:var(--tg-muted,#8792a2);font-size:11px;font-weight:750;cursor:pointer;white-space:nowrap}
+.home-discovery-filters button.active{border-color:color-mix(in srgb,var(--tg-accent,#d34b52) 42%,var(--tg-line));background:var(--tg-accent-soft,rgba(211,75,82,.1));color:var(--tg-accent,#d34b52)}
+.home-discovery-filters button:focus-visible{outline:3px solid color-mix(in srgb,var(--tg-accent,#d34b52) 55%,transparent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.home-discovery-filters{scroll-behavior:auto}}
