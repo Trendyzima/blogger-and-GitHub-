@@ -51,7 +51,7 @@ test("Authorized Fetch GET signatures verify with an empty request body", async 
   const publicKeyPem = toPem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY");
   const url = "https://mastodon.example/users/authorized-fetch";
   const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:"https://api.flixnet.testagram.site/ap/actors/member-1#main-key",privateKeyPem});
-  const request = new Request(url,{method:"GET",headers:{Host:"mastodon.example",Date:signed.date,Digest:signed.digest,Signature:signed.signature}});
+  const request = new Request(url,{method:"GET",headers:{Host:"mastodon.example",Date:signed.date,Signature:signed.signature}});
   const verified = await verifyHttpSignature({request,bodyBytes:new Uint8Array(),publicKeyPem});
   assert.equal(verified.valid,true);
   assert.equal(verified.actorId,"https://api.flixnet.testagram.site/ap/actors/member-1");
