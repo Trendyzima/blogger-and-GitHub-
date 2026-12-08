@@ -25,7 +25,13 @@ assert.match(main, /n\.kind==="mention"/);
 assert.match(main, /notifications\.filter\(n=>n\.kind==="mention"\)/);
 assert.match(main, /Trends for you/);
 assert.match(main, /x-trend-item/);
-assert.match(main, /x-hashtag-grid/);
+const hashtagDiscovery = readFileSync(new URL("../src/hashtag-discovery.tsx", import.meta.url), "utf8");
+const hashtagCss = readFileSync(new URL("../src/hashtag-discovery.css", import.meta.url), "utf8");
+assert.match(main, /HashtagDiscovery/);
+assert.match(hashtagDiscovery, /data-testid="hashtag-discovery-studio"/);
+assert.match(hashtagDiscovery, /Related topics/);
+assert.match(hashtagDiscovery, /Conversations in #/);
+assert.match(hashtagCss, /\.hashtag-topic-grid/);
 assert.match(main, /SuggestedPeopleRail apiBase=\{API_BASE\}/);
 assert.match(main, /openNotificationTarget\(n\)/);
 assert.match(css, /\.profile-studio-card/);
@@ -36,10 +42,10 @@ assert.match(css, /\.profile-studio-save-row/);
 assert.match(css, /\.x-discovery-heading/);
 assert.match(css, /\.x-trend-item/);
 assert.match(css, /\.x-mention-row/);
-assert.match(css, /\.x-hashtag-grid/);
+assert.match(hashtagCss, /\.hashtag-topic-card/);
 assert.match(css, /@media\(max-width:640px\)/);
 
-console.log("Profile editing, trends, hashtags, mentions and suggested-people checks passed.");
+console.log("Profile editing, trends, modern hashtag discovery, mentions and suggested-people checks passed.");
 
 assert.match(main, /profileTab==="featured"/);
 assert.match(main, /setProfileTab\("featured"\)/);
