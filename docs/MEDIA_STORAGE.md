@@ -25,7 +25,7 @@ This separates local preview from a completed upload and prevents a post from be
 
 ## Why binary upload is not performed by the Worker
 
-The public Blogger API v3 `posts.insert` method accepts a Blogger Post resource; its discovery definition does not declare a media-upload request body for that method. Testagram therefore does not invent or depend on undocumented Blogger upload endpoints. Direct `POST /api/upload` intentionally returns HTTP 410 and points the member to Blogger's native upload tools.
+The public Blogger API v3 `posts.insert` reference documents a Blogger Post resource, not a supported binary media-upload contract. Generated client libraries expose generic upload-protocol setters inherited from their base request class; that is a candidate worth probing, not proof that Blogger accepts binary media for this method. The repository includes an isolated manual-only workflow (`.github/workflows/test-blogger-media-ingestion.yml`) that probes image and video independently on a dedicated non-production blog. Direct `POST /api/upload` therefore returns HTTP 501 until both probes pass and delayed durability, post-cleanup retention, browser rendering and byte-range playback are verified. Testagram does not invent or depend on undocumented endpoints.
 
 Official API definition: [Blogger API v3 discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest).
 
