@@ -110,8 +110,20 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
   const authors = new Set((options.followedAuthors || []).map(normalize));
   const topics = new Set((options.followedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
   const reasons: string[] = [];
+  const readAuthors = new Set((options.readAuthors || []).map(normalize));
+  const watchedAuthors = new Set((options.watchedAuthors || []).map(normalize));
+  const preferredMedia = new Set(options.preferredMedia || []);
   if (item.authorKey && authors.has(normalize(item.authorKey))) {
     reasons.push("You follow this creator.");
+  }
+  if (item.authorKey && readAuthors.has(normalize(item.authorKey))) {
+    reasons.push("You have spent time reading this creator’s posts recently.");
+  }
+  if (item.authorKey && watchedAuthors.has(normalize(item.authorKey))) {
+    reasons.push("You recently watched videos from this creator.");
+  }
+  if (item.mediaType && preferredMedia.has(item.mediaType)) {
+    reasons.push("Matches media formats you prefer.");
   }
   const matchedTopics = Array.from(new Set((item.labels || [])
     .filter((label) => topics.has(normalize(label.replace(/^#/, ""))))
@@ -154,6 +166,7 @@ export type FeedResurfaceOptions = {
   afterHours?: number;
   every?: number;
   maxItems?: number;
+  excludeIds?: string[];
 };
 
 /** Preserve the fresh lead and rotate a small set of worthwhile older posts below it. */
@@ -168,7 +181,9 @@ export function interleaveResurfacedFeed<T extends SocialFeedRankable>(
   const now = Date.now();
   const fresh: T[] = [];
   const candidates: T[] = [];
+  const excluded = new Set(options.excludeIds || []);
   for (const item of items) {
+    if (excluded.has(item.id)) { fresh.push(item); continue; }
     const published = Date.parse(item.published || "");
     const ageHours = Number.isFinite(published) && published > 0 ? Math.max(0, (now - published) / 3_600_000) : 0;
     const quality = Math.max(0, Number(item.likes || 0)) + Math.max(0, Number(item.reposts || 0)) * 2 + Math.max(0, Number(item.replies || 0)) * 2;
