@@ -75,6 +75,25 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .notification-popover", STYLE)
         self.assertIn(".app-shell .mobile-nav", STYLE)
 
+    def test_theme_switch_is_persistent_and_exposed_in_primary_and_drawer_navigation(self):
+        self.assertIn('data-theme={theme}', MAIN)
+        self.assertIn('testagram:theme', MAIN)
+        self.assertIn('setTheme(value=>value==="dark"?"light":"dark")', MAIN)
+        self.assertIn('className="theme-toggle"', MAIN)
+        self.assertIn("Appearance ·", MAIN)
+        self.assertIn('.app-shell[data-theme="dark"]', STYLE)
+        self.assertIn("color-scheme:dark", STYLE)
+
+    def test_search_is_a_rich_discovery_control_not_a_plain_input(self):
+        self.assertIn('className="searchbox-icon"', MAIN)
+        self.assertIn('className="search-quick-topics"', MAIN)
+        self.assertIn('className="search-field-wrap"', MAIN)
+        self.assertIn('className="search-summary"', MAIN)
+        self.assertIn('aria-label="Search Testagram"', MAIN)
+        self.assertIn('window.addEventListener("keydown",onKeyDown)', MAIN)
+        self.assertIn(".app-shell .search-field-wrap", STYLE)
+        self.assertIn(".app-shell .search-quick-topics", STYLE)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
