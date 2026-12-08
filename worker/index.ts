@@ -276,20 +276,40 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
  if(range&&(!/^bytes=(?:\d+-\d*|-\d+)$/.test(range)||range.length>96))return new Response("Only one bounded byte range is supported",{status:416});
  const headers=new Headers({accept:"video/mp4,video/webm,video/ogg"});
  if(range)headers.set("Range",range);
- const ifRange=request.headers.get("If-Range");if(ifRange&&ifRange.length<=256)headers.set("If-Range",ifRange);
+ const ifRangeValue=request.headers.get("If-Range")||"";
+ const ifRange=ifRangeValue.length<=256?ifRangeValue:"";
+ if(ifRange)headers.set("If-Range",ifRange);
  let upstream:Response;try{upstream=await fetch(target.href,{method:"GET",headers,redirect:"error"})}catch{return new Response("Blogger video could not be streamed through Testagram",{status:502})}
  if(upstream.status===416){
-  const rejectedHeaders=new Headers({"cache-control":"no-store","accept-ranges":"bytes","x-content-type-options":"nosniff"});
-  const contentRange=upstream.headers.get("content-range");if(contentRange)rejectedHeaders.set("content-range",contentRange);
+  const rejectedHeaders=new Headers({"cache-control":"no-store","x-content-type-options":"nosniff"});
+  const contentRange=upstream.headers.get("content-range")||"";
+  if(/^bytes \/\/\d+$/i.test(contentRange))rejectedHeaders.set("content-range",contentRange);
   await upstream.body?.cancel();
   return new Response(null,{status:416,headers:rejectedHeaders});
  }
+ if(range&&upstream.status!==206&&!(upstream.status===200&&ifRange)){
+  await upstream.body?.cancel();
+  return new Response("Blogger did not honor the requested byte range",{status:502,headers:{"cache-control":"no-store"}});
+ }
  if(upstream.status!==200&&upstream.status!==206){await upstream.body?.cancel();return new Response(upstream.status===404?"Blogger video not found":"Blogger video is temporarily unavailable",{status:upstream.status===404?404:502})}
+ const contentRange=upstream.headers.get("content-range")||"";
+ if(upstream.status===206){
+  const match=contentRange.match(/^bytes (\d+)-(\d+)\/(\d+|\*)$/);
+  const requestedStart=range.match(/^bytes=(\d+)-/);
+  const requestedEnd=range.match(/^bytes=\d+-(\d+)$/);
+  const requestedSuffix=range.match(/^bytes=-(\d+)$/);
+  const start=match?Number(match[1]):-1,end=match?Number(match[2]):-1,total=match&&match[3]!=="*"?Number(match[3]):-1;
+  const invalid=!range||!match||Number(match[2])<Number(match[1])||(total>=0&&end>=total)||(requestedStart&&Number(match[1])!==Number(requestedStart[1]))||(requestedEnd&&end>Number(requestedEnd[1]))||(requestedSuffix&&total>=0&&start!==Math.max(0,total-Number(requestedSuffix[1])));
+  if(invalid){await upstream.body?.cancel();return new Response("Blogger returned an invalid byte-range response",{status:502,headers:{"cache-control":"no-store"}})}
+  const contentLength=upstream.headers.get("content-length");
+  if(contentLength&&Number(contentLength)!==end-start+1){await upstream.body?.cancel();return new Response("Blogger returned an invalid byte-range response",{status:502,headers:{"cache-control":"no-store"}})}
+ }
  const actualType=(upstream.headers.get("content-type")||expectedMime||"").split(";")[0].trim().toLowerCase();
  const allowedTypes=["video/mp4","video/webm","video/ogg"];
  if(!allowedTypes.includes(actualType)||(expectedMime&&!allowedTypes.includes(expectedMime.toLowerCase()))){await upstream.body?.cancel();return new Response("Unsupported Blogger video format",{status:415})}
- const responseHeaders=new Headers({"content-type":actualType,"accept-ranges":"bytes","cache-control":upstream.status===206?"private, no-store":"public, max-age=3600","x-content-type-options":"nosniff","content-disposition":"inline","referrer-policy":"no-referrer","access-control-allow-origin":"*"});
- for(const name of ["content-length","content-range","etag","last-modified"]){const value=upstream.headers.get(name);if(value)responseHeaders.set(name,value)}
+ const responseHeaders=new Headers({"content-type":actualType,"cache-control":upstream.status===206||range?"private, no-store":"public, max-age=3600","x-content-type-options":"nosniff","content-disposition":"inline","referrer-policy":"no-referrer","access-control-allow-origin":"*"});
+ if(upstream.status===206){responseHeaders.set("accept-ranges","bytes");responseHeaders.set("content-range",contentRange)}
+ for(const name of ["content-length","etag","last-modified"]){const value=upstream.headers.get(name);if(value)responseHeaders.set(name,value)}
  return new Response(upstream.body,{status:upstream.status,headers:responseHeaders});
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
