@@ -128,7 +128,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const mediaAffinity = item.mediaType && preferredMedia.has(item.mediaType) ? 0.65 : 0;
     const networkAffinity = item.personalized ? 1.8 : 0;
     const exposurePenalty = (recentlySeen.has(item.id) ? 2.2 : 0) + Math.min(2.4, Math.max(0, Number(recentAuthorCounts[author] || 0)) * 0.45) + Math.min(1.8, labels.reduce((sum, label) => sum + Math.min(0.6, Math.max(0, Number(recentTopicCounts[label] || 0)) * 0.18), 0));
-    const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
+    const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3));
     // Recent conversation growth and distinct voices are useful discovery signals,
     // but their combined contribution is deliberately capped below explicit follows.
     const communityActivity = Math.min(0.8, 0.22 * Math.log1p(Math.max(0, Number(item.recentReplies || 0)))) + Math.min(0.6, 0.12 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))));
