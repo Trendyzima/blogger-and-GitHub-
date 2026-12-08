@@ -9,7 +9,7 @@ assert.doesNotMatch(app, /className="searchbox"/, "The duplicate header search i
 assert.match(app, /aria-label="Open unified search"/, "Desktop navigation must lead to the unified search page");
 assert.match(app, /page==="search"&&<section className="search-page-intro"/, "Unified search must have one dedicated page");
 assert.match(app, /aria-label="Search all Testagram content"/, "The dedicated search page must own the global search input");
-assert.match(app, /API_BASE\+"\\/api\\/search\\?q="/, "The global search must continue using the unified search API");
+assert.ok(app.includes('fetch(API_BASE+"/api/search?q="'), "The global search must continue using the unified search API");
 assert.doesNotMatch(app, /\(page==="home"\|\|page==="posts"\|\|page==="search"\)&&<section className="composer"/, "The search page must not show a duplicate post composer above discovery");
 assert.match(app, /fetch\(API_BASE\+"\/api\/custom-feeds"/, "The page must continue loading feeds from the existing Worker API");
 assert.match(app, /setCustomFeeds\(v=>\[d\.feed,...v\]\)/, "Successful creation must immediately update the directory");
