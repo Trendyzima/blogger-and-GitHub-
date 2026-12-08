@@ -125,5 +125,51 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE creator_ledger_accounts SET normal_balance='credit' WHERE id='cash'")
 
+
+    def test_exclusive_content_offer_must_belong_to_the_creator(self):
+        self.db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('other-creator','google-other','other@example.test',1,'Other Creator')")
+        self.db.execute("INSERT INTO creator_offers(id,creator_id,title,price_kes,billing_interval) VALUES('other-offer','other-creator','Other tier',300,'monthly')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,body) VALUES('wrong-owner','creator','other-offer','Wrong owner','Secret body')")
+
+    def test_exclusive_content_requires_paid_membership_and_balanced_journal(self):
+        self.db.execute("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,preview,body,status,published_at) VALUES('exclusive','creator','offer','Members only','Member teaser','Full private body','published',CURRENT_TIMESTAMP)")
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('paid-exclusive','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status) VALUES('active-membership','paid-exclusive','creator','supporter','offer',CURRENT_TIMESTAMP,datetime('now','+1 month'),'active')")
+        access_query = """SELECT c.body FROM creator_exclusive_content c WHERE c.id=? AND (c.creator_id=? OR EXISTS(
+          SELECT 1 FROM creator_memberships m
+          JOIN creator_transactions t ON t.id=m.transaction_id AND t.status='paid'
+          JOIN creator_journals j ON j.transaction_id=t.id
+          JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2
+          WHERE m.member_id=? AND m.creator_id=c.creator_id AND m.offer_id=c.offer_id
+            AND m.status='active' AND m.starts_at<=CURRENT_TIMESTAMP AND (m.ends_at IS NULL OR m.ends_at>CURRENT_TIMESTAMP)))"""
+        args = ('exclusive','supporter','supporter')
+        self.assertIsNone(self.db.execute(access_query,args).fetchone(), "A paid flag and membership alone are insufficient without a balanced journal")
+        for ident,owner_type,owner_id,code,normal in [('cash','platform','testagram','mpesa_clearing','debit'),('payable','creator','creator','creator_payable','credit')]:
+            self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,'KES',?)",(ident,owner_type,owner_id,code,normal))
+        self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES('exclusive-journal','paid-exclusive','payment_confirmed','KES','exclusive-journal-key')")
+        self.db.executemany("INSERT INTO creator_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?, 'exclusive-journal', ?, 'KES', ?, ?)", [('debit','cash',20000,0),('credit','payable',0,20000)])
+        self.assertEqual(self.db.execute(access_query,args).fetchone(), ('Full private body',))
+        self.db.execute("UPDATE creator_memberships SET ends_at='2020-01-01 00:00:00' WHERE id='active-membership'")
+        self.assertIsNone(self.db.execute(access_query,args).fetchone(), "Expired membership must lose access")
+
+    def test_one_time_support_does_not_create_membership_entitlements(self):
+        self.db.execute("INSERT INTO creator_offers(id,creator_id,title,price_kes,billing_interval) VALUES('one-time-offer','creator','One-time support',200,'one_time')")
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('one-time-tx','creator','supporter','one-time-offer',200,10,190,'254712345678','paid')")
+        grant = """INSERT OR IGNORE INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status)
+          SELECT 'cm_'||lower(hex(randomblob(16))),t.id,t.creator_id,t.supporter_id,t.offer_id,CURRENT_TIMESTAMP,
+            CASE WHEN o.billing_interval='monthly' THEN datetime('now','+1 month') WHEN o.billing_interval='yearly' THEN datetime('now','+1 year') ELSE NULL END,'active'
+          FROM creator_transactions t JOIN creator_offers o ON o.id=t.offer_id
+          WHERE t.id='one-time-tx' AND t.status='paid' AND o.billing_interval IN ('monthly','yearly')"""
+        self.db.execute(grant)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_memberships WHERE transaction_id='one-time-tx'").fetchone()[0],0)
+
+    def test_creator_can_read_own_draft_without_publishing_it(self):
+        self.db.execute("INSERT INTO creator_exclusive_content(id,creator_id,offer_id,title,body,status) VALUES('private-draft','creator','offer','Draft content','Not published','draft')")
+        own = self.db.execute("SELECT body FROM creator_exclusive_content WHERE id='private-draft' AND creator_id='creator'").fetchone()
+        published = self.db.execute("SELECT body FROM creator_exclusive_content WHERE id='private-draft' AND status='published'").fetchone()
+        self.assertEqual(own, ('Not published',))
+        self.assertIsNone(published)
+
 if __name__ == '__main__':
     unittest.main()
