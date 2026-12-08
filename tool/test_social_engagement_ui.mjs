@@ -79,3 +79,22 @@ test("local comments support arbitrarily nested replies, stable pagination and t
   assert.match(styles, /\.conversation-thread-children/);
   assert.match(styles, /var\(--tg-surface\)/);
 });
+
+test("post action rows expose reply, like, repost, bookmark and quote counts", () => {
+  assert.match(worker, /comments:commentCounts/);
+  assert.match(worker, /bookmarks:bookmarkCounts/);
+  assert.match(worker, /quotes:quoteCounts/);
+  assert.match(app, /commentCountState\[p\.url\]/);
+  assert.match(app, /bookmarkCountState\[p\.url\]/);
+  assert.match(app, /quoteCountState\[p\.url\]/);
+  assert.match(app, /reactionState\[p\.url\]\?\.count/);
+  assert.match(app, /repostState\[p\.url\]\?\.count/);
+  assert.match(schema, /idx_saved_posts_post/);
+});
+
+test("aggregate engagement cache keys include per-post D1 revisions", () => {
+  assert.match(worker, /feed_engagement_versions/);
+  assert.match(worker, /versionMap\.get\(key\)/);
+  assert.match(worker, /invalidateFeedEngagementCounts\(e,/);
+  assert.match(schema, /feed_engagement_versions/);
+});
