@@ -164,7 +164,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
 
     def test_video_player_uses_blogger_thumbnail_and_records_local_playback_history(self):
         self.assertIn("poster={poster}", self.frontend)
-        self.assertIn('localStorage.getItem("testagram:video-history:"+encodeURIComponent(accountKey))', self.frontend)
+        self.assertIn('const key="testagram:video-history:"+encodeURIComponent(accountKey)', self.frontend)
+        self.assertIn("localStorage.getItem(key)", self.frontend)
         self.assertIn('localStorage.setItem("testagram:video-history:"+encodeURIComponent(accountUser?.id||"anonymous")', self.frontend)
         self.assertIn("playbackRef.current?.()", self.frontend)
 
