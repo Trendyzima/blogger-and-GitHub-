@@ -97,27 +97,37 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   React.useEffect(() => {
     if (!loaded || !publicationsNear || publicationsLoaded) return;
     const controller = new AbortController();
-    const loadPublications = async () => {
-      const orderedPages = [...pages].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 3);
-      const orderedCommunities = [...communities].slice(0, 2);
-      const results: Publication[] = [];
-      for (const page of orderedPages) {
-        if (controller.signal.aborted) return;
-        try {
-          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id), controller.signal);
-          results.push(...(response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication)));
-        } catch { /* Continue with other public publishers. */ }
-      }
-      for (const community of orderedCommunities) {
-        if (controller.signal.aborted) return;
-        try {
-          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id), controller.signal);
-          results.push(...(response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication)));
-        } catch { /* Continue with the next community. */ }
-      }
-      if (!controller.signal.aborted) setPublications(results.slice(0, 15));
-    };
-    void loadPublications().catch(() => undefined).finally(() => { if (!controller.signal.aborted) setPublicationsLoaded(true); });
+    const orderedPages = [...pages].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 3);
+    const orderedCommunities = [...communities].slice(0, 2);
+    const publicationJobs: Array<Promise<Publication[]>> = [
+      ...orderedPages.map(async page => {
+        const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id), controller.signal);
+        return (response.posts || []).slice(0, 3).map(post => ({
+          ...post,
+          source_name: page.name,
+          page_id: page.id,
+          source_topic: page.category || "",
+          source_followed: Number(Boolean(page.is_following))
+        } as Publication));
+      }),
+      ...orderedCommunities.map(async community => {
+        const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id), controller.signal);
+        return (response.posts || []).slice(0, 2).map(post => ({
+          ...post,
+          source_name: community.name,
+          community_id: community.id,
+          source_topic: community.topic || "",
+          source_followed: 0
+        } as Publication));
+      })
+    ];
+    void Promise.allSettled(publicationJobs).then(results => {
+      if (controller.signal.aborted) return;
+      const allPublications = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 15);
+      setPublications(allPublications);
+    }).catch(() => undefined).finally(() => {
+      if (!controller.signal.aborted) setPublicationsLoaded(true);
+    });
     return () => controller.abort();
   }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey]);
 
