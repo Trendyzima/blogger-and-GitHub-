@@ -5,8 +5,9 @@ import {
   buildCreate,
   buildFollow,
   signHttpRequest,
+  signHttpMessageRequest,
   verifyHttpSignature,
-  parseSignatureHeader,
+  getSignatureKeyId,
   validateInboundActivity,
   requireHttpsUrl
 } from "@testagram/federation";
@@ -121,13 +122,32 @@ export function federationRetryDelaySeconds(attempt: number, random: () => numbe
   return Math.min(21600, base + Math.floor(sample * (jitterWindow + 1)));
 }
 
-async function fetchJson(urlValue: string, maxBytes = 65536): Promise<any> {
+type RemoteFetchSigner = { keyId:string; privateKeyPem:string };
+async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetchSigner): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
-  const response = await fetch(url, {
-    headers: { accept: "application/activity+json, application/ld+json, application/json" },
+  const headers = new Headers({ accept: "application/activity+json, application/ld+json, application/json" });
+  if (signer) {
+    // Mastodon instances with Authorized Fetch require signed GET requests for
+    // actor documents. Sign the empty GET body with the requesting Testagram actor.
+    const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
+    headers.set("Date",signed.date);
+    if(signed.digest)headers.set("Digest",signed.digest);
+    headers.set("Signature",signed.signature);
+  }
+  let response = await fetch(url, {
+    headers,
     redirect: "error",
     signal: AbortSignal.timeout(10000)
   });
+  if(signer&&(response.status===400||response.status===401)){
+    // Mastodon 4.7+ can fall back to RFC9421 when legacy draft signatures fail.
+    const modern=await signHttpMessageRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
+    const modernHeaders=new Headers({accept:"application/activity+json, application/ld+json, application/json"});
+    modernHeaders.set("Content-Digest",modern.contentDigest);
+    modernHeaders.set("Signature-Input",modern.signatureInput);
+    modernHeaders.set("Signature",modern.signature);
+    response=await fetch(url,{headers:modernHeaders,redirect:"error",signal:AbortSignal.timeout(10000)});
+  }
   if (!response.ok) throw new Error(`Remote server returned HTTP ${response.status}`);
   const type = (response.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("json")) throw new TypeError("Remote actor did not return JSON");
@@ -168,9 +188,9 @@ function keyFromActor(actor: RemoteActor, keyId: string) {
   if (!key || key.publicKeyPem!.length > 8192) throw new TypeError("The signing key is not owned by the claimed actor");
   return key;
 }
-async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
+async function resolveRemoteActor(actorValue: string, expectedKeyId?: string, signer?:RemoteFetchSigner): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
   const actorId = safeRemoteUrl(actorValue, "remote actor ID");
-  const actor = await fetchJson(actorId) as RemoteActor;
+  const actor = await fetchJson(actorId,65536,signer) as RemoteActor;
   if (!actor || actor.id !== actorId || actor.type !== "Person" && actor.type !== "Service" && actor.type !== "Application" && actor.type !== "Organization") {
     throw new TypeError("Invalid ActivityPub actor document");
   }
@@ -183,7 +203,7 @@ async function resolveRemoteActor(actorValue: string, expectedKeyId?: string): P
   if (!key || !key.id || !key.publicKeyPem) throw new TypeError("Remote actor has no usable public key");
   return { actor, key, inbox: shared || inbox };
 }
-async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
+async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Promise<{ actor: RemoteActor; key?: { id?: string; owner?: string; publicKeyPem?: string }; inbox: string }> {
   const input = value.trim();
   let handle = "";
   if (/^acct:/i.test(input) || /^@?[A-Za-z0-9_.-]{1,100}@[A-Za-z0-9.-]{1,253}$/.test(input)) {
@@ -196,7 +216,7 @@ async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; k
     const mastodonProfile = /^\/@([A-Za-z0-9_.-]{1,100})\/?$/.exec(profileUrl.pathname);
     if (mastodonProfile) handle = mastodonProfile[1] + "@" + profileUrl.hostname;
   }
-  if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"));
+  if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"),undefined,signer);
   const domain = handle.split("@")[1];
   const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + handle);
   const document = await fetchJson(webfingerUrl, 32768);
@@ -204,7 +224,7 @@ async function resolveActorInput(value: string): Promise<{ actor: RemoteActor; k
   const self = links.find((link:any) => link?.rel === "self" && typeof link.href === "string" &&
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
   if (!self) throw new TypeError("Remote WebFinger did not publish an ActivityPub actor link");
-  return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"));
+  return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"),undefined,signer);
 }
 async function saveRemoteActor(env: FederationEnv, actor: RemoteActor, key: { id?: string; owner?: string; publicKeyPem?: string }, inbox: string) {
   const url = new URL(actor.id);
@@ -254,6 +274,7 @@ async function localProfile(env: FederationEnv, username: string): Promise<Local
     COALESCE(f.accept_follow_requests,1) AS accept_follow_requests
     FROM social_profiles p JOIN users u ON u.id=p.user_id
     LEFT JOIN member_profile_controls c ON c.user_id=u.id
+    LEFT JOIN member_profile_branding pb ON pb.user_id=u.id
     LEFT JOIN federation_accounts f ON f.user_id=u.id
     WHERE lower(p.username)=lower(?) LIMIT 1`).bind(username).first<LocalProfile>();
 }
@@ -266,6 +287,49 @@ async function localAccount(env: FederationEnv, userId: string) {
     FROM federation_accounts f JOIN social_profiles p ON p.user_id=f.user_id
     JOIN users u ON u.id=f.user_id LEFT JOIN member_profile_controls c ON c.user_id=f.user_id
     WHERE f.user_id=?`).bind(userId).first<any>();
+}
+async function remoteFetchSignerForUser(env:FederationEnv,userId:string,services:FederationServices):Promise<RemoteFetchSigner|undefined>{
+  const account=await localAccount(env,userId);
+  if(!account?.enabled||Number(account.is_private)||!account.key_id||!account.private_key_encrypted)return undefined;
+  return {keyId:String(account.key_id),privateKeyPem:await services.decrypt(String(account.private_key_encrypted))};
+}
+async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,body:Uint8Array,services:FederationServices):Promise<RemoteFetchSigner|undefined>{
+  let activity:any;
+  try{activity=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(body));}catch{return undefined;}
+  const candidateActors:string[]=[];
+  const addActor=(value:unknown)=>{
+    if(typeof value!=="string")return;
+    const candidate=value.replace(/\/followers\/?$/,"" );
+    if(candidate.startsWith(origin(env)+"/ap/actors/"))candidateActors.push(candidate);
+  };
+  const actorInbox=/^\/ap\/actors\/([^/]+)\/inbox$/.exec(new URL(request.url).pathname);
+  if(actorInbox){try{addActor(actorUrl(env,decodeURIComponent(actorInbox[1])));}catch{}}
+  if(activity?.type==="Follow")addActor(activity.object);
+  if(["Accept","Reject"].includes(activity?.type)&&activity.object?.type==="Follow")addActor(activity.object.object);
+  if(activity?.type==="Undo"&&activity.object?.type==="Follow")addActor(activity.object.object);
+  for(const address of [...(Array.isArray(activity?.to)?activity.to:[]),...(Array.isArray(activity?.cc)?activity.cc:[]),...(Array.isArray(activity?.object?.to)?activity.object.to:[]),...(Array.isArray(activity?.object?.cc)?activity.object.cc:[])])addActor(address);
+  for(const candidate of [...new Set(candidateActors)]){
+    const row=await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=? AND enabled=1 LIMIT 1").bind(candidate).first<{user_id:string}>();
+    if(row){const signer=await remoteFetchSignerForUser(env,row.user_id,services);if(signer)return signer;}
+  }
+  const objectIds=[activity?.object,activity?.object?.id,activity?.object?.object]
+    .flatMap(value=>typeof value==="string"?[value]:value&&typeof value.id==="string"?[value.id]:[]);
+  for(const objectId of [...new Set(objectIds)]){
+    const owner=await env.DB.prepare("SELECT user_id FROM federation_local_objects WHERE object_id=? UNION SELECT user_id FROM federation_local_replies WHERE object_id=? LIMIT 1").bind(objectId,objectId).first<{user_id:string}>();
+    if(owner){const signer=await remoteFetchSignerForUser(env,owner.user_id,services);if(signer)return signer;}
+  }
+  // Shared-inbox deliveries often address Public plus a followers collection.
+  // Use a local actor who actually follows the sending remote actor, never an
+  // unrelated member identity, for Authorized Fetch on the actor document.
+  if(typeof activity?.actor==="string"){
+    const follower=await env.DB.prepare(`SELECT f.local_user_id AS user_id FROM federation_follows f
+      JOIN federation_accounts a ON a.user_id=f.local_user_id
+      LEFT JOIN member_profile_controls c ON c.user_id=f.local_user_id
+      WHERE f.remote_actor_url=? AND f.direction IN ('outbound','inbound') AND f.status='accepted' AND a.enabled=1 AND COALESCE(c.is_private,0)=0 LIMIT 1`)
+      .bind(activity.actor).first<{user_id:string}>();
+    if(follower)return remoteFetchSignerForUser(env,follower.user_id,services);
+  }
+  return undefined;
 }
 async function enqueue(env: FederationEnv, userId: string, activity: any, inbox: string) {
   const safeInbox = safeRemoteUrl(inbox, "delivery inbox");
@@ -388,12 +452,11 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
   }
   return localAccount(env, userId);
 }
-async function resolveSignedActor(request: Request, body: Uint8Array) {
-  const header = request.headers.get("Signature") || request.headers.get("Authorization")?.replace(/^Signature\s+/i, "") || "";
-  const parsed = parseSignatureHeader(header);
-  const keyId = safeRemoteUrl(parsed.keyid, "signature key ID");
+async function resolveSignedActor(env:FederationEnv,request: Request, body: Uint8Array,services:FederationServices) {
+  const keyId = safeRemoteUrl(getSignatureKeyId(request), "signature key ID");
   const actorId = new URL(keyId).href.split("#")[0];
-  const resolved = await resolveRemoteActor(actorId, keyId);
+  const signer=await remoteFetchSignerForInbound(env,request,body,services);
+  const resolved = await resolveRemoteActor(actorId, keyId, signer);
   const verified = await verifyHttpSignature({ request, bodyBytes: body, publicKeyPem: resolved.key!.publicKeyPem! });
   if (!verified.valid || verified.actorId !== resolved.actor.id) throw new TypeError("Activity signature verification failed");
   return { actor: resolved.actor, key: resolved.key!, inbox: resolved.inbox };
@@ -436,7 +499,7 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   let bytes:Uint8Array;
   try{bytes=await readBoundedRequestBody(request,MAX_ACTIVITY_BYTES)}
   catch{return json({error:"Activity body exceeds its byte limit or has an invalid Content-Length"},413)}
-  const verified = await resolveSignedActor(request, bytes);
+  const verified = await resolveSignedActor(env,request,bytes,services);
   let activity: any;
   try { activity = JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
   try { validateInboundActivity(activity); } catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid activity" }, 400); }
@@ -506,6 +569,30 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
         typeof note.url === "string" ? safeRemoteUrl(note.url, "remote post URL") : null,
         published.toISOString(), replyTarget || null, "public", JSON.stringify(attachments)).run();
       if (localPost && localPost.owner_id) await services.notify(localPost.owner_id, null, "federation_reply", note.id);
+    } else if (activity.type === "Update" && activity.object?.type === "Note") {
+      const note = activity.object;
+      const objectId = safeRemoteUrl(String(note.id || ""), "updated Note id");
+      const existing = await env.DB.prepare("SELECT object_id FROM federation_objects WHERE object_id=? AND actor_url=? AND deleted=0")
+        .bind(objectId, verified.actor.id).first<{object_id:string}>();
+      if (!existing) return json({ received:true, ignored:true, reason:"unknown-or-unowned-object" },202);
+      const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1")
+        .bind(verified.actor.id).first();
+      const replyTarget = typeof note.inReplyTo === "string" ? safeRemoteUrl(note.inReplyTo,"updated reply target") : "";
+      const localPost = replyTarget ? await env.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION SELECT user_id AS owner_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? UNION SELECT user_id AS owner_id FROM federation_local_replies WHERE object_id=? LIMIT 1")
+        .bind(replyTarget,replyTarget,replyTarget,replyTarget).first<{owner_id:string}>() : null;
+      if (!followed && !localPost) return json({ received:true, ignored:true },202);
+      const html = sanitizeHtml(String(note.content || ""));
+      const attachments = attachmentRefs(note);
+      if (!isPublicAddressed(note)) {
+        // A remote author may change a previously public Note to followers-only.
+        // Immediately remove its public material from Testagram's federated feed.
+        await env.DB.prepare("UPDATE federation_objects SET visibility='followers',content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?")
+          .bind(objectId,verified.actor.id).run();
+      } else {
+        const canonicalUrl = typeof note.url === "string" ? safeRemoteUrl(note.url,"updated remote post URL") : null;
+        await env.DB.prepare("UPDATE federation_objects SET content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=COALESCE(?,in_reply_to),visibility='public',attachments_json=?,deleted=0 WHERE object_id=? AND actor_url=?")
+          .bind(html,plainText(html),canonicalUrl,replyTarget || null,JSON.stringify(attachments),objectId,verified.actor.id).run();
+      }
     } else if (activity.type === "Delete") {
       const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
       if (objectId) {
@@ -554,8 +641,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   if (!account || !account.enabled || account.is_private) throw new Error("Enable federation on a public profile first");
   const owner = await env.DB.prepare("SELECT blog_id,blogger_post_id,post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey, user.id).first<any>();
   if (!owner) throw new Error("Only a Blogger post owned by your account can be federated");
-  const existing = await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string}>();
-  if (existing) return { published:false, alreadyPublished:true, objectId:existing.object_id };
+  const existing = await env.DB.prepare("SELECT object_id,content_html,canonical_url,activity_json FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string;content_html:string;canonical_url:string;activity_json:string}>();
   const token = await services.accessToken(user.id);
   const blogResponse = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}?view=ADMIN`, { headers:{authorization:"Bearer "+token}, signal:AbortSignal.timeout(10000) });
   if (!blogResponse.ok) throw new Error("Blogger could not verify the connected blog visibility");
@@ -583,6 +669,30 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   });
   note.attributedTo = account.actor_url;
   note.cc = [account.actor_url + "/followers"];
+  if (existing) {
+    if (existing.content_html === html && existing.canonical_url === canonicalUrl) {
+      // Reuse the last Update ID to safely fill any delivery jobs that failed
+      // after the object snapshot was saved. The unique activity/inbox key makes
+      // this idempotent for recipients that already received it.
+      let recipientsQueued=0;
+      try{const previous=JSON.parse(existing.activity_json);if(previous.type==="Update")recipientsQueued=await deliverToFollowers(env,user.id,previous);}catch{}
+      return { published:false, alreadyPublished:true, objectId:existing.object_id, recipientsQueued };
+    }
+    // Preserve the original Note ID so Mastodon edits the existing status rather
+    // than displaying a second post. The Update is explicitly addressed publicly.
+    note.id = existing.object_id;
+    note.updated = new Date().toISOString();
+    const activity = {
+      "@context":"https://www.w3.org/ns/activitystreams",
+      id:origin(env)+"/ap/activities/"+id("update"),
+      type:"Update", actor:account.actor_url, to:[PUBLIC],
+      cc:[account.actor_url+"/followers"], object:note
+    };
+    await env.DB.prepare("UPDATE federation_local_objects SET content_html=?,canonical_url=?,activity_json=? WHERE user_id=? AND post_key=? AND object_id=?")
+      .bind(html,canonicalUrl,JSON.stringify(activity),user.id,postKey,existing.object_id).run();
+    const recipientsQueued = await deliverToFollowers(env,user.id,activity);
+    return { published:false, updated:true, objectId:existing.object_id, recipientsQueued };
+  }
   const activity = bindStableActorIdentity(buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }), account.actor_url);
   const stored = await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
     VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(activity)).run();
@@ -602,7 +712,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
       return json({ error: "Use a Fediverse handle such as @username@server." }, 400);
     }
     try {
-      const resolved = await resolveActorInput(handle);
+      const viewer=services.current?await services.current():null;
+      const signer=viewer?await remoteFetchSignerForUser(env,viewer.id,services):undefined;
+      const resolved = await resolveActorInput(handle,signer);
       const actorUrl = safeRemoteUrl(resolved.actor.id, "resolved actor URL");
       const candidate = typeof resolved.actor.url === "string" ? resolved.actor.url : actorUrl;
       const profileUrl = safeRemoteUrl(candidate, "resolved profile URL");
@@ -781,7 +893,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const body = await request.json() as { actorUrl?: string };
     if (!body.actorUrl) return json({ error:"actorUrl is required" },400);
     if (request.method === "POST") {
-      const resolved = await resolveActorInput(body.actorUrl);
+      const signer=await remoteFetchSignerForUser(env,user.id,services);
+      const resolved = await resolveActorInput(body.actorUrl,signer);
       const resolvedActorId = resolved.actor.id;
       if (resolvedActorId === account.actor_url) return json({ error:"You cannot follow your own actor" },400);
       await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
@@ -878,7 +991,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (request.method === "POST") {
       const known = await env.DB.prepare("SELECT actor_url FROM federation_remote_actors WHERE actor_url=?").bind(actorId).first();
       if (!known) {
-        const resolved = await resolveRemoteActor(actorId);
+        const signer=account?.enabled?await remoteFetchSignerForUser(env,user.id,services):undefined;
+        const resolved = await resolveRemoteActor(actorId,undefined,signer);
         await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
       }
       const interactions = await env.DB.prepare("SELECT i.object_id,i.activity_json,a.inbox_url FROM federation_local_interactions i JOIN federation_objects o ON o.object_id=i.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE i.local_user_id=? AND o.actor_url=?").bind(user.id,actorId).all<any>();
@@ -961,8 +1075,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
       JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted'
       WHERE o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) ORDER BY o.published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
     const boosts = await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attributed_to,o.content_text,o.canonical_url,o.published_at,o.in_reply_to,o.attachments_json,a.display_name,a.preferred_username,a.domain,r.actor_url AS boosted_by,r.activity_id AS boost_activity_id,r.created_at AS boosted_at,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Like') AS liked,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Announce') AS boosted FROM federation_remote_announces r JOIN federation_objects o ON o.object_id=r.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url JOIN federation_follows f ON f.remote_actor_url=r.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' WHERE o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND (b.actor_url=o.actor_url OR b.actor_url=r.actor_url)) ORDER BY r.created_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
-    const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,storage:"remote-reference",importRequired:true}))}));
-    const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,storage:"remote-reference",importRequired:true}))}));
+    const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,url:a.url,storage:"remote-reference",importRequired:true}))}));
+    const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,url:a.url,storage:"remote-reference",importRequired:true}))}));
     return json({ posts:[...posts,...boosted].sort((a:any,b:any)=>String(b.boosted_at||b.published_at).localeCompare(String(a.boosted_at||a.published_at))).slice(0,limit) });
   }
   return null;
@@ -1042,10 +1156,20 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
         continue;
       }
       const body = te.encode(job.payload_json);
-      const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem:await decrypt(job.private_key_encrypted)});
-      const response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+      const privateKeyPem=await decrypt(job.private_key_encrypted);
+      const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
+      if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
+      let response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
         headers:{"content-type":ACTIVITY_JSON,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
+      if(response.status===400||response.status===401){
+        // Keep draft-cavage compatibility first, then retry RFC9421 for modern
+        // Mastodon servers that reject the older signature format.
+        const modern=await signHttpMessageRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
+        response=await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+          headers:{"content-type":ACTIVITY_JSON,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
+          body:job.payload_json});
+      }
       if (response.status>=200 && response.status<300) {
         await env.DB.prepare("UPDATE federation_delivery_jobs SET status='delivered',last_status=?,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(response.status,job.id).run();
       } else if (response.status===404 || response.status===410) {
