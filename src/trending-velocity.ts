@@ -86,7 +86,7 @@ export function rankTrendingVelocity(
   for (const post of posts) {
     const timestamp = Date.parse(post.published || "");
     if (!Number.isFinite(timestamp) || timestamp > now || timestamp < now - (baselineDays * 86_400_000 + windowMs * 2)) continue;
-    const postKey = post.id || post.url || [post.source || "local", timestamp, normalize(post.title || "")].join(":");
+    const postKey = post.id || post.url || [post.source || "local", normalize(post.authorKey || ""), timestamp, normalize(post.title || "")].join(":");
     if (seenPosts.has(postKey)) continue;
     seenPosts.add(postKey);
     const age = now - timestamp;
