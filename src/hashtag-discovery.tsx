@@ -11,6 +11,10 @@ type Props = {
   posts: SocialPost[];
   federatedPosts: FederatedDiscoveryPost[];
   trends: Trend[];
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  onOpenCreator: (profileUrl: string) => void;
   mutedKeywords: string[];
   onOpenPost: (post: SocialPost) => void;
   onSelectTopic: (topic: string) => void;
@@ -27,7 +31,7 @@ const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\p{L}\p
 const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; };
 const relative = (value: string) => { const age = Math.max(0, Date.now() - time(value)); if (!time(value)) return "Date unavailable"; const minutes = Math.floor(age / 60000); return minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 86400) + "d ago"; };
 
-export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, federatedPosts, trends, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic }: Props) {
+export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, federatedPosts, trends, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic }: Props) {
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
   const [followed, setFollowed] = React.useState<string[]>([]);
@@ -110,11 +114,13 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
       <div className="hashtag-topic-title"><div><span className="hashtag-eyebrow">TOPIC OVERVIEW</span><h3>#{active.name}</h3><p>{active.count} matching posts in the currently loaded community window · {active.creators} creators</p></div><div className="hashtag-topic-actions"><button type="button" disabled={busyKey===active.key} onClick={()=>void toggleFollow(active)}>{busyKey===active.key?"Saving…":followedKeys.has(active.key)?"Following ✓":"＋ Follow"}</button><button type="button" disabled={!signedIn} onClick={()=>activeMuted?void onUnmuteTopic(active.name):void onMuteTopic(active.name)}>{activeMuted?"Unmute":"Mute"}</button></div></div>
       <div className="hashtag-topic-metrics"><span><b>{active.media}</b><small>media posts</small></span><span><b>{active.creators}</b><small>creators</small></span><span><b>{active.latest?relative(active.latest):"—"}</b><small>last activity</small></span><span><b>{active.velocity.toFixed(1)}/h</b><small>trend velocity</small></span></div>
       {active.related.length>0&&<div className="hashtag-related"><b>Related topics</b>{active.related.map(name=><button type="button" key={name} onClick={()=>onSelectTopic(name)}>#{name}</button>)}</div>}
+      {currentPosts.length>0&&<div className="hashtag-creators"><b>Creators in this conversation</b><div>{Array.from(new Map(currentPosts.map(entry=>entry.kind==="blogger"?[entry.post.authorUrl,{name:entry.post.author,url:entry.post.authorUrl,remote:false}]:[entry.post.actorUrl,{name:entry.post.author,url:entry.post.actorUrl,remote:true}])).values()).slice(0,8).map(creator=>creator.remote?<a key={creator.url} href={creator.url} target="_blank" rel="noreferrer">{creator.name} ↗</a>:<button type="button" key={creator.url} onClick={()=>onOpenCreator(creator.url)}>{creator.name}</button>)}</div></div>}
       <div className="hashtag-topic-feed-head"><b>Conversations in #{active.name}</b><span>{currentPosts.length} loaded</span></div>
       <div className="hashtag-topic-feed">
         {currentPosts.slice(0,30).map(entry=>entry.kind==="blogger"?<article className="hashtag-post" key={entry.post.id}><button type="button" className="hashtag-post-main" onClick={()=>onOpenPost(entry.post)}>{entry.post.image?<img src={entry.post.image} alt="" loading="lazy"/>:entry.post.video?<span className="hashtag-video-thumb">▶ VIDEO</span>:null}<span><b>{entry.post.title||"Community post"}</b><small>{entry.post.author} · {relative(entry.post.published)}</small><p>{entry.post.labels.slice(0,5).map(tag=>"#"+tag).join(" ")}</p></span></button></article>:<article className="hashtag-post" key={entry.post.url}><div><b>{entry.post.author}</b><small>{entry.post.handle} · Fediverse · {relative(entry.post.published)}</small><p>{entry.post.title}</p><a href={entry.post.url} target="_blank" rel="noreferrer">Open original post ↗</a></div></article>)}
         {!currentPosts.length&&<p className="hashtag-studio-empty">No matching posts in the currently loaded discovery window. Try another topic or refresh the feed.</p>}
       </div>
+      {hasMore&&<button type="button" className="hashtag-show-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore?"Loading more posts…":"Load more hashtag conversations"}</button>}
       <p className="hashtag-studio-note">Counts reflect the posts currently available to this discovery session, not a platform-wide total.</p>
     </section>}
     <section className="hashtag-topic-directory"><div className="hashtag-topic-directory-head"><div><span className="hashtag-eyebrow">{tab==="trending"?"MOMENTUM & DISCOVERY":tab==="latest"?"RECENTLY ACTIVE":tab==="media"?"VISUAL CONVERSATIONS":"YOUR INTERESTS"}</span><h3>{tab==="trending"?"Topics gaining attention":tab==="latest"?"Recently active hashtags":tab==="media"?"Hashtags with visual stories":"Your followed hashtags"}</h3></div><span>{visibleTopics.length} topics</span></div>
