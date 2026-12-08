@@ -781,3 +781,59 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 @media (max-width: 360px) {
   .app-shell .post-detail-actions button { min-height: 50px; padding-inline: 6px; font-size: 13px; }
 }
+
+
+/* 2026 social feed and media composer refinement. */
+.app-shell .post-card {
+  border: 1px solid #e7edf2;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 3px 14px rgba(20,35,50,.035);
+  padding: clamp(16px,2.5vw,22px);
+  margin: 0 0 14px;
+}
+.app-shell .post-card h3 { margin: 12px 0 8px; font-size: clamp(18px,2.2vw,21px); line-height: 1.32; letter-spacing: -.35px; }
+.app-shell .post-card .post-copy { margin: 8px 0 14px; font-size: 15px; line-height: 1.7; color: #344250; overflow-wrap: anywhere; }
+.app-shell .post-card .post-image-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; overflow: hidden; border-radius: 16px; margin: 14px 0; }
+.app-shell .post-card .post-image-grid.single { grid-template-columns: minmax(0,1fr); }
+.app-shell .post-card .post-image-tile { min-width: 0; min-height: 150px; max-height: 440px; padding: 0; overflow: hidden; background: #eef2f5; }
+.app-shell .post-card .post-image-tile img { display: block; width: 100%; height: 100%; min-height: 150px; max-height: 440px; object-fit: cover; }
+.app-shell .post-card .post-image-grid.single .post-image-tile img { object-fit: contain; background: #f3f5f7; }
+.app-shell .post-card .post-actions { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; }
+.app-shell .post-card .post-actions > button { min-height: 48px; border-radius: 12px; background: #f7f9fb; border-color: #edf1f4; font-size: 13px; }
+.app-shell .post-card .post-actions > button span { font-size: 12px; }
+.app-shell .post-card .post-actions .post-more-menu { position: relative; min-width: 0; }
+.app-shell .post-card .post-actions .post-more-menu > summary { display: flex; min-height: 48px; align-items: center; justify-content: center; gap: 6px; padding: 8px 6px; border: 1px solid #edf1f4; border-radius: 12px; background: #f7f9fb; color: #465563; font-size: 13px; font-weight: 700; list-style: none; cursor: pointer; }
+.app-shell .post-card .post-actions .post-more-menu > summary::-webkit-details-marker { display:none; }
+.app-shell .post-card .post-actions .post-more-menu[open] > summary { background: #edf4ff; color: #315ee7; }
+.app-shell .post-card .post-actions .post-more-menu > div { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 15; display: grid; min-width: 168px; padding: 6px; border: 1px solid #e3e9ef; border-radius: 14px; background: #fff; box-shadow: 0 12px 34px rgba(18,35,52,.16); }
+.app-shell .post-card .post-actions .post-more-menu > div button { justify-content: flex-start; min-height: 42px; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; font-size: 13px; }
+.app-shell .post-card .post-actions .post-more-menu > div button:hover { background: #f2f6fa; }
+.compose-modal .compose-media-mode { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 5px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f3f6fa; }
+.compose-modal .compose-media-mode button { min-height: 48px; border: 0; border-radius: 10px; background: transparent; color: #64748b; font-size: 14px; font-weight: 800; }
+.compose-modal .compose-media-mode button.active { background: #fff; color: #315ee7; box-shadow: 0 2px 9px rgba(20,35,50,.09); }
+.compose-modal .compose-video-publish-source { display: grid; gap: 8px; padding: 13px; border: 1px solid #dce5f2; border-radius: 14px; background: #fff; }
+.compose-modal .compose-video-publish-source .compose-label { margin: 0; }
+.compose-modal .compose-video-publish-source small { display: block; margin-top: 7px; color: #66758a; font-size: 12px; line-height: 1.5; font-weight: 500; }
+.compose-modal .compose-video-library-list { display: grid; gap: 8px; }
+.compose-modal .compose-video-library-item { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 66px; padding: 10px 12px; border: 1px solid #e5eaf1; border-radius: 12px; background: #fff; text-align: left; }
+.compose-modal .compose-video-library-item.selected { border-color: #5475e8; background: #f0f4ff; }
+.compose-modal .compose-video-library-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 11px; background: #eaf0ff; color: #315ee7; font-size: 17px; }
+.compose-modal .compose-video-library-item > span:nth-child(2) { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.compose-modal .compose-video-library-item b { overflow: hidden; color: #263653; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.compose-modal .compose-video-library-item small { color: #78859a; font-size: 11px; }
+.compose-modal .compose-video-library-item strong { color: #315ee7; font-size: 11px; }
+.compose-registered-media-item.media-load-failed { display: grid; place-items: center; background: #f1f4f8; }
+.compose-registered-media-item.media-load-failed::before { content: "Preview unavailable"; display: block; padding: 16px 8px; color: #68758b; font-size: 12px; font-weight: 700; text-align: center; }
+@media (max-width: 560px) {
+  .app-shell .post-card { padding: 15px 14px; border-radius: 17px; margin-bottom: 10px; }
+  .app-shell .post-card .post-copy { font-size: 15px; line-height: 1.68; }
+  .app-shell .post-card .post-actions { gap: 5px; }
+  .app-shell .post-card .post-actions > button,
+  .app-shell .post-card .post-actions .post-more-menu > summary { min-height: 46px; padding-inline: 4px; gap: 4px; font-size: 12px; }
+  .app-shell .post-card .post-actions > button span,
+  .app-shell .post-card .post-actions .post-more-menu > summary span { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .app-shell .post-card .post-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
