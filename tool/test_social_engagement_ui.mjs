@@ -74,7 +74,17 @@ test("conversation UI recursively renders reply branches with accessible expand 
   assert.match(app, /<ConversationReplyBranch rootCommentId=\{rootCommentId\} parentReplyId=\{item.id\}/);
   assert.match(app, /aria-expanded=\{expanded\}/);
   assert.match(app, /dateTime=\{item.created_at\}/);
-  assert.match(app, /Load older replies/);
+  assert.match(app, /Load more replies/);
   assert.match(css, /\.conversation-thread-children/);
   assert.match(css, /min-height:58px/);
+});
+
+test("feed engagement counters expose comments, bookmarks and structured quotes", () => {
+  assert.match(worker, /comments:commentCounts/);
+  assert.match(worker, /bookmarks:bookmarkCounts/);
+  assert.match(worker, /quotes:quoteCounts/);
+  assert.match(app, /commentCountState\[p\.url\]/);
+  assert.match(app, /bookmarkCountState\[p\.url\]/);
+  assert.match(app, /quoteCountState\[p\.url\]/);
+  assert.match(schema, /idx_saved_posts_post/);
 });
