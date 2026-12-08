@@ -9,7 +9,14 @@ class FederationUpdateInteropTests(unittest.TestCase):
     def setUpClass(cls):
         cls.runtime = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         cls.ui = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
-        cls.protocol = (ROOT.parent / "federation" / "src" / "index.js").read_text(encoding="utf-8")
+        protocol_candidates = [
+            ROOT / "federation-protocol" / "src" / "index.js",
+            ROOT.parent / "federation" / "src" / "index.js",
+        ]
+        protocol_path = next((path for path in protocol_candidates if path.is_file()), None)
+        if protocol_path is None:
+            raise AssertionError("The pinned federation protocol checkout is required for Update conformance tests")
+        cls.protocol = protocol_path.read_text(encoding="utf-8")
 
     def test_inbound_update_is_restricted_to_signing_actors_own_note(self):
         self.assertIn('activity.type === "Update" && activity.object?.type === "Note"', self.runtime)
