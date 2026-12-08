@@ -12,7 +12,7 @@ test("composer supports device picker and drag/drop without pretending files wer
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
   assert.ok(app.includes("Preview ready · transfer not started"));
-  assert.ok(app.includes("Direct binary upload to Blogger is not enabled in this integration"));
+  assert.ok(app.includes("Blogger API v3 has no supported binary media-upload operation for this flow"));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
@@ -62,8 +62,9 @@ test("publishing stays Testagram-native rather than implying an external Blogger
 });
 
 test("storage contract remains Blogger-owned and direct upload remains gated", () => {
-  assert.ok(worker.includes("Direct binary uploads are gated"));
+  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
   assert.ok(worker.includes('p==="/api/upload"&&r.method==="POST"'));
+  assert.ok(worker.includes("},501)"));
   assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
