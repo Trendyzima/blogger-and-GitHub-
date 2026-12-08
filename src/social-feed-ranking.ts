@@ -11,6 +11,10 @@ export type SocialFeedRankable = {
   likes?: number;
   reposts?: number;
   replies?: number;
+  /** Distinct visible participants in this post’s public conversation. */
+  uniqueParticipants?: number;
+  /** Replies created in the last 24 hours, from the live engagement aggregate. */
+  recentReplies?: number;
   mediaType?: "image" | "video" | "text";
   /** Canonical source URL, used to collapse the same object arriving through multiple paths. */
   canonicalUrl?: string;
@@ -125,8 +129,11 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const networkAffinity = item.personalized ? 1.8 : 0;
     const exposurePenalty = (recentlySeen.has(item.id) ? 2.2 : 0) + Math.min(2.4, Math.max(0, Number(recentAuthorCounts[author] || 0)) * 0.45) + Math.min(1.8, labels.reduce((sum, label) => sum + Math.min(0.6, Math.max(0, Number(recentTopicCounts[label] || 0)) * 0.18), 0));
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
+    // Recent conversation growth and distinct voices are useful discovery signals,
+    // but their combined contribution is deliberately capped below explicit follows.
+    const communityActivity = Math.min(0.8, 0.22 * Math.log1p(Math.max(0, Number(item.recentReplies || 0)))) + Math.min(0.6, 0.12 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))));
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
-    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
+    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + communityActivity - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded);
   // Sort by relevance first so the strongest representative survives each
   // duplicate cluster, then calculate fresh inventory after duplicate removal.
@@ -226,6 +233,7 @@ export function explainSocialFeedItem<T extends SocialFeedRankable>(
     + Math.max(0, Number(item.reposts || 0))
     + Math.max(0, Number(item.replies || 0));
   if (engagement > 0) reasons.push("Real likes, reposts and replies contributed modestly to relevance.");
+  if (Number(item.recentReplies || 0) > 0 || Number(item.uniqueParticipants || 0) > 0) reasons.push("Recent conversation activity and distinct public participants contributed a small, capped discovery signal.");
   if (!reasons.length) reasons.push("A recent public post from the wider community.");
   return reasons;
 }
