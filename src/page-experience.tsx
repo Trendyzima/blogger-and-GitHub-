@@ -22,6 +22,7 @@ export function PageExperience({apiBase,page,posts,section,signedIn,onSectionCha
  const [followersTotal,setFollowersTotal]=React.useState(Number(page.followers)||0);
  const [followersLoading,setFollowersLoading]=React.useState(false);
  const [followersError,setFollowersError]=React.useState("");
+ React.useEffect(()=>{setFollowersTotal(Number(page.followers)||0)},[page.id,page.followers]);
  React.useEffect(()=>{
   if(section!=="followers")return;
   let live=true;setFollowersLoading(true);setFollowersError("");
