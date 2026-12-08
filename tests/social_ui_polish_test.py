@@ -85,11 +85,14 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn("color-scheme:dark", STYLE)
 
     def test_search_is_a_rich_discovery_control_not_a_plain_input(self):
-        self.assertIn('className="searchbox-icon"', MAIN)
+        self.assertNotIn('className="searchbox"', MAIN)
+        self.assertIn('aria-label="Open unified search"', MAIN)
         self.assertIn('className="search-quick-topics"', MAIN)
         self.assertIn('className="search-field-wrap"', MAIN)
         self.assertIn('className="search-summary"', MAIN)
-        self.assertIn('aria-label="Search Testagram"', MAIN)
+        self.assertIn('aria-label="Search all Testagram content"', MAIN)
+        self.assertIn('API_BASE+"/api/search?q="', MAIN)
+        self.assertIn('document.querySelector<HTMLInputElement>(".search-field-wrap input")?.focus()', MAIN)
         self.assertIn('window.addEventListener("keydown",onKeyDown)', MAIN)
         self.assertIn(".app-shell .search-field-wrap", STYLE)
         self.assertIn(".app-shell .search-quick-topics", STYLE)
