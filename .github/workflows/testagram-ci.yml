@@ -62,8 +62,6 @@ jobs:
         run: python3 -m unittest tests.social_conversations_test -v
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Install Rollup Linux native optional dependency
-        run: npm install --no-save --no-audit --no-fund @rollup/rollup-linux-x64-gnu@$(node -p "require('./node_modules/rollup/package.json').version")
       - name: Validate Cloudflare Worker bundle and Wrangler configuration
         shell: bash
         run: |
