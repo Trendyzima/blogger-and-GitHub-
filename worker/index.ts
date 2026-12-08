@@ -1591,6 +1591,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    const raw=await r.text();if(raw.length>12000)return json({error:"Feed AI request is too large"},413);
    let body:any;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON request"},400)}
    const candidates=sanitizeFeedTopicCandidates(body?.items);if(!candidates.length)return json({items:[]});
+   await e.DB.prepare("DELETE FROM feed_topic_annotations WHERE expires_at<=CURRENT_TIMESTAMP").run();
    const keyed=await Promise.all(candidates.map(async candidate=>({candidate,cacheKey:await feedTopicCacheKey(candidate)})));
    const cached=await Promise.all(keyed.map(async item=>({...item,row:await e.DB.prepare("SELECT topics_json FROM feed_topic_annotations WHERE cache_key=? AND expires_at>CURRENT_TIMESTAMP").bind(item.cacheKey).first<{topics_json:string}>()})));
    const topicMap=new Map<string,string[]>(),misses:typeof keyed=[];
