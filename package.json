@@ -22,7 +22,8 @@
     "test:creator-exclusive-content": "node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v",
     "test:page-studio": "node tool/test-page-studio.mjs",
     "test:marketplace-discovery": "node tool/test-marketplace-discovery.mjs && node tool/test-member-profile-studio.mjs",
-    "test:question-answer-discovery": "node tool/test_question_answer_discovery.mjs"
+    "test:question-answer-discovery": "node tool/test_question_answer_discovery.mjs",
+    "test:creator-ledger-studio": "node tool/test_creator_ledger_studio.mjs && node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v"
   },
   "dependencies": {
     "react": "^19.0.0",
