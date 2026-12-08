@@ -93,7 +93,7 @@ class BloggerMediaProbeTests(unittest.TestCase):
         media_url = "https://blogger.googleusercontent.com/video/a/probe.mp4"
         http_json.side_effect = [
             {"id": "987654321"},
-            {"status": "DRAFT", "title": "controlled probe", "content": f'<video src="{media_url}"></video>'},
+            {"id": "987654321", "status": "DRAFT", "title": "Testagram Blogger video ingestion probe abc123", "content": f'<video src="{media_url}"></video>'},
         ]
         verify_media.side_effect = [
             {"status": 206, "contentType": "video/mp4", "bytesRead": 12, "finalHost": "blogger.googleusercontent.com", "rangeVerified": True},
@@ -107,7 +107,8 @@ class BloggerMediaProbeTests(unittest.TestCase):
             media = Path(directory) / "probe.mp4"
             media.write_bytes(b"probe video bytes")
             from scripts.test_blogger_media_ingestion import probe
-            result = probe("123456789012345", "test-token", media, "video", True)
+            with patch("scripts.test_blogger_media_ingestion.secrets.token_hex", return_value="abc123"):
+                result = probe("123456789012345", "test-token", media, "video", True)
         self.assertTrue(result["mediaVerified"])
         self.assertEqual(result["cleanup"], "unpublished draft deleted")
         self.assertEqual(len(result["delayedReadback"]), 1)
@@ -140,7 +141,7 @@ class BloggerMediaProbeTests(unittest.TestCase):
         media_url = "https://blogger.googleusercontent.com/video/a/probe.mp4"
         http_json.side_effect = [
             {"id": "987654321"},
-            {"status": "LIVE", "published": "2026-12-08T00:00:00Z", "content": f'<video src="{media_url}"></video>'},
+            {"id": "987654321", "status": "LIVE", "title": "Testagram Blogger video ingestion probe abc123", "published": "2026-12-08T00:00:00Z", "content": f'<video src="{media_url}"></video>'},
         ]
         verify_media.return_value = {"status": 206, "contentType": "video/mp4", "bytesRead": 12, "finalHost": "blogger.googleusercontent.com", "rangeVerified": True}
         with tempfile.TemporaryDirectory() as directory:
