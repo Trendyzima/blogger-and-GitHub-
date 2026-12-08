@@ -295,13 +295,16 @@ async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,bod
   const actorInbox=/^\/ap\/actors\/([^/]+)\/inbox$/.exec(new URL(request.url).pathname);
   if(actorInbox){try{addActor(actorUrl(env,decodeURIComponent(actorInbox[1])));}catch{}}
   if(activity?.type==="Follow")addActor(activity.object);
+  if(["Accept","Reject"].includes(activity?.type)&&activity.object?.type==="Follow")addActor(activity.object.object);
+  if(activity?.type==="Undo"&&activity.object?.type==="Follow")addActor(activity.object.object);
   for(const address of [...(Array.isArray(activity?.to)?activity.to:[]),...(Array.isArray(activity?.cc)?activity.cc:[]),...(Array.isArray(activity?.object?.to)?activity.object.to:[]),...(Array.isArray(activity?.object?.cc)?activity.object.cc:[])])addActor(address);
   for(const candidate of [...new Set(candidateActors)]){
     const row=await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=? AND enabled=1 LIMIT 1").bind(candidate).first<{user_id:string}>();
     if(row){const signer=await remoteFetchSignerForUser(env,row.user_id,services);if(signer)return signer;}
   }
-  const objectId=typeof activity?.object==="string"?activity.object:activity?.object?.id;
-  if(typeof objectId==="string"){
+  const objectIds=[activity?.object,activity?.object?.id,activity?.object?.object]
+    .flatMap(value=>typeof value==="string"?[value]:value&&typeof value.id==="string"?[value.id]:[]);
+  for(const objectId of [...new Set(objectIds)]){
     const owner=await env.DB.prepare("SELECT user_id FROM federation_local_objects WHERE object_id=? UNION SELECT user_id FROM federation_local_replies WHERE object_id=? LIMIT 1").bind(objectId,objectId).first<{user_id:string}>();
     if(owner){const signer=await remoteFetchSignerForUser(env,owner.user_id,services);if(signer)return signer;}
   }
