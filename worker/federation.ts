@@ -5,8 +5,9 @@ import {
   buildCreate,
   buildFollow,
   signHttpRequest,
+  signHttpMessageRequest,
   verifyHttpSignature,
-  parseSignatureHeader,
+  getSignatureKeyId,
   validateInboundActivity,
   requireHttpsUrl
 } from "@testagram/federation";
@@ -133,11 +134,20 @@ async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetch
     if(signed.digest)headers.set("Digest",signed.digest);
     headers.set("Signature",signed.signature);
   }
-  const response = await fetch(url, {
+  let response = await fetch(url, {
     headers,
     redirect: "error",
     signal: AbortSignal.timeout(10000)
   });
+  if(signer&&(response.status===400||response.status===401)){
+    // Mastodon 4.7+ can fall back to RFC9421 when legacy draft signatures fail.
+    const modern=await signHttpMessageRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
+    const modernHeaders=new Headers({accept:"application/activity+json, application/ld+json, application/json"});
+    modernHeaders.set("Content-Digest",modern.contentDigest);
+    modernHeaders.set("Signature-Input",modern.signatureInput);
+    modernHeaders.set("Signature",modern.signature);
+    response=await fetch(url,{headers:modernHeaders,redirect:"error",signal:AbortSignal.timeout(10000)});
+  }
   if (!response.ok) throw new Error(`Remote server returned HTTP ${response.status}`);
   const type = (response.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("json")) throw new TypeError("Remote actor did not return JSON");
@@ -443,9 +453,7 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
   return localAccount(env, userId);
 }
 async function resolveSignedActor(env:FederationEnv,request: Request, body: Uint8Array,services:FederationServices) {
-  const header = request.headers.get("Signature") || request.headers.get("Authorization")?.replace(/^Signature\s+/i, "") || "";
-  const parsed = parseSignatureHeader(header);
-  const keyId = safeRemoteUrl(parsed.keyid, "signature key ID");
+  const keyId = safeRemoteUrl(getSignatureKeyId(request), "signature key ID");
   const actorId = new URL(keyId).href.split("#")[0];
   const signer=await remoteFetchSignerForInbound(env,request,body,services);
   const resolved = await resolveRemoteActor(actorId, keyId, signer);
@@ -1148,11 +1156,20 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
         continue;
       }
       const body = te.encode(job.payload_json);
-      const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem:await decrypt(job.private_key_encrypted)});
+      const privateKeyPem=await decrypt(job.private_key_encrypted);
+      const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
       if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
-      const response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+      let response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
         headers:{"content-type":ACTIVITY_JSON,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
+      if(response.status===400||response.status===401){
+        // Keep draft-cavage compatibility first, then retry RFC9421 for modern
+        // Mastodon servers that reject the older signature format.
+        const modern=await signHttpMessageRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
+        response=await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+          headers:{"content-type":ACTIVITY_JSON,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
+          body:job.payload_json});
+      }
       if (response.status>=200 && response.status<300) {
         await env.DB.prepare("UPDATE federation_delivery_jobs SET status='delivered',last_status=?,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(response.status,job.id).run();
       } else if (response.status===404 || response.status===410) {
