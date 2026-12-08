@@ -2312,3 +2312,309 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .creator-featured-work>small{color:var(--tg-muted);font-size:12px;font-weight:650}
 .app-shell .creator-featured-work:focus-visible{outline:3px solid var(--tg-accent);outline-offset:3px}
 @media(max-width:640px){.app-shell .creator-featured-work{padding:15px;border-radius:14px}.app-shell .creator-featured-work>b{font-size:15px}}
+
+
+/* Custom discovery feeds — editorial workspace, not a raw settings form */
+.app-shell .directory-panel:has(.pinned-feed-manager){
+  overflow:hidden;
+  margin:18px 0 34px;
+  padding:clamp(18px,3vw,32px);
+  border:1px solid #e2e8f3;
+  border-radius:26px;
+  background:linear-gradient(180deg,#fff 0%,#fbfcff 100%);
+  box-shadow:0 18px 48px rgba(25,42,78,.065);
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading{
+  align-items:flex-start;
+  gap:18px;
+  margin:0 0 15px;
+  padding:0 0 18px;
+  border-bottom:1px solid #edf0f6;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading>div{
+  display:grid;
+  gap:6px;
+  min-width:0;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading b{
+  display:block;
+  font:900 clamp(23px,3vw,30px)/1.12 Inter,system-ui,sans-serif;
+  letter-spacing:-.045em;
+  color:#17243e;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading small{
+  display:block;
+  color:#77849a;
+  font-size:13px;
+  line-height:1.55;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading>span{
+  flex:none;
+  padding:7px 11px;
+  border:1px solid #e5eaf3;
+  border-radius:999px;
+  background:#f7f9fd;
+  color:#52617a;
+  font-size:11px;
+  font-weight:800;
+  white-space:nowrap;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>p{
+  max-width:760px;
+  margin:0 0 22px;
+  color:#758198;
+  font-size:14px;
+  line-height:1.75;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:17px 18px;
+  margin:0 0 26px;
+  padding:clamp(18px,2.8vw,28px);
+  border:1px solid #e2e8f2;
+  border-radius:22px;
+  background:linear-gradient(145deg,#fff 0%,#f8faff 100%);
+  box-shadow:0 10px 28px rgba(24,39,75,.045);
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form h3{
+  grid-column:1/-1;
+  margin:0 0 1px;
+  color:#1b2944;
+  font:900 22px/1.2 Inter,system-ui,sans-serif;
+  letter-spacing:-.035em;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>label:not(.privacy-toggle){
+  display:grid;
+  align-content:start;
+  gap:8px;
+  min-width:0;
+  color:#394760;
+  font-size:13px;
+  font-weight:800;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>label:nth-of-type(2){
+  grid-column:1/-1;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form :where(input:not([type=checkbox]),textarea,select){
+  width:100%;
+  min-width:0;
+  min-height:52px;
+  padding:0 15px;
+  border:1px solid #dfe6f1;
+  border-radius:14px;
+  outline:none;
+  background:#fff;
+  color:#24324b;
+  font:500 15px/1.45 Inter,system-ui,sans-serif;
+  box-shadow:0 2px 5px rgba(26,43,76,.025);
+  transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form :where(input,textarea,select):focus{
+  border-color:#7890fa;
+  box-shadow:0 0 0 4px rgba(76,105,238,.12);
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form :where(input,textarea)::placeholder{color:#9aa5b6}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form select{
+  appearance:none;
+  padding-right:42px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7890' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 14px center;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>.privacy-toggle{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-height:52px;
+  padding:0 14px;
+  border:1px solid #e4eaf3;
+  border-radius:14px;
+  background:#fff;
+  color:#394760;
+  font-size:13px;
+  font-weight:750;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>.privacy-toggle input{
+  width:19px;
+  height:19px;
+  margin:0;
+  accent-color:#4d65e8;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>button{
+  grid-column:1/-1;
+  justify-self:start;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:52px;
+  padding:0 23px;
+  border:0;
+  border-radius:15px;
+  background:linear-gradient(135deg,#6378f5 0%,#5147d8 100%);
+  color:#fff;
+  font:800 14px Inter,system-ui,sans-serif;
+  box-shadow:0 9px 20px rgba(78,88,221,.22);
+  transition:transform .18s,box-shadow .18s,opacity .18s;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>button:hover:not(:disabled){
+  transform:translateY(-2px);
+  box-shadow:0 13px 26px rgba(78,88,221,.28);
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>button:disabled{opacity:.55;cursor:wait}
+.app-shell .directory-panel:has(.pinned-feed-manager)>.pinned-feed-manager{
+  margin:0 0 28px;
+  padding:20px;
+  border:1px solid #e4eaf3;
+  border-radius:20px;
+  background:#f8faff;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager) .pinned-feed-manager .stories-heading{
+  align-items:center;
+  gap:12px;
+  margin:0 0 12px;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager) .pinned-feed-manager .stories-heading b{
+  font:850 16px Inter,system-ui,sans-serif;
+  color:#24324b;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager) .pinned-feed-manager .stories-heading span{
+  font-size:11px;
+  color:#77849a;
+  font-weight:700;
+}
+.app-shell .pinned-feed-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:14px 0;
+  border-top:1px solid #e9edf5;
+}
+.app-shell .pinned-feed-row>div:first-child{min-width:0}
+.app-shell .pinned-feed-row>div:first-child b{
+  display:block;
+  overflow-wrap:anywhere;
+  color:#273650;
+  font-size:13px;
+  font-weight:850;
+}
+.app-shell .pinned-feed-row>div:first-child small{
+  display:block;
+  margin-top:5px;
+  color:#8995a8;
+  font-size:11px;
+}
+.app-shell .pinned-feed-row>div:last-child{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:6px;
+}
+.app-shell .pinned-feed-row button,
+.app-shell .custom-feed-discovery-card .active-profile-actions button{
+  min-height:38px;
+  padding:0 11px;
+  border:1px solid #dfe6f1;
+  border-radius:11px;
+  background:#fff;
+  color:#53627b;
+  font-size:11px;
+  font-weight:800;
+  cursor:pointer;
+}
+.app-shell .pinned-feed-row button:hover,
+.app-shell .custom-feed-discovery-card .active-profile-actions button:hover{
+  border-color:#b9c8ff;
+  background:#f0f4ff;
+  color:#3f58cf;
+}
+.app-shell .directory-panel:has(.pinned-feed-manager)>h3{
+  margin:0 0 13px;
+  color:#1d2a43;
+  font:900 21px Inter,system-ui,sans-serif;
+  letter-spacing:-.035em;
+}
+.app-shell .custom-feed-discovery-card{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:18px;
+  margin:0 0 10px;
+  padding:17px;
+  border:1px solid #e5eaf2;
+  border-radius:17px;
+  background:#fff;
+  transition:border-color .18s,box-shadow .18s,transform .18s;
+}
+.app-shell .custom-feed-discovery-card:hover{
+  transform:translateY(-1px);
+  border-color:#d4def8;
+  box-shadow:0 8px 22px rgba(24,39,75,.055);
+}
+.app-shell .custom-feed-discovery-card>div:first-child{min-width:0;flex:1}
+.app-shell .custom-feed-discovery-card>div:first-child>b{
+  display:block;
+  color:#25334d;
+  font-size:14px;
+  font-weight:900;
+  overflow-wrap:anywhere;
+}
+.app-shell .custom-feed-discovery-card>div:first-child>p{
+  margin:5px 0;
+  color:#748198;
+  font-size:12px;
+  line-height:1.55;
+}
+.app-shell .custom-feed-discovery-card>div:first-child>small{
+  display:block;
+  color:#8b97aa;
+  font-size:10px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.app-shell .custom-feed-discovery-card .active-profile-actions{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:7px;
+}
+@media(max-width:760px){
+  .app-shell .directory-panel:has(.pinned-feed-manager){
+    margin:0 -10px 26px;
+    padding:20px 15px 28px;
+    border-radius:0;
+    border-right:0;
+    border-left:0;
+    box-shadow:none;
+  }
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading{
+    align-items:flex-start;
+    gap:10px;
+  }
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading b{font-size:24px}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading small{font-size:12px}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.stories-heading>span{padding:6px 9px;font-size:10px}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>p{font-size:13px;line-height:1.7}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form{
+    grid-template-columns:minmax(0,1fr);
+    gap:15px;
+    padding:18px 15px;
+    border-radius:19px;
+  }
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form h3{font-size:21px}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>label:nth-of-type(2){grid-column:auto}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>button{width:100%}
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.pinned-feed-manager{padding:15px;border-radius:17px}
+  .app-shell .pinned-feed-row{align-items:flex-start;flex-direction:column}
+  .app-shell .pinned-feed-row>div:last-child{justify-content:flex-start;width:100%}
+  .app-shell .pinned-feed-row button{min-height:42px}
+  .app-shell .custom-feed-discovery-card{align-items:stretch;flex-direction:column;gap:12px;padding:15px}
+  .app-shell .custom-feed-discovery-card .active-profile-actions{justify-content:flex-start}
+  .app-shell .custom-feed-discovery-card .active-profile-actions button{min-height:42px}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .custom-feed-discovery-card,
+  .app-shell .pinned-feed-row button,
+  .app-shell .directory-panel:has(.pinned-feed-manager)>.page-create-form>button{transition:none}
+}
