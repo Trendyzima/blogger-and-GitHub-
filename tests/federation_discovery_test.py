@@ -142,6 +142,15 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertEqual(len(duplicate_rows), 1)
         self.assertEqual(duplicate_rows[0]["id"], "duplicate-new")
 
+    def test_webfinger_profile_lookup_joins_the_optional_profile_avatar_table(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        lookup = re.search(r"async function localProfile\(.*?\n}\n", source, re.DOTALL)
+        self.assertIsNotNone(lookup, "WebFinger local profile lookup must exist")
+        sql = lookup.group(0)
+        self.assertIn("COALESCE(pb.avatar_url,u.avatar_url)", sql)
+        self.assertIn("LEFT JOIN member_profile_branding pb ON pb.user_id=u.id", sql,
+                      "WebFinger must join the profile branding alias it selects")
+
     def test_requested_result_limit_is_applied(self):
         actor = self.add_actor("many", "many.example")
         for index in range(5):
