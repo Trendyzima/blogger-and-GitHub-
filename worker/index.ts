@@ -273,7 +273,7 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
  const allowedHost=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");
  if(target.protocol!=="https:"||!allowedHost||target.username||target.password||target.port)return new Response("Video must use a validated HTTPS Blogger media host",{status:400});
  const range=request.headers.get("Range")||"";
- if(range&&(!/^bytes=(?:\d+-\d*| -\d+)$/.test(range.replace("bytes=-","bytes= -"))||range.length>96))return new Response("Only one bounded byte range is supported",{status:416});
+ if(range&&(!/^bytes=(?:\d+-\d*|-\d+)$/.test(range)||range.length>96))return new Response("Only one bounded byte range is supported",{status:416});
  const headers=new Headers({accept:"video/mp4,video/webm,video/ogg"});
  if(range)headers.set("Range",range);
  const ifRange=request.headers.get("If-Range");if(ifRange&&ifRange.length<=256)headers.set("If-Range",ifRange);
