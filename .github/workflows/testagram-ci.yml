@@ -66,6 +66,11 @@ jobs:
         run: node --test tool/test_internal_post_navigation.mjs
       - name: Test social engagement persistence and feed UI regressions
         run: node --test tool/test_social_engagement_ui.mjs
+      - name: Test social-first Home and creator monetization safety
+        run: |
+          node tool/test_social_home_priority.mjs
+          node tool/test_creator_monetization.mjs
+          python3 -m unittest tests.creator_monetization_test -v
       - name: Test modern responsive touch UI and design system
         run: npm run test:ui
       - name: Test social composer media studio and upload safety

@@ -939,3 +939,47 @@ CREATE TABLE IF NOT EXISTS featured_answers(
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_featured_answers_selected ON featured_answers(selected_by,created_at DESC);
+
+-- Creator economy: offers and auditable M-Pesa-backed supporter transactions.
+-- A paid transaction is recorded only after the Safaricom callback is reconciled.
+-- Creator balances are payable liabilities, not withdrawable cash until a payout rail is verified.
+CREATE TABLE IF NOT EXISTS creator_offers(
+ id TEXT PRIMARY KEY,
+ creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ title TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ price_kes INTEGER NOT NULL CHECK(price_kes BETWEEN 10 AND 1000000),
+ billing_interval TEXT NOT NULL CHECK(billing_interval IN ('monthly','yearly','one_time')),
+ perks_json TEXT NOT NULL DEFAULT '[]',
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused','archived')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_creator_offers_public ON creator_offers(status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_creator_offers_owner ON creator_offers(creator_id,status,created_at DESC);
+CREATE TABLE IF NOT EXISTS creator_transactions(
+ id TEXT PRIMARY KEY,
+ creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ supporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ offer_id TEXT REFERENCES creator_offers(id) ON DELETE SET NULL,
+ amount_kes INTEGER NOT NULL CHECK(amount_kes BETWEEN 10 AND 1000000),
+ platform_fee_kes INTEGER NOT NULL CHECK(platform_fee_kes>=0),
+ creator_net_kes INTEGER NOT NULL CHECK(creator_net_kes>=0),
+ phone TEXT NOT NULL,
+ provider TEXT NOT NULL DEFAULT 'mpesa',
+ merchant_request_id TEXT,
+ checkout_request_id TEXT UNIQUE,
+ receipt_number TEXT UNIQUE,
+ status TEXT NOT NULL DEFAULT 'initiated' CHECK(status IN ('initiated','pending','paid','failed','reconciliation_hold','refunded')),
+ period_start TEXT,
+ period_end TEXT,
+ result_code TEXT,
+ result_description TEXT,
+ raw_callback TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(creator_id<>supporter_id),
+ CHECK(platform_fee_kes+creator_net_kes=amount_kes)
+);
+CREATE INDEX IF NOT EXISTS idx_creator_transactions_creator ON creator_transactions(creator_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_creator_transactions_supporter ON creator_transactions(supporter_id,created_at DESC);

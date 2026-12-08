@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const source=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+const home=source.slice(source.indexOf('<main className="main-feed"'),source.indexOf('{page==="explore"&&<section className="discover-mosaic"'));
+assert.doesNotMatch(home,/hero-panel|homepage-mosaic/,'Home should be a social timeline, not a landing page or directory dashboard');
+assert.match(home,/className="feed-toolbar"/);
+assert.match(home,/className="feed-tabs"/);
+assert.match(home,/className="stories-panel"/);
+assert.ok(source.includes('className="composer"'));
+assert.ok(source.includes('className="posts-list"'));
+assert.match(source, /page==="explore"&&<section className="people-panel"/,'People discovery belongs on Explore');
+assert.match(source, /page==="explore"&&<section className="discover-mosaic"/,'Discovery destinations belong on Explore');
+assert.match(source, /navigatePage\("monetization"\).*Creator Studio|navigatePage\("monetization"\)/s,'Creator Studio must be reachable');
+console.log('PASS: authenticated and guest Home is timeline-first; discovery surfaces live in Explore');
