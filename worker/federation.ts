@@ -38,6 +38,7 @@ interface RemoteActor {
   inbox?: string; endpoints?: { sharedInbox?: string };
   publicKey?: { id?: string; owner?: string; publicKeyPem?: string } | Array<{ id?: string; owner?: string; publicKeyPem?: string }>;
   icon?: { url?: string } | null;
+  url?: string;
 }
 const PUBLIC = ACTIVITYSTREAMS_PUBLIC;
 const ACTIVITY_JSON = "application/activity+json";
@@ -592,6 +593,29 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
 export async function handleFederationRequest(request: Request, env: FederationEnv, services: FederationServices): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
+  if (path === "/api/federation/resolve" && request.method === "GET") {
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-actor-lookup", 20, 60)) {
+      return json({ error: "Account lookup is refreshing too quickly. Please wait a moment." }, 429);
+    }
+    const handle = (url.searchParams.get("handle") || "").trim().replace(/^@/, "");
+    if (!/^[A-Za-z0-9_.-]{1,100}@[A-Za-z0-9.-]{1,253}$/.test(handle)) {
+      return json({ error: "Use a Fediverse handle such as @username@server." }, 400);
+    }
+    try {
+      const resolved = await resolveActorInput(handle);
+      const actorUrl = safeRemoteUrl(resolved.actor.id, "resolved actor URL");
+      const candidate = typeof resolved.actor.url === "string" ? resolved.actor.url : actorUrl;
+      const profileUrl = safeRemoteUrl(candidate, "resolved profile URL");
+      return json({
+        handle,
+        actorUrl,
+        profileUrl,
+        name: String(resolved.actor.name || resolved.actor.preferredUsername || handle).slice(0, 120)
+      });
+    } catch {
+      return json({ error: "This Fediverse account could not be resolved." }, 404);
+    }
+  }
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
     const match = /^acct:([a-zA-Z0-9_.-]{3,64})@(?:www\.)?testagram\.site$/i.exec(resource);
