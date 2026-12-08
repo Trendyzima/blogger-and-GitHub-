@@ -62,3 +62,18 @@ assert.ok(app.includes('page==="monetization"&&<React.Suspense'));
 assert.match(css,/@media\(max-width:760px\)/);
 assert.match(css,/@media\(max-width:420px\)/);
 console.log('PASS: creator offers, explicit payment activation gate, reconciled transaction ledger, truthful payout state and responsive Creator Studio wiring');
+
+assert.match(schema, /creator_exclusive_content/);
+assert.ok(schema.includes("title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 120)"));
+assert.ok(schema.includes("body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 30000)"));
+assert.ok(schema.includes("trg_creator_exclusive_offer_owner_insert"));
+assert.ok(schema.includes("trg_creator_exclusive_offer_owner_update"));
+assert.ok(worker.includes('if(p==="/api/creator/exclusive-content"&&r.method==="GET")'));
+assert.ok(worker.includes('if(p==="/api/creator/exclusive-content"&&r.method==="POST")'));
+assert.ok(worker.includes("m.status='active'"));
+assert.ok(worker.includes("m.starts_at<=CURRENT_TIMESTAMP"));
+assert.ok(worker.includes("m.ends_at>CURRENT_TIMESTAMP"));
+assert.match(worker,/creator_memberships m WHERE m\.member_id/);
+assert.match(ui,/Publish exclusive content/);
+assert.match(ui,/Your exclusive content/);
+assert.match(ui,/Exclusive content for your memberships/);
