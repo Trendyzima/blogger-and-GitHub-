@@ -51,7 +51,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("syncedReadAuthors", self.app)
         self.assertIn("user_feed_learning", self.deploy)
 
-        match = re.search(r"CREATE TABLE IF NOT EXISTS user_feed_learning\([\\s\\S]*?\);", self.schema)
+        match = re.search(r"CREATE TABLE IF NOT EXISTS user_feed_learning\([\s\S]*?\);", self.schema)
         self.assertIsNotNone(match)
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE users(id TEXT PRIMARY KEY)")
