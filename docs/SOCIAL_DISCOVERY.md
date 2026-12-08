@@ -4,7 +4,7 @@ Testagram is a social application, not a content website. The primary surfaces a
 
 ## Timeline arrangements
 
-- **For You** is a personalized timeline. The client ranks the already-filtered, public Blogger and trusted Fediverse feed entries using a bounded, deterministic score: recency (maximum 2.4), explicit followed-author affinity (+3.2), followed-topic affinity (up to +3.0), the existing personalized Fediverse signal (+1.8), and real engagement (capped at +1.6). Engagement is deliberately capped so raw popularity cannot swamp freshness or explicit user choices.
+- **For You** is a personalized timeline. The client ranks the already-filtered, public Blogger and trusted Fediverse feed entries using a bounded, deterministic score: recency (maximum 2.4), explicit followed-author affinity (+3.2), followed-topic affinity (up to +3.0), the existing personalized Fediverse signal (+1.8), and real engagement (capped at +1.6), recent video-watching affinity (+1.1), reading affinity (+0.45), preferred media (+0.65), and previously engaged topics (capped at +1.8). Negative feedback and muted topics/authors are excluded from the For You candidate set. A diversity pass limits the first pass to two posts per creator and four per topic before deferred relevant items are appended. Engagement is deliberately capped so raw popularity cannot swamp freshness or explicit user choices.
 - **Following** remains a separate chronological view of authors and trusted Fediverse accounts the member follows. The For You score is not applied to Following.
 - **Custom feeds** retain their own include-topic, include-keyword, exclude-keyword, media-only and sort rules. Public feeds must be followed before pinning; private feeds are owner-only. A member can pin up to twelve feeds, reorder them, and select a default. Preferences are stored per account in `user_feed_preferences`, not in shared browser state.
 - Federated posts are attributed to their actor and filtered by the same topic/keyword rules where the feed's data permits. A media-only custom feed does not pretend that a federated text-only item contains media.
@@ -17,7 +17,7 @@ Testagram is a social application, not a content website. The primary surfaces a
 
 ## Performance
 
-The initial public timeline fetches 30 posts per source (Blogger and Testagram-owned Blogger posts) in parallel instead of eagerly downloading hundreds. Subsequent batches advance each source's `start-index`; the UI appends unseen post URLs. Images and videos retain their lazy-loading and visibility-gated playback behavior. Public feed cache and stale fallback remain in the Cloudflare Worker.
+The initial public timeline fetches 30 posts per source (Blogger and Testagram-owned Blogger posts) in parallel instead of eagerly downloading hundreds. Subsequent batches advance each source's `start-index`; the UI appends unseen post URLs. Images and videos retain their lazy-loading and visibility-gated playback behavior. For You exposes Not interested and Show more like this controls; the current implementation persists these explicit feedback/media preferences locally on the device. Video watch history contributes a bounded author-affinity signal when an author URL is available. Public feed cache and stale fallback remain in the Cloudflare Worker.
 
 ## Desktop and mobile
 
