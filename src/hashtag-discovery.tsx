@@ -7,6 +7,7 @@ type Trend = { tag: string; count: number; rising?: boolean; emerging?: boolean;
 type Props = {
   apiBase: string;
   signedIn: boolean;
+  onSignIn: () => void;
   initialTopic: string;
   posts: SocialPost[];
   federatedPosts: FederatedDiscoveryPost[];
@@ -31,7 +32,7 @@ const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\p{L}\p
 const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; };
 const relative = (value: string) => { const age = Math.max(0, Date.now() - time(value)); if (!time(value)) return "Date unavailable"; const minutes = Math.floor(age / 60000); return minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 86400) + "d ago"; };
 
-export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, federatedPosts, trends, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic }: Props) {
+export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, posts, federatedPosts, trends, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic }: Props) {
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
   const [followed, setFollowed] = React.useState<string[]>([]);
@@ -87,7 +88,7 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
   }, [active, posts, federatedPosts, tab]);
 
   const toggleFollow = async (item: TopicItem) => {
-    if (!signedIn) { setError("Sign in to follow hashtags across your devices."); return; }
+    if (!signedIn) { onSignIn(); return; }
     setBusyKey(item.key); setError("");
     try {
       const isFollowing = followedKeys.has(item.key);
@@ -111,7 +112,7 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
     </nav>
     {error&&<p className="hashtag-studio-error" role="status">{error}</p>}
     {active&&<section className="hashtag-topic-detail">
-      <div className="hashtag-topic-title"><div><span className="hashtag-eyebrow">TOPIC OVERVIEW</span><h3>#{active.name}</h3><p>{active.count} matching posts in the currently loaded community window · {active.creators} creators</p></div><div className="hashtag-topic-actions"><button type="button" disabled={busyKey===active.key} onClick={()=>void toggleFollow(active)}>{busyKey===active.key?"Saving…":followedKeys.has(active.key)?"Following ✓":"＋ Follow"}</button><button type="button" disabled={!signedIn} onClick={()=>activeMuted?void onUnmuteTopic(active.name):void onMuteTopic(active.name)}>{activeMuted?"Unmute":"Mute"}</button></div></div>
+      <div className="hashtag-topic-title"><div><span className="hashtag-eyebrow">TOPIC OVERVIEW</span><h3>#{active.name}</h3><p>{active.count} matching posts in the currently loaded community window · {active.creators} creators</p></div><div className="hashtag-topic-actions"><button type="button" disabled={busyKey===active.key} onClick={()=>void toggleFollow(active)}>{busyKey===active.key?"Saving…":followedKeys.has(active.key)?"Following ✓":"＋ Follow"}</button><button type="button" onClick={()=>!signedIn?onSignIn():activeMuted?void onUnmuteTopic(active.name):void onMuteTopic(active.name)}>{activeMuted?"Unmute":"Mute"}</button></div></div>
       <div className="hashtag-topic-metrics"><span><b>{active.media}</b><small>media posts</small></span><span><b>{active.creators}</b><small>creators</small></span><span><b>{active.latest?relative(active.latest):"—"}</b><small>last activity</small></span><span><b>{active.velocity.toFixed(1)}/h</b><small>trend velocity</small></span></div>
       {active.related.length>0&&<div className="hashtag-related"><b>Related topics</b>{active.related.map(name=><button type="button" key={name} onClick={()=>onSelectTopic(name)}>#{name}</button>)}</div>}
       {currentPosts.length>0&&<div className="hashtag-creators"><b>Creators in this conversation</b><div>{Array.from(new Map(currentPosts.map(entry=>entry.kind==="blogger"?[entry.post.authorUrl,{name:entry.post.author,url:entry.post.authorUrl,remote:false}]:[entry.post.actorUrl,{name:entry.post.author,url:entry.post.actorUrl,remote:true}])).values()).slice(0,8).map(creator=>creator.remote?<a key={creator.url} href={creator.url} target="_blank" rel="noreferrer">{creator.name} ↗</a>:<button type="button" key={creator.url} onClick={()=>onOpenCreator(creator.url)}>{creator.name}</button>)}</div></div>}
@@ -126,7 +127,7 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
     <section className="hashtag-topic-directory"><div className="hashtag-topic-directory-head"><div><span className="hashtag-eyebrow">{tab==="trending"?"MOMENTUM & DISCOVERY":tab==="latest"?"RECENTLY ACTIVE":tab==="media"?"VISUAL CONVERSATIONS":"YOUR INTERESTS"}</span><h3>{tab==="trending"?"Topics gaining attention":tab==="latest"?"Recently active hashtags":tab==="media"?"Hashtags with visual stories":"Your followed hashtags"}</h3></div><span>{visibleTopics.length} topics</span></div>
       <div className="hashtag-topic-grid">{visibleTopics.slice(0,showAll?60:18).map((item,index)=><article className={"hashtag-topic-card"+(active?.key===item.key?" selected":"")} key={item.key}>
         <button type="button" className="hashtag-topic-open" onClick={()=>onSelectTopic(item.name)}><span className="hashtag-topic-rank">{index+1}</span><span className="hashtag-topic-copy"><b>#{item.name}</b><small>{item.count} loaded posts · {item.creators} creators · {item.media} media</small>{item.rising&&<em>↗ Rising · {item.recent} in 24h</em>}{item.emerging&&<em>✦ Emerging</em>}</span><span className="hashtag-topic-arrow">→</span></button>
-        <div className="hashtag-topic-card-actions"><button type="button" disabled={!signedIn||busyKey===item.key} onClick={()=>void toggleFollow(item)}>{followedKeys.has(item.key)?"Following":"＋ Follow"}</button><button type="button" disabled={!signedIn} onClick={()=>mutedKeys.has(item.key)?void onUnmuteTopic(item.name):void onMuteTopic(item.name)}>{mutedKeys.has(item.key)?"Unmute":"Mute"}</button></div>
+        <div className="hashtag-topic-card-actions"><button type="button" disabled={busyKey===item.key} onClick={()=>void toggleFollow(item)}>{!signedIn?"Sign in to follow":followedKeys.has(item.key)?"Following":"＋ Follow"}</button><button type="button" onClick={()=>!signedIn?onSignIn():mutedKeys.has(item.key)?void onUnmuteTopic(item.name):void onMuteTopic(item.name)}>{mutedKeys.has(item.key)?"Unmute":"Mute"}</button></div>
       </article>)}</div>
       {!visibleTopics.length&&<p className="hashtag-studio-empty">{tab==="following"?"You haven't followed any hashtags yet. Explore Trending and follow topics to build this list.":"No matching hashtags have arrived in the loaded posts yet. Publish posts with topic labels or try a broader search."}</p>}
       {visibleTopics.length>18&&!showAll&&<button type="button" className="hashtag-show-more" onClick={()=>setShowAll(true)}>Show more topics</button>}
