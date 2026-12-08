@@ -179,6 +179,9 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("videoHistoryAccount===activeAccountKey?videoHistory:[]", self.app)
         self.assertIn("notInterestedIds:accountLearningReady?notInterestedIds:[]", self.app)
         self.assertIn("preferredMedia:accountLearningReady?preferredMedia:[]", self.app)
+        self.assertIn("sourceKey:entry.source", self.app)
+        self.assertIn("maxPerSource:6", self.app)
+        self.assertIn("const sourceCounts = new Map<string, number>()", (ROOT / "src" / "social-feed-ranking.ts").read_text(encoding="utf-8"))
         self.assertIn('document.addEventListener("visibilitychange",handleVisibility)', self.app)
         self.assertIn('document.visibilityState==="visible"', self.app)
 
