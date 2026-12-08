@@ -21,16 +21,17 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO creator_offers(id,creator_id,title,price_kes,billing_interval) VALUES('bad','creator','Bad',1,'weekly')")
 
-    def test_paid_earnings_exclude_pending_and_failed_payments(self):
+    def test_payment_intents_do_not_count_as_earnings_without_a_balanced_journal(self):
         rows = [
-            ('paid', 200, 10, 190, 'paid'),
+            ('paid-without-journal', 200, 10, 190, 'paid'),
             ('pending', 500, 25, 475, 'pending'),
             ('failed', 300, 15, 285, 'failed'),
         ]
         for ident, amount, fee, net, status in rows:
             self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES(?,?,?,?,?,?,?,?,?)", (ident,'creator','supporter','offer',amount,fee,net,'254712345678',status))
-        totals = self.db.execute("SELECT COUNT(DISTINCT CASE WHEN status='paid' THEN supporter_id END),COALESCE(SUM(CASE WHEN status='paid' THEN amount_kes ELSE 0 END),0),COALESCE(SUM(CASE WHEN status='paid' THEN creator_net_kes ELSE 0 END),0),COALESCE(SUM(CASE WHEN status IN ('initiated','pending','reconciliation_hold') THEN amount_kes ELSE 0 END),0) FROM creator_transactions WHERE creator_id='creator'").fetchone()
-        self.assertEqual(totals, (1, 200, 190, 500))
+        totals = self.db.execute("SELECT COUNT(DISTINCT t.supporter_id),COALESCE(SUM(CASE WHEN a.account_code='mpesa_clearing' AND l.debit_minor>0 THEN l.debit_minor ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.account_code='creator_payable' AND l.credit_minor>0 THEN l.credit_minor ELSE 0 END),0) FROM creator_journals j JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor JOIN creator_transactions t ON t.id=j.transaction_id JOIN creator_journal_lines l ON l.journal_id=j.id JOIN creator_ledger_accounts a ON a.id=l.account_id WHERE t.creator_id='creator' AND t.status='paid'").fetchone()
+        self.assertEqual(totals, (0, 0, 0))
+
 
     def test_ledger_requires_fee_plus_creator_net_to_equal_gross(self):
         with self.assertRaises(sqlite3.IntegrityError):
@@ -46,30 +47,83 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
             self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('self','creator','creator',200,10,190,'254712345678')")
 
 
-    def test_entitlements_are_granted_only_from_paid_transactions(self):
-        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status,period_start,period_end) VALUES('paid-entitlement','creator','supporter','offer',200,10,190,'254712345678','paid','2026-12-01 10:00:00','2027-01-01 10:00:00')")
-        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('pending-entitlement','creator','supporter','offer',200,10,190,'254712345678','pending')")
-        grant = """INSERT OR IGNORE INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status)
-                   SELECT 'cm_'||lower(hex(randomblob(16))),id,creator_id,supporter_id,offer_id,COALESCE(period_start,CURRENT_TIMESTAMP),period_end,'active'
-                   FROM creator_transactions WHERE status='paid' AND offer_id IS NOT NULL"""
-        self.db.execute(grant)
-        rows = self.db.execute("SELECT transaction_id,member_id,ends_at,status FROM creator_memberships").fetchall()
-        self.assertEqual(rows, [('paid-entitlement','supporter','2027-01-01 10:00:00','active')])
+    def test_offer_price_is_integer_kes_minor_units(self):
+        self.db.execute("INSERT INTO creator_offer_prices(offer_id,currency,price_minor) VALUES('offer','KES',20000)")
+        self.assertEqual(self.db.execute("SELECT currency,price_minor FROM creator_offer_prices WHERE offer_id='offer'").fetchone(), ('KES',20000))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_offer_prices(offer_id,currency,price_minor) VALUES('bad','KES',2050)")
 
-    def test_membership_grant_is_idempotent_per_payment(self):
-        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('paid-once','creator','supporter','offer',200,10,190,'254712345678','paid')")
-        grant = """INSERT OR IGNORE INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status)
-                   SELECT 'cm_'||lower(hex(randomblob(16))),id,creator_id,supporter_id,offer_id,CURRENT_TIMESTAMP,NULL,'active'
-                   FROM creator_transactions WHERE id='paid-once' AND status='paid'"""
-        self.db.execute(grant)
-        self.db.execute(grant)
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_memberships WHERE transaction_id='paid-once'").fetchone()[0], 1)
+    def test_transaction_amount_breakdown_is_immutable_and_balanced(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('ledger-tx','creator','supporter','offer',200,10,190,'254712345678')")
+        self.db.execute("INSERT INTO creator_transaction_components(transaction_id,currency,gross_minor,provider_fee_minor,platform_fee_minor,tax_withheld_minor,reserve_minor,creator_net_minor) VALUES('ledger-tx','KES',20000,0,1000,0,0,19000)")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_transaction_components SET creator_net_minor=18000 WHERE transaction_id='ledger-tx'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM creator_transaction_components WHERE transaction_id='ledger-tx'")
 
-    def test_expired_membership_does_not_grant_current_access(self):
-        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('paid-expired','creator','supporter','offer',200,10,190,'254712345678','paid')")
-        self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status) VALUES('membership-expired','paid-expired','creator','supporter','offer','2025-01-01 00:00:00','2025-02-01 00:00:00','active')")
-        active = self.db.execute("SELECT COUNT(*) FROM creator_memberships WHERE member_id='supporter' AND status='active' AND starts_at<=CURRENT_TIMESTAMP AND (ends_at IS NULL OR ends_at>CURRENT_TIMESTAMP)").fetchone()[0]
-        self.assertEqual(active, 0)
+    def test_creator_payment_journal_balances_and_is_immutable(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('journal-tx','creator','supporter','offer',200,10,190,'254712345678')")
+        self.db.execute("INSERT INTO creator_transaction_components(transaction_id,currency,gross_minor,provider_fee_minor,platform_fee_minor,tax_withheld_minor,reserve_minor,creator_net_minor) VALUES('journal-tx','KES',20000,0,1000,0,0,19000)")
+        accounts = [
+            ('clearing','platform','testagram','mpesa_clearing','debit'),
+            ('creator-payable','creator','creator','creator_payable','credit'),
+            ('fee-revenue','platform','testagram','platform_fee_revenue','credit'),
+        ]
+        for ident, owner_type, owner_id, code, normal in accounts:
+            self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,'KES',?)", (ident,owner_type,owner_id,code,normal))
+        self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,description,idempotency_key) VALUES('journal','journal-tx','payment_confirmed','KES','Test payment','creator-payment-confirmed:journal-tx')")
+        self.db.executemany("INSERT INTO creator_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?, 'journal', ?, 'KES', ?, ?)", [('debit','clearing',20000,0),('creator-credit','creator-payable',0,19000),('fee-credit','fee-revenue',0,1000)])
+        balance = self.db.execute("SELECT debit_total_minor,credit_total_minor,line_count FROM creator_journal_balances WHERE journal_id='journal'").fetchone()
+        self.assertEqual(balance,(20000,20000,3))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_journal_lines SET credit_minor=18000 WHERE id='creator-credit'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM creator_journals WHERE id='journal'")
+
+    def test_journal_is_idempotent_per_transaction(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('idempotent-tx','creator','supporter',200,10,190,'254712345678')")
+        self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES('journal-one','idempotent-tx','payment_confirmed','KES','payment-one')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES('journal-two','idempotent-tx','payment_confirmed','KES','payment-two')")
+
+    def test_checkout_idempotency_key_is_unique_per_supporter(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('idem-one','creator','supporter','offer',200,10,190,'254712345678')")
+        self.db.execute("INSERT INTO creator_checkout_idempotency(supporter_id,idempotency_key,offer_id,transaction_id) VALUES('supporter','0123456789abcdef0123456789abcdef','offer','idem-one')")
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('idem-two','creator','supporter','offer',200,10,190,'254712345678')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_checkout_idempotency(supporter_id,idempotency_key,offer_id,transaction_id) VALUES('supporter','0123456789abcdef0123456789abcdef','offer','idem-two')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM creator_checkout_idempotency WHERE supporter_id='supporter'")
+
+    def test_unbalanced_journal_is_not_a_confirmed_creator_earning(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('unbalanced-tx','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        for ident, owner_type, owner_id, code, normal in [('cash','platform','testagram','mpesa_clearing','debit'),('creator-payable','creator','creator','creator_payable','credit')]:
+            self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,'KES',?)", (ident,owner_type,owner_id,code,normal))
+        self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES('unbalanced-journal','unbalanced-tx','payment_confirmed','KES','unbalanced-one')")
+        self.db.executemany("INSERT INTO creator_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?, 'unbalanced-journal', ?, 'KES', ?, ?)", [('debit','cash',20000,0),('credit','creator-payable',0,19000)])
+        valid = self.db.execute("SELECT COUNT(*) FROM creator_journal_balances WHERE journal_id='unbalanced-journal' AND debit_total_minor=credit_total_minor").fetchone()[0]
+        self.assertEqual(valid,0)
+
+    def test_journal_line_currency_must_match_account_and_header(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,amount_kes,platform_fee_kes,creator_net_kes,phone) VALUES('currency-tx','creator','supporter',200,10,190,'254712345678')")
+        self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES('currency-cash','platform','testagram','mpesa_clearing','KES','debit')")
+        self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES('currency-journal','currency-tx','payment_confirmed','KES','currency-one')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES('wrong-currency','currency-journal','currency-cash','USD',20000,0)")
+
+    def test_membership_is_unique_per_confirmed_transaction(self):
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('member-tx','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status) VALUES('membership','member-tx','creator','supporter','offer',CURRENT_TIMESTAMP,datetime('now','+1 month'),'active')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id) VALUES('duplicate-membership','member-tx','creator','supporter','offer')")
+        self.db.execute("INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES('self-tx','creator','supporter','offer',200,10,190,'254712345678','paid')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id) VALUES('self-membership','self-tx','creator','creator','offer')")
+
+    def test_ledger_accounts_are_immutable(self):
+        self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES('cash','platform','testagram','mpesa_clearing','KES','debit')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_ledger_accounts SET normal_balance='credit' WHERE id='cash'")
 
 if __name__ == '__main__':
     unittest.main()
