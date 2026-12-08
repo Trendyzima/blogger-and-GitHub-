@@ -48,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: a791912c88f48b2e1a6f3689336cfc39f6c0ea6d"));
-  assert.equal(contract.contract_version, 21);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 51aff9daadb9cdca6c8648c3f9ff5258c0fc8cb8"));
+  assert.equal(contract.contract_version, 27);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
@@ -92,6 +92,19 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
   assert.ok(read("worker/index.ts").includes("proxyBloggerVideo"));
   assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_creator_ledger_studio.mjs"));
+  assert.ok(contract.required_runtime_files.includes("src/csv-export.ts"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --test tool/test_video_experience.mjs"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:question-answer-discovery"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:community-discussion-discovery"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:creator-ledger-studio"));
+  assert.ok(contract.required_runtime_features["src/csv-export.ts"].includes("^[\\t\\r\\n]"));
+  assert.ok(contract.required_runtime_features["src/csv-export.ts"].includes("^[\\s]*[=+\\-@]"));
+  assert.ok(contract.required_runtime_features["src/monetization.tsx"].includes("toCsv(rows)"));
+
 });
 
 test("pinned federation checkout is the protocol library, not a second service", () => {
@@ -222,7 +235,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 21);
+  assert.equal(contract.contract_version, 27);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
