@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
-const home=source.slice(source.indexOf('<main className="main-feed"'),source.indexOf('{page==="explore"&&<section className="discover-mosaic"'));
+const home=source.slice(source.indexOf('<main className="main-feed"'),source.indexOf('{page==="explore"&&<LazySection label="Preparing discovery topics and media"'));
 assert.doesNotMatch(home,/hero-panel|homepage-mosaic/,'Home should be a social timeline, not a landing page or directory dashboard');
 assert.match(home,/className="feed-toolbar"/);
 assert.match(home,/className="feed-tabs"/);
