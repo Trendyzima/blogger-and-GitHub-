@@ -1,4 +1,5 @@
 import React from "react";
+import "./progressive-loading.css";
 
 type LazySectionProps = {
   children: React.ReactNode;
