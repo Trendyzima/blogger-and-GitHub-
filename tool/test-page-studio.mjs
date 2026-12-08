@@ -26,3 +26,9 @@ assert.match(studio,/Find a Testagram member/);
 assert.match(css,/var\(--tg-surface\)/);
 assert.match(css,/@media\(max-width:680px\)/);
 console.log("PASS: Page Studio, role-based team management, analytics permissions and responsive UI");
+
+assert.ok(worker.includes("INSERT INTO page_team_audit"));
+assert.ok(worker.includes("dailyFollowers:dailyFollowers.results||[]"));
+assert.ok(schema.includes("page_team_audit"));
+assert.ok(studio.includes("Recent access changes"));
+assert.ok(studio.includes("Audience growth"));
