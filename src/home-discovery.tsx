@@ -23,6 +23,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   const [offers, setOffers] = React.useState<Offer[]>([]);
   const [publications, setPublications] = React.useState<Publication[]>([]);
   const [loaded, setLoaded] = React.useState(false);
+  const [loadedAccountKey, setLoadedAccountKey] = React.useState("");
 
   React.useEffect(() => {
     let active = true;
@@ -66,7 +67,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       const allPublications: Publication[] = publicationResults.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 30);
       if (active) setPublications(allPublications);
     };
-    void loadDiscovery().catch(() => undefined).finally(() => { if (active) setLoaded(true); });
+    void loadDiscovery().catch(() => undefined).finally(() => { if (active) { setLoadedAccountKey(accountKey); setLoaded(true); } });
     return () => { active = false; };
   }, [apiBase, signedIn, accountKey]);
 
@@ -96,7 +97,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     (Number(a.source_followed || 0) * 4 + topicScore([a.source_topic || "", a.body].join(" "))) ||
     Date.parse(b.created_at || "") - Date.parse(a.created_at || "")
   ).slice(0, 8);
-  if (!loaded) return null;
+  if (!loaded || loadedAccountKey !== accountKey) return null;
 
   return <section className="home-discovery" aria-label="Discover across Testagram" data-testid="home-discovery">
     <header className="home-discovery-heading"><div><span>BEYOND YOUR TIMELINE</span><h2>Discover across Testagram</h2><p>Fresh people, conversations, communities and creators from across the platform.</p></div><button type="button" onClick={() => onNavigate("explore")}>Explore everything <span aria-hidden="true">→</span></button></header>
