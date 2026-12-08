@@ -24,6 +24,7 @@ assert.ok(app.includes('import("./hashtag-discovery")'));
 assert.ok(app.includes("<HashtagDiscovery apiBase={API_BASE}"));
 assert.ok(app.includes('page!=="hashtags"'), "Generic feed must not duplicate hashtag-scoped results");
 assert.ok(worker.includes('if(p==="/api/topics/follow"'));
+assert.ok(worker.includes("topic_key,topic_name FROM followed_topics"), "Followed hashtags must be returned even when no question uses the topic");
 assert.ok(worker.includes('replace(/[^\\p{L}\\p{N}]+/gu'), "Followed hashtag keys must support Unicode scripts");
 assert.ok(styles.includes("@media(max-width:640px)"), "Hashtag discovery must be mobile responsive");
 
