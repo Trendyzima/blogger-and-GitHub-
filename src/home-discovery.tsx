@@ -15,18 +15,20 @@ async function get<T>(base: string, path: string, signal?: AbortSignal): Promise
   return response.json() as Promise<T>;
 }
 
-function useNearViewport<T extends HTMLElement>() {
+function useNearViewport<T extends HTMLElement>(enabled: boolean) {
   const ref = React.useRef<T | null>(null);
   const [near, setNear] = React.useState(false);
   React.useEffect(() => {
+    if (!enabled) return;
     const node = ref.current;
-    if (!node || typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { setNear(true); observer.disconnect(); }
     }, { rootMargin: "520px 0px", threshold: 0.01 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [enabled]);
   return [ref, near] as const;
 }
 
@@ -42,9 +44,9 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   const [questionsLoaded, setQuestionsLoaded] = React.useState(false);
   const [offersLoaded, setOffersLoaded] = React.useState(false);
   const [publicationsLoaded, setPublicationsLoaded] = React.useState(false);
-  const [questionsRef, questionsNear] = useNearViewport<HTMLDivElement>();
-  const [offersRef, offersNear] = useNearViewport<HTMLDivElement>();
-  const [publicationsRef, publicationsNear] = useNearViewport<HTMLDivElement>();
+  const [questionsRef, questionsNear] = useNearViewport<HTMLDivElement>(loaded);
+  const [offersRef, offersNear] = useNearViewport<HTMLDivElement>(loaded);
+  const [publicationsRef, publicationsNear] = useNearViewport<HTMLDivElement>(loaded);
 
   React.useEffect(() => {
     const controller = new AbortController();
