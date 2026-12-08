@@ -218,3 +218,10 @@ assert "federation_domain_limits" in federation_source
 assert "federationRetryDelaySeconds(attempt)" in federation_source
 assert "reserveFederationDomainSlot" in federation_source
 print("Federation retry jitter, atomic per-domain delivery budgets and crash recovery schema passed.")
+
+# The runtime keeps the root post key while ActivityPub preserves the immediate parent.
+federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
+worker_runtime = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+assert "parentReplyId?: string" in federation_runtime
+assert "inReplyTo: directParentObjectId" in federation_runtime
+assert "b.parentReplyId||b.parentCommentId" in worker_runtime
