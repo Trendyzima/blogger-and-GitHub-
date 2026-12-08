@@ -2503,6 +2503,9 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .pages-branding-fields input{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--tg-line);border-radius:11px;background:var(--tg-surface);color:var(--tg-text);font:inherit}
 .app-shell .pages-branding-fields>small{color:var(--tg-muted);font-size:10px;line-height:1.5}
 .app-shell .pages-card-cover{background-size:cover;background-position:center}
+.app-shell .pages-card-cover,.app-shell .pages-profile-cover{position:relative;overflow:hidden}
+.app-shell .pages-card-cover-image,.app-shell .pages-profile-cover-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.app-shell .pages-card-cover-glow,.app-shell .pages-card-category,.app-shell .pages-card-emblem,.app-shell .pages-profile-cover-shape,.app-shell .pages-profile-avatar,.app-shell .pages-profile-back{position:relative;z-index:1}
 .app-shell .pages-card-emblem{overflow:hidden;display:grid;place-items:center}
 .app-shell .pages-card-emblem img,.app-shell .pages-profile-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .app-shell .pages-profile-cover{background-size:cover;background-position:center}
