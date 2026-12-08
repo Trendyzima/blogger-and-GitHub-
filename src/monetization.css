@@ -7,3 +7,7 @@
 .monetization-hero-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}.monetization-hero-actions button{margin:0}.monetization-hero-actions .monetization-secondary-action{border:1px solid #d5dfef;background:#fff;color:#36516f}.monetization-analytics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.monetization-analytics-grid article{padding:12px;border:1px solid #edf0f4;border-radius:12px;background:#fbfcfe}.monetization-analytics-grid small{display:block;color:#778397;font-size:11px;font-weight:700}.monetization-analytics-grid b{display:block;margin-top:5px;color:#24354e;font-size:20px}@media(max-width:520px){.monetization-analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.monetization-hero-actions{display:grid;grid-template-columns:1fr}.monetization-hero-actions button{width:100%}}
 
 .monetization-guidance{margin-top:14px;padding:13px;border-radius:13px;background:#f6f8fb;color:#465970}.monetization-guidance b{font-size:12px}.monetization-guidance ul{display:grid;gap:5px;margin:8px 0;padding-left:18px;font-size:12px;line-height:1.45}.monetization-guidance small{color:#788599;font-size:11px;line-height:1.5}
+
+.monetization-exclusive-reader{gap:14px}
+.monetization-exclusive-body{margin:0;padding:16px;border:1px solid #e5ebf3;border-radius:14px;background:#fbfcff;color:#27364b;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font-size:15px}
+.monetization-exclusive-reader .monetization-section-head>button{flex:none}
