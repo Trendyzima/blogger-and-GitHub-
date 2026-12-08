@@ -110,3 +110,12 @@ const repeatCooldown = rankSocialFeed([{ id: "seen-followed", title: "Previously
 assert.ok(repeatCooldown.slice(0, 8).every(item => item.id !== "seen-followed"), "when at least eight unseen candidates exist, the lead stays fresh even against a strong favourite affinity");
 assert.equal(repeatCooldown[8].id, "seen-followed", "recently seen content remains available after fresh inventory is exhausted");
 console.log("Fresh-inventory cooldown ranking regression passed.");
+
+const sourceMix = rankSocialFeed([
+  ...Array.from({ length: 12 }, (_, index) => ({ id: "blogger-" + index, title: "Blogger post " + index, labels: ["Blog topic " + index], sourceKey: "blogger", authorKey: "blogger-author-" + index, published: ago(1) })),
+  ...Array.from({ length: 12 }, (_, index) => ({ id: "federation-" + index, title: "Federated post " + index, labels: ["Fediverse topic " + index], sourceKey: "federation", authorKey: "federated-author-" + index, published: ago(1) })),
+], { now, maxPerAuthor: 2, maxPerTopic: 4, maxPerSource: 6 });
+const sourceLead = sourceMix.slice(0, 10);
+assert.ok(sourceLead.filter(item => item.sourceKey === "blogger").length <= 6, "Blogger does not dominate a mixed-source lead");
+assert.ok(sourceLead.filter(item => item.sourceKey === "federation").length >= 4, "Fediverse creators receive meaningful exposure when inventory is available");
+console.log("Mixed-source feed diversity regression passed.");
