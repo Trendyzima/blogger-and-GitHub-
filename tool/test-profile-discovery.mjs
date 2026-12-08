@@ -106,3 +106,17 @@ assert.match(progressive, /items\.slice\(0, limit\)/);
 assert.match(progressiveCss, /tg-progressive-more/);
 assert.match(mosaicCss, /explore-feature-grid/);
 console.log("Explore, unified search, profile pagination and progressive-loading regressions passed.");
+
+
+const homeDiscovery = readFileSync(new URL("../src/home-discovery.tsx", import.meta.url), "utf8");
+const homeDiscoveryCss = readFileSync(new URL("../src/home-discovery.css", import.meta.url), "utf8");
+assert.match(homeDiscovery, /Promise\.all\(\[/);
+assert.match(homeDiscovery, /home-discovery-filters/);
+assert.match(homeDiscovery, /aria-pressed=\{discoveryFilter === id\}/);
+assert.match(homeDiscovery, /discoveryFilter === "communities"/);
+assert.match(homeDiscovery, /discoveryFilter === "questions"/);
+assert.match(homeDiscovery, /discoveryFilter === "creators"/);
+assert.match(homeDiscovery, /onNavigate\("curation"\)/);
+assert.match(homeDiscovery, /mutual_following/);
+assert.match(homeDiscoveryCss, /\.home-discovery-filters button\.active/);
+console.log("Home discovery concurrency, category filters, starter-pack shortcut and relevance ordering checks passed.");
