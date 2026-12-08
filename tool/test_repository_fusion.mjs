@@ -48,12 +48,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5df6a2a869fa3668d8f1cd73a68835c78cb78bbf"));
-  assert.equal(contract.contract_version, 12);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: d41c70d7724d959379c6627a5d39556f44e052f2"));
+  assert.equal(contract.contract_version, 19);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
-  assert.ok(contract.required_runtime_features["worker/schema.sql"].includes("CREATE TABLE IF NOT EXISTS user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
@@ -63,17 +62,17 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["worker/federation.ts"].includes('path === "/api/federation/discovery"'));
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("/api/federation/discovery?limit=1"));
   assert.ok(contract.required_runtime_files.includes("docs/MEDIA_STORAGE.md"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes('mediaType?:"image"|"video"'));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('mediaType:"video"'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("bloggerVideoHost"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0"));
   assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
+  assert.ok(contract.required_scaling_files.includes("worker/index.ts") && read("worker/index.ts").includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
   assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
   assert.ok(contract.required_runtime_files.includes("src/quality-polish.css"));
   assert.ok(contract.required_runtime_files.includes("tool/test_internal_post_navigation.mjs"));
   assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("proxyBloggerVideo"));
+  assert.ok(read("worker/index.ts").includes("proxyBloggerVideo"));
   assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
 });
 
@@ -205,11 +204,10 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 12);
+  assert.equal(contract.contract_version, 19);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
-  assert.ok(contract.required_runtime_features["worker/schema.sql"].includes("CREATE TABLE IF NOT EXISTS user_feed_preferences"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   for (const path of ["wrangler.toml", "worker/index.ts", "worker/schema.sql", "tests/cache_scaling_test.py"]) {
