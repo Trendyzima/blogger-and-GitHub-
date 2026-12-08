@@ -22,6 +22,13 @@ for (const token of [
 
 assert.ok(app.includes('import("./hashtag-discovery")'));
 assert.ok(app.includes("<HashtagDiscovery apiBase={API_BASE}"));
+const hashtagRouteStart = app.indexOf("<HashtagDiscovery");
+const hashtagRouteEnd = app.indexOf("/>", hashtagRouteStart);
+const hashtagRoute = app.slice(hashtagRouteStart, hashtagRouteEnd);
+assert.ok(hashtagRoute.includes("onSignIn={()=>setAccountOpen(true)}"), "Hashtag follow prompts must open the existing sign-in flow");
+assert.ok(hashtagRoute.includes("onTopicFollowChange="), "Successful topic follows must synchronize the app topic state");
+assert.ok(component.includes("if (!signedIn) { onSignIn(); return; }"), "Guests must authenticate before following a topic");
+assert.ok(component.includes("onTopicFollowChange(item.name, !isFollowing)"), "Successful follow mutations must notify the app");
 assert.ok(app.includes('page!=="hashtags"'), "Generic feed must not duplicate hashtag-scoped results");
 assert.ok(worker.includes('if(p==="/api/topics/follow"'));
 assert.ok(worker.includes("topic_key,topic_name FROM followed_topics"), "Followed hashtags must be returned even when no question uses the topic");
