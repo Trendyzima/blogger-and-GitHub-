@@ -1982,6 +1982,11 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const existing=await e.DB.prepare("SELECT 1 FROM market_review_helpful WHERE review_id=? AND user_id=?").bind(reviewId,me.id).first();if(existing){await e.DB.prepare("DELETE FROM market_review_helpful WHERE review_id=? AND user_id=?").bind(reviewId,me.id).run();return json({helpful:false})}
   await e.DB.prepare("INSERT OR IGNORE INTO market_review_helpful(review_id,user_id) VALUES(?,?)").bind(reviewId,me.id).run();return json({helpful:true});
  }
+ if(p==="/api/market/seller/products"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const rows=await e.DB.prepare("SELECT p.id,p.title,p.description,p.category,p.price_kes,p.stock,p.image_url,p.status,p.created_at,p.updated_at,(SELECT COUNT(*) FROM market_order_items i JOIN market_orders o ON o.id=i.order_id WHERE i.product_id=p.id AND o.seller_id=p.seller_id) AS units_ordered,(SELECT ROUND(AVG(rv.rating),1) FROM market_product_reviews rv WHERE rv.product_id=p.id AND rv.status='visible') AS average_rating,(SELECT COUNT(*) FROM market_product_reviews rv WHERE rv.product_id=p.id AND rv.status='visible') AS review_count FROM market_products p WHERE p.seller_id=? AND p.status<>'removed' ORDER BY p.updated_at DESC LIMIT 200").bind(me.id).all();
+  return json({products:rows.results||[]});
+ }
  if(p==="/api/market/seller/insights"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const [listings,orders,units]=await Promise.all([
