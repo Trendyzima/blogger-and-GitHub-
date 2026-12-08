@@ -31,6 +31,15 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .profile-edit-form", STYLE)
         self.assertIn("min-height:48px", STYLE)
 
+    def test_profile_studio_has_live_preview_and_owned_media_photo_picker(self):
+        self.assertIn("profile-live-preview", MAIN)
+        self.assertIn("Profile photo", MAIN)
+        self.assertIn("profileAvatarUrl", MAIN)
+        self.assertIn("/api/media", MAIN)
+        self.assertIn("profile-owner-studio", STYLE)
+        member_pages = (ROOT / "src" / "member-pages.tsx").read_text()
+        self.assertIn("member-profile-social-proof", member_pages)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
