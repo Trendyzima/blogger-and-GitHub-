@@ -248,3 +248,28 @@ html[data-theme=light],body[data-theme=light]{color-scheme:light}
   .app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel){border-radius:18px}
   .app-shell :where(.directory-panel,.page-create-form,.profile-edit-form,.profile-studio-card,.creator-analytics,.notification-preferences,.mute-controls){max-width:100%;overflow-wrap:anywhere}
 }
+
+
+/* Contrast guard: vivid accents remain for focus and selected states, while
+   filled actions use a deeper brand gradient so white labels stay readable. */
+.app-shell[data-theme=dark] :where(.create-top,.drawer-create,.primary-button,.settings-action){
+  background:linear-gradient(135deg,#526fe2 0%,#3c57c5 100%);
+  border-color:#7189ee;
+  color:#fff;
+}
+.app-shell[data-theme=dark] :where(.create-top,.drawer-create,.primary-button,.settings-action):hover{
+  background:linear-gradient(135deg,#607cf0 0%,#4965d7 100%);
+}
+.app-shell :where(table){width:100%;border-collapse:separate;border-spacing:0;color:var(--tg-text)}
+.app-shell :where(th,td){padding:11px 13px;border-bottom:1px solid var(--tg-line);text-align:start}
+.app-shell :where(th){background:var(--tg-surface-2);color:var(--tg-text);font-weight:700}
+.app-shell :where(tr:last-child td){border-bottom:0}
+.app-shell :where(hr){border:0;border-top:1px solid var(--tg-line)}
+.app-shell :where(.post-card,.directory-panel,.community-card,.pages-discovery-card,.community-page-card,.profile-studio-card,.search-result-groups>div){
+  overflow-wrap:anywhere;
+}
+.app-shell :where(.post-card,.directory-panel,.community-card,.pages-discovery-card,.community-page-card,.profile-studio-card,.search-result-groups>div) :where(img,video){
+  border-radius:var(--tg-radius-md);
+}
+.app-shell[data-theme=dark] :where(th){background:#1b2940;color:#edf2ff}
+.app-shell[data-theme=dark] :where(th,td){border-color:var(--tg-line)}
