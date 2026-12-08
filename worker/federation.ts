@@ -704,7 +704,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       return json({ error: "Use a Fediverse handle such as @username@server." }, 400);
     }
     try {
-      const viewer=await services.current();
+      const viewer=services.current?await services.current():null;
       const signer=viewer?await remoteFetchSignerForUser(env,viewer.id,services):undefined;
       const resolved = await resolveActorInput(handle,signer);
       const actorUrl = safeRemoteUrl(resolved.actor.id, "resolved actor URL");
