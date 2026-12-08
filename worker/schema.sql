@@ -983,3 +983,18 @@ CREATE TABLE IF NOT EXISTS creator_transactions(
 );
 CREATE INDEX IF NOT EXISTS idx_creator_transactions_creator ON creator_transactions(creator_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_creator_transactions_supporter ON creator_transactions(supporter_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS creator_memberships(
+ id TEXT PRIMARY KEY,
+ transaction_id TEXT NOT NULL UNIQUE REFERENCES creator_transactions(id) ON DELETE RESTRICT,
+ creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ member_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ offer_id TEXT REFERENCES creator_offers(id) ON DELETE SET NULL,
+ starts_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ ends_at TEXT,
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','revoked')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(creator_id<>member_id)
+);
+CREATE INDEX IF NOT EXISTS idx_creator_memberships_member ON creator_memberships(member_id,status,ends_at);
+CREATE INDEX IF NOT EXISTS idx_creator_memberships_creator ON creator_memberships(creator_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_creator_memberships_offer ON creator_memberships(offer_id,member_id,status);
