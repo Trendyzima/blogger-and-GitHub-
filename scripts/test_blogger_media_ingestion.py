@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -107,6 +108,11 @@ def blogger_media_urls(value: str) -> list[str]:
 
 
 def verify_media_url(url: str, expected_kind: str) -> dict:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not MEDIA_HOST.match(parsed.hostname or ""):
+        raise RuntimeError("Media URL must be HTTPS on a Blogger media host")
+    if expected_kind not in ("image", "video"):
+        raise RuntimeError("Expected media kind must be image or video")
     request = urllib.request.Request(
         url,
         headers={"Range": "bytes=0-4095", "Accept": "*/*", "User-Agent": "Testagram-Blogger-Media-Probe/1.0"},
@@ -115,15 +121,37 @@ def verify_media_url(url: str, expected_kind: str) -> dict:
     try:
         with urllib.request.urlopen(request, timeout=45) as response:
             content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            content_range = response.headers.get("Content-Range") or ""
             sample = response.read(4096)
-            final_host = (urllib.parse.urlsplit(response.geturl()).hostname or "").lower()
+            final_url = urllib.parse.urlsplit(response.geturl())
+            final_host = (final_url.hostname or "").lower()
             if response.status not in (200, 206) or not sample:
                 raise RuntimeError(f"Media URL returned HTTP {response.status} or an empty body")
-            if not content_type.startswith(expected_kind + "/"):
+            if final_url.scheme != "https" or not MEDIA_HOST.match(final_host):
+                raise RuntimeError("Media URL redirected outside the verified HTTPS Blogger media host family")
+            if response.status == 206 and not re.match(r"^bytes 0-\d+/\d+$", content_range, re.I):
+                raise RuntimeError("Blogger returned a partial response without a valid Content-Range header")
+            allowed = ({"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"}
+                       if expected_kind == "image" else {"video/mp4", "video/webm", "video/ogg"})
+            if content_type not in allowed:
                 raise RuntimeError(f"Expected {expected_kind} media but Blogger returned Content-Type {content_type or 'missing'}")
-            if not MEDIA_HOST.match(final_host):
-                raise RuntimeError("Media URL redirected outside the verified Blogger media host family")
-            return {"status": response.status, "contentType": content_type, "bytesRead": len(sample), "finalHost": final_host}
+            if expected_kind == "video":
+                if response.status != 206:
+                    raise RuntimeError("Blogger video endpoint did not honor the byte-range request (HTTP 206 required)")
+                signatures = {
+                    "video/mp4": (b"ftyp",),
+                    "video/webm": (b"\x1a\x45\xdf\xa3",),
+                    "video/ogg": (b"OggS",),
+                }
+                if not any(signature in sample[:64] for signature in signatures[content_type]):
+                    raise RuntimeError(f"Blogger video bytes do not match the declared {content_type} container")
+            return {
+                "status": response.status,
+                "contentType": content_type,
+                "bytesRead": len(sample),
+                "finalHost": final_host,
+                "rangeVerified": response.status == 206 and bool(content_range),
+            }
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"Blogger media readback returned HTTP {exc.code}") from exc
 
@@ -172,26 +200,45 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
             verified_media.append({"url": media_url, **verify_media_url(media_url, media_kind)})
         except RuntimeError:
             continue
+    status = str(readback.get("status") or "").upper()
+    is_draft = status == "DRAFT" or (not status and readback.get("published") is None)
     result = {
         "kind": media_kind,
         "postId": post_id,
         "title": readback.get("title"),
-        "isDraft": bool(readback.get("status") == "DRAFT" or readback.get("published") is None),
+        "isDraft": is_draft,
         "readback": True,
         "bloggerMediaUrls": media_urls,
         "mediaVerified": bool(verified_media),
         "verifiedMedia": verified_media,
         "postUrl": readback.get("url"),
         "cleanup": "not requested",
+        "delayedReadback": "not requested; draft retained",
     }
     if cleanup:
+        if not is_draft:
+            raise RuntimeError(f"{media_kind}: refusing to delete Blogger post {post_id} because readback did not prove it is an unpublished draft; inspect the dedicated test blog immediately")
         delete_url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}"
         request = urllib.request.Request(delete_url, headers={"Authorization": f"Bearer {token}"}, method="DELETE")
         try:
             with urllib.request.urlopen(request, timeout=30):
-                result["cleanup"] = "draft post deleted; uploaded media retention is controlled by Blogger and was not assumed"
+                result["cleanup"] = "unpublished draft deleted"
         except urllib.error.HTTPError as exc:
             result["cleanup"] = f"draft cleanup failed with HTTP {exc.code}; inspect test blog manually"
+            result["mediaVerified"] = False
+        if result["cleanup"] == "unpublished draft deleted":
+            # A URL that works only while its draft exists is not a durable media store.
+            time.sleep(60)
+            delayed = []
+            for item in verified_media:
+                try:
+                    delayed.append({"url": item["url"], **verify_media_url(item["url"], media_kind)})
+                except RuntimeError as exc:
+                    delayed.append({"url": item["url"], "error": str(exc)})
+            result["delayedReadback"] = delayed
+            result["mediaVerified"] = bool(verified_media) and len(delayed) == len(verified_media) and all("error" not in item for item in delayed)
+        else:
+            result["delayedReadback"] = "not performed because draft cleanup failed"
     return result
 
 
