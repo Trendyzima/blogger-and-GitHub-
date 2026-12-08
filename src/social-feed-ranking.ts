@@ -60,10 +60,11 @@ function normalizedCanonicalUrl(value: string): string {
     return url.toString().replace(/\/$/, "");
   } catch { return ""; }
 }
+function isSameCanonicalUrl(candidate: SocialFeedRankable, previous: SocialFeedRankable): boolean {
+  const a = normalizedCanonicalUrl(candidate.canonicalUrl || "");
+  return !!a && a === normalizedCanonicalUrl(previous.canonicalUrl || "");
+}
 function isNearDuplicate(candidate: { item: SocialFeedRankable; author: string; labels: string[]; tokens: string[] }, previous: { item: SocialFeedRankable; author: string; labels: string[]; tokens: string[] }, threshold: number): boolean {
-  const candidateUrl = normalizedCanonicalUrl(candidate.item.canonicalUrl || "");
-  const previousUrl = normalizedCanonicalUrl(previous.item.canonicalUrl || "");
-  if (candidateUrl && previousUrl && candidateUrl === previousUrl) return true;
   const a = candidate.tokens, b = previous.tokens;
   if (a.length < 4 || b.length < 4) return false;
   const similarity = tokenSimilarity(a, b);
@@ -143,8 +144,9 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
   const deduplicated: typeof scored = [];
   for (const entry of scored) {
     const candidate = { item: entry.item, author: entry.author, labels: entry.labels, tokens: duplicateTokens(entry.item.title || "") };
-    const duplicate = options.deduplicateNearDuplicates === false ? false : deduplicated.some(previous =>
-      isNearDuplicate(candidate, { item: previous.item, author: previous.author, labels: previous.labels, tokens: duplicateTokens(previous.item.title || "") }, threshold)
+    const duplicate = deduplicated.some(previous =>
+      isSameCanonicalUrl(entry.item, previous.item) ||
+      (options.deduplicateNearDuplicates !== false && isNearDuplicate(candidate, { item: previous.item, author: previous.author, labels: previous.labels, tokens: duplicateTokens(previous.item.title || "") }, threshold))
     );
     if (!duplicate) deduplicated.push(entry);
   }
