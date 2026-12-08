@@ -12,6 +12,8 @@ assert.ok(worker.includes('["owner","admin"].includes(actorRole)'));
 assert.ok(worker.includes('["owner","admin","analyst"].includes(actorRole)'));
 assert.ok(worker.includes("Only the Page owner can appoint or change admins"));
 assert.ok(worker.includes("Admins can only remove editors and analysts"));
+assert.ok(worker.includes("The Page owner cannot be changed or removed from the team"));
+assert.ok(studio.includes("Change role for "+ "{member.display_name}"));
 assert.ok(worker.includes("Page owner or admin access required"));
 assert.ok(worker.includes("new_followers_30d"));
 assert.ok(worker.includes("published_posts_30d"));
