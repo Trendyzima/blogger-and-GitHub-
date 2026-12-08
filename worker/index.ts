@@ -971,12 +971,24 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'event_created',?)").bind(rnd(16),communityId,me.id,JSON.stringify({eventId:id,title})).run();
   return json({event:{id,title,description,starts_at:startsAt,ends_at:endsAt,location,meeting_url:meetingUrl||null,capacity,status:"active",creator_name:me.display_name,going_count:0,interested_count:0,my_rsvp:""},created:true},201);
  }
+ if(p==="/api/communities/events/attendees"&&r.method==="GET"){
+  const eventId=(u.searchParams.get("eventId")||"").trim();if(!eventId)return json({error:"eventId required"},400);
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const event=await e.DB.prepare("SELECT ev.community_id,c.privacy FROM community_events ev JOIN communities c ON c.id=ev.community_id WHERE ev.id=? AND ev.status='active'").bind(eventId).first<any>();
+  if(!event)return json({error:"Event not found"},404);
+  const member=await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(event.community_id,me.id).first();
+  if(!member)return json({error:"Join this community to view event attendees"},403);
+  const rows=await e.DB.prepare("SELECT u.id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,r.status,r.created_at FROM community_event_rsvps r JOIN users u ON u.id=r.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE r.event_id=? ORDER BY CASE r.status WHEN 'going' THEN 0 ELSE 1 END,r.created_at ASC LIMIT 50").bind(eventId).all();
+  return json({attendees:rows.results||[]});
+ }
  if(p==="/api/communities/events/rsvp"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:community-event-rsvp",30,60,me.id))return json({error:"Too many RSVP changes. Please wait before trying again."},429);
   const b=await r.json() as {eventId?:string;status?:string},eventId=String(b.eventId||"").trim(),status=String(b.status||"");
   if(!eventId||!["going","interested","cancel"].includes(status))return json({error:"eventId and a valid RSVP status are required"},400);
-  const event=await e.DB.prepare("SELECT ev.id,ev.community_id,ev.capacity,ev.status,c.privacy FROM community_events ev JOIN communities c ON c.id=ev.community_id WHERE ev.id=?").bind(eventId).first<any>();
+  const event=await e.DB.prepare("SELECT ev.id,ev.community_id,ev.capacity,ev.status,ev.starts_at,c.privacy FROM community_events ev JOIN communities c ON c.id=ev.community_id WHERE ev.id=?").bind(eventId).first<any>();
   if(!event||event.status!=="active")return json({error:"This event is no longer available"},404);
+  if(Date.parse(event.starts_at)<=Date.now())return json({error:"RSVPs are closed because this event has already started"},409);
   const member=await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(event.community_id,me.id).first();
   if(!member)return json({error:"Join this community before responding to an event"},403);
   const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(event.community_id,me.id).first();
