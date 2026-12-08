@@ -116,7 +116,8 @@ try {
   assert.match(await composer.locator(".compose-count").innerText(), /\d+\s*\/\s*5,000 characters/, "Character count should update while typing");
   await composer.getByRole("button", { name: "Article / blog" }).click();
   assert.equal(await composer.locator(".compose-label textarea").count(), 1, "Article mode should retain a single focused writing field");
-  await composer.getByRole("button", { name: "Video" }).click();
+  await composer.getByRole("button", { name: "Video", exact: true }).click();
+  assert.equal(await composer.getByRole("button", { name: "▶ Videos" }).getAttribute("aria-pressed"), "true", "Video media picker should be active in video mode");
   assert.ok(await composer.getByText("Video caption / description").count(), "Video mode should explain the caption field");
   await composer.getByRole("button", { name: "Close composer" }).click();
   await composer.waitFor({ state: "detached", timeout: 5000 });
