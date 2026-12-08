@@ -117,12 +117,12 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.equal(pkg.private, false);
   assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.check, "node --check src/index.js && node --test");
-  assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
   const readme = read("federation-protocol/README.md");
   assert.match(readme, /sole authoritative Testagram production runtime/i);
   assert.match(readme, /separately deployed API/i);
   assert.match(readme, /actions-rank/i);
   const protocol = read("federation-protocol/src/index.js");
+  assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
   for (const symbol of [
     "buildActor", "buildNote", "buildCreate", "buildFollow",
     "buildAcceptFollow", "validateInboundActivity", "verifyHttpSignature"
