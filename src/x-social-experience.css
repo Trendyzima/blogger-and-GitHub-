@@ -743,3 +743,41 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
   .app-shell .feed-tabs button { font-size: 12px; }
   .app-shell .post-card .post-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Post detail actions match the feed's touch scale instead of inheriting tiny legacy buttons. */
+.app-shell .post-detail-original { min-width: 0; }
+.app-shell .post-detail-copy { font-size: 15px; line-height: 1.75; color: #24313a; overflow-wrap: anywhere; }
+.app-shell .post-detail-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid var(--tg-line);
+  padding-top: 14px;
+  margin-top: 18px;
+}
+.app-shell .post-detail-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 50px;
+  padding: 10px 12px;
+  border: 1px solid #e5eaee;
+  border-radius: 13px;
+  background: #fff;
+  color: var(--tg-muted);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.app-shell .post-detail-actions button:hover { background: #f2f9fd; border-color: #b9e3f7; color: var(--tg-blue); }
+.app-shell .post-detail-actions button.is-active { background: #e8f5fd; border-color: #b9e3f7; color: #0878b9; }
+@media (max-width: 720px) {
+  .app-shell .post-detail-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .app-shell .post-detail-actions button { min-height: 52px; padding: 11px 10px; font-size: 14px; }
+  .app-shell .post-detail-copy { font-size: 15px; line-height: 1.75; }
+}
+@media (max-width: 360px) {
+  .app-shell .post-detail-actions button { min-height: 50px; padding-inline: 6px; font-size: 13px; }
+}
