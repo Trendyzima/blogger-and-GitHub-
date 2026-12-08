@@ -1,0 +1,14 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const app = readFileSync("src/main.tsx", "utf8");
+const discovery = readFileSync("src/home-discovery.tsx", "utf8");
+const styles = readFileSync("src/home-discovery.css", "utf8");
+assert.match(app, /import \{ HomeDiscovery \} from "\.\/home-discovery"/);
+assert.match(app, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
+for (const endpoint of ["/api/members/suggested", "/api/pages", "/api/communities/discovery", "/api/questions?sort=popular&limit=12", "/api/creator/offers", "/api/pages/posts?pageId=", "/api/communities/posts?communityId="]) assert.ok(discovery.includes(endpoint), `Missing discovery source ${endpoint}`);
+for (const section of ["Creators to know", "Brands & publications", "Conversations to join", "Worth answering", "Creator offerings", "Pages & community conversations"]) assert.ok(discovery.includes(section), `Missing homepage discovery section ${section}`);
+assert.match(discovery, /credentials: "include"/);
+assert.match(discovery, /Promise\.allSettled/);
+assert.match(styles, /var\(--tg-surface/);
+assert.match(styles, /@media\(max-width:640px\)/);
+console.log("Homepage organic discovery contract passed: people, pages, community posts, questions, creators and responsive theme tokens.");
