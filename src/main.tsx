@@ -1,4 +1,5 @@
 import React from "react";
+import { ExploreStudio } from "./explore-studio";
 import { LazySection } from "./progressive-loading";
 import type { PageSection } from "./page-experience";
 const PageExperience=React.lazy(()=>import("./page-experience").then(module=>({default:module.PageExperience})));
@@ -275,6 +276,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
         </div>
       </LazySection>
     </section></LazySection>}
+    {page==="explore"&&<ExploreStudio posts={posts} labels={labels} communities={communityRecommended} questions={communityDiscoveryQuestions} pages={pages} onOpenPost={openPostDetail} onNavigate={(destination)=>navigatePage(destination as AppPage)}/>}
     {(page==="home"||page==="posts")&&<section className="composer"><div className="composer-avatar">F</div><div className="composer-main"><b>What's on your mind?</b><span>Start a conversation with the community</span></div><button onClick={openComposer} className="composer-button">＋ Create post</button></section>}
     {page!=="post"&&<> <div className="topic-chips">{labels.map(x=><button key={x} className={label===x?"selected":""} onClick={()=>{setLabel("All");if(page==="hashtags")window.location.hash="#/hashtags"}}>{x==="All"?"All topics":"# "+x}</button>)}</div> </>}
     {page==="feeds"&&<section className="directory-panel feed-hub">
