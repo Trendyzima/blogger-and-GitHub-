@@ -1553,7 +1553,7 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .app-shell .profile-content-tabs .profile-back{margin-left:auto}
 .app-shell .profile-edit-form{display:grid;gap:16px;width:100%;max-width:100%}
 .app-shell .profile-edit-form>label{display:grid;gap:7px;font-size:14px;font-weight:700}
-.app-shell .profile-edit-form :where(input,textarea,select){width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line,#dce3ee);border-radius:12px;background:var(--card,#fff);color:var(--ink,#1e293b);font:500 16px/1.4 inherit}
+.app-shell .profile-edit-form :where(input,textarea,select){width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line,#dce3ee);border-radius:12px;background:var(--card,#fff);color:var(--ink,#1e293b);font-family:inherit;font-size:16px;font-weight:500;line-height:1.4}
 .app-shell .profile-edit-form textarea{min-height:112px;resize:vertical}
 .app-shell .profile-edit-form>button{min-height:48px;padding:11px 18px;border-radius:12px;font-size:15px;font-weight:800}
 .app-shell .profile-cover-picker{display:grid;gap:12px;min-width:0}
