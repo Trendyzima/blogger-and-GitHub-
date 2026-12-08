@@ -3,6 +3,8 @@
 ALTER TABLE social_comment_replies
   ADD COLUMN parent_reply_id TEXT REFERENCES social_comment_replies(id) ON DELETE CASCADE;
 
+DROP INDEX IF EXISTS idx_social_comment_replies_parent;
+
 CREATE INDEX IF NOT EXISTS idx_social_comment_replies_parent
   ON social_comment_replies(parent_comment_id,parent_reply_id,status,created_at ASC,id ASC);
 
