@@ -23,6 +23,14 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
+test("Blogger video feed parser recognizes media$content URLs as well as video tags and embeds",()=>{
+ const parser=readFileSync("src/blogger.ts","utf8");
+ assert.ok(parser.includes('entry["media$content"]||[]'));
+ assert.ok(parser.includes('item.type?.toLowerCase().startsWith("video/")'));
+ assert.ok(parser.includes("mediaVideo"));
+ assert.ok(parser.includes('video[src],video source[src]'));
+});
+
 test("Blogger upload endpoint explains the official API limitation and does not accept unpersisted files",()=>{
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
