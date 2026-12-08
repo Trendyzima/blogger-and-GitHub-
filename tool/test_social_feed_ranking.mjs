@@ -170,6 +170,13 @@ const savedAffinity = rankSocialFeed([
 ], { now, savedAuthors: ["saved-creator"], savedTopics: ["Technology"] });
 assert.equal(savedAffinity[0].id, "saved-creator-topic", "saved creators and topics contribute bounded feedback to recommendations");
 assert.ok(explainSocialFeedItem(savedAffinity[0], { now, savedAuthors: ["saved-creator"], savedTopics: ["Technology"] }).some(reason => reason.includes("posts from this creator")), "saved creator affinity is explained");
+const localAffinity = rankSocialFeed([
+  { id: "global-fresh", title: "A fresh global update", labels: ["Music"], published: ago(1) },
+  { id: "local-topic", title: "A community update", labels: ["Nairobi"], published: ago(10) },
+], { now, localTopics: ["Nairobi", "Kenya"] });
+assert.equal(localAffinity[0].id, "local-topic", "explicit profile location tags gently surface local conversations without filtering global posts");
+assert.ok(localAffinity.some(item => item.id === "global-fresh"), "global discovery remains available alongside local content");
+
 
 
 const activityAware = rankSocialFeed([
