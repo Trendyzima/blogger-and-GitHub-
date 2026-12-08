@@ -56,3 +56,36 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
   }).sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index)
     .map(({ item }) => item);
 }
+
+/** Explain the strongest observable reasons for a For You placement. */
+export function explainSocialFeedItem<T extends SocialFeedRankable>(
+  item: T,
+  options: SocialFeedRankingOptions = {},
+): string[] {
+  const authors = new Set((options.followedAuthors || []).map(normalize));
+  const topics = new Set((options.followedTopics || []).map((topic) => normalize(topic.replace(/^#/, ""))));
+  const reasons: string[] = [];
+  if (item.authorKey && authors.has(normalize(item.authorKey))) {
+    reasons.push("You follow this creator.");
+  }
+  const matchedTopics = Array.from(new Set((item.labels || [])
+    .filter((label) => topics.has(normalize(label.replace(/^#/, ""))))
+    .map((label) => label.replace(/^#/, ""))));
+  if (matchedTopics.length) {
+    reasons.push("Matches topics you follow: " + matchedTopics.slice(0, 3).map((topic) => "#" + topic).join(", ") + ".");
+  }
+  if (item.personalized) {
+    reasons.push("This public Fediverse post is from your followed network.");
+  }
+  const published = Date.parse(item.published || "");
+  const ageHours = Number.isFinite(published)
+    ? Math.max(0, ((options.now ?? Date.now()) - published) / 3_600_000)
+    : Number.POSITIVE_INFINITY;
+  if (ageHours <= 48) reasons.push("Recently published.");
+  const engagement = Math.max(0, Number(item.likes || 0))
+    + Math.max(0, Number(item.reposts || 0))
+    + Math.max(0, Number(item.replies || 0));
+  if (engagement > 0) reasons.push("Real likes, reposts and replies contributed modestly to relevance.");
+  if (!reasons.length) reasons.push("A recent public post from the wider community.");
+  return reasons;
+}

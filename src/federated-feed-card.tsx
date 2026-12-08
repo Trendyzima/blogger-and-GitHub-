@@ -4,6 +4,7 @@ type Props = {
   post: FederatedDiscoveryPost;
   timeAgo: (value: string) => string;
   onHashtag: (tag: string) => void;
+  feedReason?: string[];
 };
 
 function safeHttpsUrl(value: string): string {
@@ -15,7 +16,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, feedReason }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const fullText = post.title.trim();
@@ -34,6 +35,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag }: Props) {
         </div>
         <span className="federated-source-pill">Fediverse</span>
       </div>
+      {feedReason?.length ? <details className="feed-reason"><summary>Why this post?</summary><ul>{feedReason.map((reason) => <li key={reason}>{reason}</li>)}</ul></details> : null}
       <p className="federated-post-content"><a href={postUrl} target="_blank" rel="noopener noreferrer">{preview}</a></p>
       {!!post.labels.length && (
         <div className="post-tags">

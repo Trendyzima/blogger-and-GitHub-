@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rankSocialFeed } from "../src/social-feed-ranking.ts";
+import { explainSocialFeedItem, rankSocialFeed } from "../src/social-feed-ranking.ts";
 
 const now = Date.parse("2026-12-08T09:00:00.000Z");
 const ago = (hours) => new Date(now - hours * 3_600_000).toISOString();
@@ -26,3 +26,8 @@ const viral = rankSocialFeed([
 ], { now });
 assert.equal(viral[0].id, "ordinary", "engagement is capped and cannot swamp freshness or relevance");
 console.log("Personalized social feed ranking tests passed.");
+
+const followed = posts.find((post) => post.id === "followed-author");
+assert.ok(explainSocialFeedItem(followed, { now, followedAuthors: ["https://example.net/followed"] }).some((reason) => reason.includes("follow this creator")), "For You explanations disclose followed-author relevance");
+const topicReason = explainSocialFeedItem(posts.find((post) => post.id === "followed-topic"), { now, followedTopics: ["technology"] });
+assert.ok(topicReason.some((reason) => reason.includes("#Technology")), "For You explanations disclose followed-topic relevance");
