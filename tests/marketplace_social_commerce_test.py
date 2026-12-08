@@ -13,7 +13,8 @@ class MarketplaceSocialCommerceTests(unittest.TestCase):
         for source in (SCHEMA,MIGRATION):
             db=sqlite3.connect(":memory:")
             db.execute("PRAGMA foreign_keys=ON")
-            db.executescript("CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE market_products(id TEXT PRIMARY KEY,seller_id TEXT REFERENCES users(id),title TEXT); CREATE TABLE market_orders(id TEXT PRIMARY KEY,buyer_id TEXT REFERENCES users(id),status TEXT); CREATE TABLE market_order_items(id TEXT PRIMARY KEY,order_id TEXT REFERENCES market_orders(id),product_id TEXT REFERENCES market_products(id));")
+            if source is MIGRATION:
+                db.executescript("CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE market_products(id TEXT PRIMARY KEY,seller_id TEXT REFERENCES users(id),title TEXT); CREATE TABLE market_orders(id TEXT PRIMARY KEY,buyer_id TEXT REFERENCES users(id),status TEXT); CREATE TABLE market_order_items(id TEXT PRIMARY KEY,order_id TEXT REFERENCES market_orders(id),product_id TEXT REFERENCES market_products(id));")
             db.executescript(source)
             db.executescript(source)
             names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
