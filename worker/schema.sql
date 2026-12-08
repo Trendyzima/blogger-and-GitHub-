@@ -983,6 +983,97 @@ CREATE TABLE IF NOT EXISTS creator_transactions(
 );
 CREATE INDEX IF NOT EXISTS idx_creator_transactions_creator ON creator_transactions(creator_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_creator_transactions_supporter ON creator_transactions(supporter_id,created_at DESC);
+
+-- ISO-currency price snapshots. KES is stored as integer minor units (100 = KES 1).
+CREATE TABLE IF NOT EXISTS creator_offer_prices(
+ offer_id TEXT PRIMARY KEY REFERENCES creator_offers(id) ON DELETE CASCADE,
+ currency TEXT NOT NULL DEFAULT 'KES' CHECK(currency='KES'),
+ price_minor INTEGER NOT NULL CHECK(price_minor BETWEEN 2000 AND 100000000 AND price_minor%100=0),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Immutable pricing/fee breakdown captured when a payment intent is created.
+CREATE TABLE IF NOT EXISTS creator_transaction_components(
+ transaction_id TEXT PRIMARY KEY REFERENCES creator_transactions(id) ON DELETE RESTRICT,
+ currency TEXT NOT NULL DEFAULT 'KES' CHECK(currency='KES'),
+ gross_minor INTEGER NOT NULL CHECK(gross_minor>0),
+ provider_fee_minor INTEGER NOT NULL DEFAULT 0 CHECK(provider_fee_minor>=0),
+ platform_fee_minor INTEGER NOT NULL CHECK(platform_fee_minor>=0),
+ tax_withheld_minor INTEGER NOT NULL DEFAULT 0 CHECK(tax_withheld_minor>=0),
+ reserve_minor INTEGER NOT NULL DEFAULT 0 CHECK(reserve_minor>=0),
+ creator_net_minor INTEGER NOT NULL CHECK(creator_net_minor>=0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(gross_minor=provider_fee_minor+platform_fee_minor+tax_withheld_minor+reserve_minor+creator_net_minor)
+);
+CREATE TRIGGER IF NOT EXISTS creator_transaction_components_no_update BEFORE UPDATE ON creator_transaction_components BEGIN SELECT RAISE(ABORT,'creator transaction components are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_transaction_components_no_delete BEFORE DELETE ON creator_transaction_components BEGIN SELECT RAISE(ABORT,'creator transaction components are immutable'); END;
+
+CREATE TABLE IF NOT EXISTS creator_ledger_accounts(
+ id TEXT PRIMARY KEY,
+ owner_type TEXT NOT NULL CHECK(owner_type IN ('platform','creator')),
+ owner_id TEXT NOT NULL,
+ account_code TEXT NOT NULL CHECK(account_code IN ('mpesa_clearing','creator_payable','platform_fee_revenue','provider_fee_payable','tax_withheld_payable','creator_reserve_payable')),
+ currency TEXT NOT NULL CHECK(currency='KES'),
+ normal_balance TEXT NOT NULL CHECK(normal_balance IN ('debit','credit')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(owner_type,owner_id,account_code,currency)
+);
+CREATE INDEX IF NOT EXISTS idx_creator_ledger_accounts_owner ON creator_ledger_accounts(owner_type,owner_id,account_code);
+
+CREATE TABLE IF NOT EXISTS creator_journals(
+ id TEXT PRIMARY KEY,
+ transaction_id TEXT NOT NULL UNIQUE REFERENCES creator_transactions(id) ON DELETE RESTRICT,
+ entry_type TEXT NOT NULL CHECK(entry_type IN ('payment_confirmed','refund','dispute_adjustment','payout','payout_return')),
+ currency TEXT NOT NULL CHECK(currency='KES'),
+ description TEXT NOT NULL DEFAULT '',
+ idempotency_key TEXT NOT NULL UNIQUE,
+ reverses_journal_id TEXT REFERENCES creator_journals(id) ON DELETE RESTRICT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_creator_journals_created ON creator_journals(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS creator_journal_lines(
+ id TEXT PRIMARY KEY,
+ journal_id TEXT NOT NULL REFERENCES creator_journals(id) ON DELETE RESTRICT,
+ account_id TEXT NOT NULL REFERENCES creator_ledger_accounts(id) ON DELETE RESTRICT,
+ currency TEXT NOT NULL CHECK(currency='KES'),
+ debit_minor INTEGER NOT NULL DEFAULT 0 CHECK(debit_minor>=0),
+ credit_minor INTEGER NOT NULL DEFAULT 0 CHECK(credit_minor>=0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(journal_id,account_id),
+ CHECK((debit_minor>0 AND credit_minor=0) OR (credit_minor>0 AND debit_minor=0))
+);
+CREATE INDEX IF NOT EXISTS idx_creator_journal_lines_account ON creator_journal_lines(account_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS creator_journals_no_update BEFORE UPDATE ON creator_journals BEGIN SELECT RAISE(ABORT,'creator journals are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_journals_no_delete BEFORE DELETE ON creator_journals BEGIN SELECT RAISE(ABORT,'creator journals are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_journal_lines_no_update BEFORE UPDATE ON creator_journal_lines BEGIN SELECT RAISE(ABORT,'creator journal lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_journal_lines_no_delete BEFORE DELETE ON creator_journal_lines BEGIN SELECT RAISE(ABORT,'creator journal lines are immutable'); END;
+CREATE VIEW IF NOT EXISTS creator_journal_balances AS
+ SELECT j.id AS journal_id,j.transaction_id,j.currency,
+        COALESCE(SUM(l.debit_minor),0) AS debit_total_minor,
+        COALESCE(SUM(l.credit_minor),0) AS credit_total_minor,
+        COUNT(l.id) AS line_count
+ FROM creator_journals j LEFT JOIN creator_journal_lines l ON l.journal_id=j.id
+ GROUP BY j.id,j.transaction_id,j.currency;
+
+CREATE TABLE IF NOT EXISTS creator_checkout_idempotency(
+ supporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ idempotency_key TEXT NOT NULL CHECK(length(idempotency_key) BETWEEN 16 AND 128),
+ offer_id TEXT NOT NULL REFERENCES creator_offers(id) ON DELETE RESTRICT,
+ transaction_id TEXT NOT NULL UNIQUE REFERENCES creator_transactions(id) ON DELETE RESTRICT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(supporter_id,idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_creator_checkout_idempotency_transaction ON creator_checkout_idempotency(transaction_id);
+
+CREATE TRIGGER IF NOT EXISTS creator_ledger_accounts_no_update BEFORE UPDATE ON creator_ledger_accounts BEGIN SELECT RAISE(ABORT,'creator ledger accounts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_ledger_accounts_no_delete BEFORE DELETE ON creator_ledger_accounts BEGIN SELECT RAISE(ABORT,'creator ledger accounts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_checkout_idempotency_no_update BEFORE UPDATE ON creator_checkout_idempotency BEGIN SELECT RAISE(ABORT,'creator checkout idempotency records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_checkout_idempotency_no_delete BEFORE DELETE ON creator_checkout_idempotency BEGIN SELECT RAISE(ABORT,'creator checkout idempotency records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_journal_line_currency_guard BEFORE INSERT ON creator_journal_lines
+ WHEN NOT EXISTS(SELECT 1 FROM creator_ledger_accounts a JOIN creator_journals j ON j.id=NEW.journal_id WHERE a.id=NEW.account_id AND a.currency=NEW.currency AND j.currency=NEW.currency)
+ BEGIN SELECT RAISE(ABORT,'creator journal line currency mismatch'); END;
+
 CREATE TABLE IF NOT EXISTS creator_memberships(
  id TEXT PRIMARY KEY,
  transaction_id TEXT NOT NULL UNIQUE REFERENCES creator_transactions(id) ON DELETE RESTRICT,
