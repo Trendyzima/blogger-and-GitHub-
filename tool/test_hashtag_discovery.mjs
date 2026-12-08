@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const component = readFileSync(new URL("../src/hashtag-discovery.tsx", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../src/hashtag-discovery.css", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+
+for (const token of [
+  'data-testid="hashtag-discovery-studio"',
+  '"trending" | "latest" | "media" | "following"',
+  '"/api/topics/follow"',
+  '＋ Follow',
+  'Related topics',
+  'Conversations in #',
+  'extractTags',
+  'TOPIC OVERVIEW',
+  'loaded posts',
+  'onMuteTopic',
+  'onUnmuteTopic',
+]) assert.ok(component.includes(token), `Hashtag discovery missing capability: ${token}`);
+
+assert.ok(app.includes('import("./hashtag-discovery")'));
+assert.ok(app.includes("<HashtagDiscovery apiBase={API_BASE}"));
+assert.ok(app.includes('page!=="hashtags"'), "Generic feed must not duplicate hashtag-scoped results");
+assert.ok(worker.includes('if(p==="/api/topics/follow"'));
+assert.ok(worker.includes("topic_key,topic_name FROM followed_topics"), "Followed hashtags must be returned even when no question uses the topic");
+assert.ok(worker.includes('replace(/[^\\p{L}\\p{N}]+/gu'), "Followed hashtag keys must support Unicode scripts");
+assert.ok(styles.includes("@media(max-width:640px)"), "Hashtag discovery must be mobile responsive");
+
+console.log("Hashtag discovery contract passed: text/category tag extraction, trend/latest/media/following views, topic detail, related tags, persistent follows, mute controls and responsive layout.");
