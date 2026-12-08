@@ -68,17 +68,17 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["worker/federation.ts"].includes('path === "/api/federation/discovery"'));
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("/api/federation/discovery?limit=1"));
   assert.ok(contract.required_runtime_files.includes("docs/MEDIA_STORAGE.md"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes('mediaType?:"image"|"video"'));
+  assert.ok(read("worker/index.ts").includes('mediaType?:"image"|"video"'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("bloggerVideoHost"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0"));
   assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
+  assert.ok(read("worker/index.ts").includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
   assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
   assert.ok(contract.required_runtime_files.includes("src/quality-polish.css"));
   assert.ok(contract.required_runtime_files.includes("tool/test_internal_post_navigation.mjs"));
   assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("proxyBloggerVideo"));
+  assert.ok(read("worker/index.ts").includes("proxyBloggerVideo"));
   assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
 });
 
