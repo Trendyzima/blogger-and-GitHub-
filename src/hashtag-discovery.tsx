@@ -22,6 +22,7 @@ type TopicItem = { name: string; key: string; count: number; latest: string; cre
 
 const clean = (value: string) => value.normalize("NFKC").replace(/^#+/, "").trim();
 const keyOf = (value: string) => clean(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\\p{L}\\p{N}_])#([\\p{L}\\p{N}\\p{M}_]{2,48})/gu), match => match[1]);
 const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; };
 const relative = (value: string) => { const age = Math.max(0, Date.now() - time(value)); if (!time(value)) return "Date unavailable"; const minutes = Math.floor(age / 60000); return minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 86400) + "d ago"; };
 
@@ -53,14 +54,15 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
       if (author) item.creators.add(author); if (hasMedia) item.media += 1;
       for (const related of tags) { const other = keyOf(related); if (other && other !== key) item.related.set(other, (item.related.get(other) || 0) + 1); }
     };
-    for (const post of posts) for (const tag of post.labels || []) add(tag, post.authorUrl || post.author, post.published, !!(post.image || post.video || post.images?.length), post.labels || []);
-    for (const post of federatedPosts) for (const tag of post.labels || []) add(tag, post.actorUrl || post.handle, post.published, false, post.labels || []);
+    for (const post of posts) { const tags = Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])); for (const tag of tags) add(tag, post.authorUrl || post.author, post.published, !!(post.image || post.video || post.images?.length), tags); }
+    for (const post of federatedPosts) { const tags = Array.from(new Set([...(post.labels || []), ...extractTags(post.title || "")])); for (const tag of tags) add(tag, post.actorUrl || post.handle, post.published, false, tags); }
+    for (const name of followed) { const key = keyOf(name); if (key && !byKey.has(key)) byKey.set(key, { name: clean(name), count: 0, latest: "", creators: new Set(), media: 0, related: new Map() }); }
     const trendByKey = new Map(trends.map(item => [keyOf(item.tag), item]));
     return Array.from(byKey.entries()).map(([key, item]): TopicItem => {
       const trend = trendByKey.get(key);
       return { name: item.name, key, count: item.count, latest: item.latest, creators: item.creators.size, media: item.media, rising: !!trend?.rising, emerging: !!trend?.emerging, velocity: Number(trend?.velocityPerHour || 0), related: Array.from(item.related.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([relatedKey])=>byKey.get(relatedKey)?.name || "") };
     }).sort((a,b)=>b.count-a.count || time(b.latest)-time(a.latest));
-  }, [posts, federatedPosts, trends]);
+  }, [posts, federatedPosts, trends, followed]);
 
   const followedKeys = React.useMemo(() => new Set(followed.map(keyOf)), [followed]);
   const mutedKeys = React.useMemo(() => new Set(mutedKeywords.map(keyOf)), [mutedKeywords]);
@@ -71,8 +73,8 @@ export function HashtagDiscovery({ apiBase, signedIn, initialTopic, posts, feder
   const active = topicItems.find(item => item.key === keyOf(initialTopic));
   const currentPosts = React.useMemo(() => {
     if (!active) return [];
-    const blogger = posts.filter(post => (post.labels || []).some(tag => keyOf(tag) === active.key) || (post.title || "").toLocaleLowerCase().includes(active.name.toLocaleLowerCase()));
-    const remote = federatedPosts.filter(post => (post.labels || []).some(tag => keyOf(tag) === active.key) || (post.title || "").toLocaleLowerCase().includes(active.name.toLocaleLowerCase()));
+    const blogger = posts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])).some(tag => keyOf(tag) === active.key));
+    const remote = federatedPosts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags(post.title || "")])).some(tag => keyOf(tag) === active.key));
     const entries = [...blogger.map(post => ({ kind: "blogger" as const, post, published: post.published })), ...remote.map(post => ({ kind: "federation" as const, post, published: post.published }))];
     if (tab === "media") return entries.filter(entry => entry.kind === "blogger" && !!(entry.post.image || entry.post.video || entry.post.images?.length)).sort((a,b)=>time(b.published)-time(a.published));
     if (tab === "trending") return entries.sort((a,b)=>time(b.published)-time(a.published));
