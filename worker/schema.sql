@@ -187,6 +187,15 @@ CREATE TABLE IF NOT EXISTS user_feed_preferences(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Account-scoped feed learning; explicit feedback persists while reading signals expire individually.
+CREATE TABLE IF NOT EXISTS user_feed_learning(
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ not_interested_ids_json TEXT NOT NULL DEFAULT '[]',
+ preferred_media_json TEXT NOT NULL DEFAULT '[]',
+ reading_signals_json TEXT NOT NULL DEFAULT '{}',
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Shared public-content semantic annotations; never stores member-specific interests.
 CREATE TABLE IF NOT EXISTS feed_topic_annotations(
  cache_key TEXT PRIMARY KEY,
