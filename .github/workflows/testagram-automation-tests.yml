@@ -42,6 +42,8 @@ jobs:
         run: node --test tool/test_social_engagement_ui.mjs
       - name: Test engagement cache-version schema
         run: python3 -m unittest tests.social_conversations_test -v
+      - name: Test creator profile publication studio and marketplace discovery
+        run: npm run test:marketplace-discovery
       - name: Test personalized social feed ranking
         run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
       - name: Validate editorial queue and publishing ledger
