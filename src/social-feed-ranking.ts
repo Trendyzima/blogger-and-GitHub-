@@ -1,6 +1,7 @@
 export type SocialFeedRankable = {
   id: string;
   title: string;
+  sourceKey?: string;
   labels?: string[];
   /** Gemini-derived public-content subjects; used only as weak affinity evidence. */
   aiTopics?: string[];
@@ -29,6 +30,7 @@ export type SocialFeedRankingOptions = {
   recentTopicCounts?: Record<string, number>;
   maxPerAuthor?: number;
   maxPerTopic?: number;
+  maxPerSource?: number;
 };
 
 const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase();
@@ -58,6 +60,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
   const recentTopicCounts = options.recentTopicCounts || {};
   const maxPerAuthor = Math.max(1, Math.min(5, options.maxPerAuthor ?? 2));
   const maxPerTopic = Math.max(1, Math.min(8, options.maxPerTopic ?? 4));
+  const maxPerSource = Math.max(1, Math.min(10, options.maxPerSource ?? 10));
 
   const scored = items.map((item, index) => {
     const published = Date.parse(item.published || "");
@@ -82,7 +85,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const exposurePenalty = (recentlySeen.has(item.id) ? 2.2 : 0) + Math.min(2.4, Math.max(0, Number(recentAuthorCounts[author] || 0)) * 0.45) + Math.min(1.8, labels.reduce((sum, label) => sum + Math.min(0.6, Math.max(0, Number(recentTopicCounts[label] || 0)) * 0.18), 0));
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3 + Math.max(0, Number(item.replies || 0)) * 2));
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
-    return { item, index, published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
+    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + topicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded);
   const freshInventory = scored.filter((entry) => !recentlySeen.has(entry.item.id)).length;
   const prioritizeFresh = freshInventory >= Math.min(8, scored.length);
@@ -98,14 +101,17 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
   // stop one prolific account or repeated subject from filling the whole page.
   const authorCounts = new Map<string, number>();
   const topicCounts = new Map<string, number>();
+  const sourceCounts = new Map<string, number>();
   const deferred: typeof scored = [];
   const selected: typeof scored = [];
   for (const entry of scored) {
     const authorCount = entry.author ? authorCounts.get(entry.author) || 0 : 0;
     const topicCount = entry.labels.length ? Math.max(...entry.labels.map((label) => topicCounts.get(label) || 0)) : 0;
-    if ((entry.author && authorCount >= maxPerAuthor) || (entry.labels.length && topicCount >= maxPerTopic)) { deferred.push(entry); continue; }
+    const sourceCount = sourceCounts.get(entry.sourceKey) || 0;
+    if ((entry.author && authorCount >= maxPerAuthor) || (entry.labels.length && topicCount >= maxPerTopic) || sourceCount >= maxPerSource) { deferred.push(entry); continue; }
     selected.push(entry);
     if (entry.author) authorCounts.set(entry.author, authorCount + 1);
+    sourceCounts.set(entry.sourceKey, sourceCount + 1);
     for (const label of entry.labels) topicCounts.set(label, (topicCounts.get(label) || 0) + 1);
   }
   return [...selected, ...deferred].map(({ item }) => item);
