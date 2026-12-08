@@ -58,3 +58,7 @@ jobs:
         run: node --experimental-strip-types tool/test_home_discovery_ui.mjs
       - name: Test profile discovery and progressive member content
         run: npm run test:profile-discovery
+      - name: Test notification center discovery and filters
+        run: npm run test:notification-center-discovery
+      - name: Test lazy direct-message inbox and conversation thread
+        run: npm run test:direct-message-center
