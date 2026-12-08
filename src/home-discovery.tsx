@@ -52,18 +52,18 @@ export function HomeDiscovery({ apiBase, signedIn, followedTopics = [], onNaviga
       }
       const orderedPages = [...pageList].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 6);
       const orderedCommunities = [...communityList].slice(0, 4);
-      const publicationJobs = [
+      const publicationJobs: Array<Promise<Publication[]>> = [
         ...orderedPages.map(async page => {
           const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id));
-          return (response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) }));
+          return (response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication));
         }),
         ...orderedCommunities.map(async community => {
           const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id));
-          return (response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 }));
+          return (response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication));
         }),
       ];
       const publicationResults = await Promise.allSettled(publicationJobs);
-      const allPublications = publicationResults.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 30);
+      const allPublications: Publication[] = publicationResults.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 30);
       if (active) setPublications(allPublications);
     };
     void loadDiscovery().catch(() => undefined).finally(() => { if (active) setLoaded(true); });
