@@ -48,7 +48,7 @@ class CommunityEventsTests(unittest.TestCase):
         self.assertIn("endMs<=startMs", WORKER)
         self.assertIn("capacity<2||capacity>100000", WORKER)
         self.assertIn('parsed.protocol!=="https:"', WORKER)
-        self.assertIn("generalAudienceTextAllowed(title+\\" \\"+description)", WORKER)
+        self.assertIn('generalAudienceTextAllowed(title+\" \"+description)', WORKER)
 
     def test_rsvp_capacity_is_checked_in_the_write_statement(self):
         self.assertIn("INSERT INTO community_event_rsvps(event_id,user_id,status) SELECT", WORKER)
