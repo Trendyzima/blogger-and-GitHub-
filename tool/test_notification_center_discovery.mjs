@@ -9,9 +9,11 @@ for(const token of ["const [query, setQuery]","const [filter, setFilter]","const
 assert.match(component,/item\.display_name \|\| "", item\.kind, item\.entity_key \|\| "", item\.target_key \|\| ""/);
 assert.match(component,/filter === "unread" && !item\.read_at/);
 assert.match(component,/Date\.parse\(b\.created_at\) \|\| 0/);
+assert.match(component,/\}, \[accountKey\]\)/);
+assert.match(component,/setQuery\(""\); setFilter\("all"\); setSort\("newest"\)/);
 assert.match(css,/notification-discovery-tools/);
 assert.match(css,/notification-category-social/);
 assert.match(css,/notification-category-content/);
 assert.match(css,/notification-category-commerce/);
 assert.match(css,/@media\(max-width:620px\)/);
-console.log("Lazy notification center, search, unread/category filters, chronological sorting and empty-state checks passed.");
+console.log("Lazy notification center, search, unread/category filters, chronological sorting and account-change reset checks passed.");
