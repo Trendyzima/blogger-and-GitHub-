@@ -1943,7 +1943,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/market/products/questions"&&r.method==="GET"){
   const productId=u.searchParams.get("productId")||"";if(!productId)return json({error:"productId required"},400);
-  const rows=await e.DB.prepare("SELECT q.id,q.product_id,q.question,q.answer,q.answered_at,q.created_at,asker.display_name AS asker_name,answerer.display_name AS answerer_name FROM market_product_questions q JOIN users asker ON asker.id=q.asker_id LEFT JOIN users answerer ON answerer.id=q.answered_by WHERE q.product_id=? AND q.status='visible' ORDER BY q.created_at DESC LIMIT 100").bind(productId).all();return json({questions:rows.results||[]});
+  const viewer=await current(r,e),product=await e.DB.prepare("SELECT seller_id FROM market_products WHERE id=?").bind(productId).first<any>();
+  const rows=await e.DB.prepare("SELECT q.id,q.product_id,q.question,q.answer,q.answered_at,q.created_at,asker.display_name AS asker_name,answerer.display_name AS answerer_name FROM market_product_questions q JOIN users asker ON asker.id=q.asker_id LEFT JOIN users answerer ON answerer.id=q.answered_by WHERE q.product_id=? AND q.status='visible' ORDER BY q.created_at DESC LIMIT 100").bind(productId).all();return json({questions:rows.results||[],isSeller:!!viewer&&viewer.id===product?.seller_id});
  }
  if(p==="/api/market/products/questions"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
