@@ -2482,3 +2482,5 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 @media(prefers-reduced-motion:reduce){
  .app-shell .feed-form-footer>button,.app-shell .feed-field>input,.app-shell .feed-field>textarea,.app-shell .feed-field>select{transition:none}
 }
+
+.app-shell .mobile-nav.feed-builder-active .mobile-create{display:none!important}
