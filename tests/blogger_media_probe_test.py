@@ -148,8 +148,9 @@ class BloggerMediaProbeTests(unittest.TestCase):
             media = Path(directory) / "probe.mp4"
             media.write_bytes(b"probe video bytes")
             from scripts.test_blogger_media_ingestion import probe
-            with self.assertRaisesRegex(RuntimeError, "refusing to delete.*unpublished draft"):
-                probe("123456789012345", "test-token", media, "video", True)
+            with patch("scripts.test_blogger_media_ingestion.secrets.token_hex", return_value="abc123"):
+                with self.assertRaisesRegex(RuntimeError, "refusing to delete.*unpublished draft"):
+                    probe("123456789012345", "test-token", media, "video", True)
         urlopen.assert_not_called()
 
     def test_only_recognizes_blogger_media_hosts(self):
