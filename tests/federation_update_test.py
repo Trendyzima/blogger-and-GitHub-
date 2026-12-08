@@ -37,6 +37,7 @@ class FederationUpdateInteropTests(unittest.TestCase):
 
     def test_mastodon_authorized_fetch_uses_the_actual_local_recipient_key(self):
         self.assertIn('method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId', self.runtime)
+        self.assertIn('if(signed.digest)headers.set("Digest",signed.digest)', self.runtime)
         self.assertIn('async function remoteFetchSignerForInbound', self.runtime)
         self.assertIn("f.remote_actor_url=? AND f.direction=\'outbound\' AND f.status=\'accepted\'", self.runtime)
         self.assertIn('resolveRemoteActor(actorId, keyId, signer)', self.runtime)
