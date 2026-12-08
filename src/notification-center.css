@@ -1,0 +1,9 @@
+/* Lazy-loaded notification center discovery and category-aware inbox filters. */
+.notification-discovery-tools{display:grid;grid-template-columns:minmax(180px,1.3fr) repeat(2,minmax(150px,.8fr));gap:9px;align-items:end;margin:13px 0;padding:13px;border:1px solid var(--tg-line,#e3e8f1);border-radius:13px;background:var(--tg-surface-2,#f7f9fd)}
+.notification-discovery-tools label{display:grid;gap:6px;color:var(--tg-muted,#758198);font-size:10px;font-weight:850}
+.notification-discovery-tools input,.notification-discovery-tools select{width:100%;min-height:39px;padding:0 10px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font:inherit;font-size:12px}
+.notification-discovery-tools>small{grid-column:1/-1;color:var(--tg-muted,#758198);font-size:10px}
+.notification-category{display:inline-block;padding:2px 7px;border:1px solid var(--tg-line,#e3e8f1);border-radius:999px;color:var(--tg-muted,#758198);font-size:9px;font-weight:900;text-transform:capitalize}
+.notification-category-social{color:#4764c6}.notification-category-content{color:#27856c}.notification-category-commerce{color:#9a6b25}
+.notification-empty-filter{display:grid;justify-items:center;gap:7px;padding:24px 14px;border:1px dashed var(--tg-line,#dbe2ef);border-radius:13px;text-align:center}.notification-empty-filter b{font-size:13px}.notification-empty-filter p{margin:0;color:var(--tg-muted,#758198);font-size:11px}.notification-empty-filter button{min-height:36px;padding:0 12px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font-size:10px;font-weight:850}
+@media(max-width:620px){.notification-discovery-tools{grid-template-columns:1fr 1fr}.notification-discovery-tools label:first-child{grid-column:1/-1}.notification-discovery-tools>small{grid-column:1/-1}}
