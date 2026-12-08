@@ -48,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: a791912c88f48b2e1a6f3689336cfc39f6c0ea6d"));
-  assert.equal(contract.contract_version, 21);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f3203b389fd7d8e0b4f7a39b4de93e605f5f97a8"));
+  assert.equal(contract.contract_version, 22);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
@@ -72,6 +72,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes("AS is_following"));
   assert.ok(contract.required_runtime_features[".github/workflows/deploy-worker.yml"].includes("pagesData.pages.some(page => Number(page.is_following) !== 0)"));
   assert.ok(contract.required_runtime_features["tests/social_discovery_personalized_feeds_test.py"].includes("test_home_discovery_studio_merges_sources_and_prioritizes_member_interests"));
+  assert.ok(contract.required_runtime_files.includes("src/member-pages.tsx"));
+  assert.ok(contract.required_runtime_files.includes("src/marketplace.tsx"));
+  assert.ok(contract.required_runtime_files.includes("tool/test-member-profile-studio.mjs"));
+  assert.ok(contract.required_runtime_files.includes("tool/test-marketplace-discovery.mjs"));
+  assert.ok(contract.required_runtime_features["src/member-pages.tsx"].includes("member-profile-featured"));
+  assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("Compare up to three products at a time"));
+  assert.ok(contract.required_runtime_features[".github/workflows/testagram-ci.yml"].includes("npm run test:marketplace-discovery"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
@@ -222,7 +229,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 21);
+  assert.equal(contract.contract_version, 22);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
