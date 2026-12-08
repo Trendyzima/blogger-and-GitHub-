@@ -1680,7 +1680,41 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("INSERT INTO user_feed_preferences(user_id,pinned_feed_ids_json,default_feed_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET pinned_feed_ids_json=excluded.pinned_feed_ids_json,default_feed_id=excluded.default_feed_id,updated_at=CURRENT_TIMESTAMP").bind(me.id,JSON.stringify(pinnedFeedIds),defaultFeedId).run();
   return json({saved:true,pinnedFeedIds,defaultFeedId});
  }
- if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
+ if(p==="/api/feed-learning"&&(r.method==="GET"||r.method==="PUT")){
+  const me=await current(r,e);
+  if(r.method==="GET"){
+   if(!me)return json({configured:false,notInterestedIds:[],preferredMedia:[],readAuthors:[],engagedTopics:[]});
+   const row=await e.DB.prepare("SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning WHERE user_id=?").bind(me.id).first<{not_interested_ids_json:string;preferred_media_json:string;reading_signals_json:string}>();
+   const parseList=(raw:string,maxItems:number,maxLength:number)=>{try{const value=JSON.parse(raw||"[]");return Array.isArray(value)?Array.from(new Set(value.filter((item:any)=>typeof item==="string"&&item.length>0&&item.length<=maxLength))).slice(-maxItems):[]}catch{return[]}};
+   let signals:any={authors:{},topics:{}};try{const parsed=JSON.parse(row?.reading_signals_json||"{}");if(parsed&&typeof parsed==="object")signals=parsed}catch{}
+   const now=Date.now(),cutoff=now-24*60*60*1000,valid=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)&&value>=cutoff&&value<=now+300000;
+   const readAuthors=Object.entries(signals.authors&&typeof signals.authors==="object"?signals.authors:{}).filter(([key,value])=>key.length<=2048&&valid(value)).map(([key])=>key).slice(-300);
+   const engagedTopics=Object.entries(signals.topics&&typeof signals.topics==="object"?signals.topics:{}).filter(([key,value])=>key.length<=48&&valid(value)).map(([key])=>key).slice(-100);
+   return json({configured:!!row,notInterestedIds:parseList(row?.not_interested_ids_json||"[]",500,2048),preferredMedia:parseList(row?.preferred_media_json||"[]",3,16).filter((item:string)=>["image","video","text"].includes(item)),readAuthors,engagedTopics});
+  }
+  if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"feed-learning-sync",30,60,me.id))return json({error:"Feed preference sync is temporarily rate limited"},429);
+  const declaredLength=Number(r.headers.get("content-length")||0);if(declaredLength>128000)return json({error:"Feed learning request is too large"},413);
+  const raw=await r.text();if(raw.length>128000)return json({error:"Feed learning request is too large"},413);
+  let body:any;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON request"},400)}
+  const cleanList=(value:unknown,maxItems:number,maxLength:number)=>Array.isArray(value)?Array.from(new Set(value.filter((item):item is string=>typeof item==="string"&&item.trim().length>0&&item.length<=maxLength).map(item=>item.trim()))).slice(-maxItems):[];
+  const incomingNotInterested=cleanList(body?.notInterestedIds,500,2048);
+  const preferredMedia=cleanList(body?.preferredMedia,3,16).filter(item=>["image","video","text"].includes(item));
+  const readAuthors=cleanList(body?.readAuthors,300,2048);
+  const engagedTopics=cleanList(body?.engagedTopics,100,48);
+  const existing=await e.DB.prepare("SELECT not_interested_ids_json,reading_signals_json FROM user_feed_learning WHERE user_id=?").bind(me.id).first<{not_interested_ids_json:string;reading_signals_json:string}>();
+  const parseStored=(raw:string)=>{try{const value=JSON.parse(raw||"[]");return Array.isArray(value)?value.filter((item:any)=>typeof item==="string"):[]}catch{return[]}};
+  const notInterestedIds=Array.from(new Set([...parseStored(existing?.not_interested_ids_json||"[]"),...incomingNotInterested])).slice(-500);
+  let signals:any={authors:{},topics:{}};try{const parsed=JSON.parse(existing?.reading_signals_json||"{}");if(parsed&&typeof parsed==="object")signals=parsed}catch{}
+  const now=Date.now(),cutoff=now-7*24*60*60*1000;
+  const cleanSignalMap=(value:unknown,maxLength:number,maxItems:number)=>Object.fromEntries(Object.entries(value&&typeof value==="object"?value:{}).filter(([key,timestamp])=>key.length<=maxLength&&typeof timestamp==="number"&&Number.isFinite(timestamp)&&timestamp>=cutoff&&timestamp<=now+300000).slice(-maxItems));
+  const mergedSignals={authors:cleanSignalMap(signals.authors,2048,300) as Record<string,number>,topics:cleanSignalMap(signals.topics,48,100) as Record<string,number>};
+  for(const author of readAuthors)mergedSignals.authors[author]=now;
+  for(const topic of engagedTopics)mergedSignals.topics[topic.toLocaleLowerCase()]=now;
+  await e.DB.prepare("INSERT INTO user_feed_learning(user_id,not_interested_ids_json,preferred_media_json,reading_signals_json,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET not_interested_ids_json=excluded.not_interested_ids_json,preferred_media_json=excluded.preferred_media_json,reading_signals_json=excluded.reading_signals_json,updated_at=CURRENT_TIMESTAMP").bind(me.id,JSON.stringify(notInterestedIds),JSON.stringify(preferredMedia),JSON.stringify(mergedSignals)).run();
+  return json({saved:true,notInterestedIds,preferredMedia,readAuthors:Object.keys(mergedSignals.authors).filter(key=>mergedSignals.authors[key]>=now-24*60*60*1000),engagedTopics:Object.keys(mergedSignals.topics).filter(key=>mergedSignals.topics[key]>=now-24*60*60*1000)});
+ }
+if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);
   if(r.method==="GET"){
    const rows=me

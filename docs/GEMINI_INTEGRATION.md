@@ -43,3 +43,9 @@ The Worker validates each annotation and caches it in D1 using a SHA-256 key der
 Gemini does not choose post order or generate a member profile. The deterministic Testagram ranker gives AI-derived subjects a small affinity only when they match topics the member explicitly follows or has meaningfully engaged with. Sustained visible reading contributes a creator signal after eight seconds and a topic signal after five seconds in the recent exposure window. Brief impressions do not create interests. Existing mute, block, not-interested, privacy, freshness and creator/topic diversity controls remain authoritative. The Following view remains chronological.
 
 If Gemini is unavailable, rate-limited or returns invalid annotations, the feed continues using the existing deterministic signals. AI enrichment is optional and never blocks feed rendering or refresh.
+
+## Cross-device feed learning
+
+Explicit “not interested” feedback and media preferences now synchronize through the authenticated `/api/feed-learning` endpoint and the account-owned `user_feed_learning` row. Reading signals are stored as per-author and per-topic timestamps, returned to ranking only while they are recent, and pruned after seven days. Reading history in browser storage is partitioned by Testagram account, so one signed-in account cannot inherit another account's exposure profile on a shared device.
+
+Only the compact author/topic signal summary is synchronized. It is not sent to Gemini. Gemini continues to receive public post metadata only, and its shared semantic cache never contains account preferences or reading history.
