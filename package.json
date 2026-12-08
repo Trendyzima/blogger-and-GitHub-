@@ -18,7 +18,8 @@
     "test:profile-discovery": "node tool/test-profile-discovery.mjs",
     "test:custom-feeds-ui": "node tool/test-custom-feeds-ui.mjs",
     "test:pages-branding": "node tool/test-pages-branding.mjs",
-    "test:theme-ui": "node tool/test-unified-theme-ui.mjs"
+    "test:theme-ui": "node tool/test-unified-theme-ui.mjs",
+    "test:page-studio": "node tool/test-page-studio.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
