@@ -837,3 +837,55 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 @media (max-width: 360px) {
   .app-shell .post-card .post-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Testagram social discovery: a useful, sticky right rail on wide desktop screens. */
+.app-shell .right-rail{display:grid;align-content:start;gap:14px;min-width:0;max-height:calc(100svh - 96px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d8e0e5 transparent}
+.app-shell .right-rail .social-discovery-rail{display:grid;gap:8px;padding:16px;border:1px solid var(--tg-line);border-radius:17px;background:#fff}
+.app-shell .social-discovery-rail .panel-heading{margin-bottom:3px}
+.app-shell .social-discovery-rail .panel-heading b{font-size:15px}
+.app-shell .social-discovery-rail .rail-discovery-item{display:grid;width:100%;gap:4px;padding:10px 0;border:0;border-bottom:1px solid var(--tg-line);background:transparent;text-align:left;color:var(--tg-ink);cursor:pointer}
+.app-shell .social-discovery-rail .rail-discovery-item:last-of-type{border-bottom:0}
+.app-shell .social-discovery-rail .rail-discovery-item b{font-size:13px;line-height:1.4;font-weight:750}
+.app-shell .social-discovery-rail .rail-discovery-item small{font-size:11px;color:var(--tg-muted)}
+.app-shell .social-discovery-rail .rail-discovery-item:hover b,.app-shell .social-discovery-rail .rail-view-all:hover{color:var(--tg-blue)}
+.app-shell .social-discovery-rail .rail-view-all{justify-self:start;padding:7px 0;border:0;background:transparent;color:var(--tg-blue);font-size:12px;font-weight:750;cursor:pointer}
+.app-shell .feed-tabs{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.app-shell .feed-tabs::-webkit-scrollbar{display:none}
+.app-shell .feed-tabs button{flex:0 0 auto;min-width:92px;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinned-feed-manager{display:grid;gap:8px;margin:18px 0 24px;padding:15px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
+.pinned-feed-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.pinned-feed-row>div:first-child{display:grid;gap:3px;min-width:0}
+.pinned-feed-row small{color:var(--muted)}
+.pinned-feed-row>div:last-child,.custom-feed-discovery-card .active-profile-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pinned-feed-row button,.custom-feed-discovery-card button{min-height:36px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+.pinned-feed-row button:disabled,.custom-feed-discovery-card button:disabled{opacity:.45;cursor:not-allowed}
+.custom-feed-discovery-card{align-items:center;gap:15px}
+.custom-feed-discovery-card>div:first-child{min-width:0;flex:1}
+.community-discovery-controls>label:not(.privacy-toggle),.question-sort{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:700}
+.community-discovery-controls>label:not(.privacy-toggle) select,.question-sort select{width:100%;min-width:0;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--text);font:inherit;font-size:14px}
+.question-sort{margin:12px 0 16px;max-width:260px}
+.directory-pagination{display:flex;justify-content:center;padding:18px 0 24px}
+.directory-pagination button{min-height:46px;padding:10px 22px;border:1px solid #cfd9de;border-radius:999px;background:#fff;color:#0f1419;font-size:14px;font-weight:750;cursor:pointer}
+.directory-pagination button:hover{border-color:var(--tg-blue);color:var(--tg-blue)}
+.directory-pagination button:disabled{opacity:.55;cursor:wait}
+@media(min-width:1360px){
+ .app-shell .page-grid{grid-template-columns:238px minmax(0,690px) 320px;gap:24px;max-width:1360px}
+ .app-shell .right-rail{position:sticky;top:82px}
+}
+@media(min-width:1191px) and (max-width:1359px){
+ .app-shell .page-grid{grid-template-columns:220px minmax(0,690px);max-width:980px;gap:18px}
+ .app-shell .right-rail{display:none}
+}
+@media(max-width:1199px){.app-shell .right-rail{display:none}}
+@media(max-width:680px){
+ .pinned-feed-row{align-items:flex-start;flex-direction:column}
+ .pinned-feed-row>div:last-child{width:100%}
+ .custom-feed-discovery-card{align-items:flex-start;flex-direction:column}
+ .custom-feed-discovery-card .active-profile-actions{width:100%}
+ .community-discovery-controls{grid-template-columns:minmax(0,1fr)}
+ .question-sort{max-width:none}
+ .directory-pagination button{width:100%;min-height:48px}
+ .app-shell .feed-tabs button{min-width:84px;max-width:145px;font-size:12px}
+}
+@media(min-width:821px){.community-discovery-controls{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(140px,160px) auto;align-items:end}}
+@media(min-width:681px) and (max-width:820px){.community-discovery-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.community-discovery-controls .privacy-toggle{grid-column:1/-1}}

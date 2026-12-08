@@ -26,9 +26,13 @@ jobs:
         run: |
           python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_weekly_intelligence.py scripts/testagram_automation_health.py
           python3 -m unittest discover -s tests -p '*_test.py' -v
+      - name: Test social discovery pagination and personalized feed preferences
+        run: python3 -m unittest tests.social_discovery_personalized_feeds_test -v
       - name: Test discovery ranking and momentum
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
       - name: Test two-hour organic Blogger and Fediverse feed mixing
         run: node --experimental-strip-types tool/test_organic_feed.mjs
+      - name: Test personalized social feed ranking
+        run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
       - name: Validate editorial queue and publishing ledger
         run: python3 scripts/testagram_automation_health.py

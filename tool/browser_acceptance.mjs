@@ -64,13 +64,27 @@ try {
       gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
       brandVisible: !!document.querySelector(".topbar .brand"),
       postCards: document.querySelectorAll("article.post-card[data-testagram-post]").length,
+      rightRailVisible: (() => { const rail=document.querySelector(".right-rail"); return !!rail && getComputedStyle(rail).display!=="none" && rail.getBoundingClientRect().width>0; })(),
     };
   });
   assert.equal(desktopMetrics.brandVisible, true, "Desktop Testagram brand should render");
   assert.ok(desktopMetrics.documentWidth <= desktopMetrics.viewport + 1, "Desktop layout must not overflow horizontally");
   assert.ok(desktopMetrics.gridColumns >= 2, "Desktop should render a multi-column application layout");
+  assert.equal(desktopMetrics.rightRailVisible, true, "Wide desktop should expose the right-hand discovery rail");
   assert.ok(desktopMetrics.postCards >= 7, "Deterministic Blogger feed fixtures should render");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
+
+  await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
+  await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });
+  assert.equal(await desktop.getByRole("combobox", { name: "Sort communities" }).count(), 1, "Community discovery should expose its sort selector");
+  const desktopCommunityWidth = await desktop.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(desktopCommunityWidth <= 1441, "Desktop community discovery must not overflow");
+  await desktop.evaluate(() => { location.hash = "#/questions"; window.scrollTo(0, 0); });
+  await desktop.locator(".question-sort").waitFor({ timeout: 10000 });
+  assert.equal(await desktop.getByRole("combobox", { name: "Sort questions" }).count(), 1, "Question discovery should expose its sort selector");
+  const desktopQuestionWidth = await desktop.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(desktopQuestionWidth <= 1441, "Desktop question discovery must not overflow");
+  await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
 
   const postKey = await desktop.locator("article.post-card[data-testagram-post]").first().getAttribute("data-testagram-post");
   assert.ok(postKey, "Feed card should expose its stable post key");
@@ -136,6 +150,19 @@ try {
   assert.equal(await communityForm.getByRole("button", { name: /Create community/ }).isEnabled(), true, "Valid community details should enable the create action");
   await desktop.screenshot({ path: path.join(out, "desktop-communities.png"), fullPage: true });
 
+  const mediumDesktop = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+  capturePageErrors(mediumDesktop);
+  await installFixtures(mediumDesktop);
+  await mediumDesktop.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await mediumDesktop.locator(".app-shell").waitFor({ timeout: 30000 });
+  const mediumMetrics = await mediumDesktop.evaluate(() => {
+    const grid=document.querySelector(".page-grid"),rail=document.querySelector(".right-rail");
+    return {viewport:window.innerWidth,documentWidth:document.documentElement.scrollWidth,columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,railVisible:!!rail&&getComputedStyle(rail).display!=="none"};
+  });
+  assert.ok(mediumMetrics.documentWidth<=mediumMetrics.viewport+1,"Medium desktop must not overflow");
+  assert.equal(mediumMetrics.columns,2,"Medium desktop should collapse to a two-column layout");
+  assert.equal(mediumMetrics.railVisible,false,"Right rail should hide before the three-column grid no longer fits");
+
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   capturePageErrors(mobile);
   await installFixtures(mobile);
@@ -147,9 +174,11 @@ try {
     documentWidth: document.documentElement.scrollWidth,
     menuVisible: (() => { const el = document.querySelector(".menu-toggle"); return !!el && getComputedStyle(el).display !== "none"; })(),
     brandVisible: !!document.querySelector(".topbar .brand"),
+    rightRailVisible: (() => { const rail=document.querySelector(".right-rail"); return !!rail && getComputedStyle(rail).display!=="none"; })(),
   }));
   assert.equal(mobileMetrics.brandVisible, true, "Mobile Testagram brand should render");
   assert.equal(mobileMetrics.menuVisible, true, "Mobile navigation trigger should be visible");
+  assert.equal(mobileMetrics.rightRailVisible, false, "Mobile should use the native single-column social navigation instead of a desktop rail");
   assert.ok(mobileMetrics.documentWidth <= mobileMetrics.viewport + 1, "Mobile layout must not overflow horizontally");
   await mobile.screenshot({ path: path.join(out, "mobile-390x844.png"), fullPage: true });
   await mobile.locator(".menu-toggle").click();
@@ -161,6 +190,11 @@ try {
   const communityMobileWidth = await mobile.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
   assert.ok(communityMobileWidth.width <= communityMobileWidth.viewport + 1, "Community creation must not overflow on mobile");
   await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/questions"; window.scrollTo(0, 0); });
+  await mobile.locator(".question-sort").waitFor({ timeout: 10000 });
+  const mobileQuestionsWidth = await mobile.evaluate(() => ({viewport:window.innerWidth,width:document.documentElement.scrollWidth}));
+  assert.ok(mobileQuestionsWidth.width<=mobileQuestionsWidth.viewport+1,"Question discovery must not overflow on the touch viewport");
+  await mobile.screenshot({ path: path.join(out, "mobile-questions.png"), fullPage: true });
   await mobile.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
   await mobile.locator(".mobile-create").waitFor({ state: "visible", timeout: 10000 });
 
@@ -209,6 +243,7 @@ try {
     result: "passed",
     desktop: desktopMetrics,
     mobile: mobileMetrics,
+    mediumDesktop: mediumMetrics,
     videoScroll: "passed on desktop and mobile",
     postDetail: "passed on desktop and mobile",
     profileNavigation: "passed on desktop",

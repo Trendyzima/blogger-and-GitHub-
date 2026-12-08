@@ -159,6 +159,15 @@ CREATE TABLE IF NOT EXISTS custom_feed_follows(
 );
 CREATE INDEX IF NOT EXISTS idx_custom_feed_follows_user ON custom_feed_follows(user_id,created_at DESC);
 
+-- Per-member feed arrangement. This is presentation preference only; feed definitions
+-- and visibility remain authoritative in custom_feeds/custom_feed_follows.
+CREATE TABLE IF NOT EXISTS user_feed_preferences(
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ pinned_feed_ids_json TEXT NOT NULL DEFAULT '[]',
+ default_feed_id TEXT NOT NULL DEFAULT '',
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 
 -- Blogger is the canonical media store; D1 stores metadata and ownership only.
 CREATE TABLE IF NOT EXISTS media_assets(
