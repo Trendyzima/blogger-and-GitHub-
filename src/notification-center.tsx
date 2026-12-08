@@ -18,6 +18,7 @@ export type NotificationItem = {
 
 type Props = {
   notifications: NotificationItem[];
+  accountKey: string;
   unreadCount: number;
   onMarkAllRead: () => void;
   onMarkRead: (id: string) => void;
@@ -57,10 +58,11 @@ const descriptionOf = (notification: NotificationItem): string => {
   return "interacted with you";
 };
 
-export function NotificationCenter({ notifications, unreadCount, onMarkAllRead, onMarkRead, renderActors, timeAgo }: Props) {
+export function NotificationCenter({ notifications, accountKey, unreadCount, onMarkAllRead, onMarkRead, renderActors, timeAgo }: Props) {
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | "unread" | "social" | "content" | "commerce">("all");
   const [sort, setSort] = React.useState<"newest" | "oldest">("newest");
+  React.useEffect(() => { setQuery(""); setFilter("all"); setSort("newest"); }, [accountKey]);
   const visible = notifications.filter(item => {
     const term = query.trim().toLowerCase();
     const matchesText = !term || [item.display_name || "", item.kind, item.entity_key || "", item.target_key || ""].some(value => value.toLowerCase().includes(term));
