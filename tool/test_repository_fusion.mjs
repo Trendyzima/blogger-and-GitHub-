@@ -54,6 +54,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("pinnedFeedIds"));
   assert.ok(contract.required_social_discovery_tables.includes("user_feed_preferences"));
+  assert.ok(contract.required_social_discovery_tables.includes("user_feed_learning"));
+  assert.ok(contract.required_companion_files.includes("tool/test_feed_quality.mjs"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("federatedDiscoveryPosts.find(item=>item.url===id)"));
+  assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("data-testagram-post={post.url}"));
+  assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("matchesMutedTopic"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_social_feed_ranking.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/organic-feed.ts"));
   assert.ok(contract.required_runtime_files.includes("src/federated-feed-card.tsx"));
