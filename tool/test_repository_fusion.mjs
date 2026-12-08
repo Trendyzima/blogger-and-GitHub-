@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "13ca01973a4507175399fde3e71878e874b9f229";
+const federationCommit = "981bee9bc998683c17d03bac83cc552f09d12eec";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -117,6 +117,7 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.equal(pkg.private, false);
   assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.check, "node --check src/index.js && node --test");
+  assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
   const readme = read("federation-protocol/README.md");
   assert.match(readme, /sole authoritative Testagram production runtime/i);
   assert.match(readme, /separately deployed API/i);
