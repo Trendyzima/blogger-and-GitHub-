@@ -998,3 +998,25 @@ CREATE TABLE IF NOT EXISTS creator_memberships(
 CREATE INDEX IF NOT EXISTS idx_creator_memberships_member ON creator_memberships(member_id,status,ends_at);
 CREATE INDEX IF NOT EXISTS idx_creator_memberships_creator ON creator_memberships(creator_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_creator_memberships_offer ON creator_memberships(offer_id,member_id,status);
+CREATE TABLE IF NOT EXISTS creator_exclusive_content(
+ id TEXT PRIMARY KEY,
+ creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ offer_id TEXT NOT NULL REFERENCES creator_offers(id) ON DELETE RESTRICT,
+ title TEXT NOT NULL CHECK(length(title) BETWEEN 3 AND 120),
+ preview TEXT NOT NULL DEFAULT '' CHECK(length(preview)<=500),
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 30000),
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published','archived')),
+ published_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_creator_exclusive_content_creator ON creator_exclusive_content(creator_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_creator_exclusive_content_offer ON creator_exclusive_content(offer_id,status,published_at DESC);
+CREATE TRIGGER IF NOT EXISTS trg_creator_exclusive_offer_owner_insert
+BEFORE INSERT ON creator_exclusive_content
+WHEN NOT EXISTS(SELECT 1 FROM creator_offers o WHERE o.id=NEW.offer_id AND o.creator_id=NEW.creator_id)
+BEGIN SELECT RAISE(ABORT,'exclusive content offer must belong to its creator'); END;
+CREATE TRIGGER IF NOT EXISTS trg_creator_exclusive_offer_owner_update
+BEFORE UPDATE OF creator_id,offer_id ON creator_exclusive_content
+WHEN NOT EXISTS(SELECT 1 FROM creator_offers o WHERE o.id=NEW.offer_id AND o.creator_id=NEW.creator_id)
+BEGIN SELECT RAISE(ABORT,'exclusive content offer must belong to its creator'); END;
