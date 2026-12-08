@@ -7,6 +7,7 @@ const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 assert.match(main, /isOwnActiveProfile/);
 assert.match(main, /Edit profile/);
 assert.match(main, /PROFILE CONTROL ROOM/);
+assert.match(main, /ProfileLinksEditor apiBase=\{API_BASE\}/);
 assert.match(main, /Shape your public identity/);
 assert.match(main, /profile-avatar-tile/);
 assert.match(main, /profile-cover-tile/);
