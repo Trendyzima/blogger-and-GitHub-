@@ -254,6 +254,7 @@ async function localProfile(env: FederationEnv, username: string): Promise<Local
     COALESCE(f.accept_follow_requests,1) AS accept_follow_requests
     FROM social_profiles p JOIN users u ON u.id=p.user_id
     LEFT JOIN member_profile_controls c ON c.user_id=u.id
+    LEFT JOIN member_profile_branding pb ON pb.user_id=u.id
     LEFT JOIN federation_accounts f ON f.user_id=u.id
     WHERE lower(p.username)=lower(?) LIMIT 1`).bind(username).first<LocalProfile>();
 }
@@ -506,6 +507,30 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
         typeof note.url === "string" ? safeRemoteUrl(note.url, "remote post URL") : null,
         published.toISOString(), replyTarget || null, "public", JSON.stringify(attachments)).run();
       if (localPost && localPost.owner_id) await services.notify(localPost.owner_id, null, "federation_reply", note.id);
+    } else if (activity.type === "Update" && activity.object?.type === "Note") {
+      const note = activity.object;
+      const objectId = safeRemoteUrl(String(note.id || ""), "updated Note id");
+      const existing = await env.DB.prepare("SELECT object_id FROM federation_objects WHERE object_id=? AND actor_url=? AND deleted=0")
+        .bind(objectId, verified.actor.id).first<{object_id:string}>();
+      if (!existing) return json({ received:true, ignored:true, reason:"unknown-or-unowned-object" },202);
+      const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1")
+        .bind(verified.actor.id).first();
+      const replyTarget = typeof note.inReplyTo === "string" ? safeRemoteUrl(note.inReplyTo,"updated reply target") : "";
+      const localPost = replyTarget ? await env.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION SELECT user_id AS owner_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? UNION SELECT user_id AS owner_id FROM federation_local_replies WHERE object_id=? LIMIT 1")
+        .bind(replyTarget,replyTarget,replyTarget,replyTarget).first<{owner_id:string}>() : null;
+      if (!followed && !localPost) return json({ received:true, ignored:true },202);
+      const html = sanitizeHtml(String(note.content || ""));
+      const attachments = attachmentRefs(note);
+      if (!isPublicAddressed(note)) {
+        // A remote author may change a previously public Note to followers-only.
+        // Immediately remove its public material from Testagram's federated feed.
+        await env.DB.prepare("UPDATE federation_objects SET visibility='followers',content_html='',content_text='',attachments_json='[]' WHERE object_id=? AND actor_url=?")
+          .bind(objectId,verified.actor.id).run();
+      } else {
+        const canonicalUrl = typeof note.url === "string" ? safeRemoteUrl(note.url,"updated remote post URL") : null;
+        await env.DB.prepare("UPDATE federation_objects SET content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=?,visibility='public',attachments_json=?,deleted=0 WHERE object_id=? AND actor_url=?")
+          .bind(html,plainText(html),canonicalUrl,replyTarget || null,JSON.stringify(attachments),objectId,verified.actor.id).run();
+      }
     } else if (activity.type === "Delete") {
       const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
       if (objectId) {
@@ -554,8 +579,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   if (!account || !account.enabled || account.is_private) throw new Error("Enable federation on a public profile first");
   const owner = await env.DB.prepare("SELECT blog_id,blogger_post_id,post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey, user.id).first<any>();
   if (!owner) throw new Error("Only a Blogger post owned by your account can be federated");
-  const existing = await env.DB.prepare("SELECT object_id FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string}>();
-  if (existing) return { published:false, alreadyPublished:true, objectId:existing.object_id };
+  const existing = await env.DB.prepare("SELECT object_id,content_html,canonical_url FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string;content_html:string;canonical_url:string}>();
   const token = await services.accessToken(user.id);
   const blogResponse = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}?view=ADMIN`, { headers:{authorization:"Bearer "+token}, signal:AbortSignal.timeout(10000) });
   if (!blogResponse.ok) throw new Error("Blogger could not verify the connected blog visibility");
@@ -583,6 +607,25 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   });
   note.attributedTo = account.actor_url;
   note.cc = [account.actor_url + "/followers"];
+  if (existing) {
+    if (existing.content_html === html && existing.canonical_url === canonicalUrl) {
+      return { published:false, alreadyPublished:true, objectId:existing.object_id };
+    }
+    // Preserve the original Note ID so Mastodon edits the existing status rather
+    // than displaying a second post. The Update is explicitly addressed publicly.
+    note.id = existing.object_id;
+    note.updated = new Date().toISOString();
+    const activity = {
+      "@context":"https://www.w3.org/ns/activitystreams",
+      id:origin(env)+"/ap/activities/"+id("update"),
+      type:"Update", actor:account.actor_url, to:[PUBLIC],
+      cc:[account.actor_url+"/followers"], object:note
+    };
+    await env.DB.prepare("UPDATE federation_local_objects SET content_html=?,canonical_url=?,activity_json=? WHERE user_id=? AND post_key=? AND object_id=?")
+      .bind(html,canonicalUrl,JSON.stringify(activity),user.id,postKey,existing.object_id).run();
+    const recipientsQueued = await deliverToFollowers(env,user.id,activity);
+    return { published:false, updated:true, objectId:existing.object_id, recipientsQueued };
+  }
   const activity = bindStableActorIdentity(buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }), account.actor_url);
   const stored = await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
     VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(activity)).run();
