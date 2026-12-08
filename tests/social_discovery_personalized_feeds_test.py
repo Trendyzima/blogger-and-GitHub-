@@ -174,7 +174,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         home = (ROOT / "src" / "home-discovery.tsx").read_text(encoding="utf-8")
         self.assertEqual(home.count('get<{ pages?: Page[] }>(apiBase, "/api/pages")'), 1)
         self.assertEqual(home.count('get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery")'), 1)
-        self.assertIn("const publicationJobs = [", home)
+        self.assertIn("const publicationJobs: Array<Promise<Publication[]>> = [", home)
         self.assertIn("setPublications(allPublications)", home)
         self.assertIn("Number(Boolean(b.is_following))", home)
         self.assertIn('normalized.includes(" " + topic + " ")', home)
