@@ -70,7 +70,6 @@ jobs:
         run: |
           node tool/test_social_home_priority.mjs
           node tool/test_creator_monetization.mjs
-          node tool/test_creator_monetization.mjs
           python3 -m unittest tests.creator_monetization_test -v
       - name: Test creator-exclusive-content publishing and access
         run: npm run test:creator-exclusive-content
