@@ -91,3 +91,10 @@ test("post action rows expose reply, like, repost, bookmark and quote counts", (
   assert.match(app, /repostState\[p\.url\]\?\.count/);
   assert.match(schema, /idx_saved_posts_post/);
 });
+
+test("aggregate engagement cache keys include per-post D1 revisions", () => {
+  assert.match(worker, /feed_engagement_versions/);
+  assert.match(worker, /versionMap\.get\(key\)/);
+  assert.match(worker, /invalidateFeedEngagementCounts\(e,/);
+  assert.match(schema, /feed_engagement_versions/);
+});
