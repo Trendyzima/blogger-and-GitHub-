@@ -54,4 +54,12 @@ const watchedBoost = rankSocialFeed([
   { id: "watched", title: "Watched creator", labels: [], published: ago(10), authorKey: "https://example.net/watched" },
 ], { now, watchedAuthors: ["https://example.net/watched"] });
 assert.equal(watchedBoost[0].id, "watched", "watch history contributes a bounded personalization signal");
+{
+  const mutedAcrossSignals = rankSocialFeed([
+    { id: "muted-author", title: "A normal update", labels: ["Culture"], published: ago(1), authorKey: "https://example.net/muted" },
+    { id: "muted-title", title: "A crypto investment promotion", labels: ["Business"], published: ago(2), authorKey: "https://example.net/other" },
+    { id: "allowed", title: "A community update", labels: ["Community"], published: ago(3), authorKey: "https://example.net/allowed" },
+  ], { now, mutedAuthors: ["https://example.net/muted"], mutedTopics: ["crypto investment"] });
+  assert.deepEqual(mutedAcrossSignals.map((post) => post.id), ["allowed"], "muted creators and keyword phrases in titles are excluded");
+}
 console.log("Negative feedback, watch-history affinity and creator/topic diversity regressions passed.");
