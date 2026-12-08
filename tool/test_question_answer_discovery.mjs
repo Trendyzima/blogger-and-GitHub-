@@ -5,6 +5,7 @@ const css=readFileSync("src/style.css","utf8");
 assert.match(main,/answerSearch/);
 assert.match(main,/answerSort/);
 assert.match(main,/visibleAnswers/);
+assert.match(main,/setAnswerSearch\(""\);setAnswerSort\("recommended"\)/);
 assert.match(main,/Search answer text or contributor/);
 assert.match(main,/Featured and accepted first/);
 assert.match(main,/Highest score/);
