@@ -79,3 +79,17 @@ test("local comments support arbitrarily nested replies, stable pagination and t
   assert.match(styles, /\.conversation-thread-children/);
   assert.match(styles, /var\(--tg-surface\)/);
 });
+
+test("post action rows expose accurate aggregate counts and versioned caches", () => {
+  assert.match(worker, /comments:commentCounts/);
+  assert.match(worker, /bookmarks:bookmarkCounts/);
+  assert.match(worker, /quotes:quoteCounts/);
+  assert.match(app, /commentCountState\[p\.url\]/);
+  assert.match(app, /bookmarkCountState\[p\.url\]/);
+  assert.match(app, /quoteCountState\[p\.url\]/);
+  assert.match(worker, /feed_engagement_versions/);
+  assert.match(worker, /versionMap\.get\(key\)/);
+  assert.match(schema, /idx_saved_posts_post/);
+});
+
+test("post action counters are hydrated and displayed", () => { assert.match(worker, /comments:commentCounts/); assert.match(worker, /bookmarks:bookmarkCounts/); assert.match(worker, /quotes:quoteCounts/); assert.match(app, /commentCountState\[p\.url\]/); assert.match(app, /bookmarkCountState\[p\.url\]/); assert.match(app, /quoteCountState\[p\.url\]/); });
