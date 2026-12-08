@@ -10,7 +10,7 @@ assert.match(app, /setCustomFeeds\(v=>\[d\.feed,...v\]\)/, "Successful creation 
 assert.match(app, /pinnedFeedIds/, "The page must retain pinned timeline management");
 assert.match(app, /feed-builder-form/, "The page must provide a structured feed-builder workspace");
 assert.match(app, /feed-live-preview/, "The page must provide a live preview");
-assert.match(app, /feedPreview/, "The live preview must be backed by existing form state");
+assert.match(app, /feedName\.trim\(\)\|\|"Your next favourite feed"/, "The live preview must be backed by existing form state");
 assert.match(app, /feedTopics\.split\(","\)/, "Topic chips must preview the selected topics");
 assert.match(app, /feedVisibility==="public"/, "The preview must reflect the selected visibility");
 assert.match(css, /\.feed-hub-hero/, "The page must have a distinctive discovery hero");
