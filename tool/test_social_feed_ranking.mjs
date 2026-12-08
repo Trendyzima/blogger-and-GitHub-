@@ -158,6 +158,13 @@ const pulse = rankCommunityPulse([
 ], pulseNow, 4);
 assert.deepEqual(pulse.map(item => item.id), ["active", "small"], "community pulse favors fresh multi-voice discussions over stale or popularity-only posts");
 console.log("Live community pulse regressions passed.");
+const creatorPriority = rankSocialFeed([
+  { id: "fresh-other", title: "A fresh post", labels: [], published: ago(1), authorKey: "other-creator" },
+  { id: "chosen-creator", title: "A post from a creator I selected", labels: [], published: ago(36), authorKey: "chosen-creator" },
+], { now, prioritizedAuthors: ["chosen-creator"] });
+assert.equal(creatorPriority[0].id, "chosen-creator", "explicit creator prioritization influences For You");
+assert.ok(explainSocialFeedItem(creatorPriority[0], { now, prioritizedAuthors: ["chosen-creator"] }).some(reason => reason.includes("chose to prioritize")), "creator prioritization is explained");
+
 const activityAware = rankSocialFeed([
   { id: "fresh-relevant", title: "A fresh post", labels: ["Technology"], published: ago(1), authorKey: "fresh-author" },
   { id: "older-buzz", title: "A very active older conversation", labels: ["Culture"], published: ago(160), authorKey: "busy-author", recentReplies: 10000, uniqueParticipants: 10000, replies: 10000 },
