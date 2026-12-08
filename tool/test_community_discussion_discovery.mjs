@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const main=readFileSync("src/main.tsx","utf8");
+const css=readFileSync("src/style.css","utf8");
+for(const token of ["communityPostSearch","communityPostSort","visibleCommunityPosts","Search discussion text or member","Search community discussions","Sort community discussions","pinned posts stay on top","No discussions match your search","setCommunityPostSearch(\"\");setCommunityPostSort(\"newest\")"]) assert.ok(main.includes(token),token);
+assert.match(main,/Number\(!!b\.pinned_at\)-Number\(!!a\.pinned_at\)/);
+assert.match(main,/communityPostSort===\"oldest\"/);
+assert.match(css,/community-post-discovery/);
+assert.match(css,/@media\(max-width:560px\)/);
+console.log("Community discussion search, pinned-first sorting, chronology and community-switch reset checks passed.");
