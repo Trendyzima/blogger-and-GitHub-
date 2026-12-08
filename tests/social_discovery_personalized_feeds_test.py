@@ -179,7 +179,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("publicationsNear", home)
         self.assertIn("const publicationJobs: Array<Promise<Publication[]>> = [", home)
         self.assertIn("Promise.allSettled(publicationJobs)", home)
-        self.assertIn("setPublications(allPublications.slice(0, 15))", home)
+        self.assertIn("setPublications(allPublications)", home)
         self.assertIn("orderedPages.map(async page", home)
         self.assertIn("orderedCommunities.map(async community", home)
         self.assertIn("result.status === \"fulfilled\"", home)
