@@ -33,3 +33,8 @@ test("Blogger upload endpoint explains the official API limitation and does not 
  assert.ok(workflow.includes("Require both independent media probes to pass"));
  assert.ok(mediaDocs.includes("delayed media availability after draft cleanup"));
 });
+
+test("watch history is searchable, sortable, replay-aware, exportable and individually removable",()=>{
+ for(const token of ["videoHistoryQuery","videoHistorySort","Most replayed","Search video history","activeVideoHistory=videoHistoryAccount===(accountUser?.id||\"anonymous\")?videoHistory:[]","visibleVideoHistory","playCount:(previous?.playCount||0)+1","removeVideoHistoryItem","exportVideoHistory","testagram-video-history.json","Clear history","Remove \"+item.title+\" from history","Most recently watched","https?:\\/\\//i.test(x.url)"]) assert.ok(main.includes(token),token);
+ for(const token of ["video-history-filters","video-history-remove","video-history-tools"]) assert.ok(css.includes(token),token);
+});
