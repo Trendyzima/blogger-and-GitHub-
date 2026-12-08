@@ -182,7 +182,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("readVideoHistory", self.frontend)
         self.assertIn('testagram:video-history:"+encodeURIComponent(accountKey)', self.frontend)
         self.assertIn("videoHistoryAccount", self.frontend)
-        self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
+        self.assertIn('localStorage.setItem("testagram:video-history:"+encodeURIComponent(accountUser?.id||"anonymous")', self.frontend)
         self.assertIn('navigatePage("video-history")', self.frontend)
         self.assertIn('page==="video-history"', self.frontend)
         self.assertIn("video-history-row", self.frontend)
