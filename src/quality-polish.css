@@ -203,3 +203,12 @@ img, video, iframe { max-width: 100%; }
 .app-shell .post-link-preview:hover{border-color:var(--blue,#3867f5);background:var(--soft,#f5f7ff)}
 .app-shell .post-image-tile:focus-visible,.app-shell .post-link-preview:focus-visible{outline:3px solid var(--blue,#3867f5);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.app-shell .post-image-tile img{transition:none}}
+
+/* Small, explicit explanation of the signals behind personalized placement. */
+.feed-reason{margin-top:4px;min-width:0;color:#61718a;font-size:11px;line-height:1.45}
+.feed-reason summary{display:inline-flex;align-items:center;min-height:24px;cursor:pointer;color:#526b9a;font-weight:750;list-style:none}
+.feed-reason summary::-webkit-details-marker{display:none}
+.feed-reason summary:before{content:"ⓘ";margin-right:5px}
+.feed-reason[open]{padding:7px 9px;border:1px solid #e3eaf3;border-radius:10px;background:#f8faff}
+.feed-reason ul{margin:4px 0 0;padding-left:18px;display:grid;gap:3px}
+.feed-reason li{overflow-wrap:anywhere}
