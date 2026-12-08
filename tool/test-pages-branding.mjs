@@ -1,0 +1,23 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+
+assert.match(app, /Page category<select value=\{pageCategory\}/, "Page creation must expose a selectable category");
+assert.match(app, /Brand your Page/, "Page creation must expose optional branding controls");
+assert.match(app, /Square logo image URL/, "Page owners must be able to set a logo");
+assert.match(app, /Wide cover image URL/, "Page owners must be able to set a cover");
+assert.match(app, /avatarUrl:pageAvatarUrl\.trim\(\)\|\|undefined/, "The Page creation request must submit the logo URL");
+assert.match(app, /coverUrl:pageCoverUrl\.trim\(\)\|\|undefined/, "The Page creation request must submit the cover URL");
+assert.match(app, /pg\.avatar_url\?<img src=\{pg\.avatar_url\}/, "Discovery cards must render saved Page logos");
+assert.match(app, /selectedPage\.avatar_url\?<img src=\{selectedPage\.avatar_url\}/, "Page profiles must render saved Page logos");
+assert.match(app, /selectedPage\.cover_url\?\{backgroundImage:/, "Page profiles must render saved cover artwork");
+assert.match(worker, /const imageUrl=\(value\?:string\)=>/, "The Worker must validate Page branding URLs");
+assert.match(worker, /image\.protocol!==\"https:\"\|\|image\.username\|\|image\.password\|\|image\.href\.length>2048/, "Branding URLs must be HTTPS, credential-free and bounded");
+assert.match(worker, /avatar_url:avatarUrl,cover_url:coverUrl/, "The create response must return the persisted Page branding");
+assert.match(css, /\.pages-branding-fields/, "Page branding controls must have a designed surface");
+assert.match(css, /\.pages-profile-cover\{background-size:cover/, "Page cover art must fill the profile cover area");
+assert.match(css, /@media\(max-width:560px\)/, "Page branding controls must adapt to mobile");
+console.log("PASS: Page category, validated logo/cover persistence, branded cards/profiles and responsive controls");
