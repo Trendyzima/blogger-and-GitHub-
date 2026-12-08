@@ -56,6 +56,17 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .post-actions", STYLE)
         self.assertIn(".app-shell .post-actions .post-more-menu", STYLE)
 
+    def test_marketplace_and_creator_studio_have_rich_responsive_workspaces(self):
+        marketplace = (ROOT / "src" / "marketplace.css").read_text()
+        monetization = (ROOT / "src" / "monetization.css").read_text()
+        self.assertIn(".market-hero", marketplace)
+        self.assertIn(".market-grid{grid-template-columns:repeat(3", marketplace)
+        self.assertIn(".market-product:hover", marketplace)
+        self.assertIn(".monetization-hero", monetization)
+        self.assertIn(".monetization-analytics-grid", monetization)
+        self.assertIn(".monetization-payment-state", monetization)
+        self.assertIn("@media(max-width:760px)", monetization)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)
