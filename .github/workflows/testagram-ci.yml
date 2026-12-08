@@ -157,6 +157,7 @@ jobs:
               "creator_journals",
               "creator_journal_lines",
               "creator_memberships",
+              "creator_exclusive_content",
           ]
           existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = sorted(set(required) - existing)
