@@ -1,0 +1,41 @@
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+STYLE = (ROOT / "src" / "style.css").read_text()
+MAIN = (ROOT / "src" / "main.tsx").read_text()
+
+
+class SocialUiPolishTests(unittest.TestCase):
+    def test_post_actions_are_large_balanced_and_responsive(self):
+        self.assertIn(".app-shell .post-actions{", STYLE)
+        self.assertIn("grid-template-columns:repeat(4,minmax(0,1fr))", STYLE)
+        self.assertIn("min-height:48px", STYLE)
+        self.assertIn("@media(max-width:760px)", STYLE)
+        self.assertIn("grid-template-columns:repeat(2,minmax(0,1fr))", STYLE)
+
+    def test_post_actions_preserve_existing_social_features(self):
+        for label in ["Reply", "Like", "Repost", "Bookmark", "Quote", "Report", "Share", "Open post"]:
+            self.assertIn(label, MAIN)
+
+    def test_profile_edit_workflow_remains_connected_to_backend(self):
+        self.assertIn('fetch(API_BASE+"/api/profiles/link"', MAIN)
+        self.assertIn("profileUsername", MAIN)
+        self.assertIn("profileBio", MAIN)
+        self.assertIn("profileWebsite", MAIN)
+        self.assertIn("profileLocation", MAIN)
+        self.assertIn("profileCoverUrl", MAIN)
+
+    def test_profile_layout_and_edit_controls_are_touch_friendly(self):
+        self.assertIn(".app-shell .profile-page-head{", STYLE)
+        self.assertIn(".app-shell .profile-edit-form", STYLE)
+        self.assertIn("min-height:48px", STYLE)
+
+    def test_global_layout_guards_prevent_common_horizontal_overflow(self):
+        self.assertIn("overflow-x:clip", STYLE)
+        self.assertIn("max-width:100%", STYLE)
+        self.assertIn("overflow-wrap:anywhere", STYLE)
+
+
+if __name__ == "__main__":
+    unittest.main()

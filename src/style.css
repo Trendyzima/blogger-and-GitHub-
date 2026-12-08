@@ -1471,3 +1471,115 @@ button,a{touch-action:manipulation}
 .member-backer-label,.blogger-internal-note,.compose-media-library-note{display:block;color:var(--muted);font-size:13px;line-height:1.6}
 
 .inline-blogger-post-link{border:0;background:transparent;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+
+
+/* Testagram interaction and layout refinement — accessible social controls */
+.app-shell,.app-shell *{box-sizing:border-box}
+html,body,#root{max-width:100%;overflow-x:clip}
+.app-shell{width:100%;min-width:0;overflow-x:clip}
+.app-shell :where(main,section,article,aside,nav,header,footer,form,div){min-width:0}
+.app-shell :where(img,video,iframe,svg,canvas){max-width:100%}
+.app-shell :where(p,h1,h2,h3,h4,small,strong,a,button,label,span){overflow-wrap:anywhere}
+.app-shell :where(input,textarea,select){max-width:100%;min-width:0}
+.page-grid,.feed-column,.right-rail,.left-rail,.post-card,.post-content,.post-header,.post-body{min-width:0;max-width:100%}
+
+/* Two balanced rows of large, high-contrast, easy-to-tap social actions. */
+.app-shell .post-actions{
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ align-items:stretch;
+ gap:9px;
+ width:100%;
+ margin-top:16px;
+ padding:14px 0 2px;
+ border-top:1px solid var(--line,#e8edf4);
+}
+.app-shell .post-actions :where(button,a){
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:8px;
+ min-width:0;
+ min-height:48px;
+ padding:10px 8px;
+ border:1px solid transparent;
+ border-radius:12px;
+ background:transparent;
+ color:var(--muted,#64748b);
+ font:700 14px/1.25 ui-sans-serif,system-ui,sans-serif;
+ text-decoration:none;
+ white-space:normal;
+ cursor:pointer;
+ transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease;
+}
+.app-shell .post-actions :where(button,a)::first-letter{font-size:19px}
+.app-shell .post-actions :where(button,a):hover{
+ background:var(--soft,#f3f6fc);
+ color:var(--accent,#315ee7);
+ border-color:var(--line,#e8edf4);
+}
+.app-shell .post-actions :where(button,a):active{transform:scale(.98)}
+.app-shell .post-actions :where(button,a):focus-visible{outline:3px solid var(--accent,#315ee7);outline-offset:2px}
+.app-shell .post-actions :where(button,a) span{margin:0;font-size:14px;line-height:1.25}
+.app-shell .post-actions .action-on{color:var(--accent,#315ee7);background:color-mix(in srgb,var(--accent,#315ee7) 8%,transparent)}
+.app-shell .post-actions .like-action.action-on{color:#d83e65}
+.app-shell .post-actions .action-on span{font-weight:800}
+
+/* Stronger post hierarchy without squeezing media or text. */
+.app-shell :where(.post-card,.feed-post,.social-post,.post-item){min-width:0;max-width:100%}
+.app-shell :where(.post-copy,.post-body,.post-text,.post-content){overflow-wrap:anywhere;word-break:normal}
+.app-shell :where(.post-media,.media-grid,.post-video,.media-gallery){width:100%;max-width:100%;min-width:0;overflow:hidden}
+.app-shell :where(.post-media img,.media-grid img,.media-gallery img,.post-video video){display:block;max-width:100%;height:auto;object-fit:cover}
+.app-shell :where(.post-tags,.post-header,.post-byline,.post-meta){min-width:0;flex-wrap:wrap}
+.app-shell .post-actions+.integrity-note{margin-top:10px}
+
+/* Professional author profile presentation and responsive identity controls. */
+.app-shell .profile-page{width:100%;max-width:100%;min-width:0;overflow:hidden;border-radius:20px}
+.app-shell .profile-cover{height:clamp(120px,20vw,220px);background-size:cover;background-position:center}
+.app-shell .profile-page-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:0 22px 20px}
+.app-shell .profile-page-avatar{width:104px;height:104px;margin-top:-48px;border-width:5px}
+.app-shell .profile-page-identity{padding-top:12px;min-width:0}
+.app-shell .profile-page-identity h3{font-size:clamp(20px,2.2vw,26px);line-height:1.2;letter-spacing:-.025em}
+.app-shell .profile-page-identity>span{font-size:13px}
+.app-shell .profile-page-identity p{font-size:14px;line-height:1.6}
+.app-shell .profile-head-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0}
+.app-shell .profile-source-link{font-size:12px;max-width:100%;text-align:center}
+.app-shell .profile-stat-row{grid-template-columns:repeat(4,minmax(0,1fr))}
+.app-shell .profile-stat-row>div{padding:16px 8px}
+.app-shell .profile-stat-row b{font-size:20px}
+.app-shell .profile-stat-row span{font-size:13px}
+.app-shell .profile-content-tabs{gap:8px;padding:12px 16px}
+.app-shell .profile-content-tabs button{min-height:42px;padding:10px 16px;font-size:14px}
+.app-shell .profile-content-tabs .profile-back{margin-left:auto}
+.app-shell .profile-edit-form{display:grid;gap:16px;width:100%;max-width:100%}
+.app-shell .profile-edit-form>label{display:grid;gap:7px;font-size:14px;font-weight:700}
+.app-shell .profile-edit-form :where(input,textarea,select){width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line,#dce3ee);border-radius:12px;background:var(--card,#fff);color:var(--ink,#1e293b);font:500 16px/1.4 inherit}
+.app-shell .profile-edit-form textarea{min-height:112px;resize:vertical}
+.app-shell .profile-edit-form>button{min-height:48px;padding:11px 18px;border-radius:12px;font-size:15px;font-weight:800}
+.app-shell .profile-cover-picker{display:grid;gap:12px;min-width:0}
+.app-shell .profile-cover-preview{width:100%;min-height:110px;border-radius:14px;background-size:cover;background-position:center;overflow:hidden}
+.app-shell .profile-cover-picker small{font-size:13px;line-height:1.55}
+.app-shell .profile-page :where(button,a){max-width:100%}
+
+/* Avoid intrinsic-width children forcing horizontal scroll at any breakpoint. */
+.app-shell :where(.community-card,.community-post,.question-detail,.answer-card,.message-thread,.dm-bubble,.composer-card,.profile-edit-form,.profile-stat-row)>*{min-width:0;max-width:100%}
+.app-shell pre,.app-shell code{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.app-shell table{display:block;max-width:100%;overflow-x:auto}
+@media(max-width:760px){
+ .app-shell .post-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:12px}
+ .app-shell .post-actions :where(button,a){min-height:50px;padding:11px 8px;font-size:14px}
+ .app-shell .profile-page-head{grid-template-columns:auto minmax(0,1fr);gap:10px;padding:0 14px 16px}
+ .app-shell .profile-page-avatar{width:82px;height:82px;margin-top:-38px}
+ .app-shell .profile-head-actions{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ .app-shell .profile-source-link{margin-left:auto}
+}
+@media(max-width:420px){
+ .app-shell .post-actions{gap:6px}
+ .app-shell .post-actions :where(button,a){justify-content:flex-start;min-height:48px;padding:10px 9px;font-size:13px;gap:7px}
+ .app-shell .post-actions :where(button,a) span{font-size:13px}
+ .app-shell .profile-stat-row b{font-size:18px}
+ .app-shell .profile-stat-row span{font-size:12px}
+ .app-shell .profile-content-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-shell .profile-content-tabs .profile-back{margin:0}
+}
+@media(prefers-reduced-motion:reduce){.app-shell .post-actions :where(button,a){transition:none}}
