@@ -35,5 +35,12 @@ assert.equal(rankTrendingVelocity(posts, { now, minimumAuthors: 5 }).find((item)
   ], { now, minimumPosts: 2, minimumAuthors: 2 });
   assert.equal(duplicate.find((item) => item.topic === "creator economy")?.currentPosts, 2, "duplicate IDs count once");
 }
+{
+  const crossSourceDuplicate = rankTrendingVelocity([
+    { id: "local-1", source: "local", url: "https://example.test/posts/1#top", title: "Creator economy", labels: ["Creator economy"], published: new Date(now - 1_000).toISOString(), authorKey: "one" },
+    { id: "remote-1", source: "federation", url: "https://example.test/posts/1", title: "Creator economy", labels: ["Creator economy"], published: new Date(now - 1_000).toISOString(), authorKey: "one" },
+    { id: "remote-2", source: "federation", url: "https://remote.example/posts/2", title: "Creator economy", labels: ["Creator economy"], published: new Date(now - 2_000).toISOString(), authorKey: "two" },
+  ], { now, minimumPosts: 2, minimumAuthors: 2 });
+  assert.equal(crossSourceDuplicate.find((item) => item.topic === "creator economy")?.currentPosts, 2, "canonical URL identity suppresses cross-source duplicates");
+}
 console.log("trending velocity tests passed");
-
