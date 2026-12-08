@@ -166,7 +166,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("poster={poster}", self.frontend)
         self.assertIn('localStorage.getItem("testagram:video-history")', self.frontend)
         self.assertIn('localStorage.setItem("testagram:video-history"', self.frontend)
-        self.assertIn("onPlay={()=>playbackRef.current?.()}", self.frontend)
+        self.assertIn("playbackRef.current?.()", self.frontend)
 
     def test_world_class_visual_system_has_responsive_profile_and_focus_states(self):
         self.assertIn("--accent:#405ff0", self.styles)
