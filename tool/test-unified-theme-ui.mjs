@@ -22,3 +22,9 @@ assert.match(theme, /@media\(max-width:760px\)/, "The shared theme must include 
 assert.match(theme, /prefers-reduced-motion:reduce/, "The shared theme must respect reduced-motion preferences");
 
 console.log("Unified theme and search UI contract passed.");
+
+assert.match(theme, /\.app-shell\[data-theme=dark\].*\.main-feed/s, "Dark mode must cover the feed canvas");
+assert.match(theme, /\.app-shell\[data-theme=dark\].*\.profile-gallery-panel/s, "Dark mode must cover creator portfolio galleries");
+assert.match(theme, /\.app-shell\[data-theme=dark\].*\.community-thread-panel/s, "Dark mode must cover community discussion panels");
+assert.match(theme, /\.app-shell\[data-theme=dark\].*\.testagram-poll/s, "Dark mode must cover poll and question surfaces");
+assert.match(theme, /\.app-shell\[data-theme=dark\].*\.post-detail-actions button/s, "Dark mode must cover post action controls");

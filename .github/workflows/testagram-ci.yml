@@ -77,6 +77,8 @@ jobs:
         run: npm run test:custom-feeds-ui
       - name: Test Pages branding, profile identity and image URL validation
         run: npm run test:pages-branding
+      - name: Test unified theme and cross-feature dark surfaces
+        run: npm run test:theme-ui
       - name: Test profile editing, trends, hashtags, mentions and suggested people
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
