@@ -31,3 +31,27 @@ const followed = posts.find((post) => post.id === "followed-author");
 assert.ok(explainSocialFeedItem(followed, { now, followedAuthors: ["https://example.net/followed"] }).some((reason) => reason.includes("follow this creator")), "For You explanations disclose followed-author relevance");
 const topicReason = explainSocialFeedItem(posts.find((post) => post.id === "followed-topic"), { now, followedTopics: ["technology"] });
 assert.ok(topicReason.some((reason) => reason.includes("#Technology")), "For You explanations disclose followed-topic relevance");
+
+const repeatedCreators = Array.from({ length: 6 }, (_, index) => ({
+  id: `creator-${index}`, title: `Creator post ${index}`, labels: ["Technology"],
+  published: ago(index), authorKey: "https://example.net/prolific",
+}));
+const diverse = rankSocialFeed([
+  ...repeatedCreators,
+  { id: "other-creator", title: "A different creator", labels: ["Technology"], published: ago(8), authorKey: "https://example.net/other" },
+  { id: "other-topic", title: "A different topic", labels: ["Culture"], published: ago(9), authorKey: "https://example.net/third" },
+], { now, maxPerAuthor: 2, maxPerTopic: 4 });
+assert.equal(diverse.slice(0, 2).filter((post) => post.authorKey === "https://example.net/prolific").length, 2, "creator diversity caps repeated authors in the visible lead positions");
+assert.ok(diverse.findIndex((post) => post.id === "other-topic") < 5, "topic diversity gives other conversations a chance");
+const preferenceFiltered = rankSocialFeed([
+  { id: "hidden-post", title: "Not interested", labels: ["Music"], published: ago(1), authorKey: "https://example.net/a" },
+  { id: "muted-topic", title: "Muted topic", labels: ["Politics"], published: ago(2), authorKey: "https://example.net/b" },
+  { id: "watched-author", title: "A creator I watch", labels: ["Culture"], published: ago(20), authorKey: "https://example.net/c" },
+], { now, notInterestedIds: ["hidden-post"], mutedTopics: ["politics"], watchedAuthors: ["https://example.net/c"] });
+assert.deepEqual(preferenceFiltered.map((post) => post.id), ["watched-author"], "negative feedback and muted topics are excluded while watch history is eligible");
+const watchedBoost = rankSocialFeed([
+  { id: "fresh", title: "Fresh", labels: [], published: ago(1), authorKey: "https://example.net/fresh" },
+  { id: "watched", title: "Watched creator", labels: [], published: ago(10), authorKey: "https://example.net/watched" },
+], { now, watchedAuthors: ["https://example.net/watched"] });
+assert.equal(watchedBoost[0].id, "watched", "watch history contributes a bounded personalization signal");
+console.log("Negative feedback, watch-history affinity and creator/topic diversity regressions passed.");
