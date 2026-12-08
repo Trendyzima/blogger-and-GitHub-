@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const component = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../src/explore-studio.css", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+
+for (const token of [
+  'data-testid="explore-studio"',
+  'id: "for-you"',
+  'id: "fresh"',
+  'id: "visual"',
+  'id: "conversations"',
+  'aria-label="Search discovery posts"',
+  "setActiveTopic",
+  "communities.slice(0, 6)",
+  "questions.slice(0, 6)",
+  "pages.slice(0, 6)",
+  "Reset discovery",
+]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
+
+assert.ok(app.includes('import { ExploreStudio } from "./explore-studio"'));
+assert.ok(app.includes("<ExploreStudio posts={posts}"));
+assert.ok(styles.includes("@media(max-width:760px)"), "Explore Studio must have a mobile layout");
+assert.ok(styles.includes("grid-template-columns:repeat(4"), "Explore Studio should use a responsive visual grid");
+
+console.log("Explore Studio contract passed: search, topic filters, For You/Fresh/Visual/Communities views, directories and responsive layout.");
