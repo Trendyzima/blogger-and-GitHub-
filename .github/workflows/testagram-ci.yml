@@ -115,6 +115,10 @@ jobs:
         run: npm run test:question-answer-discovery
       - name: Test community discussion search and pinned-first sorting
         run: npm run test:community-discussion-discovery
+      - name: Test Marketplace saved products, collections, Q&A and verified reviews
+        run: npm run test:marketplace-social-commerce
+      - name: Test community event creation, visibility, capacity and RSVPs
+        run: npm run test:community-events
       - name: Test notification center search and activity filters
         run: npm run test:notification-center-discovery
       - name: Test lazy direct-message inbox and conversation thread
@@ -181,6 +185,8 @@ jobs:
               "quote_posts",
               "blogger_public_posts",
               "community_submissions",
+              "community_events",
+              "community_event_rsvps",
               "community_role_permissions",
               "creator_offers",
               "creator_offer_prices",

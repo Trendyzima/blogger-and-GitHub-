@@ -940,6 +940,79 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/pages/posts"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string;body?:string};const body=(b.body||"").trim();if(!b.pageId||!body||body.length>5000)return json({error:"Page and post (1–5,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This Page post is not allowed on Testagram’s general-audience platform"},400);const member=await e.DB.prepare("SELECT role FROM page_members WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first<{role:string}>();if(!member||!["owner","admin","editor"].includes(member.role))return json({error:"Only Page owners and editors can publish"},403);const id=rnd(16);await e.DB.prepare("INSERT INTO page_posts(id,page_id,user_id,body) VALUES(?,?,?,?)").bind(id,b.pageId,me.id,body).run();const followers=await e.DB.prepare("SELECT user_id FROM page_follows WHERE page_id=? AND user_id<>? LIMIT 500").bind(b.pageId,me.id).all<any>();for(const f of followers.results||[])await notifyUser(e,f.user_id,me.id,"page_post",id);await notifyMentions(e,me.id,body,id);return json({post:{id,body,created_at:new Date().toISOString(),user_id:me.id,display_name:me.display_name,avatar_url:me.avatar_url},created:true},201)}
  if(p==="/api/pages/follow"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {pageId?:string};if(!b.pageId)return json({error:"pageId required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).first();await e.DB.prepare("INSERT OR IGNORE INTO page_follows(page_id,user_id) VALUES(?,?)").bind(b.pageId,me.id).run();if(!existed){const page=await e.DB.prepare("SELECT owner_id FROM social_pages WHERE id=?").bind(b.pageId).first<any>();if(page)await notifyUser(e,page.owner_id,me.id,"page_follow",b.pageId)}}else await e.DB.prepare("DELETE FROM page_follows WHERE page_id=? AND user_id=?").bind(b.pageId,me.id).run();return json({following:r.method==="POST"})}
 
+ if(p==="/api/communities/events"&&r.method==="GET"){
+  const id=(u.searchParams.get("communityId")||"").trim();if(!id)return json({error:"communityId required"},400);
+  const me=await current(r,e),community=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
+  if(!community)return json({error:"Community not found"},404);
+  const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first():null;
+  if(community.privacy==="private"&&!member)return json({error:"Membership required"},403);
+  const rows=await e.DB.prepare("SELECT ev.id,ev.title,ev.description,ev.starts_at,ev.ends_at,ev.location,ev.meeting_url,ev.capacity,ev.status,ev.created_at,creator.display_name AS creator_name,(SELECT COUNT(*) FROM community_event_rsvps rr WHERE rr.event_id=ev.id AND rr.status='going') AS going_count,(SELECT COUNT(*) FROM community_event_rsvps rr WHERE rr.event_id=ev.id AND rr.status='interested') AS interested_count,CASE WHEN ?<>'' THEN COALESCE((SELECT rr.status FROM community_event_rsvps rr WHERE rr.event_id=ev.id AND rr.user_id=?),'') ELSE '' END AS my_rsvp,CASE WHEN ev.creator_id=? THEN 1 ELSE 0 END AS is_creator FROM community_events ev JOIN users creator ON creator.id=ev.creator_id WHERE ev.community_id=? AND ev.status='active' ORDER BY CASE WHEN datetime(ev.starts_at)>=datetime('now') THEN 0 ELSE 1 END,datetime(ev.starts_at) ASC LIMIT 60").bind(me?.id||"",me?.id||"",me?.id||"",id).all();
+  return json({events:rows.results||[],isMember:!!member});
+ }
+ if(p==="/api/communities/events"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:community-event",8,60,me.id))return json({error:"Too many event creations. Please wait before trying again."},429);
+  const b=await r.json() as {communityId?:string;title?:string;description?:string;startsAt?:string;endsAt?:string|null;location?:string;meetingUrl?:string;capacity?:number|null};
+  const communityId=String(b.communityId||"").trim(),title=String(b.title||"").trim(),description=String(b.description||"").trim(),location=String(b.location||"").trim();
+  const startMs=Date.parse(String(b.startsAt||"")),endMs=b.endsAt?Date.parse(String(b.endsAt)):NaN;
+  const capacity=b.capacity==null?null:Number(b.capacity);
+  if(!communityId||title.length<5||title.length>100||description.length>2000||location.length>200||!Number.isFinite(startMs)||startMs<=Date.now()||(b.endsAt&&(!Number.isFinite(endMs)||endMs<=startMs))||(capacity!==null&&(!Number.isInteger(capacity)||capacity<2||capacity>100000)))return json({error:"Provide a 5–100 character title, a future start time, a valid optional end time, and a capacity of at least 2."},400);
+  const meetingUrl=String(b.meetingUrl||"").trim();
+  if(meetingUrl){try{const parsed=new URL(meetingUrl);if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.href.length>500)return json({error:"Meeting links must be valid HTTPS URLs without embedded credentials."},400)}catch{return json({error:"Meeting links must be valid HTTPS URLs."},400)}}
+  if(!generalAudienceTextAllowed(title+" "+description))return json({error:"This event is not allowed on Testagram’s general-audience platform"},400);
+  const community=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(communityId).first<any>();
+  if(!community)return json({error:"Community not found"},404);
+  const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(communityId,me.id).first<any>();
+  if(!member)return json({error:"Join this community before hosting an event"},403);
+  const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(communityId,me.id).first();
+  if(banned)return json({error:"You are banned from this community"},403);
+  const id=rnd(16),startsAt=new Date(startMs).toISOString(),endsAt=Number.isFinite(endMs)?new Date(endMs).toISOString():null;
+  await e.DB.prepare("INSERT INTO community_events(id,community_id,creator_id,title,description,starts_at,ends_at,location,meeting_url,capacity) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,communityId,me.id,title,description,startsAt,endsAt,location,meetingUrl||null,capacity).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'event_created',?)").bind(rnd(16),communityId,me.id,JSON.stringify({eventId:id,title})).run();
+  return json({event:{id,title,description,starts_at:startsAt,ends_at:endsAt,location,meeting_url:meetingUrl||null,capacity,status:"active",creator_name:me.display_name,going_count:0,interested_count:0,my_rsvp:""},created:true},201);
+ }
+ if(p==="/api/communities/events/attendees"&&r.method==="GET"){
+  const eventId=(u.searchParams.get("eventId")||"").trim();if(!eventId)return json({error:"eventId required"},400);
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const event=await e.DB.prepare("SELECT ev.community_id,c.privacy FROM community_events ev JOIN communities c ON c.id=ev.community_id WHERE ev.id=? AND ev.status='active'").bind(eventId).first<any>();
+  if(!event)return json({error:"Event not found"},404);
+  const member=await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(event.community_id,me.id).first();
+  if(!member)return json({error:"Join this community to view event attendees"},403);
+  const rows=await e.DB.prepare("SELECT u.id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,r.status,r.created_at FROM community_event_rsvps r JOIN users u ON u.id=r.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE r.event_id=? ORDER BY CASE r.status WHEN 'going' THEN 0 ELSE 1 END,r.created_at ASC LIMIT 50").bind(eventId).all();
+  return json({attendees:rows.results||[]});
+ }
+ if(p==="/api/communities/events/rsvp"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:community-event-rsvp",30,60,me.id))return json({error:"Too many RSVP changes. Please wait before trying again."},429);
+  const b=await r.json() as {eventId?:string;status?:string},eventId=String(b.eventId||"").trim(),status=String(b.status||"");
+  if(!eventId||!["going","interested","cancel"].includes(status))return json({error:"eventId and a valid RSVP status are required"},400);
+  const event=await e.DB.prepare("SELECT ev.id,ev.community_id,ev.capacity,ev.status,ev.starts_at,c.privacy FROM community_events ev JOIN communities c ON c.id=ev.community_id WHERE ev.id=?").bind(eventId).first<any>();
+  if(!event||event.status!=="active")return json({error:"This event is no longer available"},404);
+  if(Date.parse(event.starts_at)<=Date.now())return json({error:"RSVPs are closed because this event has already started"},409);
+  const member=await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(event.community_id,me.id).first();
+  if(!member)return json({error:"Join this community before responding to an event"},403);
+  const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(event.community_id,me.id).first();
+  if(banned)return json({error:"You are banned from this community"},403);
+  if(status==="cancel"){
+   await e.DB.prepare("DELETE FROM community_event_rsvps WHERE event_id=? AND user_id=?").bind(eventId,me.id).run();
+   return json({saved:true,status:""});
+  }
+  const result=await e.DB.prepare("INSERT INTO community_event_rsvps(event_id,user_id,status) SELECT ?,?,? WHERE ?='interested' OR (SELECT capacity FROM community_events WHERE id=?) IS NULL OR (SELECT COUNT(*) FROM community_event_rsvps WHERE event_id=? AND status='going' AND user_id<>?)<(SELECT capacity FROM community_events WHERE id=?) ON CONFLICT(event_id,user_id) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP").bind(eventId,me.id,status,status,eventId,eventId,me.id,eventId).run();
+  if(Number(result.meta?.changes||0)!==1)return json({error:"This event has reached its RSVP capacity. You can still mark yourself interested."},409);
+  return json({saved:true,status});
+ }
+ if(p==="/api/communities/events/manage"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {eventId?:string;action?:string},eventId=String(b.eventId||"").trim();
+  if(!eventId||b.action!=="cancel")return json({error:"eventId and cancel action are required"},400);
+  const event=await e.DB.prepare("SELECT id,community_id,creator_id,status FROM community_events WHERE id=?").bind(eventId).first<any>();
+  if(!event||event.status!=="active")return json({error:"Event not found or already cancelled"},404);
+  const allowed=event.creator_id===me.id||await hasCommunityPermission(e,event.community_id,me.id,"moderate_content");
+  if(!allowed)return json({error:"Only the event host or an authorized moderator can cancel this event"},403);
+  await e.DB.prepare("UPDATE community_events SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='active'").bind(eventId).run();
+  await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,details_json) VALUES(?,?,?,'event_cancelled',?)").bind(rnd(16),event.community_id,me.id,JSON.stringify({eventId})).run();
+  return json({cancelled:true});
+ }
  if(p==="/api/communities/members"&&r.method==="GET"){
   const me=await current(r,e),id=u.searchParams.get("communityId")||"";if(!id)return json({error:"communityId required"},400);
   const c=await e.DB.prepare("SELECT id,owner_id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();if(!c)return json({error:"Community not found"},404);
