@@ -59,3 +59,22 @@ test("Blogger multi-image galleries and external link previews render from parse
   assert.match(styles, /\.post-link-preview/);
   assert.match(styles, /prefers-reduced-motion:reduce/);
 });
+
+test("social conversations support arbitrarily nested reply parents and stable keyset pagination", () => {
+  assert.match(schema, /parent_reply_id TEXT REFERENCES social_comment_replies\(id\) ON DELETE CASCADE/);
+  assert.match(schema, /idx_social_comment_replies_parent_reply/);
+  assert.match(worker, /parentReplyId\?:string/);
+  assert.match(worker, /parent_reply_id/);
+  assert.match(worker, /beforeCreatedAt/);
+  assert.match(worker, /nextCursor/);
+  assert.match(worker, /WITH RECURSIVE reply_tree/);
+});
+test("conversation UI recursively renders reply branches with accessible expand controls and timestamps", () => {
+  assert.match(app, /function ConversationReplyBranch/);
+  assert.match(app, /<ConversationReplyBranch rootCommentId=\{rootCommentId\} parentReplyId=\{item.id\}/);
+  assert.match(app, /aria-expanded=\{expanded\}/);
+  assert.match(app, /dateTime=\{item.created_at\}/);
+  assert.match(app, /Load older replies/);
+  assert.match(css, /\.conversation-thread-children/);
+  assert.match(css, /min-height:58px/);
+});
