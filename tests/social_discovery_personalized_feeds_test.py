@@ -170,6 +170,24 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('onClick={()=>selectCustomFeed(id)}', self.app)
         self.assertIn('fetch(API_BASE+"/api/feed-preferences"', self.app)
 
+    def test_home_discovery_studio_merges_sources_and_prioritizes_member_interests(self):
+        home = (ROOT / "src" / "home-discovery.tsx").read_text(encoding="utf-8")
+        self.assertEqual(home.count('get<{ pages?: Page[] }>(apiBase, "/api/pages")'), 1)
+        self.assertEqual(home.count('get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery")'), 1)
+        self.assertIn("const publicationJobs: Array<Promise<Publication[]>> = [", home)
+        self.assertIn("setPublications(allPublications)", home)
+        self.assertIn("Number(Boolean(b.is_following))", home)
+        self.assertIn('normalized.includes(" " + topic + " ")', home)
+        self.assertIn('followedTopics={topics.filter(topic=>topic.following).map(topic=>topic.name)}', self.app)
+        self.assertIn('accountKey={accountUser?.id||"anonymous"}', self.app)
+        self.assertIn("[apiBase, signedIn, accountKey]", home)
+        self.assertIn("loadedAccountKey !== accountKey", home)
+        page_route = self.worker[self.worker.index('if(p==="/api/pages"&&r.method==="GET")'):self.worker.index('if(p==="/api/pages"&&r.method==="POST")')]
+        self.assertIn("AS is_following", page_route)
+        self.assertIn("page_follows f WHERE f.page_id=p.id AND f.user_id=?", page_route)
+        self.assertIn(".bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null)", page_route)
+        self.assertIn("pagesData.pages.some(page => Number(page.is_following) !== 0)", self.deploy)
+
     def test_gemini_semantic_topics_feed_trending_velocity_uses_source_scoped_cache_keys(self):
         self.assertIn('geminiFeedTopics[feedAiKey("blogger",post.id)]', self.app)
         self.assertIn('geminiFeedTopics[feedAiKey("federation",post.url)]', self.app)

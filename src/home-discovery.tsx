@@ -1,13 +1,13 @@
 import React from "react";
 import "./home-discovery.css";
 
-type Props = { apiBase: string; signedIn: boolean; onNavigate: (page: string, id?: string) => void };
+type Props = { apiBase: string; signedIn: boolean; accountKey: string; followedTopics?: string[]; onNavigate: (page: string, id?: string) => void };
 type Person = { id: string; display_name: string; avatar_url?: string | null; username?: string | null; bio?: string | null; mutual_following?: number; shared_communities?: number; followers?: number; verified_at?: string };
-type Page = { id: string; name: string; slug: string; description?: string; category?: string; followers?: number; owner_name?: string };
+type Page = { id: string; name: string; slug: string; description?: string; category?: string; followers?: number; owner_name?: string; is_following?: number | boolean };
 type Community = { id: string; name: string; slug: string; description?: string; topic?: string; members?: number; posts?: number };
 type Question = { id: string; title: string; body?: string; topics?: string; display_name?: string; answers?: number; upvotes?: number; trend_score?: number };
 type Offer = { id: string; creator_id: string; title: string; description?: string; display_name?: string; username?: string; price_kes?: number; currency?: string };
-type Publication = { id: string; body: string; created_at: string; display_name?: string; user_id?: string; page_id?: string; community_id?: string; source_name: string };
+type Publication = { id: string; body: string; created_at: string; display_name?: string; user_id?: string; page_id?: string; community_id?: string; source_name: string; source_topic?: string; source_followed?: number };
 
 async function get<T>(base: string, path: string): Promise<T> {
   const response = await fetch(base + path, { credentials: "include", cache: "no-store" });
@@ -15,7 +15,7 @@ async function get<T>(base: string, path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function HomeDiscovery({ apiBase, signedIn, onNavigate }: Props) {
+export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
   const [people, setPeople] = React.useState<Person[]>([]);
   const [pages, setPages] = React.useState<Page[]>([]);
   const [communities, setCommunities] = React.useState<Community[]>([]);
@@ -23,32 +23,85 @@ export function HomeDiscovery({ apiBase, signedIn, onNavigate }: Props) {
   const [offers, setOffers] = React.useState<Offer[]>([]);
   const [publications, setPublications] = React.useState<Publication[]>([]);
   const [loaded, setLoaded] = React.useState(false);
+  const [loadedAccountKey, setLoadedAccountKey] = React.useState("");
 
   React.useEffect(() => {
     let active = true;
-    const jobs = [
-      get<{ suggestions?: Person[] }>(apiBase, "/api/members/suggested").then(d => { if (active) setPeople(d.suggestions || []); }),
-      get<{ pages?: Page[] }>(apiBase, "/api/pages").then(d => { if (active) setPages(d.pages || []); }),
-      get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery").then(d => { if (active) { setCommunities(d.recommendedCommunities || []); setQuestions(d.trendingQuestions || []); } }),
-      get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12").then(d => { if (active && d.questions?.length) setQuestions(current => [...current, ...d.questions!]); }).catch(() => undefined),
-      get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers").then(d => { if (active) setOffers(d.offers || []); }).catch(() => undefined),
-      get<{ pages?: Page[] }>(apiBase, "/api/pages").then(async d => { const batches = await Promise.allSettled((d.pages || []).slice(0, 6).map(async page => { const posts = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id)); return (posts.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id })); })); if (active) setPublications(current => [...current.filter(item => item.page_id), ...batches.flatMap(result => result.status === "fulfilled" ? result.value : [])].slice(0, 16)); }).catch(() => undefined),
-      get<{ recommendedCommunities?: Community[] }>(apiBase, "/api/communities/discovery").then(async d => { const batches = await Promise.allSettled((d.recommendedCommunities || []).slice(0, 4).map(async community => { const posts = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id)); return (posts.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id })); })); if (active) setPublications(current => [...current.filter(item => item.community_id), ...batches.flatMap(result => result.status === "fulfilled" ? result.value : [])].slice(0, 24)); }).catch(() => undefined),
-    ];
-    void Promise.allSettled(jobs).finally(() => { if (active) setLoaded(true); });
+    setLoaded(false);
+    const loadDiscovery = async () => {
+      const [peopleResult, pagesResult, communitiesResult, questionsResult, offersResult] = await Promise.allSettled([
+        get<{ suggestions?: Person[] }>(apiBase, "/api/members/suggested"),
+        get<{ pages?: Page[] }>(apiBase, "/api/pages"),
+        get<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>(apiBase, "/api/communities/discovery"),
+        get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12"),
+        get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers"),
+      ]);
+      const peopleData = peopleResult.status === "fulfilled" ? peopleResult.value : { suggestions: [] as Person[] };
+      const pagesData = pagesResult.status === "fulfilled" ? pagesResult.value : { pages: [] as Page[] };
+      const communitiesData = communitiesResult.status === "fulfilled" ? communitiesResult.value : { recommendedCommunities: [] as Community[], trendingQuestions: [] as Question[] };
+      const questionsData = questionsResult.status === "fulfilled" ? questionsResult.value : { questions: [] as Question[] };
+      const offersData = offersResult.status === "fulfilled" ? offersResult.value : { offers: [] as Offer[] };
+      const pageList = pagesData.pages || [];
+      const communityList = communitiesData.recommendedCommunities || [];
+      if (active) {
+        setPeople(peopleData.suggestions || []);
+        setPages(pageList);
+        setCommunities(communityList);
+        const mergedQuestions = [...(communitiesData.trendingQuestions || []), ...(questionsData.questions || [])];
+        setQuestions(Array.from(new Map(mergedQuestions.map(question => [question.id, question])).values()));
+        setOffers(offersData.offers || []);
+      }
+      const orderedPages = [...pageList].sort((a, b) => Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) || Number(b.followers || 0) - Number(a.followers || 0)).slice(0, 6);
+      const orderedCommunities = [...communityList].slice(0, 4);
+      const publicationJobs: Array<Promise<Publication[]>> = [
+        ...orderedPages.map(async page => {
+          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/pages/posts?pageId=" + encodeURIComponent(page.id));
+          return (response.posts || []).slice(0, 3).map(post => ({ ...post, source_name: page.name, page_id: page.id, source_topic: page.category || "", source_followed: Number(Boolean(page.is_following)) } as Publication));
+        }),
+        ...orderedCommunities.map(async community => {
+          const response = await get<{ posts?: Array<Omit<Publication, "source_name">> }>(apiBase, "/api/communities/posts?communityId=" + encodeURIComponent(community.id));
+          return (response.posts || []).slice(0, 2).map(post => ({ ...post, source_name: community.name, community_id: community.id, source_topic: community.topic || "", source_followed: 0 } as Publication));
+        }),
+      ];
+      const publicationResults = await Promise.allSettled(publicationJobs);
+      const allPublications: Publication[] = publicationResults.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 30);
+      if (active) setPublications(allPublications);
+    };
+    void loadDiscovery().catch(() => undefined).finally(() => { if (active) { setLoadedAccountKey(accountKey); setLoaded(true); } });
     return () => { active = false; };
-  }, [apiBase, signedIn]);
+  }, [apiBase, signedIn, accountKey]);
 
-  const uniqueQuestions = Array.from(new Map(questions.map(q => [q.id, q])).values()).sort((a, b) => Number(b.trend_score || 0) - Number(a.trend_score || 0) || Number(b.answers || 0) - Number(a.answers || 0)).slice(0, 4);
-  const visiblePages = pages.slice(0, 4);
+  const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  const topicTerms = Array.from(new Set(followedTopics.map(normalizeDiscoveryText).filter(Boolean)));
+  const topicScore = (value: string) => {
+    const normalized = " " + normalizeDiscoveryText(value) + " ";
+    return topicTerms.reduce((score, topic) => score + (normalized.includes(" " + topic + " ") ? 1 : 0), 0);
+  };
+  const uniqueQuestions = Array.from(new Map(questions.map(q => [q.id, q])).values()).sort((a, b) =>
+    topicScore([b.title, b.body || "", b.topics || ""].join(" ")) - topicScore([a.title, a.body || "", a.topics || ""].join(" ")) ||
+    Number(b.trend_score || 0) - Number(a.trend_score || 0) || Number(b.answers || 0) - Number(a.answers || 0)
+  ).slice(0, 4);
+  const visiblePages = [...pages].sort((a, b) =>
+    Number(Boolean(b.is_following)) - Number(Boolean(a.is_following)) ||
+    topicScore([b.name, b.category || "", b.description || ""].join(" ")) - topicScore([a.name, a.category || "", a.description || ""].join(" ")) ||
+    Number(b.followers || 0) - Number(a.followers || 0)
+  ).slice(0, 4);
   const visiblePeople = people.slice(0, 5);
-  const visibleCommunities = communities.slice(0, 4);
+  const visibleCommunities = [...communities].sort((a, b) =>
+    topicScore([b.name, b.topic || "", b.description || ""].join(" ")) - topicScore([a.name, a.topic || "", a.description || ""].join(" ")) ||
+    Number(b.members || 0) - Number(a.members || 0)
+  ).slice(0, 4);
   const visibleOffers = offers.slice(0, 3);
-  if (!loaded) return null;
+  const visiblePublications = [...publications].sort((a, b) =>
+    (Number(b.source_followed || 0) * 4 + topicScore([b.source_topic || "", b.body].join(" "))) -
+    (Number(a.source_followed || 0) * 4 + topicScore([a.source_topic || "", a.body].join(" "))) ||
+    Date.parse(b.created_at || "") - Date.parse(a.created_at || "")
+  ).slice(0, 8);
+  if (!loaded || loadedAccountKey !== accountKey) return null;
 
   return <section className="home-discovery" aria-label="Discover across Testagram" data-testid="home-discovery">
     <header className="home-discovery-heading"><div><span>BEYOND YOUR TIMELINE</span><h2>Discover across Testagram</h2><p>Fresh people, conversations, communities and creators from across the platform.</p></div><button type="button" onClick={() => onNavigate("explore")}>Explore everything <span aria-hidden="true">→</span></button></header>
-    {!!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{[...publications].sort((a,b) => Date.parse(b.created_at || "") - Date.parse(a.created_at || "")).slice(0,8).map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
+    {!!publications.length && <section className="home-discovery-publications"><header><div><span>LIVE FROM ACROSS TESTAGRAM</span><h3>Pages & community conversations</h3></div><button type="button" onClick={() => onNavigate("pages")}>Browse publishers →</button></header><div>{visiblePublications.map(post => <article key={(post.page_id || post.community_id || post.source_name) + ":" + post.id}><div><b>{post.source_name}</b><small>{post.display_name || "Community member"} · {post.created_at ? new Date(post.created_at).toLocaleDateString() : "Recently"}</small></div><p>{post.body}</p><button type="button" onClick={() => onNavigate(post.page_id ? "pages" : "communities", post.page_id || post.community_id)}>Open discussion →</button></article>)}</div></section>}
     <section className="home-discovery-studio" aria-label="Ways to explore Testagram">
       <div className="home-discovery-studio-copy"><span>YOUR NEXT GOOD DISCOVERY</span><h3>There’s more than one way to find your people.</h3><p>Follow a curiosity, join a conversation, or discover a creator. Your home gets more interesting as your world grows.</p></div>
       <div className="home-discovery-paths">
