@@ -9,12 +9,12 @@ assert.match(app, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery
 for (const endpoint of ["/api/members/suggested", "/api/pages", "/api/communities/discovery", "/api/questions?sort=popular&limit=12", "/api/creator/offers", "/api/pages/posts?pageId=", "/api/communities/posts?communityId="]) assert.ok(discovery.includes(endpoint), `Missing discovery source ${endpoint}`);
 for (const section of ["Creators to know", "Brands & publications", "Conversations to join", "Worth answering", "Creator offerings", "Pages & community conversations", "There’s more than one way to find your people.", "Explore the unexpected", "Find your corner", "Share what you know", "Watch something fresh", "Discover something useful", "Make the first move", "Build a custom feed"]) assert.ok(discovery.includes(section), `Missing homepage discovery section ${section}`);
 assert.match(discovery, /credentials: "include"/);
-assert.match(discovery, /Promise\.allSettled/);
+assert.doesNotMatch(discovery, /Promise\.allSettled/);
 assert.match(styles, /var\(--tg-surface/);
 assert.match(styles, /@media\(max-width:640px\)/);
 assert.match(styles, /home-discovery-paths/);
 assert.match(discovery, /if \(!loaded \|\| loadedAccountKey !== accountKey\) return null;/);
 assert.match(discovery, /\[apiBase, signedIn, accountKey\]/);
-assert.match(discovery, /const publicationJobs: Array<Promise<Publication\[\]>> = \[/);
-assert.match(discovery, /setPublications\(allPublications\)/);
+assert.match(discovery, /for \(const page of orderedPages\)/);\nassert.match(discovery, /for \(const community of orderedCommunities\)/);
+assert.match(discovery, /setPublications\(results\.slice\(0, 15\)\)/);\nassert.match(discovery, /questionsNear/);\nassert.match(discovery, /offersNear/);\nassert.match(discovery, /publicationsNear/);
 console.log("Homepage organic discovery contract passed: people, pages, community posts, questions, creators and responsive theme tokens.");
