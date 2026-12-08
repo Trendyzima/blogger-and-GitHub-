@@ -29,7 +29,7 @@ interface FederationServices {
   rateLimitScoped?: (scope:string,limit:number,windowSeconds:number) => Promise<boolean>;
 }
 interface LocalProfile {
-  user_id: string; username: string; display_name: string; bio: string; avatar_url: string | null;
+  user_id: string; username: string; display_name: string; bio: string; avatar_url: string | null; avatar_url: string | null;
   is_private: number; enabled: number; actor_url: string; public_key_pem: string;
   private_key_encrypted: string; key_id: string; accept_follow_requests: number;
 }
