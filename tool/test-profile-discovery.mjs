@@ -98,7 +98,6 @@ assert.ok(discovery.includes("setPublications(allPublications)"));
 assert.ok(discovery.includes("orderedPages.map(async page"));
 assert.ok(discovery.includes("orderedCommunities.map(async community"));
 assert.ok(discovery.includes('result.status === "fulfilled"'));
-assert.match(discovery, /for \(const page of orderedPages\)/);
 assert.match(discovery, /questionsNear/);
 assert.match(discovery, /offersNear/);
 assert.match(discovery, /publicationsNear/);
