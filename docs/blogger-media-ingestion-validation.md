@@ -12,8 +12,10 @@ This probe tests the candidate Google multipart upload protocol on a dedicated, 
 - Never set `BLOGGER_TEST_BLOG_ID` to the production blog ID.
 - Use small, non-sensitive image and video fixtures.
 - Use OAuth credentials with the Blogger scope. Keep all secrets in environment variables or a secret manager; never commit them.
-- The script creates unpublished draft posts and verifies the returned post ID and unique title before any cleanup. Inspect the test blog and remove drafts manually, or use `--cleanup-posts` after a successful media readback. If no media URL passes independent byte/MIME verification, the script deliberately retains the draft for forensic inspection. Deleting a draft does not prove Blogger has deleted its underlying media bytes.
+- The script creates unpublished draft posts. Inspect the test blog and remove drafts manually, or use `--cleanup-posts` after the run. Deleting a draft does not prove Blogger has deleted its underlying media bytes.
 - Run image and video probes independently. A successful image upload does not prove video upload support.
+- Account explicitly for delayed media availability after draft cleanup: an upload response and immediate readback do not prove the underlying Blogger media bytes remain durable. The probe must repeat byte/MIME verification after the cleanup delay.
+- If no returned media URL passes independent byte/MIME verification, retain the unpublished probe draft for forensic inspection; never delete the only evidence of a failed ingestion attempt.
 
 ## Run
 
