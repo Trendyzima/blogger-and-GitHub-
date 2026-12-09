@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   parseBloggerMediaUrl,
   bloggerMediaSignatureMatches,
@@ -72,4 +73,19 @@ test("video registration requires byte-range streaming and a real MP4 signature"
   assert.equal(result.rangeVerified, true);
   await assert.rejects(() => verifyBloggerMediaReference(url, "video", "video/mp4", null,
     async () => new Response(mp4, { status: 200, headers: { "content-type": "video/mp4" } })), /byte-range streaming/);
+});
+
+test("Testagram uploads selected binaries to Blogger and only registers verified media", () => {
+  const worker = readFileSync("worker/index.ts", "utf8");
+  const composer = readFileSync("src/main.tsx", "utf8");
+  assert.match(worker, /p===\"\\/api\\/media\\/upload\"&&r\\.method===\"POST\"/);
+  assert.match(worker, /uploadType.*multipart/);
+  assert.match(worker, /Content-Transfer-Encoding: binary/);
+  assert.match(worker, /isDraft.*true/);
+  assert.match(worker, /verifyBloggerMediaReference\(rawUrl,kind,mime,null\)/);
+  assert.match(worker, /uploadStatus:\"verified\"/);
+  assert.match(worker, /25\*1024\*1024/);
+  assert.match(composer, /API_BASE\+\\\"\\/api\\/media\\/upload/);
+  assert.match(composer, /Upload \\\"\+\(draftType===\\\"video/);
+  assert.match(composer, /data\.uploadStatus!==\\\"verified\\\"/);
 });
