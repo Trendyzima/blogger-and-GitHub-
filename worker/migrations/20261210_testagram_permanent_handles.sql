@@ -24,3 +24,13 @@ FROM users u
 LEFT JOIN social_profiles p ON p.user_id=u.id;
 
 CREATE INDEX IF NOT EXISTS idx_testagram_profiles_handle ON testagram_profiles(handle COLLATE NOCASE);
+
+-- Read model used by discovery/profile surfaces. Blogger identity remains optional.
+CREATE VIEW IF NOT EXISTS testagram_member_profiles AS
+SELECT u.id AS user_id,
+       tp.handle AS username,
+       tp.bio AS bio,
+       sp.blogger_profile_url AS blogger_profile_url
+FROM users u
+LEFT JOIN testagram_profiles tp ON tp.user_id=u.id
+LEFT JOIN social_profiles sp ON sp.user_id=u.id;
