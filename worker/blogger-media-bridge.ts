@@ -27,7 +27,7 @@ export function discoverBloggerDraftMedia(content: string): BloggerDraftMediaDis
     return { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] };
   }
 
-  const tags = content.match(/<(?:video|source|iframe)\b[^>]{0,8192}>/gi) || [];
+  const tags = content.match(/<(?:img|video|source|iframe)\b[^>]{0,8192}>/gi) || [];
   for (const tag of tags) {
     const tagName = /^<\s*([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
     const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
