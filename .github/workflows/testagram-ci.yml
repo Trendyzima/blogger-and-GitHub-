@@ -89,6 +89,8 @@ jobs:
         run: npm run test:ui
       - name: Test lazy-loaded feature routes and Home discovery boundary
         run: node --experimental-strip-types tool/test_home_discovery_ui.mjs
+      - name: Test world-class responsive Home mosaic and shared page experience
+        run: npm run test:world-class-mosaic
       - name: Test hashtag discovery, persistent follows and scoped conversations
         run: npm run test:hashtag-discovery
       - name: Test interactive trends and creator discovery
