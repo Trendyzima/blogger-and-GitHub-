@@ -213,7 +213,7 @@ async function ensureTestagramProfile(e:Env,userId:string){
  let profile=await e.DB.prepare("SELECT handle,bio FROM testagram_profiles WHERE user_id=?").bind(userId).first<{handle:string;bio:string}>();
  if(profile)return profile;
  for(let attempt=0;attempt<6&&!profile;attempt++){
-  const suffix=rnd(12).toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,16);
+  const suffix=Array.from(crypto.getRandomValues(new Uint8Array(8)),value=>value.toString(16).padStart(2,"0")).join("");
   const handle="member_"+suffix;
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_profiles(user_id,handle) VALUES(?,?)").bind(userId,handle).run();
   profile=await e.DB.prepare("SELECT handle,bio FROM testagram_profiles WHERE user_id=?").bind(userId).first<{handle:string;bio:string}>();
