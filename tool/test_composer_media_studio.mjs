@@ -24,7 +24,7 @@ test("media picker enforces explicit MIME types, count and byte limits", () => {
   for (const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"]) assert.ok(app.includes(mime));
   assert.ok(app.includes("localMedia.length+uniqueFiles.length>10"));
   assert.ok(app.includes("file.size>15*1024*1024"));
-  assert.ok(app.includes("videoFiles[0].size>100*1024*1024"));
+  assert.ok(app.includes("videoFiles[0].size>25*1024*1024"));
   assert.ok(app.includes("50*1024*1024"));
   assert.ok(app.includes("URL.revokeObjectURL"));
 });
