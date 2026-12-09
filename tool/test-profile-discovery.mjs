@@ -73,6 +73,15 @@ assert.match(css, /@media\(max-width:640px\).*creator-portfolio-grid/s);
 console.log("Creator portfolio image/video gallery checks passed.");
 
 const members = readFileSync(new URL("../src/member-pages.tsx", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+assert.match(worker, /requestedBloggerId/);
+assert.match(worker, /requestedHandle/);
+assert.match(worker, /Verified Blogger ID not found/);
+assert.match(worker, /Profile identifiers do not match/);
+assert.match(worker, /blogger_ids:canSeeBloggerIds/);
+assert.match(worker, /cb\.blog_id LIKE \?/);
+assert.match(members, /blogger_ids\?\.length/);
+assert.match(members, /Blogger ID · \{id\}/);
 const discovery = readFileSync(new URL("../src/home-discovery.tsx", import.meta.url), "utf8");
 const progressive = readFileSync(new URL("../src/progressive-loading.tsx", import.meta.url), "utf8");
 const progressiveCss = readFileSync(new URL("../src/progressive-loading.css", import.meta.url), "utf8");
