@@ -37,23 +37,25 @@ jobs:
         run: python -m py_compile scripts/publish_to_blogger.py
       - name: Validate Blogger configuration
         env:
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
         run: |
           python - <<'PY'
           import os, sys
-          names = ["BLOGGER_BLOG_ID", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "BLOGGER_REFRESH_TOKEN"]
+          names = ["BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "BLOGGER_REFRESH_TOKEN"]
           missing = [name for name in names if not os.getenv(name)]
+          if not os.getenv("BLOGGER_BLOG_ID"):
+              missing.append("BLOGGER_BLOG_ID (Actions Variable)")
           if missing:
-              print("Missing required repository secrets: " + ", ".join(missing))
+              print("Missing required Blogger configuration: " + ", ".join(missing))
               sys.exit(1)
           print("Blogger publishing credentials are configured.")
           PY
       - name: Publish to Blogger API
         env:
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
