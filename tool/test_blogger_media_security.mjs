@@ -78,7 +78,7 @@ test("video registration requires byte-range streaming and a real MP4 signature"
 test("Testagram uploads selected binaries to Blogger and only registers verified media", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
-  assert.match(worker, /p===\"\\/api\\/media\\/upload\"&&r\\.method===\"POST\"/);
+  assert.ok(worker.includes('if(p==="/api/media/upload"&&r.method==="POST"){'));
   assert.match(worker, /uploadType.*multipart/);
   assert.match(worker, /Content-Transfer-Encoding: binary/);
   assert.match(worker, /isDraft.*true/);
