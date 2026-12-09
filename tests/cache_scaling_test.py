@@ -116,10 +116,11 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
             (4, 107, 0),
         )
 
-    def test_media_is_cached_as_immutable_blogger_content(self):
-        self.assertIn("max-age=86400, immutable", self.worker)
-        self.assertIn("max-age=2592000, immutable", self.worker)
-        self.assertIn('cacheTtlByStatus:{"200-299":2592000,"400-599":0}', self.worker)
+    def test_registered_media_is_streamed_from_blogger_without_cloudflare_storage(self):
+        self.assertIn('cf:{cacheTtl:0}', self.worker)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', self.worker)
+        self.assertIn('"cdn-cache-control":"no-store"', self.worker)
+        self.assertNotIn('cacheTtlByStatus:{"200-299":2592000,"400-599":0}', self.worker)
         start = self.worker.index('if(p.startsWith("/media/")&&r.method==="GET")')
         end = self.worker.index('if(p==="/api/upload"', start)
         media_route = self.worker[start:end]
