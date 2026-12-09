@@ -47,11 +47,15 @@ An initial browser-capable candidate review identified `@open-e2ee/signal-protoc
 - Its JavaScript timing behavior is best-effort, not a constant-time guarantee.
 - Browser storage inherits the application's XSS and endpoint security boundary.
 
-**Decision:** candidate for a bounded technical spike only; not approved for production or represented as audited. Before adoption, pin an exact version and license, inspect source and dependency tree, run browser compatibility and adversarial tests, review its deviations and persisted formats, evaluate maintenance/incident response, and commission independent cryptographic review. Do not substitute an unreviewed custom protocol if the candidate fails review.
+**Decision:** bounded technical spike only; not approved for production and not represented as audited or canonical Signal Messenger cryptography. The package's current npm release at the time of this review is `15.1.0` (MIT OR Apache-2.0). Pin an exact release and integrity hash for any spike; do not use `@latest` or a floating range. The release is very recent, so treat it as a candidate rather than a mature, independently validated dependency.
 
-The candidate's current runtime guide documents both an IndexedDB browser store and an encrypted OPFS/SQLite browser store. It explicitly warns that same-origin JavaScript can access browser-held keys/state, IndexedDB is not a secure enclave, and concurrent tabs can corrupt divergent ratchet writes unless the app coordinates a single writer (for example, with Web Locks/leader-tab behavior). The OPFS option requires a CSP allowance for `'wasm-unsafe-eval'`; the IndexedDB option is the compatibility fallback. These constraints need tests on the actual Testagram origin and supported Android browsers, not just a desktop build.
+The SDK explicitly describes itself as an independent Signal-derived wire profile, not wire-compatible with Signal Messenger or `libsignal`. Its published deviations include a composite X25519 + Ed25519 identity instead of Signal's Curve25519/XEdDSA identity, Ed25519 prekey signatures, a different PQXDH/ML-KEM profile, and distinct message/address encodings. Safety numbers from this SDK cannot be compared with Signal Messenger. Its own security policy says JavaScript cannot provide a hard constant-time guarantee or guaranteed memory erasure. Its assurance document says its engineering tests and fixtures are private, so the public repository cannot independently reproduce all reported results. No independent third-party cryptographic audit is identified in the reviewed materials.
 
-Its remote-object-store contract is brokered: the browser encrypts locally, the broker authorizes an opaque object operation, and the storage provider receives ciphertext only. The SDK currently documents shipped S3 and Convex/R2 adapters, not Blogger. A Blogger integration therefore requires a custom adapter implementing the exact SDK interface and lifecycle semantics, including authorization, upload/download, deletion propagation and opaque object handles. This is a real integration project, not a URL substitution.
+**Decision gate:** do not present this package as “Signal-compatible”, and do not put it into production private messaging until a cryptographic reviewer assesses its source, deviations, dependency chain, protocol-state persistence, browser implementation and recovery model. If Testagram requires interoperability with Signal Messenger, this candidate is disqualified. If an independent profile is acceptable, a test-only spike can evaluate it without changing production messages.
+
+The browser guide documents an encrypted OPFS/SQLite store and an IndexedDB store. It explicitly warns that same-origin JavaScript can access browser-held records and key material; neither option is a secure enclave. The OPFS store requires CSP permission for `'wasm-unsafe-eval'`; IndexedDB is the fallback. The repository's inspected `vite.config.ts` and `wrangler.toml` do not establish a Content Security Policy. This does not prove the deployed host lacks one, but the actual static-host response headers must be inspected before selecting the store. Concurrent tabs also need a single-writer coordination strategy for ratchet state. These constraints require tests on the real Testagram origin and supported Android browsers.
+
+The SDK's `SignalProtocolRemoteObjectStore` contract requires `createUpload` and `createDownload`; completion, reconciliation, abandonment and deletion are optional capabilities with explicit durability semantics. The client expects short-lived upload/download operations and opaque object IDs. The SDK's shipped remote stores are S3 and Convex/R2, not Blogger. A Blogger adapter must therefore implement the exact interface and lifecycle semantics, including account-scoped idempotency, recipient authorization, content-length/digest verification, deletion behavior and opaque object handles. This is not a URL substitution.
 
 Protocol profile and implementation version must be explicit in every encrypted envelope so future migrations do not guess how to decode data.
 
@@ -85,6 +89,37 @@ Protocol profile and implementation version must be explicit in every encrypted 
 - A user may view old messages through the existing legacy path while they exist, with a clear legacy label. Do not bulk re-encrypt old server-held records and claim that retroactively makes them E2EE.
 - Define opt-in, device-loss and recovery behavior before enabling E2EE by default. Recovery must not create a hidden server-side decryption key.
 
+## 4A. Blogger API compatibility findings
+
+The current Testagram route constructs a multipart request to `/upload/blogger/v3/blogs/{blogId}/posts?uploadType=multipart`, placing a Blogger post resource and the media bytes in separate parts. That is the behavior in the repository; it is not yet evidence of a stable, documented encrypted-object API.
+
+The Google Blogger v3 Discovery document was inspected directly. It exposes a global `uploadType` query parameter, but the `blogger.posts.insert` method definition contains a JSON `Post` request and does **not** declare a `supportsMediaUpload` or `mediaUpload` block. Google-generated Java client references expose generic `setUploadType` / `setUploadProtocol` methods on request classes, but those generic setters alone do not prove that Blogger posts.insert accepts arbitrary binary media. A real authenticated test is required. See the official [Blogger discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest), [posts.insert reference](https://developers.google.com/blogger/docs/3.0/reference/posts/insert), and [generated client reference](https://developers.google.com/resources/api-libraries/documentation/blogger/v3/java/latest/com/google/api/services/blogger/Blogger.Posts.Insert.html).
+
+**Required compatibility experiment on a disposable connected Blogger blog:**
+
+1. Create a random 1 MiB binary fixture and encrypt it in the browser. Include bytes that are deliberately not a valid JPEG, PNG, WebP, MP4 or WebM.
+2. Submit only ciphertext using the current multipart upload mechanism, with an opaque draft title/label and an encrypted-object media part content type such as `application/octet-stream`. Never use the original filename, MIME type, title, alt text, recipient ID or plaintext metadata.
+3. Retrieve the resulting draft and identify the provider media reference. Download the provider object and compare exact byte length and SHA-256 digest with the browser's ciphertext.
+4. Repeat at representative larger sizes within the current upload limit. Check whether Blogger rejects, transforms, transcodes, strips or rewrites the binary, and whether the retrieved bytes remain byte-for-byte identical.
+5. Verify that the post remains an unpublished draft, is not included in public feeds, and can be deleted/reconciled after interrupted uploads. Record actual HTTP status, response shape, retrieval status, byte count and digest; redact OAuth tokens and private URLs.
+6. Run the test again from a second account/device and after a delay to prove durable retrieval, not just immediate upload success.
+
+Until that experiment passes against a real Blogger account, mark Blogger ciphertext-object compatibility **unverified**. Do not loosen the existing public-media signature checks to make ciphertext pass. Keep public media upload behavior unchanged.
+
+### Worker-mediated object-store adapter
+
+The SDK's adapter contract expects a short-lived upload URL. Blogger does not expose an S3-style presigned object PUT operation in the reviewed API. The compatible design, if the experiment succeeds, is therefore a **Testagram Worker-mediated broker**:
+
+- Browser calls an authenticated reservation endpoint with retry-stable `requestId`, ciphertext content length, content type and SHA-256 digest.
+- Worker scopes that request to the authenticated Testagram user, creates a random canonical object ID and private Blogger draft marker, persists an upload reservation in D1, and returns a short-lived, one-use Testagram Worker upload URL. No Blogger OAuth token or provider credential reaches the browser.
+- Browser PUTs ciphertext to that URL. Worker validates the capability, owner, expiry, exact size, content type and digest, then forwards the ciphertext to Blogger. The Worker may handle ciphertext bytes but must never receive plaintext or the attachment key.
+- Worker retrieves the stored Blogger object and verifies byte-for-byte length and SHA-256 before marking the upload complete. Unknown outcomes remain `unknown`; the same request ID is reconciled, never blindly uploaded again.
+- The recipient receives an opaque object ID and read capability inside the E2EE message. Worker stores only a digest of the read capability and authorizes downloads against the exact object/recipient grant. The download URL is short-lived; the Worker returns ciphertext only.
+- The private Blogger draft uses opaque metadata only. It must not contain original filenames, plaintext MIME type, thumbnails, recipient identities, message text or attachment keys.
+- D1 records object ownership, Blogger blog/post/media references, ciphertext length/digest, state, idempotency and capability digests. It does not store attachment plaintext, media keys or private device keys.
+
+This Worker-mediated flow means Cloudflare is a ciphertext relay/proxy, not an object decryption service. It also means upload/download traffic passes through the Worker and must be bounded and load-tested. Do not claim direct browser-to-Blogger upload if the Worker is proxying it.
+
 ## 5. Blogger-backed private attachment design
 
 Blogger remains the canonical binary store. Add a **separate private-attachment mode**; do not change the public `/api/media/upload` contract or public `media_assets` semantics.
@@ -95,6 +130,15 @@ Blogger remains the canonical binary store. Add a **separate private-attachment 
 4. The browser uploads only ciphertext to a distinct authenticated private-attachment endpoint. The Worker relays ciphertext to the user's connected Blogger destination using the existing Blogger upload mechanism.
 5. Blogger stores opaque ciphertext. D1 stores only owner, Blogger destination/reference, ciphertext byte length, upload lifecycle/idempotency state, protocol/container version and non-sensitive routing fields. Use a dedicated private attachment table or equivalent isolation; do not put the original filename/MIME/alt text in existing plaintext media metadata columns.
 6. Recipient devices download ciphertext, authenticate/decrypt locally, and only then render or play it.
+
+### Encrypted-object lifecycle and privacy
+
+- Use a unique random content key per attachment. The E2EE message carries the key and authenticated pointer; the object store and Worker receive neither.
+- Use an authenticated chunk/container format with per-chunk nonce uniqueness, chunk indexes bound as associated data, a final manifest and whole-object digest. Do not invent a bespoke cryptographic container; use the selected SDK's attachment format after its source/API has been pinned and reviewed.
+- The SDK's documented browser attachment path has a device-local durable upload queue. Configure a realistic `maxPreparedUploadBytes` from actual device storage budget and implement the required atomic prepared-upload store. Queue ciphertext and the private pointer together; do not put the queue or ratchet state in D1.
+- The SDK's file guide describes segmented encryption but its convenience streaming functions still accept and return complete byte buffers. Do not assume this gives true constant-memory streaming. Retain the current conservative upload cap until Android low-memory tests and a real large-file pipeline pass.
+- A Blogger URL may be fetchable by anyone who obtains it. That is acceptable only for confidentiality if the bytes are strong ciphertext and the key remains inside the E2EE message; it still leaks access patterns and object size. Prefer Worker authorization and proxying when Blogger's retrieval behavior permits it.
+- Deleting a Blogger draft/object is best-effort storage cleanup, not cryptographic revocation. A recipient who has already downloaded ciphertext and received its key can retain plaintext or copies. Never promise remote recall or guaranteed deletion from caches/backups.
 
 ### Blogger-specific constraints
 
