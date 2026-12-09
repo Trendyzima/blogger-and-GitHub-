@@ -11,8 +11,12 @@ const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Preview ready · transfer not started"));
-  assert.ok(app.includes("Blogger API v3 has no supported binary media-upload operation for this flow"));
+  assert.ok(app.includes("Ready to upload to Blogger"));
+  assert.ok(app.includes("uploadLocalMediaToBlogger"));
+  assert.ok(app.includes("API_BASE+\"/api/media/upload\""));
+  assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
+  assert.ok(worker.includes("uploadType"));
+  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
@@ -70,10 +74,11 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
   assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
 });
 
-test("storage contract remains Blogger-owned and direct upload remains gated", () => {
-  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
-  assert.ok(worker.includes('p==="/api/upload"&&r.method==="POST"'));
-  assert.ok(worker.includes("},501)"));
+test("storage contract remains Blogger-owned and binary upload is only registered after origin verification", () => {
+  assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
+  assert.ok(worker.includes("uploadType"));
+  assert.ok(worker.includes('uploadStatus:"verified"'));
+  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
   assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
