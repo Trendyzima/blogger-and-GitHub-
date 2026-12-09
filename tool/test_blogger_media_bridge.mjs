@@ -60,6 +60,7 @@ test("composer uploads local media directly to Blogger without requiring the Blo
   assert.ok(ui.includes("Upload & publish to Testagram"));
   assert.ok(ui.includes("upload, verify, attach and publish it in one flow"));
   assert.ok(ui.includes("/api/media/upload-status?fingerprint="));
+  assert.ok(ui.includes("reconcileUpload(uploadIdentity.fingerprint).catch(()=>null)"));
   assert.ok(ui.includes("Upload ") && ui.includes(" to Blogger"));
   assert.ok(!ui.includes("Continue in Blogger's video editor"));
   assert.ok(!ui.includes("The video file is not transferred by Testagram"));
