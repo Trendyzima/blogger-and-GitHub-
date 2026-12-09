@@ -458,6 +458,15 @@ jobs:
           const searchData = await search.json();
           const federatedDiscovery = await request("/api/federation/discovery?limit=1");
           if (federatedDiscovery.status !== 401) throw new Error("Federated discovery endpoint must exist and require authentication; got HTTP " + federatedDiscovery.status);
+          // Probe the public WebFinger route with an unpredictable, nonexistent handle.
+          // The expected domain-specific 404 proves that the handler and D1 lookup ran;
+          // a generic routing 404 or a database/query 500 must fail deployment verification.
+          const webfingerProbe = "ci-probe-" + crypto.randomUUID().replaceAll("-", "");
+          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@testagram.site"));
+          const webfingerData = await webfinger.json();
+          if (webfinger.status !== 404 || webfingerData.error !== "Federated account not found") {
+            throw new Error("WebFinger must reach the federation handler and return its private-safe unknown-account response; got HTTP " + webfinger.status + " (" + (webfingerData.error || "no error") + ")");
+          }
           for (const key of ["privateProfiles", "people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");

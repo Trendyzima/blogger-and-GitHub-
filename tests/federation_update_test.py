@@ -11,6 +11,21 @@ class FederationUpdateInteropTests(unittest.TestCase):
         cls.ui = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
         cls.protocol = cls.runtime
 
+    def test_webfinger_profile_queries_join_optional_branding_table(self):
+        # Both username-based WebFinger lookup and immutable actor lookup select
+        # the optional member avatar. Keep their LEFT JOINs aligned with D1 schema.
+        join = "LEFT JOIN member_profile_branding pb ON pb.user_id=u.id"
+        avatar = "COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url"
+        self.assertGreaterEqual(self.runtime.count(join), 2)
+        self.assertGreaterEqual(self.runtime.count(avatar), 2)
+        schema = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
+        self.assertIn("CREATE TABLE IF NOT EXISTS member_profile_branding", schema)
+
+    def test_worker_deployment_verifies_webfinger_lookup_after_deploy(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn('const webfingerProbe = "ci-probe-" + crypto.randomUUID()', workflow)
+        self.assertIn('webfingerData.error !== "Federated account not found"', workflow)
+
     def test_inbound_update_is_restricted_to_signing_actors_own_note(self):
         self.assertIn('activity.type === "Update" && activity.object?.type === "Note"', self.runtime)
         self.assertIn('WHERE object_id=? AND actor_url=? AND deleted=0', self.runtime)

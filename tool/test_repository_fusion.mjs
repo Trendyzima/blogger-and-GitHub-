@@ -48,8 +48,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: d2750fd13d714ee4ab9df64c7d323461f3d1722d"));
-  assert.equal(contract.contract_version, 30);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: add525dd7fe9befcd0ffcfedbf38adff68ea11a7"));
+  assert.equal(contract.contract_version, 31);
+  assert.equal(contract.federation_commit, federationCommit);
+  const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
+  assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
+  assert.ok(actionsRankWorkflow.includes(`expected="${federationCommit}"`));
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.tsx"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.css"));
@@ -247,7 +251,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 30);
+  assert.equal(contract.contract_version, 31);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
