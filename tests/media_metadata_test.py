@@ -12,7 +12,7 @@ class BloggerMediaMetadataUpsertTests(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         match = re.search(
-            r'prepare\("(INSERT INTO media_assets\([^"]+)"\)\.bind',
+            r'prepare\("(INSERT INTO media_assets\([^"]*duration_seconds[^"]*)"\)\.bind',
             source,
         )
         if not match:
