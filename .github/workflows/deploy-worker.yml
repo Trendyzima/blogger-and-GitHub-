@@ -101,6 +101,8 @@ jobs:
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
       - name: Apply universal Testagram identity migration
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+      - name: Apply Google sign-in and Blogger onboarding migration
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
       - name: Apply Blogger media upload idempotency ledger
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
       - name: Apply Blogger media upload reconciliation metadata
@@ -159,6 +161,7 @@ jobs:
             testagram_email_identities
             testagram_media_identities
             testagram_media_storage_destinations
+            blogger_onboarding
             rate_limits
             blogger_post_owners
             blogger_public_posts
