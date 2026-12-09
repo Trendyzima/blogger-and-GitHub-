@@ -94,7 +94,7 @@ jobs:
           echo "Image ingestion probe: $IMAGE_OUTCOME"
           echo "Video ingestion probe: $VIDEO_OUTCOME"
           if [[ "$IMAGE_OUTCOME" != "success" || "$VIDEO_OUTCOME" != "success" ]]; then
-            echo "Direct application uploads remain disabled. Keep the Blogger-native upload workflow until both media types independently pass."
+            echo "The Testagram-native upload route remains experimental. Do not declare it production-ready until both image and video probes independently pass."
             exit 1
           fi
           echo "Both Blogger multipart media-ingestion probes passed their URL readback and MIME/byte checks."
