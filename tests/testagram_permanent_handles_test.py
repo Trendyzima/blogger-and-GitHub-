@@ -48,10 +48,14 @@ class TestagramPermanentHandleTests(unittest.TestCase):
         self.assertIsNone(rows[1][2])
 
     def test_handles_are_case_insensitively_unique_and_constrained(self):
+        self.db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            ("usr_charlie", "google-charlie", "charlie@example.test", 1, "Charlie"),
+        )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO testagram_profiles(user_id,handle) VALUES(?,?)",
-                ("usr_bob", "ALICE_CREATOR"),
+                ("usr_charlie", "ALICE_CREATOR"),
             )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
