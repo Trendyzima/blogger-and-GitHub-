@@ -9,12 +9,21 @@ export type BloggerPostInput = {
   quoteOfAuthor?: string;
 };
 
+function isBloggerNativeVideoEmbedUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.toLowerCase() === "www.blogger.com" &&
+      url.pathname === "/video.g" && !url.username && !url.password && !url.port &&
+      (url.searchParams.get("token") || "").length >= 8;
+  } catch { return false; }
+}
+
 const ALLOWED_TAGS = new Set([
   "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li",
-  "blockquote", "h2", "h3", "a", "img", "video"
+  "blockquote", "h2", "h3", "a", "img", "video", "iframe"
 ]);
 const ALLOWED_ATTRIBUTES = new Set([
-  "href", "src", "alt", "title", "controls", "playsinline", "target", "rel"
+  "href", "src", "alt", "title", "controls", "playsinline", "target", "rel", "allow", "allowfullscreen"
 ]);
 
 function isBloggerMediaUrl(value: string): boolean {
@@ -30,13 +39,14 @@ function isBloggerMediaUrl(value: string): boolean {
 }
 
 function safePostMarkup(content: string): boolean {
-  if (/<!--|<!doctype|<\?|<\s*(?:script|style|iframe|object|embed|svg|math|form|input|button|meta|link|base)\b/i.test(content)) return false;
+  if (/<!--|<!doctype|<\?|<\s*(?:script|style|object|embed|svg|math|form|input|button|meta|link|base)\b/i.test(content)) return false;
   const tags = /<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi;
   let match: RegExpExecArray | null;
   while ((match = tags.exec(content))) {
     const tag = match[1].toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) return false;
     const attributes = match[2].replace(/\/\s*$/, "");
+    if (tag === "iframe" && !match[0].startsWith("</") && !/\bsrc\s*=/i.test(attributes)) return false;
     const attrPattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
     let attr: RegExpExecArray | null;
     while ((attr = attrPattern.exec(attributes))) {
@@ -44,7 +54,12 @@ function safePostMarkup(content: string): boolean {
       const value = attr[2] ?? attr[3] ?? attr[4] ?? "";
       if (!ALLOWED_ATTRIBUTES.has(name)) return false;
       if ((name === "controls" || name === "playsinline") && value !== "") return false;
-      if (name === "src" && ((tag !== "img" && tag !== "video") || !isBloggerMediaUrl(value))) return false;
+      if (name === "src") {
+        if (tag === "iframe") { if (!isBloggerNativeVideoEmbedUrl(value)) return false; }
+        else if ((tag !== "img" && tag !== "video") || !isBloggerMediaUrl(value)) return false;
+      }
+      if (name === "allow" && (tag !== "iframe" || value !== "autoplay; encrypted-media; picture-in-picture")) return false;
+      if (name === "allowfullscreen" && (tag !== "iframe" || value !== "")) return false;
       if (name === "href") {
         try {
           const url = new URL(value);
