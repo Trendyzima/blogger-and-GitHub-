@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   parseBloggerMediaUrl,
+  parseBloggerNativeVideoEmbedUrl,
+  BLOGGER_NATIVE_VIDEO_MIME,
   bloggerMediaSignatureMatches,
   verifyBloggerMediaReference,
 } from "../worker/blogger-media.ts";
@@ -25,6 +27,15 @@ test("Blogger media URL allow-list rejects spoofed, insecure and credentialed UR
   ]) assert.equal(parseBloggerMediaUrl(url), null, url);
   assert.ok(parseBloggerMediaUrl("https://blogger.googleusercontent.com/img/b/R29v/example.png"));
   assert.ok(parseBloggerMediaUrl("https://1.bp.blogspot.com/example.jpg"));
+});
+
+test("Blogger native video embed URLs are strictly validated and use a distinct media MIME", () => {
+  assert.ok(parseBloggerNativeVideoEmbedUrl("https://www.blogger.com/video.g?token=abcdef1234567890"));
+  assert.equal(parseBloggerNativeVideoEmbedUrl("http://www.blogger.com/video.g?token=abcdef1234567890"), null);
+  assert.equal(parseBloggerNativeVideoEmbedUrl("https://blogger.com/video.g?token=abcdef1234567890"), null);
+  assert.equal(parseBloggerNativeVideoEmbedUrl("https://www.blogger.com.evil.test/video.g?token=abcdef1234567890"), null);
+  assert.equal(parseBloggerNativeVideoEmbedUrl("https://www.blogger.com/video.g?token=x"), null);
+  assert.equal(BLOGGER_NATIVE_VIDEO_MIME, "video/x-blogger-embed");
 });
 
 test("MIME signatures distinguish supported image and video containers", () => {
@@ -107,9 +118,12 @@ test("Testagram uploads selected binaries to Blogger and only registers verified
   assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS media_upload_jobs") || worker.includes("media_upload_jobs"));
   assert.ok(worker.includes('r.headers.get("idempotency-key")'));
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
+  assert.ok(worker.includes("j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1"));
+  assert.ok(worker.includes("WHERE owner_id=? AND request_fingerprint=?"));
+  assert.ok(composer.includes("fingerprintSeed=[draftBlogId,kind,item.file.type.toLowerCase()"));
   assert.ok(worker.includes("status='verified',media_asset_id=?"));
-  assert.ok(composer.includes('"idempotency-key":item.id'));
-  assert.ok(composer.includes("/api/media/upload-status?key="));
+  assert.ok(composer.includes('"idempotency-key":uploadKey'));
+  assert.ok(composer.includes("/api/media/upload-status?fingerprint="));
   assert.ok(!composer.includes("Blogger’s native video editor"));
   assert.ok(!composer.includes("Blogger-hosted video URL"));
   assert.ok(worker.includes("25*1024*1024"));
