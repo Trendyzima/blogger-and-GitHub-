@@ -35,7 +35,7 @@ jobs:
       - name: Resolve canonical Blogger identity
         shell: bash
         env:
-          BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
+          BLOGGER_BLOG_ID_INPUT: ${{ vars.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
