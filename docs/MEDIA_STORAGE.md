@@ -2,26 +2,25 @@
 
 ## Storage ownership
 
-Blogger is the canonical binary store for Testagram-authored media. Cloudflare D1 stores metadata and stable references only; Cloudflare R2 is not used as a media origin.
+Blogger is the canonical binary store for Testagram-authored media. Cloudflare D1 stores metadata and stable references only; Cloudflare R2 is not used as a media origin. Cloudflare edge and Cache API storage are disabled for registered image binaries.
 
-The supported workflow is intentionally explicit:
+The supported workflow keeps the member in one Testagram composition journey, with Blogger's native editor as the required binary-upload step:
 
-1. Upload images with Blogger Media Manager.
-2. Upload videos with Blogger's native post editor.
-3. Register the HTTPS Blogger-hosted URL in Testagram. The registration is tied to a Blogger blog connected to and owned by the signed-in member.
-4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
-5. Image previews are streamed from Blogger through the Testagram image route with `Cache-Control: no-store`; Cloudflare edge and Cache API storage are disabled for registered image binaries. Video bytes remain stored on Blogger but are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never sends the viewer to a Blogger page or media URL.
+1. The member selects local photos or one video in the Testagram composer. These files are local previews only.
+2. Testagram creates a private Blogger draft and opens that draft in Blogger's official editor. The member selects the same local file(s) in Blogger and saves the draft. The browser does not transfer the file to the Worker, and the UI does not claim otherwise.
+3. The member returns to Testagram and chooses **Sync saved media**. The Worker fetches the draft using the connected member's OAuth credentials, discovers Blogger-hosted image URLs and native Blogger video-player embeds, and verifies image origins and binary signatures.
+4. Verified images are registered automatically in D1 against the authenticated Testagram owner and connected blog. Native video-player embed references are attached to the Testagram draft; direct video-file URLs are still checked through the normal media verification route when published. No URL copying is required.
+5. The member publishes the composed Testagram post. Blogger remains the canonical post and binary store. D1 stores metadata and stable references only. Image previews are streamed from Blogger through the Testagram image route with `Cache-Control: no-store`; video bytes remain stored on Blogger and are streamed through the Cloudflare Worker when a direct media URL is available.
 
 ## Testagram composer and media-library behavior
 
-The composer accepts local photo selections and one local video for an in-browser preview. It supports drag-and-drop, validates supported MIME types and size limits, allows individual removal or clearing the selection, and releases temporary object URLs when items are removed or the composer is closed. These local files are not transferred to the Worker and are not attached to a Blogger post. Blogger publish and draft actions remain disabled while unregistered local files are selected.
+The composer accepts up to 10 local photos (15 MB each, 50 MB total) or one local video (100 MB) for an in-browser preview. It supports drag-and-drop, validates MIME types and byte limits, allows individual removal or clearing the selection, and releases temporary object URLs when files are removed. Local files never count as uploaded media.
 
-To attach media without leaving Testagram:
-1. Upload the original image or video using Blogger's supported native media tools.
-2. In Testagram's Photos & media page, register its HTTPS Blogger-hosted URL against a connected blog you own. Supply the correct media format and alt text/caption; image dimensions are captured from the preview where available.
-3. Open the composer and choose the registered asset from the visual media-library picker. The preview and playback use Testagram media routes; image responses are `no-store`, and video bytes are streamed without writing a media object to Cloudflare storage.
+For a selected local file, the composer prepares a private Blogger draft and opens the official Blogger editor. The member uploads the file there, saves the draft, and returns to Testagram to synchronize it. The sync route discovers Blogger-hosted image references, verifies each image's actual response MIME and file signature, and registers successful images in the member's Testagram media library. It also discovers Blogger's native video-player iframe so video posts can be published and rendered in Testagram without pasting a media URL. The handoff record is retained in browser storage so it can be reopened or synchronized after an app/tab reload.
 
-This separates local preview from a completed upload and prevents a post from being published with missing local-only media.
+Existing registered media remains selectable directly from the Testagram media library. A post can contain text, images, or a video without requiring a non-empty text body. Publishing remains blocked while local-only previews are selected or while an upload handoff has not produced verified Blogger media.
+
+**Important limitation:** this is a one-flow Testagram composition experience, but not a direct binary transfer. The member must still use Blogger's native editor to upload the bytes because Blogger API v3 does not document a supported public binary-upload endpoint. Testagram automates draft creation, media discovery, verification, library registration and final publishing; it does not claim the local file was uploaded by the Testagram Worker.
 
 ## Why binary upload is not performed by the Worker
 
@@ -32,7 +31,7 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 ## Supported media today
 
 - **Images:** JPEG, PNG, GIF, WebP and AVIF. Upload in Blogger Media Manager, then register the Blogger-hosted URL. D1 stores metadata; the image bytes remain on Blogger.
-- **Videos:** MP4, WebM and Ogg metadata can be registered for Blogger-hosted URLs. Upload in Blogger's native post editor first. New Testagram video posts require a Blogger-hosted video URL; the composer registers its metadata and the media library can preview it. Video bytes remain on Blogger and playback is streamed through the Testagram Cloudflare Worker with HTTP byte-range support.
+- **Videos:** MP4, WebM and Ogg media can be uploaded using Blogger's native editor. Testagram discovers and retains Blogger's native video-player embed when syncing a saved draft. Direct Blogger-hosted video-file URLs can also be registered after MIME/signature and byte-range verification. Native player embeds are rendered from the exact HTTPS `www.blogger.com/video.g?token=…` origin; arbitrary iframe URLs are rejected.
 - **Existing external video embeds:** older Blogger posts containing YouTube/Vimeo embeds may still render in the feed for compatibility, but new Testagram video publishing does not create new external embeds.
 - **Audio and arbitrary document uploads:** not supported yet. Testagram does not silently move these files to another storage provider.
 
@@ -61,4 +60,6 @@ The security regression suite is `npm run test:blogger-media-security`; it runs 
 
 - Add a safe, documented audio/document workflow only if Blogger provides a supported native storage path for those formats.
 - Verify real Blogger-hosted video URLs and range playback across browsers using a connected test blog; confirm 200/206/416 handling and that no response exposes a Blogger Location header.
+- Run the dedicated manual ingestion probe against a non-production Blogger blog. Until both image and video probes pass, keep direct Worker binary upload disabled.
+- Verify native Blogger video-player embeds in a real published post and test playback on Android browsers.
 - Populate video duration and image dimensions automatically where browser metadata is available; these fields remain optional.
