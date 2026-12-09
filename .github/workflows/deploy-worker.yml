@@ -120,6 +120,8 @@ jobs:
             echo "Media upload ledger is not ready; refusing to apply its fingerprint guard."; exit 1
           fi
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
+      - name: Enforce Testagram account ownership boundaries
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
       - name: Apply social action-count indexes
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
