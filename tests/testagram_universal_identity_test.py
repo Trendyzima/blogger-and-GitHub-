@@ -82,6 +82,40 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("idempotency-key", upload_route)
         self.assertIn("/api/media/upload-status", worker)
 
+    def test_blogger_onboarding_migration_backfills_existing_grants_without_fabricating_blogs(self):
+        self.db.execute(
+            "INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?)",
+            ("usr_existing", "encrypted-test-token"),
+        )
+        self.db.execute(
+            "INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)",
+            ("1234567890123456789", "usr_existing", "Existing blog", "https://existing.example.test/", "author"),
+        )
+        migration = ROOT / "worker" / "migrations" / "20261209_google_login_blogger_onboarding.sql"
+        self.db.executescript(migration.read_text(encoding="utf-8"))
+        status = self.db.execute(
+            "SELECT status FROM blogger_onboarding WHERE user_id=?",
+            ("usr_existing",),
+        ).fetchone()
+        self.assertEqual(status, ("connected",))
+        self.db.executescript(migration.read_text(encoding="utf-8"))
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM blogger_onboarding WHERE user_id='usr_existing'").fetchone()[0],
+            1,
+        )
+
+    def test_google_sign_in_and_blogger_authorization_are_separate(self):
+        worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
+        google_start = worker.split('if(p==="/auth/google/start"){', 1)[1].split('if(p==="/auth/blogger/start"){', 1)[0]
+        blogger_start = worker.split('if(p==="/auth/blogger/start"){', 1)[1].split('if(p==="/auth/google/callback"){', 1)[0]
+        self.assertIn('scope:"openid email profile"', google_start)
+        self.assertNotIn("auth/blogger", google_start)
+        self.assertIn("https://www.googleapis.com/auth/blogger", blogger_start)
+        self.assertIn("code_challenge_method:\"S256\"", blogger_start)
+        self.assertIn("expectedUserId!==me.id", worker)
+        self.assertIn("bloggerOnboarding:bloggerOnboarding", worker)
+        self.assertIn("ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id", worker)
+
     def test_deployment_applies_identity_migration_and_probes_all_identity_tables(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("worker/migrations/20261209_testagram_universal_identity.sql", workflow)
