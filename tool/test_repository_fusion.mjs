@@ -10,7 +10,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const dependency = pkg.dependencies?.["@testagram/federation"];
   assert.equal(
     dependency,
-    `https://github.com/Trendyzima/federation/archive/${federationCommit}.tar.gz`
+    `git+https://github.com/Trendyzima/federation.git#${federationCommit}`
   );
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
@@ -48,7 +48,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 49e522b12c046d75b3afa23a54436a1796ef0214"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f12673f29c868e093026df65897e852b1357ebf5"));
   assert.equal(contract.contract_version, 33);
   assert.equal(contract.federation_commit, federationCommit);
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
