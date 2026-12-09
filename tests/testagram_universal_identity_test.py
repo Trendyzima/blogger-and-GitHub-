@@ -113,6 +113,7 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("https://www.googleapis.com/auth/blogger", blogger_start)
         self.assertIn("code_challenge_method:\"S256\"", blogger_start)
         self.assertIn("expectedUserId!==me.id", worker)
+        self.assertIn("identity.sub!==me.google_sub", worker)
         self.assertIn("bloggerOnboarding:bloggerOnboarding", worker)
         self.assertIn("ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id", worker)
 
