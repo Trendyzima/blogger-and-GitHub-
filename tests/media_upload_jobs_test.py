@@ -23,6 +23,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             "SELECT id FROM testagram_media_identities WHERE user_id='usr_media'"
         ).fetchone()[0]
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
         self.db.close()
@@ -60,6 +62,31 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
                 "INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status) VALUES(?,?,?,?,?,?,?)",
                 ("mup_wrong_blog", "usr_media", self.media_identity, "9999999999999999999", "upload-key-00000002", "fingerprint", "uploading"),
             )
+
+    def test_fingerprint_guard_migration_preserves_best_duplicate_and_retires_others(self):
+        self.db.execute("DROP INDEX idx_media_upload_jobs_owner_fingerprint_active")
+        self.insert_job(key="upload-key-duplicate-01", status="unknown")
+        self.insert_job(key="upload-key-duplicate-02", status="verified")
+        self.db.execute(
+            "INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes) VALUES(?,?,?,?,?,?,?)",
+            ("med_verified", "usr_media", "1234567890123456789", "https://blogger.googleusercontent.com/video/test.mp4", "test.mp4", "video/mp4", 1024),
+        )
+        self.db.execute(
+            "UPDATE media_upload_jobs SET provider_post_id='blogger-post-verified',media_asset_id='med_verified' WHERE id='mup_upload-key-duplicate-02'"
+        )
+        migration = (ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8")
+        self.db.executescript(migration)
+        rows = {row[0]: row[1:] for row in self.db.execute(
+            "SELECT id,status,provider_post_id,media_asset_id FROM media_upload_jobs WHERE id IN ('mup_upload-key-duplicate-01','mup_upload-key-duplicate-02')"
+        )}
+        self.assertEqual(rows["mup_upload-key-duplicate-02"], ("verified", "blogger-post-verified", "med_verified"))
+        self.assertEqual(rows["mup_upload-key-duplicate-01"][0], "failed")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM media_assets WHERE id='med_verified'").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_job(key="upload-key-duplicate-03")
+        self.db.executescript(migration)
+        self.db.execute("UPDATE media_upload_jobs SET status='failed' WHERE id='mup_upload-key-duplicate-02'")
+        self.insert_job(key="upload-key-duplicate-04")
 
     def test_migration_is_repeatable(self):
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
@@ -136,6 +163,11 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("media_upload_jobs", workflow)
         self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", workflow)
+        schema_step = workflow.index("--file=worker/schema.sql")
+        guard_step = workflow.index("--file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql")
+        deploy_step = workflow.index("npx wrangler deploy --var")
+        self.assertLess(schema_step, guard_step)
+        self.assertLess(guard_step, deploy_step)
 
 
 if __name__ == "__main__":

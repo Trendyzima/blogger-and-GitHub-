@@ -276,9 +276,6 @@ CREATE TABLE IF NOT EXISTS media_upload_jobs(
 );
 CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_owner_status ON media_upload_jobs(owner_id,status,updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_expiry ON media_upload_jobs(updated_at);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_owner_fingerprint_active
- ON media_upload_jobs(owner_id,request_fingerprint)
- WHERE status IN ('uploading','verifying','verified','unknown');
 
 
 -- Lightweight per-IP route throttling; keys are hashed and expire by rolling window.
