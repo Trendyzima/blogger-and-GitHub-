@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "a4fc8aa95bd11f17610ec4efd4d3e7920b82c1fc";
+const federationCommit = "86e0a0e183042ebe530797fac5f345dbb044d3bc";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
   const dependency = pkg.dependencies?.["@testagram/federation"];
   assert.equal(
     dependency,
-    `git+https://github.com/Trendyzima/federation.git#${federationCommit}`
+    `https://github.com/Trendyzima/federation/archive/${federationCommit}.tar.gz`
   );
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
@@ -48,7 +48,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f12673f29c868e093026df65897e852b1357ebf5"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 49e522b12c046d75b3afa23a54436a1796ef0214"));
   assert.equal(contract.contract_version, 33);
   assert.equal(contract.federation_commit, federationCommit);
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
