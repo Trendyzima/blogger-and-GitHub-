@@ -122,10 +122,6 @@ jobs:
             echo "Media upload ledger is not ready; refusing to apply its fingerprint guard."; exit 1
           fi
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
-      - name: Enforce Testagram account ownership boundaries
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
-      - name: Close remaining Testagram tenant ownership boundaries
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
       - name: Audit existing Testagram tenant ownership data
         shell: bash
         run: |
@@ -140,6 +136,10 @@ jobs:
             (SELECT COUNT(*) FROM quote_posts q LEFT JOIN blogger_post_owners p ON p.post_key=q.quote_post_key AND p.owner_id=q.quoted_by WHERE p.post_key IS NULL)
           ) > 0 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS ownership_audit" >/dev/null
           echo "Verified existing Testagram media, publishing and post-owner records have no cross-account ownership mismatches."
+      - name: Enforce Testagram account ownership boundaries
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
+      - name: Close remaining Testagram tenant ownership boundaries
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
       - name: Apply social action-count indexes
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
