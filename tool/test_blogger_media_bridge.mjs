@@ -54,7 +54,8 @@ test("composer uploads local media directly to Blogger without requiring the Blo
   assert.ok(ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(ui.includes("/api/media/upload"));
   assert.ok(ui.includes("const stableUploadIdentity=async"));
-  assert.ok(ui.includes("idempotency-key\":uploadKey"));
+  assert.ok(ui.includes("setRequestHeader(\"idempotency-key\",uploadKey)"));
+  assert.ok(ui.includes("xhr.upload.onprogress"));
   assert.ok(ui.includes("nativeBloggerVideo"));
   assert.ok(ui.includes("setPublishAfterUpload(true)"));
   assert.ok(ui.includes("Upload & publish to Testagram"));
