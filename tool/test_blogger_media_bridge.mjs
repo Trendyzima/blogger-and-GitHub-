@@ -47,15 +47,12 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("registeredImages"));
 });
 
-test("composer offers direct Testagram upload and keeps Blogger editor as an optional fallback", () => {
+test("composer uploads local media directly to Blogger without requiring the Blogger editor", () => {
   assert.ok(ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(ui.includes("/api/media/upload"));
-  assert.ok(ui.includes("Create draft & open Blogger"));
-  assert.ok(ui.includes("https://www.blogger.com/blog/post/edit/"));
-  assert.ok(ui.includes("Sync saved Blogger draft"));
-  assert.ok(ui.includes("/api/media/draft-sync"));
-  assert.ok(ui.includes("The video file is not transferred by Testagram"));
-  assert.ok(styles.includes(".blogger-media-handoff"));
+  assert.ok(ui.includes("Upload ") && ui.includes(" to Blogger"));
+  assert.ok(!ui.includes("Continue in Blogger's video editor"));
+  assert.ok(!ui.includes("The video file is not transferred by Testagram"));
 });
 
 test("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {

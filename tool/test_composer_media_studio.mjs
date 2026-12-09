@@ -100,3 +100,10 @@ test("X-inspired social presentation is applied without changing Testagram ident
   assert.ok(main.includes('setPage("post")'));
   assert.ok(main.includes("isBloggerDomainUrl"));
 });
+
+
+test("composer can publish photo-only and video-only posts after media verification", () => {
+  assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
+  assert.ok(app.includes('draftSelectedImages.length||(draftType==="video"&&draftVideoUrl.trim())'));
+  assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
+});
