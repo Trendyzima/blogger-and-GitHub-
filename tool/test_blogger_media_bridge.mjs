@@ -45,10 +45,10 @@ test("sync endpoint authenticates the account and checks ownership of the connec
 });
 
 test("composer offers draft handoff, official editor opening and post-save synchronization", () => {
-  assert.match(ui, /Create draft & open Blogger/);
+  assert.match(ui, /Open Blogger upload/);
   assert.match(ui, /https:\/\/www\.blogger\.com\/blog\/post\/edit\//);
-  assert.match(ui, /Sync saved Blogger draft/);
+  assert.match(ui, /Sync saved draft/);
   assert.match(ui, /\/api\/media\/draft-sync/);
-  assert.match(ui, /The video file is not transferred by Testagram/);
+  assert.match(ui, /The selected video is not transferred by Testagram/);
   assert.match(styles, /\.blogger-media-handoff/);
 });
