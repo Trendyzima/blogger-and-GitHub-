@@ -28,7 +28,7 @@ test("rejects untrusted, credentialed, non-HTTPS and non-native iframe embeds", 
     '<iframe src="https://www.blogger.com/video.g?token=x"></iframe>',
     '<video src="https://evil.example/video.mp4"></video>',
   ].join(""));
-  assert.deepEqual(result, {directVideoUrls:[],nativeVideoEmbedUrls:[]});
+  assert.deepEqual(result, {imageUrls:[],directVideoUrls:[],nativeVideoEmbedUrls:[]});
 });
 
 test("bounds draft parsing and deduplicates references", () => {
@@ -41,7 +41,7 @@ test("sync endpoint authenticates the account and checks ownership of the connec
   assert.match(worker, /p==="\/api\/media\/draft-sync"&&r\.method==="POST"/);
   assert.match(worker, /connected_blogs WHERE blog_id=\? AND user_id=\?/);
   assert.match(worker, /blogs\/"\+encodeURIComponent\(blogId\)\+"\/posts\/"\+encodeURIComponent\(postId\)/);
-  assert.match(worker, /binaryCopied:false/);
+  assert.match(worker, /binaryCopied:false/);\n  assert.match(worker, /verifyBloggerMediaReference\\(mediaUrl,\\"image\\",\\"auto\\",null\\)/);\n  assert.match(worker, /registeredImages/);
 });
 
 test("composer offers draft handoff, official editor opening and post-save synchronization", () => {
@@ -49,6 +49,19 @@ test("composer offers draft handoff, official editor opening and post-save synch
   assert.match(ui, /https:\/\/www\.blogger\.com\/blog\/post\/edit\//);
   assert.match(ui, /Sync saved Blogger draft/);
   assert.match(ui, /\/api\/media\/draft-sync/);
-  assert.match(ui, /The video file is not transferred by Testagram/);
+  assert.match(ui, /The video file is not transferred by Testagram/);\n  assert.match(ui, /uploadLocalMediaToBlogger/);\n  assert.match(ui, /\\/api\\/media\\/upload/);
   assert.match(styles, /\.blogger-media-handoff/);
+});
+
+\ntest("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {
+  const result = discoverBloggerDraftMedia([
+    '<img src="https://blogger.googleusercontent.com/img/b/R29v/photo.jpg"/>',
+    '<img src="https://1.bp.blogspot.com/photo.png"/>',
+    '<img src="https://evil.example/photo.jpg"/>',
+    '<img src="http://blogger.googleusercontent.com/photo.jpg"/>',
+  ].join(""));
+  assert.deepEqual(result.imageUrls, [
+    "https://blogger.googleusercontent.com/img/b/R29v/photo.jpg",
+    "https://1.bp.blogspot.com/photo.png",
+  ]);
 });
