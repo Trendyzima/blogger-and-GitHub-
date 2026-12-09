@@ -40,8 +40,9 @@ export async function verifyBloggerMediaReference(
   const url=parseBloggerMediaUrl(rawUrl);
   if(!url)throw new TypeError("Media must use an HTTPS Blogger-hosted media URL");
   const allowed=kind==="image"?IMAGE_MIMES:VIDEO_MIMES;
-  const mime=expectedMime.toLowerCase().split(";",1)[0].trim();
-  if(!allowed.has(mime))throw new TypeError("Unsupported Blogger media MIME type");
+  const requestedMime=expectedMime.toLowerCase().split(";",1)[0].trim();
+  if(requestedMime!=="auto"&&!allowed.has(requestedMime))throw new TypeError("Unsupported Blogger media MIME type");
+  const accept=requestedMime==="auto"?(kind==="image"?"image/*":"video/*"):requestedMime;
   if(expectedBytes!==undefined&&expectedBytes!==null&&(!Number.isSafeInteger(expectedBytes)||expectedBytes<0||expectedBytes>2*1024*1024*1024))throw new TypeError("Invalid expected Blogger media size");
   let response:Response;
   try {
