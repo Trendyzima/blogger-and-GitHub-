@@ -558,9 +558,10 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const discovered=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
   if(discovered.length)await e.DB.batch(discovered.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,me.id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(me.id).first();
+  const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
-  return json({blogs:discovered,onboardingStatus:status});
+  return json({blogs:ownedBlogs.results||[],onboardingStatus:status});
  }
  if(p==="/api/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
