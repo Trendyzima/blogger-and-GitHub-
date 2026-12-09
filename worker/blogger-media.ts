@@ -15,6 +15,18 @@ export function parseBloggerMediaUrl(rawUrl:string):URL|null {
   } catch { return null; }
 }
 
+export const BLOGGER_NATIVE_VIDEO_MIME = "video/x-blogger-embed";
+
+export function parseBloggerNativeVideoEmbedUrl(rawUrl:string):URL|null {
+  if(typeof rawUrl!=="string"||rawUrl.length>2048)return null;
+  try {
+    const url=new URL(rawUrl);
+    if(url.protocol!=="https:"||url.hostname.toLowerCase()!=="www.blogger.com"||url.pathname!=="/video.g"||
+       url.username||url.password||url.port||(url.searchParams.get("token")||"").length<8)return null;
+    return url;
+  } catch { return null; }
+}
+
 export function bloggerMediaSignatureMatches(mimeType:string,bytes:Uint8Array):boolean {
   const ascii=(start:number,end:number)=>String.fromCharCode(...bytes.slice(start,end));
   switch(mimeType.toLowerCase()) {

@@ -16,7 +16,23 @@ test("accepts Blogger-hosted image and video markup", () => {
   assert.equal(result.ok, true);
 });
 
-test("rejects script, iframe, event-handler and unsupported markup", () => {
+test("accepts only Blogger-native video iframe embeds", () => {
+  const nativeVideo = "https://www.blogger.com/video.g?token=abcdef1234567890";
+  const allowed = validateBloggerPostInput({
+    blogId, title: "Native video", content: `<p>Watch this</p><iframe src="${nativeVideo}" title="Blogger video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen=""></iframe>`,
+  });
+  assert.equal(allowed.ok, true);
+  for (const src of [
+    "https://evil.example/video.g?token=abcdef1234567890",
+    "https://www.blogger.com.evil.example/video.g?token=abcdef1234567890",
+    "http://www.blogger.com/video.g?token=abcdef1234567890",
+    "https://www.blogger.com/video.g?token=x",
+  ]) {
+    assert.equal(validateBloggerPostInput({ blogId, title: "Unsafe video", content: `<iframe src="${src}"></iframe>` }).ok, false, src);
+  }
+});
+
+test("rejects script, untrusted iframe, event-handler and unsupported markup", () => {
   for (const content of [
     "<p>hello</p><script>alert(1)</script>",
     '<p onclick="alert(1)">hello</p>',

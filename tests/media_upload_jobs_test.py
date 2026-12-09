@@ -82,7 +82,11 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("Retry this same selected file and upload key shortly", upload_route)
         self.assertIn("status='verified'", worker)
         ui = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
-        self.assertIn("const reconcileUpload=async(uploadKey:string)", ui)
+        self.assertIn("const reconcileUpload=async(fingerprint:string)", ui)
+        self.assertIn("stableUploadIdentity", ui)
+        self.assertIn("/api/media/upload-status?fingerprint=", ui)
+        self.assertIn('requestFingerprint=await digest([blogId,kind,mime,String(file.size),file.name,contentHash].join("|"))', worker)
+        self.assertIn("j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1", worker)
         self.assertIn("original upload key is retained", ui)
 
     def test_worker_enforces_stable_keys_and_prevents_parallel_duplicate_provider_uploads(self):

@@ -7,6 +7,32 @@ from scripts import test_blogger_media_ingestion as probe
 
 
 class BloggerMediaProbeSafetyTests(unittest.TestCase):
+    def test_native_video_embed_parser_accepts_only_real_blogger_video_player_urls(self):
+        html = '<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890&amp;other=x"></iframe>'
+        self.assertEqual(probe.blogger_native_video_embeds(html), [
+            "https://www.blogger.com/video.g?token=abcdef1234567890&other=x"
+        ])
+        self.assertEqual(probe.blogger_native_video_embeds(
+            '<iframe src="https://evil.example/video.g?token=abcdef1234567890"></iframe>'
+            '<iframe src="http://www.blogger.com/video.g?token=abcdef1234567890"></iframe>'
+            '<iframe src="https://www.blogger.com/video.g?token=x"></iframe>'
+        ), [])
+
+    def test_native_video_player_verification_checks_blogger_origin_and_html_response(self):
+        url = "https://www.blogger.com/video.g?token=abcdef1234567890"
+        response = type("Response", (), {
+            "status": 200,
+            "headers": {"Content-Type": "text/html; charset=utf-8"},
+            "geturl": lambda self: url,
+            "read": lambda self, size: b"<html><video></video></html>",
+            "__enter__": lambda self: self,
+            "__exit__": lambda self, *args: None,
+        })()
+        with patch("urllib.request.urlopen", return_value=response):
+            result = probe.verify_native_video_embed(url)
+        self.assertEqual(result["verificationMode"], "blogger-native-video-embed")
+        self.assertFalse(result["rangeVerified"])
+
     def test_probe_rejects_empty_and_oversized_files_before_network(self):
         with tempfile.TemporaryDirectory() as directory:
             empty = Path(directory) / "empty.png"

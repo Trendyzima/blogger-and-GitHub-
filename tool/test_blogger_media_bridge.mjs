@@ -45,11 +45,21 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("binaryCopied:false"));
   assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"image","auto",null)'));
   assert.ok(worker.includes("registeredImages"));
+  assert.ok(worker.includes("nativeVideoEmbedUrls"));
+  assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
+  assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
 });
 
 test("composer uploads local media directly to Blogger without requiring the Blogger editor", () => {
   assert.ok(ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(ui.includes("/api/media/upload"));
+  assert.ok(ui.includes("const stableUploadIdentity=async"));
+  assert.ok(ui.includes("idempotency-key\":uploadKey"));
+  assert.ok(ui.includes("nativeBloggerVideo"));
+  assert.ok(ui.includes("setPublishAfterUpload(true)"));
+  assert.ok(ui.includes("Upload & publish to Testagram"));
+  assert.ok(ui.includes("upload, verify, attach and publish it in one flow"));
+  assert.ok(ui.includes("/api/media/upload-status?fingerprint="));
   assert.ok(ui.includes("Upload ") && ui.includes(" to Blogger"));
   assert.ok(!ui.includes("Continue in Blogger's video editor"));
   assert.ok(!ui.includes("The video file is not transferred by Testagram"));
