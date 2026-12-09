@@ -7,6 +7,8 @@ type DiscoveryPost = SocialPost;
 type DiscoveryCommunity = { id: string; name: string; topic?: string; members?: number; posts?: number };
 type DiscoveryQuestion = { id: string; title: string; answers?: number; upvotes?: number };
 type DiscoveryPage = { id: string; name: string; slug?: string; category?: string; followers?: number };
+type DiscoveryCreator = { name: string; url: string; image?: string; posts: number; latest: string };
+type DiscoveryTrend = { tag: string; count: number; rising?: boolean; emerging?: boolean; velocityPerHour?: number };
 
 type Props = {
   posts: DiscoveryPost[];
@@ -14,7 +16,10 @@ type Props = {
   communities: DiscoveryCommunity[];
   questions: DiscoveryQuestion[];
   pages: DiscoveryPage[];
+  creators: DiscoveryCreator[];
+  trends: DiscoveryTrend[];
   onOpenPost: (post: DiscoveryPost) => void;
+  onOpenCreator: (url: string) => void;
   onNavigate: (page: string) => void;
 };
 
@@ -24,7 +29,7 @@ const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export function ExploreStudio({
-  posts, labels, communities, questions, pages, onOpenPost, onNavigate,
+  posts, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onNavigate,
 }: Props) {
   const [mode, setMode] = React.useState<Mode>("for-you");
   const [query, setQuery] = React.useState("");
@@ -49,6 +54,8 @@ export function ExploreStudio({
   }, [posts, query, activeTopic, mode]);
 
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
+  const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
+  const visibleTrends = trends.slice(0, 8);
   const modes: Array<{ id: Mode; label: string; description: string }> = [
     { id: "for-you", label: "For you", description: "A mix from across Testagram" },
     { id: "fresh", label: "Fresh", description: "Newest public conversations" },
@@ -71,7 +78,7 @@ export function ExploreStudio({
 
       <label className="explore-studio-search">
         <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts and creators" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
 
@@ -96,6 +103,19 @@ export function ExploreStudio({
         </div>
       </div>
 
+      {mode === "for-you" && <section className="explore-studio-trend-strip" aria-label="Trending conversations">
+        <div className="explore-studio-subhead"><div><span className="eyebrow">LIVE COMMUNITY SIGNALS</span><h3>Conversations gaining momentum</h3></div><button type="button" onClick={() => onNavigate("trending")}>See all trends →</button></div>
+        <div className="explore-studio-trend-list">{visibleTrends.map((trend) => <button type="button" key={trend.tag} onClick={() => setActiveTopic(trend.tag)}><b>#{trend.tag}</b><small>{Number(trend.count || 0).toLocaleString()} posts{trend.rising ? " · Rising" : trend.emerging ? " · Emerging" : ""}</small></button>)}</div>
+        {!visibleTrends.length && <p className="explore-studio-empty">Trending topics appear as public conversations arrive.</p>}
+      </section>}
+      {mode !== "conversations" && <section className="explore-studio-creators" aria-label="Creator discovery">
+        <div className="explore-studio-subhead"><div><span className="eyebrow">CREATOR SPOTLIGHT</span><h3>People worth following</h3></div><button type="button" onClick={() => onNavigate("people")}>Discover everyone →</button></div>
+        <div className="explore-studio-creator-grid">{visibleCreators.map((creator) => <button type="button" className="explore-studio-creator" key={creator.url} onClick={() => onOpenCreator(creator.url)}>
+          {creator.image ? <img src={creator.image} alt="" loading="lazy" decoding="async"/> : <span className="explore-studio-creator-avatar">{creator.name.slice(0,1).toUpperCase()}</span>}
+          <b>{creator.name}</b><small>{Number(creator.posts || 0).toLocaleString()} public posts</small>
+        </button>)}</div>
+        {!visibleCreators.length && <p className="explore-studio-empty">Creator profiles will appear as public posts are discovered.</p>}
+      </section>}
       {mode === "conversations" ? (
         <div className="explore-studio-directory">
           <section><header><div><span className="eyebrow">COMMUNITY SPACES</span><h3>Find your people</h3></div><button type="button" onClick={() => onNavigate("communities")}>All communities →</button></header>

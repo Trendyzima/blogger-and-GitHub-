@@ -11,16 +11,25 @@ for (const token of [
   'id: "fresh"',
   'id: "visual"',
   'id: "conversations"',
-  'aria-label="Search discovery posts"',
+  'aria-label="Search discovery posts and creators"',
   "setActiveTopic",
   "communities.slice(0, 6)",
   "questions.slice(0, 6)",
   "pages.slice(0, 6)",
+  "visibleCreators.map",
+  "visibleTrends.map",
+  "People worth following",
+  "Conversations gaining momentum",
   "Reset discovery",
 ]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
 
 assert.ok(app.includes('import { ExploreStudio } from "./explore-studio"'));
 assert.ok(app.includes("<ExploreStudio posts={posts}"));
+assert.ok(app.includes("creators={profiles} trends={trendingTags}"));
+assert.ok(app.includes("onOpenCreator={openProfile}"));
+assert.equal([...app.matchAll(/page===\"explore\"&&<ExploreStudio/g)].length, 1, "Explore must render one unified discovery studio");
+assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
+assert.ok(!app.includes("page===\"explore\"&&<section className=\"stories-panel\""), "Explore must not duplicate the Home stories row");
 assert.ok(styles.includes("@media(max-width:760px)"), "Explore Studio must have a mobile layout");
 assert.ok(styles.includes("grid-template-columns:repeat(4"), "Explore Studio should use a responsive visual grid");
 
