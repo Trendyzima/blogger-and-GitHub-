@@ -49,6 +49,10 @@ An initial browser-capable candidate review identified `@open-e2ee/signal-protoc
 
 **Decision:** candidate for a bounded technical spike only; not approved for production or represented as audited. Before adoption, pin an exact version and license, inspect source and dependency tree, run browser compatibility and adversarial tests, review its deviations and persisted formats, evaluate maintenance/incident response, and commission independent cryptographic review. Do not substitute an unreviewed custom protocol if the candidate fails review.
 
+The candidate's current runtime guide documents both an IndexedDB browser store and an encrypted OPFS/SQLite browser store. It explicitly warns that same-origin JavaScript can access browser-held keys/state, IndexedDB is not a secure enclave, and concurrent tabs can corrupt divergent ratchet writes unless the app coordinates a single writer (for example, with Web Locks/leader-tab behavior). The OPFS option requires a CSP allowance for `'wasm-unsafe-eval'`; the IndexedDB option is the compatibility fallback. These constraints need tests on the actual Testagram origin and supported Android browsers, not just a desktop build.
+
+Its remote-object-store contract is brokered: the browser encrypts locally, the broker authorizes an opaque object operation, and the storage provider receives ciphertext only. The SDK currently documents shipped S3 and Convex/R2 adapters, not Blogger. A Blogger integration therefore requires a custom adapter implementing the exact SDK interface and lifecycle semantics, including authorization, upload/download, deletion propagation and opaque object handles. This is a real integration project, not a URL substitution.
+
 Protocol profile and implementation version must be explicit in every encrypted envelope so future migrations do not guess how to decode data.
 
 ## 4. Target message architecture
