@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { validateBloggerPostInput } from "../worker/publishing.ts";
 
@@ -56,4 +57,17 @@ test("enforces post title, body, label and blog ID bounds", () => {
 test("rejects malformed post objects and non-boolean draft flags", () => {
   assert.equal(validateBloggerPostInput(null).ok, false);
   assert.equal(validateBloggerPostInput({ blogId, title: "Title", content: "<p>Body</p>", draft: "yes" }).ok, false);
+});
+
+test("Blogger post writes carry a stable marker and unknown publishes reconcile without replay", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.match(worker, /publishMarker="tgpub_"/);
+  assert.match(worker, /labels:\[\.\.\.b\.labels,publishMarker\]/);
+  assert.match(worker, /attempt\?\.status==="unknown"\)\{/);
+  assert.match(worker, /lookup\.searchParams\.set\("labels",publishMarker\)/);
+  assert.match(worker, /lookup\.searchParams\.set\("status",b\.draft\?"draft":"live"\)/);
+  assert.match(worker, /item\.labels\.includes\(publishMarker\)/);
+  assert.match(worker, /recoveredStatements\.push\(e\.DB\.prepare\("UPDATE publish_requests SET status='succeeded'/);
+  assert.match(worker, /reconciliation:"pending"/);
+  assert.match(worker, /reconciliation:"duplicate_marker"/);
 });
