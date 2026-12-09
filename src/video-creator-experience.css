@@ -1,0 +1,136 @@
+/* Video discovery v2: creator-led discovery above the immersive watch surface. */
+.app-shell .video-experience-shell{display:grid;gap:12px;min-width:0;margin:15px 0 24px}
+.app-shell .video-feed-intro{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:19px 21px;border:1px solid var(--tg-line);border-radius:19px;background:radial-gradient(ellipse at 100% 0%,rgba(94,117,238,.14),transparent 45%),var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .video-feed-intro>div:first-child{min-width:0}
+.app-shell .video-feed-kicker{font-size:9px;font-weight:900;letter-spacing:.17em;color:var(--tg-accent-strong)}
+.app-shell .video-feed-intro h2{margin:6px 0 4px;font-size:clamp(21px,2.4vw,29px);letter-spacing:-.9px;color:var(--tg-text)}
+.app-shell .video-feed-intro p{margin:0;color:var(--tg-muted);font-size:12px;line-height:1.55}
+.app-shell .video-feed-intro-actions{display:flex;gap:8px;flex:none}
+.app-shell .video-feed-intro-actions button{min-height:40px;padding:0 13px;border:1px solid var(--tg-line);border-radius:11px;background:var(--tg-surface-2);color:var(--tg-text);font-size:11px;font-weight:800}
+.app-shell .video-feed-intro-actions button:last-child{border-color:transparent;background:var(--tg-accent);color:white}
+.app-shell .video-feed-modebar{display:flex;align-items:center;gap:5px;padding:5px;border:1px solid var(--tg-line);border-radius:14px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .video-feed-modebar>button{min-height:38px;padding:0 16px;border:0;border-radius:10px;background:transparent;color:var(--tg-muted);font-size:12px;font-weight:850}
+.app-shell .video-feed-modebar>button.active{background:var(--tg-accent-soft);color:var(--tg-accent-strong)}
+.app-shell .video-feed-modebar>.video-sound-toggle{margin-left:auto;border:1px solid var(--tg-line);background:var(--tg-surface-2);font-size:10px}
+.app-shell .video-topic-rail{display:flex;gap:7px;overflow-x:auto;padding:1px 1px 3px;scrollbar-width:none}
+.app-shell .video-topic-rail::-webkit-scrollbar{display:none}
+.app-shell .video-topic-rail button{flex:0 0 auto;min-height:32px;padding:0 12px;border:1px solid var(--tg-line);border-radius:999px;background:var(--tg-surface);color:var(--tg-muted);font-size:10px;font-weight:800}
+.app-shell .video-topic-rail button.active{border-color:#cbd5ff;background:var(--tg-accent-soft);color:var(--tg-accent-strong)}
+.app-shell .short-video-feed{width:min(100%,720px);height:clamp(520px,calc(100dvh - 340px),760px);min-height:520px;margin:0 auto;border:1px solid #ffffff20;border-radius:23px;box-shadow:0 16px 44px rgba(8,15,35,.17)}
+.app-shell .short-video-card{border-radius:22px}
+.app-shell .short-video-overlay{padding:24px clamp(16px,3vw,32px) max(24px,env(safe-area-inset-bottom))}
+.app-shell .short-video-copy>div:last-child{display:flex;flex-wrap:wrap;gap:6px}
+.app-shell .short-video-copy>div:last-child button{padding:5px 9px;border:1px solid #ffffff38;border-radius:999px;background:#10182765;color:#fff;font-size:10px;font-weight:800}
+.app-shell .short-video-author{width:max-content;max-width:100%;padding:4px 10px 4px 4px;border:1px solid #ffffff38;border-radius:999px;background:#10182780;color:#fff}
+.app-shell .short-video-actions button{backdrop-filter:blur(8px)}
+.app-shell .short-video-actions button:active{transform:scale(.94)}
+/* Creator profile: one identity header, clear social proof and navigable work archive. */
+.app-shell .profile-page{max-width:980px;margin:18px auto 30px;overflow:visible;border:1px solid var(--tg-line);border-radius:22px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .profile-cover{height:clamp(155px,22vw,235px);border-radius:21px 21px 0 0;background:radial-gradient(ellipse at 84% 16%,rgba(255,255,255,.38),transparent 25%),linear-gradient(115deg,#1c2d5e,#3d5fcb 58%,#8296ef)}
+.app-shell .profile-page-head{align-items:flex-start;gap:17px;padding:0 24px 20px}
+.app-shell .profile-page-avatar{width:104px;height:104px;margin-top:-48px;border:5px solid var(--tg-surface);box-shadow:0 7px 22px rgba(20,35,70,.16)}
+.app-shell .profile-page-identity{padding-top:12px}
+.app-shell .profile-page-identity h3{font-size:clamp(21px,2.6vw,27px);letter-spacing:-.8px;color:var(--tg-text)}
+.app-shell .profile-page-identity>span{font-size:10px;letter-spacing:.02em}
+.app-shell .profile-page-identity p{max-width:660px;font-size:13px;line-height:1.65;color:var(--tg-muted)}
+.app-shell .creator-profile-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:11px;color:var(--tg-muted)}
+.app-shell .creator-profile-links a{color:var(--tg-accent-strong);overflow-wrap:anywhere}
+.app-shell .profile-head-actions{display:grid;justify-items:end;gap:8px;flex:none}
+.app-shell .profile-follow-button{min-height:42px;padding:0 17px;border-radius:999px;font-size:12px;font-weight:850}
+.app-shell .profile-stat-row{background:var(--tg-surface-2);border-color:var(--tg-line)}
+.app-shell .profile-stat-row>div{padding:16px 8px}
+.app-shell .profile-stat-row b{font-size:20px;color:var(--tg-text)}
+.app-shell .profile-stat-row span{font-size:10px;color:var(--tg-muted)}
+.app-shell .profile-content-tabs{position:sticky;top:62px;z-index:8;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:9px 13px;border-bottom:1px solid var(--tg-line);background:color-mix(in srgb,var(--tg-surface) 94%,transparent);backdrop-filter:blur(14px)}
+.app-shell .profile-content-tabs::-webkit-scrollbar{display:none}
+.app-shell .profile-content-tabs button{flex:0 0 auto;min-height:38px;padding:0 14px;border-radius:999px;font-size:11px}
+.app-shell .profile-content-tabs button.selected{background:var(--tg-accent-soft);color:var(--tg-accent-strong)}
+.app-shell .profile-content-tabs .profile-back{margin-left:auto}
+.app-shell .creator-featured-work{display:grid;gap:7px;width:calc(100% - 36px);margin:17px auto;padding:18px 20px;border:1px solid #dce4ff;border-radius:17px;background:radial-gradient(ellipse at 100% 0%,rgba(92,117,235,.16),transparent 50%),var(--tg-surface-2);text-align:left}
+.app-shell .creator-featured-work>span{font-size:9px;letter-spacing:.15em;color:var(--tg-accent-strong);font-weight:900}
+.app-shell .creator-featured-work>b{font-size:17px;color:var(--tg-text)}
+.app-shell .creator-featured-work>small{font-size:10px;color:var(--tg-muted)}
+.app-shell .creator-portfolio-gallery{margin:18px;padding:18px;border:1px solid var(--tg-line);border-radius:18px;background:var(--tg-surface-2)}
+.app-shell .creator-portfolio-gallery header{margin-bottom:14px}
+.app-shell .creator-portfolio-gallery header span{font-size:9px;font-weight:900;letter-spacing:.15em;color:var(--tg-accent-strong)}
+.app-shell .creator-portfolio-gallery header h3{margin:5px 0;font-size:20px;letter-spacing:-.5px;color:var(--tg-text)}
+.app-shell .creator-portfolio-gallery header p{margin:0;color:var(--tg-muted);font-size:11px}
+.app-shell .creator-portfolio-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.app-shell .creator-portfolio-tile{border-radius:15px;box-shadow:var(--tg-shadow-sm)}
+.app-shell .profile-owner-studio{max-width:880px;margin:20px auto;padding:clamp(15px,3vw,26px);border:1px solid var(--tg-line);border-radius:22px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .profile-owner-studio-heading h2{font-size:clamp(26px,3vw,34px);letter-spacing:-1px}
+.app-shell .profile-live-preview{overflow:hidden;border:1px solid var(--tg-line);border-radius:18px;background:var(--tg-surface-2)}
+.app-shell .profile-live-cover{height:clamp(110px,16vw,175px);background:radial-gradient(ellipse at 85% 15%,rgba(255,255,255,.35),transparent 25%),linear-gradient(120deg,#1d2c5a,#526fe0 65%,#9aa9f5)}
+.app-shell .profile-live-body{padding:0 20px 20px}
+.app-shell .profile-live-avatar{width:82px;height:82px;margin-top:-39px;border:4px solid var(--tg-surface);border-radius:50%;box-shadow:0 5px 17px rgba(20,35,70,.16)}
+.app-shell .profile-studio-card{border-radius:17px;background:var(--tg-surface)}
+.app-shell .profile-studio-card-heading h4{color:var(--tg-text)}
+.app-shell .profile-studio-fields input,.app-shell .profile-studio-fields textarea{border-radius:11px}
+.app-shell .profile-asset-tile{border-radius:12px;overflow:hidden}
+.app-shell .member-profile-page{max-width:980px;margin:18px auto 30px;border-radius:22px}
+.app-shell .member-profile-page .member-cover{height:clamp(155px,22vw,235px)}
+.app-shell .member-profile-main{padding:0 22px 18px}
+.app-shell .member-profile-main h2{font-size:clamp(22px,2.5vw,28px);letter-spacing:-.7px;color:var(--tg-text)}
+.app-shell .member-profile-main .member-bio{max-width:700px;font-size:13px;line-height:1.7;color:var(--tg-muted)}
+.app-shell .member-profile-actions{gap:8px}
+.app-shell .member-profile-actions button{min-height:40px;border-radius:999px;font-weight:800}
+.app-shell .member-stats{border-radius:15px;background:var(--tg-surface-2)}
+.app-shell .member-stats>div{padding:14px}
+.app-shell .member-stats b{font-size:19px;color:var(--tg-text)}
+.app-shell .member-profile-tabs{position:sticky;top:62px;z-index:8;display:flex;gap:5px;overflow-x:auto;white-space:nowrap;padding:9px 12px;border-bottom:1px solid var(--tg-line);background:color-mix(in srgb,var(--tg-surface) 94%,transparent);backdrop-filter:blur(14px);scrollbar-width:none}
+.app-shell .member-profile-tabs::-webkit-scrollbar{display:none}
+.app-shell .member-profile-tabs button{flex:0 0 auto;min-height:38px;padding:0 14px;border-radius:999px}
+.app-shell .member-profile-tabs button.active{background:var(--tg-accent-soft);color:var(--tg-accent-strong)}
+.app-shell .member-post-tools,.app-shell .member-connection-tools{margin-inline:18px;border-color:var(--tg-line);border-radius:14px;background:var(--tg-surface-2)}
+.app-shell .member-post-tools input,.app-shell .member-post-tools select,.app-shell .member-connection-tools input{border-color:var(--tg-line);border-radius:10px;background:var(--tg-surface);color:var(--tg-text)}
+.app-shell .member-about-studio{gap:12px;padding:18px}
+.app-shell .member-about-studio>section{border-color:var(--tg-line);border-radius:16px;background:var(--tg-surface-2)}
+.app-shell .member-about-studio h3{color:var(--tg-text)}
+.app-shell .member-about-studio p{color:var(--tg-muted)}
+.app-shell .member-media-card{border-color:var(--tg-line);border-radius:15px;background:var(--tg-surface)}
+@media(max-width:720px){
+ .app-shell .video-experience-shell{gap:9px;margin:9px 0 15px}
+ .app-shell .video-feed-intro{align-items:flex-start;flex-direction:column;gap:11px;padding:14px;border-radius:16px}
+ .app-shell .video-feed-intro h2{font-size:21px}
+ .app-shell .video-feed-intro-actions{width:100%}
+ .app-shell .video-feed-intro-actions button{flex:1;min-width:0;padding-inline:9px;font-size:10px}
+ .app-shell .video-feed-modebar{gap:2px;padding:4px;border-radius:12px}
+ .app-shell .video-feed-modebar>button{min-height:36px;padding-inline:11px;font-size:11px}
+ .app-shell .video-feed-modebar>.video-sound-toggle{margin-left:auto;padding-inline:8px;font-size:9px}
+ .app-shell .short-video-feed{width:100%;height:clamp(390px,calc(100dvh - 330px),620px);min-height:390px;border-radius:17px}
+ .app-shell .short-video-card{border-radius:16px}
+ .app-shell .short-video-overlay{padding:15px 10px max(18px,env(safe-area-inset-bottom))}
+ .app-shell .short-video-copy{max-width:76%}
+ .app-shell .short-video-actions{gap:10px}
+ .app-shell .short-video-actions button{min-width:42px;min-height:45px;font-size:23px}
+ .app-shell .profile-page{margin:10px 0 20px;border-radius:17px}
+ .app-shell .profile-cover{height:145px}
+ .app-shell .profile-page-head{gap:9px;padding:0 13px 15px}
+ .app-shell .profile-page-avatar{width:78px;height:78px;margin-top:-36px}
+ .app-shell .profile-page-identity{padding-top:8px}
+ .app-shell .profile-page-identity h3{font-size:19px}
+ .app-shell .profile-page-identity p{font-size:11px}
+ .app-shell .profile-head-actions{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .app-shell .profile-source-link{margin:0;padding:7px 9px;font-size:9px}
+ .app-shell .profile-stat-row b{font-size:17px}
+ .app-shell .profile-content-tabs{top:60px;gap:3px;padding:7px}
+ .app-shell .profile-content-tabs button{min-height:36px;padding-inline:11px;font-size:10px}
+ .app-shell .profile-content-tabs .profile-back{margin-left:0}
+ .app-shell .creator-portfolio-gallery{margin:11px;padding:12px;border-radius:15px}
+ .app-shell .creator-portfolio-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .app-shell .profile-owner-studio{margin:11px 0;border-radius:17px}
+ .app-shell .profile-live-body{padding:0 13px 14px}
+ .app-shell .profile-studio-card{padding:13px}
+ .app-shell .member-profile-page{margin:10px 0 20px;border-radius:17px}
+ .app-shell .member-profile-page .member-cover{height:145px}
+ .app-shell .member-profile-main{padding:0 13px 14px}
+ .app-shell .member-profile-tabs{top:60px;padding:7px}
+ .app-shell .member-profile-tabs button{min-height:36px;padding-inline:11px;font-size:10px}
+ .app-shell .member-post-tools,.app-shell .member-connection-tools{margin:11px}
+}
+@media(max-width:390px){
+ .app-shell .video-feed-modebar>button{padding-inline:8px;font-size:10px}
+ .app-shell .video-feed-modebar>.video-sound-toggle{max-width:94px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .app-shell .profile-stat-row>div{padding-inline:3px}
+ .app-shell .profile-stat-row b{font-size:15px}
+}
