@@ -18,7 +18,7 @@ WITH ranked_uploads AS (
 )
 UPDATE media_upload_jobs
 SET status='failed',
-    error_code=COALESCE(error_code,'duplicate_fingerprint_superseded'),
+    error_code='duplicate_fingerprint_superseded',
     updated_at=CURRENT_TIMESTAMP
 WHERE id IN (SELECT id FROM ranked_uploads WHERE duplicate_rank>1);
 
