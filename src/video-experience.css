@@ -86,3 +86,39 @@
 .video-history-remove{min-height:34px;padding:0 10px;border:1px solid var(--tg-line,#e3e8f1);border-radius:9px;background:transparent;color:var(--tg-muted,#758198);font-size:10px;font-weight:800}.video-history-remove:hover{border-color:#dc5871;color:#c83c59}
 .video-history-row>div>button{justify-self:start;border:0;background:transparent;padding:0;color:var(--tg-accent,#405ff0);font-size:11px;font-weight:850}
 @media(max-width:640px){.video-history-heading{align-items:flex-start;flex-direction:column}.video-history-filters{grid-template-columns:1fr 1fr}.video-history-filters label:first-child{grid-column:1/-1}.video-history-filters>small{grid-column:1/-1;padding:0}.video-history-row{align-items:flex-start;flex-wrap:wrap}.video-history-row>div{flex:1;min-width:0}.video-history-remove{margin-left:auto}}
+
+
+/* Keep Blogger's cross-origin player fitted to the responsive post frame. */
+.app-shell .post-card .post-video .embedded-video {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #080d16;
+}
+.app-shell .post-card .post-video .embedded-video > iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100%;
+  min-height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  object-fit: contain;
+  background: #080d16;
+}
+.app-shell .post-card .post-video:has(.embedded-video) {
+  height: auto;
+  max-height: none;
+  background: #080d16;
+}
+@media (max-width: 720px) {
+  .app-shell .post-card .post-video .embedded-video { aspect-ratio: 16 / 9; }
+}

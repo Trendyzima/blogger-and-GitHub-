@@ -23,13 +23,14 @@ npm run dev
 ```
 
 ## Blogger publishing workflow
-The workflow `.github/workflows/publish-to-blogger.yml` accepts a title, HTML body, labels, and draft/publish choice. Configure these GitHub Actions repository secrets:
-- `BLOGGER_BLOG_ID` — set to `1886380885620318522` for the currently connected blog
+The workflow `.github/workflows/publish-to-blogger.yml` accepts a title, HTML body, labels, and draft/publish choice. Configure the GitHub Actions repository variable `BLOGGER_BLOG_ID` with the value `1886380885620318522`. Do not put the `BLOGGER_BLOG_ID=` prefix in the value.
+
+Configure these GitHub Actions repository secrets (never variables):
 - `BLOGGER_CLIENT_ID`
 - `BLOGGER_CLIENT_SECRET`
 - `BLOGGER_REFRESH_TOKEN`
 
-The Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. The refresh token is a private credential: never put it in frontend code, commits, issues, or logs. The workflow checks that all secrets exist, exchanges the refresh token for a short-lived access token, and inserts the post using Blogger API v3.
+The Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. The refresh token is a private credential: never put it in frontend code, commits, issues, or logs. Set `BLOGGER_BLOG_ID=1886380885620318522` as a GitHub Actions repository Variable (`vars.BLOGGER_BLOG_ID`), not a Secret. The workflow reads the blog ID from Variables and keeps OAuth credentials in Secrets. It exchanges the refresh token for a short-lived access token and inserts the post using Blogger API v3.
 
 Run it from **Actions → Publish a post to Blogger → Run workflow**. Start with draft mode and verify the post in Blogger before publishing.
 
@@ -49,7 +50,7 @@ Run it from **Actions → Publish a post to Blogger → Run workflow**. Start wi
 - **Blogger author profiles:** public author records discovered in the configured feed create profile cards and links to canonical Blogger identity. This feed-derived directory is not a complete Blogger user directory.
 - **Multi-blog publishing:** members can connect blogs they own and publish to a selected blog. The public discovery feed is still configured to the single BLOG_URL in src/blogger.ts; aggregation across all connected member blogs is a separate federation/discovery task.
 - **Public feed and comments:** Blogger remains canonical for published post content and links. Testagram replies are separate shared social comments stored in D1; Blogger's own comment surface remains accessible from the source post.
-- **Media:** upload images/videos through Blogger's native editor or Media Manager. Testagram registers Blogger-hosted image metadata and streams image/video bytes from Blogger with no Cloudflare media caching; it does not store original media bytes in D1, Cloudflare Cache API or R2.
+- **Media:** signed-in members select images/videos in Testagram. The browser sends the file to the authenticated Worker upload API with transfer progress; the Worker validates ownership, MIME signatures, size and idempotency, then submits the Blogger multipart draft and verifies Blogger readback before recording metadata in D1. Original media remains on Blogger; Cloudflare stores metadata and serves the protected application APIs. The browser never receives Blogger OAuth credentials.
 
 ## Authentication and deployment checks
 
@@ -65,7 +66,7 @@ The Worker applies hashed per-IP rate limits to OAuth entry points and write API
 - Abuse reports are validated and stored in D1. A moderator-only review console records reviewed/resolved/dismissed decisions and notes. To enable access, add a GitHub Actions repository secret named `TESTAGRAM_MODERATOR_EMAILS` containing one or more comma-separated Google-verified account email addresses. Without that allowlist, the moderation console remains locked.
 - The current public feed reads one configured Blogger publication. Connecting multiple blogs is supported for publishing, but federated feed aggregation is not yet implemented.
 - Direct messages are encrypted at rest with a server-held key; they are not end-to-end encrypted between devices.
-- The Blogger-native media workflow stores original files in Blogger. Testagram does not yet provide direct binary uploads or independent R2 object storage, and text screening cannot replace visual moderation.
+- The Blogger media upload path is an API-backed, single-request transfer (currently 15 MB images / 25 MB videos), not a resumable/chunked upload protocol. Blogger provider latency and API quotas remain external capacity constraints; multi-million-user readiness requires measured provider quota, throughput, concurrency and durability validation. Text screening cannot replace visual moderation.
 
 ## Security
 No OAuth tokens or API secrets are bundled into the client. Publishing is an authenticated GitHub Actions operation. Review workflow permissions and repository access before inviting contributors.
@@ -73,7 +74,7 @@ No OAuth tokens or API secrets are bundled into the client. Publishing is an aut
 
 ## Media ownership and upload workflow
 
-Upload image files through [Blogger Media Manager](https://www.blogger.com/mediamanager) or the Blogger post editor. Copy the resulting HTTPS Blogger media URL into Testagram under Photos & media to register metadata. Testagram validates that the URL belongs to Blogger image-host domains before recording it. The Worker fetches and streams the original Blogger URL with `no-store` response headers and no Cache API writes; media bytes remain on Blogger. Direct `/api/upload` binary uploads intentionally return HTTP 501 until the isolated Blogger image/video durability probes pass, so media cannot silently land in Cloudflare storage. Blogger API v3 documents `posts.insert` as a JSON Posts resource operation and does not document a native file upload field, so the Blogger-native upload step is explicit rather than falsely automated.
+Upload media from the Testagram composer using the authenticated `/api/media/upload` endpoint. The browser uses XMLHttpRequest for accurate transfer progress, then the Cloudflare Worker performs the authenticated Blogger multipart draft request, verifies the draft and Blogger-hosted media reference, and stores only ownership/metadata in D1. The original bytes remain on Blogger; Cloudflare does not become a second permanent media store. The older generic `/api/upload` route remains disabled. This multipart Blogger ingestion path is a provider-specific candidate and must continue to pass isolated image/video durability probes; Blogger API v3 does not document a general-purpose resumable media upload API. The Photos & media page also retains the secure URL-registration path for existing Blogger-hosted media.
 
 
 Support and privacy requests: testagramreels@gmail.com

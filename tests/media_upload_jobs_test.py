@@ -38,6 +38,13 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.insert_job()
 
+    def test_same_member_cannot_reserve_same_fingerprint_with_a_different_key(self):
+        self.insert_job(key="upload-key-00000001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_job(key="upload-key-00000002")
+        self.db.execute("UPDATE media_upload_jobs SET status='failed' WHERE id='mup_upload-key-00000001'")
+        self.insert_job(key="upload-key-00000003")
+
     def test_upload_lifecycle_accepts_only_known_states(self):
         self.insert_job(status="uploading")
         self.db.execute("UPDATE media_upload_jobs SET status='verifying' WHERE id='mup_upload-key-00000001'")
@@ -95,16 +102,28 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
         self.assertIn('r.headers.get("idempotency-key")', route)
         self.assertIn("INSERT OR IGNORE INTO media_upload_jobs", route)
+        self.assertIn("OR request_fingerprint=?", route)
+        self.assertIn("ORDER BY CASE WHEN idempotency_key=? THEN 0 ELSE 1 END LIMIT 1", route)
         self.assertIn("ownsReservation", route)
         self.assertIn('job.status==="uploading"&&!ownsReservation', route)
         self.assertIn("status='verified',media_asset_id=?", route)
         self.assertIn('if(p==="/api/media/upload-status"&&r.method==="GET")', worker)
         self.assertIn("WHERE j.owner_id=? AND j.idempotency_key=?", worker)
 
+    def test_fingerprint_status_reconciliation_reloads_by_fingerprint_not_empty_idempotency_key(self):
+        worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
+        status_route = worker.split('if(p==="/api/media/upload-status"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
+        self.assertIn('const key=u.searchParams.get("key")||"",fingerprint=u.searchParams.get("fingerprint")||""', status_route)
+        self.assertIn('WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1', status_route)
+        self.assertIn('row=key\n     ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?")', status_route)
+        self.assertIn(' :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1")', status_route)
+        self.assertIn('if(!row)return json({uploadStatus:"not_found"},404);', status_route)
+
     def test_cloudflare_deploy_applies_and_probes_upload_ledger(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("media_upload_jobs", workflow)
+        self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", workflow)
 
 
 if __name__ == "__main__":
