@@ -25,6 +25,9 @@ class BloggerVideoProxyTests(unittest.TestCase):
         ):
             self.assertIn(required, helper)
         self.assertNotIn("location:", helper)
+        self.assertIn('cf:{cacheTtl:0}', helper)
+        self.assertIn('"cache-control":"no-store"', helper)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', helper)
 
     def test_worker_validates_partial_content_and_never_fakes_range_support(self):
         start = WORKER.index("async function proxyBloggerVideo")
@@ -47,6 +50,8 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("return proxyBloggerVideo(r,asset.media_url,asset.mime_type)", route)
         self.assertNotIn("status:302", route)
         self.assertNotIn("location:asset.media_url", route)
+        self.assertIn('cf:{cacheTtl:0}', route)
+        self.assertIn('"cache-control":"no-store"', route)
 
     def test_blogger_feed_video_urls_use_the_testagram_worker(self):
         self.assertIn("function bloggerVideoProxyUrl", BLOGGER)
@@ -57,6 +62,7 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("Blogger is the canonical binary store", DOCS)
         self.assertIn("Cloudflare Worker", DOCS)
         self.assertIn("byte-range", DOCS)
+        self.assertIn("Cloudflare edge and Cache API storage are disabled", DOCS)
         self.assertNotIn("playback redirects to Blogger", DOCS)
         self.assertNotIn("Video delivery redirects to the original Blogger URL", DOCS)
 
