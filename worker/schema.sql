@@ -65,6 +65,11 @@ CREATE TABLE IF NOT EXISTS testagram_profiles(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_testagram_profiles_handle ON testagram_profiles(handle COLLATE NOCASE);
+CREATE VIEW IF NOT EXISTS testagram_member_profiles AS
+SELECT u.id AS user_id,tp.handle AS username,tp.bio AS bio,sp.blogger_profile_url AS blogger_profile_url
+FROM users u
+LEFT JOIN testagram_profiles tp ON tp.user_id=u.id
+LEFT JOIN social_profiles sp ON sp.user_id=u.id;
 
 CREATE TABLE IF NOT EXISTS profile_follows(follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,profile_url TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(follower_id,profile_url));
 CREATE INDEX IF NOT EXISTS idx_profile_follows_target ON profile_follows(profile_url,created_at DESC);
