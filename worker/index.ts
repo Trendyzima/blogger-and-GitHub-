@@ -2173,7 +2173,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
   if(p==="/api/media/upload"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"blogger:media-upload",3,60,me.id))return json({error:"Media upload is temporarily rate limited. Please wait a moment and retry."},429);
+  if(await rateLimited(r,e,"blogger:media-upload",12,60,me.id))return json({error:"Media upload is temporarily rate limited. Please wait a moment and retry."},429);
   const contentType=r.headers.get("content-type")||"";
   if(!/^multipart\/form-data\s*;/i.test(contentType))return json({error:"Send the selected file as multipart form data"},415);
   let bytes:Uint8Array;
@@ -2211,7 +2211,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const candidates=String(post.content||"")+" "+imageFields.join(" ");
   const urls=Array.from(new Set((candidates.match(/https:\/\/[^\s"'<>]+/gi)||[]).map((value:string)=>value.replace(/[.,);]+$/,"")))).slice(0,20);
   let verified:any=null;
-  for(const rawUrl of urls){if(!parseBloggerMediaUrl(rawUrl))continue;try{verified=await verifyBloggerMediaReference(rawUrl,kind,mime,file.size);break}catch{}}
+  for(const rawUrl of urls){if(!parseBloggerMediaUrl(rawUrl))continue;try{verified=await verifyBloggerMediaReference(rawUrl,kind,mime,null);break}catch{}}
   if(!verified)return json({error:"Blogger accepted the file but Testagram could not yet verify a durable Blogger-hosted media URL. The unpublished upload draft has been retained for inspection.",postId:String(created.id),uploadStatus:"unverified"},502);
   const assetId="med_"+rnd(16);
   await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,me.id,blogId,verified.url,file.name.slice(0,255)||("Testagram "+kind),mime,verified.bytes,altText).run();
