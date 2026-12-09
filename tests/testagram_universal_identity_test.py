@@ -120,6 +120,8 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("worker/migrations/20261209_testagram_universal_identity.sql", workflow)
         self.assertIn("worker/migrations/20261209_blogger_media_upload_jobs.sql", workflow)
+        self.assertIn("worker/migrations/20261209_google_login_blogger_onboarding.sql", workflow)
+        self.assertIn("blogger_onboarding", workflow)
         self.assertIn("media_upload_jobs", workflow)
         for table in ("testagram_email_identities", "testagram_media_identities", "testagram_media_storage_destinations"):
             self.assertIn(table, workflow)
