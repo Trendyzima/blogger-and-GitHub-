@@ -99,6 +99,8 @@ jobs:
           fi
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Apply universal Testagram identity migration
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
       - name: Apply social action-count indexes
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
@@ -136,6 +138,9 @@ jobs:
             user_feed_learning
             feed_topic_annotations
             media_assets
+            testagram_email_identities
+            testagram_media_identities
+            testagram_media_storage_destinations
             rate_limits
             blogger_post_owners
             blogger_public_posts
