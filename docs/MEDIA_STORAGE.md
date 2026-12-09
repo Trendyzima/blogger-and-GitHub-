@@ -10,7 +10,7 @@ The supported workflow is intentionally explicit:
 2. Upload videos with Blogger's native post editor.
 3. Register the HTTPS Blogger-hosted URL in Testagram. The registration is tied to a Blogger blog connected to and owned by the signed-in member.
 4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
-5. Image previews are fetched from Blogger through the Testagram image proxy and may be cached temporarily at the Cloudflare edge. Video bytes remain stored on Blogger but are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never sends the viewer to a Blogger page or media URL.
+5. Image previews are streamed from Blogger through the Testagram image route with `Cache-Control: no-store`; Cloudflare edge and Cache API storage are disabled for registered image binaries. Video bytes remain stored on Blogger but are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never sends the viewer to a Blogger page or media URL.
 
 ## Testagram composer and media-library behavior
 
@@ -19,7 +19,7 @@ The composer accepts local photo selections and one local video for an in-browse
 To attach media without leaving Testagram:
 1. Upload the original image or video using Blogger's supported native media tools.
 2. In Testagram's Photos & media page, register its HTTPS Blogger-hosted URL against a connected blog you own. Supply the correct media format and alt text/caption; image dimensions are captured from the preview where available.
-3. Open the composer and choose the registered asset from the visual media-library picker. The preview and playback are served through Testagram's Worker media routes.
+3. Open the composer and choose the registered asset from the visual media-library picker. The preview and playback use Testagram media routes; image responses are `no-store`, and video bytes are streamed without writing a media object to Cloudflare storage.
 
 This separates local preview from a completed upload and prevents a post from being published with missing local-only media.
 
@@ -41,7 +41,7 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 - Media registration requires an authenticated member and ownership of the connected Blogger blog.
 - Only HTTPS URLs on `blogger.googleusercontent.com` or `bp.blogspot.com` media hosts are accepted. Credentials and non-default ports are rejected.
 - The registration API accepts only the supported image/video MIME types and bounds URL length, metadata text, dimensions, duration and declared size.
-- Image proxy responses accept only supported image MIME types, reject redirects, and reject declared image payloads larger than 50 MB.
+- Image delivery accepts only supported image MIME types, rejects redirects and declared payloads larger than 50 MB, and explicitly disables browser/CDN caching (`no-store`).
 - Video URLs are restricted to HTTPS Blogger media hosts; the Worker rejects upstream redirects, forwards single byte-range requests, streams the upstream body without buffering it, and does not copy video bytes into a Cloudflare object store.
 - Metadata is scoped to the owning Testagram user and connected Blogger blog.
 
@@ -49,7 +49,7 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 
 - The API Worker deployment passed D1 schema/table checks, including the `media_url`, `mime_type`, `duration_seconds` and `storage_provider` column check, then deployed and passed Worker health, OAuth and API smoke tests: [Worker deployment run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401).
 - The frontend build and GitHub Pages deployment passed, followed by DNS and HTTPS verification for the configured site hosts: [Pages deployment run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176436).
-- These checks prove the runtime and schema are deployed; they do not replace a real connected-Blogger test of video playback and range requests.
+- These checks prove the runtime and schema are deployed; they do not replace a real connected-Blogger test of video playback and range requests. Registered image bytes are deliberately excluded from Cloudflare edge cache; the Worker is a streaming transport, not a media origin.
 
 ## Remaining work
 
