@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "c7fc9b140be962543696e496e57a6a3d990c60c5";
+const federationCommit = "a4fc8aa95bd11f17610ec4efd4d3e7920b82c1fc";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -48,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: add525dd7fe9befcd0ffcfedbf38adff68ea11a7"));
-  assert.equal(contract.contract_version, 31);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: f12673f29c868e093026df65897e852b1357ebf5"));
+  assert.equal(contract.contract_version, 33);
   assert.equal(contract.federation_commit, federationCommit);
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
@@ -62,6 +62,21 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
+  for (const required of [
+    "src/notification-center.tsx", "src/notification-center.css",
+    "src/direct-messages.tsx", "src/direct-messages.css",
+    "tool/test_notification_center_discovery.mjs", "tool/test_direct_message_center.mjs",
+    "src/page-experience.tsx", "src/page-experience.css", "tool/test-pages-experience.mjs",
+    "worker/migrations/20261208_recursive_social_comment_replies.sql"
+  ]) assert.ok(contract.required_runtime_files.includes(required), required);
+  for (const required of [
+    "npm run test:notification-center-discovery", "npm run test:direct-message-center", "npm run test:pages-ui"
+  ]) assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  for (const required of [
+    "20261208_recursive_social_comment_replies.sql", "parent_reply_id",
+    "20261208_social_action_counts.sql", "20261208_feed_engagement_versions.sql"
+  ]) assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes(required), required);
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("feed-infinite-sentinel"));
   assert.ok(contract.required_federation_activity_types.includes("Update"));
   assert.ok(contract.required_authorized_fetch_tokens.includes("signHttpMessageRequest"));
   assert.ok(contract.required_federation_protocol_tokens.includes("export async function signHttpMessageRequest"));
@@ -251,7 +266,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 31);
+  assert.equal(contract.contract_version, 33);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
