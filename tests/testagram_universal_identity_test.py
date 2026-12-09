@@ -115,6 +115,7 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("expectedUserId!==me.id", worker)
         self.assertIn("identity.sub!==me.google_sub", worker)
         self.assertIn("bloggerOnboarding:bloggerOnboarding", worker)
+        self.assertIn("blogger_setup_required", worker)
         self.assertIn("ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id", worker)
 
     def test_deployment_applies_identity_migration_and_probes_all_identity_tables(self):
