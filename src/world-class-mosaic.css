@@ -112,3 +112,95 @@
 .app-shell[data-theme=dark] .home-discovery-path{background:var(--tg-surface);border-color:var(--tg-line)}
 .app-shell[data-theme=dark] .home-discovery-path>span{background:var(--tg-surface-3);color:var(--tg-accent)}
 .app-shell[data-theme=dark] .home-discovery-rhythm,.app-shell[data-theme=dark] .home-discovery-module{background:var(--tg-surface);border-color:var(--tg-line)}
+
+/* Cross-page design contract: real feature selectors used by the app. */
+.app-shell .explore-studio,
+.app-shell .trending-discovery,
+.app-shell .page-experience,
+.app-shell .community-events,
+.app-shell .federation-panel,
+.app-shell .monetization-page,
+.app-shell .marketplace{border-radius:22px}
+.app-shell .explore-studio{padding:clamp(16px,2.4vw,26px);gap:19px;border-color:var(--tg-line);background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .explore-studio-head h2{font-size:clamp(25px,3vw,34px);letter-spacing:-1.2px}
+.app-shell .explore-studio-modes{gap:10px}
+.app-shell .explore-studio-modes button,.app-shell .explore-studio-topic-list button{border-radius:14px;transition:background .18s,border-color .18s,transform .18s}
+.app-shell .explore-studio-modes button:hover,.app-shell .explore-studio-post:hover{transform:translateY(-2px)}
+.app-shell .explore-studio-post-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.app-shell .explore-studio-post{border-radius:17px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .explore-studio-post-copy{padding:13px}
+.app-shell .trending-discovery{gap:17px}
+.app-shell .trending-discovery-hero{padding:clamp(19px,3vw,30px);border-radius:22px}
+.app-shell .trending-topic-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.app-shell .trending-topic-card,.app-shell .trending-person-card{border-radius:17px;box-shadow:var(--tg-shadow-sm)}
+.app-shell .page-experience{overflow:hidden;border:1px solid var(--tg-line);border-radius:22px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .page-experience-cover{border:0;border-radius:0;min-height:clamp(210px,27vw,320px);padding:clamp(18px,3vw,32px)}
+.app-shell .page-experience-content{padding:clamp(14px,2vw,22px)}
+.app-shell .page-experience-panel{border-radius:17px;background:var(--tg-surface-2);border-color:var(--tg-line)}
+.app-shell .page-experience-nav{gap:7px;overflow-x:auto;scrollbar-width:none}
+.app-shell .page-experience-nav button{border-radius:999px}
+.app-shell .community-events{padding:clamp(15px,2vw,22px);border:1px solid var(--tg-line);background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .community-event-card{border-radius:16px;border-color:var(--tg-line);background:var(--tg-surface-2)}
+.app-shell .marketplace{gap:18px}
+.app-shell .market-hero{min-height:190px;padding:clamp(20px,3vw,32px);border-radius:22px;background:radial-gradient(circle at 90% 12%,#ffffff30,transparent 28%),linear-gradient(120deg,#172f70,#345fd0 65%,#718df0)}
+.app-shell .market-tabs{gap:7px;padding:5px;border:1px solid var(--tg-line);border-radius:15px;background:var(--tg-surface)}
+.app-shell .market-tabs button{border-radius:11px;padding:10px 14px;font-size:11px}
+.app-shell .market-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.app-shell .market-product{border-color:var(--tg-line);border-radius:17px;box-shadow:var(--tg-shadow-sm);transition:transform .2s,box-shadow .2s}
+.app-shell .market-product:hover{transform:translateY(-3px);box-shadow:var(--tg-shadow-md)}
+.app-shell .market-product>img,.app-shell .market-product-placeholder{height:auto;aspect-ratio:4/3}
+.app-shell .market-product-body{padding:14px}
+.app-shell .market-product-body h3{font-size:14px;color:var(--tg-text)}
+.app-shell .market-product-body p,.app-shell .market-seller,.app-shell .market-stock{color:var(--tg-muted)}
+.app-shell .short-video-feed{border-radius:20px;overflow:hidden}
+.app-shell .notification-discovery-tools,.app-shell .dm-inbox-filter{padding:14px;border-color:var(--tg-line);border-radius:15px;background:var(--tg-surface-2)}
+.app-shell .notification-discovery-tools input,.app-shell .notification-discovery-tools select,.app-shell .dm-inbox-filter input,.app-shell .dm-inbox-filter select{min-height:42px;border-radius:11px}
+.app-shell .federation-panel,.app-shell .monetization-page{padding:clamp(14px,2vw,22px);border:1px solid var(--tg-line);background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .federation-post,.app-shell .monetization-card,.app-shell .monetization-public-offer{border-radius:16px;border-color:var(--tg-line);box-shadow:var(--tg-shadow-sm)}
+.app-shell .mobile-nav{padding:7px max(8px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));min-height:72px;background:color-mix(in srgb,var(--tg-surface) 94%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--tg-line);box-shadow:0 -8px 30px rgba(20,35,70,.07)}
+.app-shell .mobile-nav button{min-width:0;min-height:54px;border-radius:14px;gap:3px;font-size:19px}
+.app-shell .mobile-nav button small{font-size:10px;font-weight:750}
+.app-shell .mobile-nav button.active{background:var(--tg-accent-soft);color:var(--tg-accent-strong)}
+.app-shell .topbar .menu-toggle{width:42px;height:42px;border:1px solid var(--tg-line);border-radius:13px;background:var(--tg-surface);color:var(--tg-text)}
+.app-shell .brand-symbol{box-shadow:0 7px 18px rgba(73,104,237,.24)}
+.app-shell .composer,.app-shell .post-card,.app-shell .stories-panel,.app-shell .side-panel,.app-shell .question-card,.app-shell .community-card,.app-shell .directory-panel,.app-shell .profile-studio-card,.app-shell .people-panel,.app-shell .search-page-intro{border:1px solid var(--tg-line);box-shadow:var(--tg-shadow-sm)}
+.app-shell .post-card{padding:clamp(14px,2vw,21px)}
+.app-shell .post-copy{font-size:14px;line-height:1.75}
+.app-shell .topic-chips{gap:8px}
+.app-shell .topic-chips button{border-radius:999px;padding:7px 12px}
+.app-shell .empty-state,.app-shell .panel-empty{border:1px dashed var(--tg-line);border-radius:17px;background:var(--tg-surface-2)}
+@media(max-width:1050px){
+ .app-shell .explore-studio-post-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-shell .market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-shell .trending-topic-list{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+ .app-shell .mobile-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));}
+ .app-shell .explore-studio,.app-shell .trending-discovery,.app-shell .page-experience,.app-shell .community-events,.app-shell .marketplace{margin:13px 0 20px;border-radius:18px}
+ .app-shell .explore-studio{padding:15px;gap:15px}
+ .app-shell .explore-studio-head{align-items:flex-start;flex-direction:column}
+ .app-shell .explore-studio-head h2{font-size:25px}
+ .app-shell .explore-studio-modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-shell .explore-studio-post-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .app-shell .explore-studio-post-copy{padding:10px}
+ .app-shell .page-experience-cover{min-height:205px;padding:18px}
+ .app-shell .page-experience-brand{width:66px;height:66px;border-radius:18px}
+ .app-shell .page-experience-content{padding:12px}
+ .app-shell .market-hero{display:grid;gap:14px;min-height:0;padding:19px;border-radius:18px}
+ .app-shell .market-hero-actions{display:flex;justify-items:initial;align-items:center;flex-wrap:wrap}
+ .app-shell .market-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .app-shell .market-product{border-radius:14px}
+ .app-shell .market-product-body{gap:5px;padding:10px}
+ .app-shell .market-product-body h3{font-size:12px}
+ .app-shell .market-price{font-size:14px}
+ .app-shell .notification-discovery-tools{grid-template-columns:1fr}
+ .app-shell .notification-discovery-tools>small{grid-column:1}
+ .app-shell .short-video-feed{height:calc(100dvh - 136px);border-radius:14px}
+ .app-shell .federation-panel,.app-shell .monetization-page{padding:13px;border-radius:17px}
+}
+@media(max-width:390px){
+ .app-shell .market-grid{gap:7px}
+ .app-shell .market-product-body{padding:8px}
+ .app-shell .market-product-body>button{padding:9px 8px}
+ .app-shell .mobile-nav button small{font-size:9px}
+}
