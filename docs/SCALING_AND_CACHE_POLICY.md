@@ -17,8 +17,8 @@ This document records the current cache hierarchy and how to measure capacity wi
 | Static frontend assets | Versioned Pages assets | Pages/CDN delivery | GitHub Pages build artifact |
 | Public Blogger feed | 30-second browser freshness | 60-second CDN response cache; stale-while-revalidate; stale-if-error | 60-second successful Blogger fetch cache |
 | Feed stale copy | Not a long-lived browser cache | Worker Cache API retains up to 1 hour | Used only while Blogger is slow or unavailable |
-| Registered Blogger images | 1 day, immutable | 30 days, immutable | Successful image subrequests cached for 30 days |
-| Registered Blogger video | Cached redirect for 1 day | Cached redirect for 7 days | Video bytes remain on Blogger's media CDN |
+| Registered Blogger images | `no-store` | `no-store`; Cache API writes disabled | Blogger is the only binary origin; Worker streams validated bytes without retaining them |
+| Registered Blogger video | `no-store` | `no-store` | Video bytes remain on Blogger; Worker forwards byte ranges without object storage |
 | Reactions/reposts/polls | No shared cache | Private/no-store | One batched engagement request; two indexed D1 reads |
 | Account, inbox, messages, notifications | No shared cache | Private/no-store | Authenticated D1 reads/writes |
 | OAuth access tokens | Not exposed to browser | Per-Worker-isolate memory cache | Encrypted refresh token remains in D1 |
@@ -40,7 +40,7 @@ The Cache API is local to a Cloudflare data center. The additional outgoing fetc
 
 ### Media behavior
 
-Registered image assets are served through the Testagram media route and receive long immutable cache policies. The outgoing image fetch cache only stores successful responses. Video responses redirect to Blogger's media delivery network; Testagram does not proxy large video bodies through its Worker, avoiding unnecessary Worker CPU and bandwidth.
+Registered image assets are streamed through the Testagram media route with `Cache-Control`, `CDN-Cache-Control`, and `Cloudflare-CDN-Cache-Control` all set to `no-store`; the route does not read or write the Cache API and does not set upstream cache TTLs. The Worker validates MIME type and redirects before streaming bytes from Blogger. Registered video playback also remains a streaming/redirect path to Blogger with byte-range behavior; neither path writes media binaries to R2, D1, or Cloudflare Cache API. Feed JSON and non-media discovery data retain their separate cache policy.
 
 Images embedded in ordinary Blogger post HTML may still use Blogger's own image CDN URLs. The current registered-media proxy does not rewrite every arbitrary image URL in every historical post.
 
@@ -90,7 +90,7 @@ Record these values over the same period:
 2. **Worker load:** Worker invocations, CPU time, subrequests, errors, 429s and p95 latency.
 3. **D1 load:** rows read, rows written, storage, database size and query latency.
 4. **Blogger load:** Blogger API calls, per-user quota, 429/5xx responses and public-feed origin requests.
-5. **Media load:** CDN cache-hit ratio, bytes served, origin bytes and image/video request counts.
+5. **Media load:** Blogger-origin bytes, Worker streamed bytes, image/video request counts and origin errors; media cache-hit ratio is intentionally not a target because registered media responses are `no-store`.
 
 Calculate observed per-active-user consumption:
 
@@ -98,7 +98,7 @@ Calculate observed per-active-user consumption:
 Worker requests per active user = Worker invocations / active users
 D1 rows read per active user    = D1 rows read / active users
 D1 rows written per active user = D1 rows written / active users
-Media bytes per active user     = CDN bytes served / active users
+Media bytes per active user     = Blogger-origin bytes / active users
 ```
 
 Then estimate the daily active-user ceiling from the tightest resource budget:
