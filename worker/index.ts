@@ -578,7 +578,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(b.blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
-  const payloadHash=await digest(JSON.stringify(b)),now=Math.floor(Date.now()/1000);
+  const payloadHash=await digest(JSON.stringify(b)),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
   await e.DB.prepare("DELETE FROM publish_requests WHERE created_at<? AND status='failed'").bind(now-30*86400).run();
   const reservation=await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?, 'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
   const ownsReservation=Number(reservation.meta?.changes||0)===1;
@@ -590,7 +590,41 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing' AND updated_at<?").bind(now,idempotencyKey,now-120).run();
    attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   }
-  if(attempt?.status==="unknown")return json({error:"Blogger may have received this post, but Testagram did not confirm the result. Check your Blogger dashboard before taking further action; do not submit a new request with a different key.",publishStatus:"unknown"},409);
+  if(attempt?.status==="unknown"){
+   if(await rateLimited(r,e,"blogger:publish-reconcile:"+b.blogId,6,60,me.id))return json({error:"Publishing reconciliation is temporarily rate limited. Retry the same post shortly.",publishStatus:"unknown"},429);
+   let reconcileToken:string;
+   try{reconcileToken=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization is required to reconcile this post.",publishStatus:"unknown"},502)}
+   const lookup=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id);
+   lookup.searchParams.set("status",b.draft?"DRAFT":"LIVE");
+   lookup.searchParams.set("labels",publishMarker);
+   lookup.searchParams.set("maxResults","10");
+   lookup.searchParams.set("fetchBodies","true");
+   lookup.searchParams.set("fetchImages","true");
+   let lookupResponse:Response;
+   try{lookupResponse=await fetch(lookup.href,{headers:{authorization:"Bearer "+reconcileToken,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"error"})}
+   catch{return json({error:"Blogger could not yet confirm the earlier publishing attempt. Testagram retained the original request; retry this same post and key.",publishStatus:"unknown"},409)}
+   if(!lookupResponse.ok)return json({error:"Blogger has not yet confirmed the earlier publishing attempt. Testagram retained the original request; retry this same post and key.",publishStatus:"unknown",upstreamStatus:lookupResponse.status},409);
+   let lookupText="";
+   try{lookupText=await lookupResponse.text()}catch{}
+   if(lookupText.length>1024*1024)return json({error:"Blogger returned too much data to safely reconcile this post. Retry the same request later.",publishStatus:"unknown"},409);
+   let lookupData:any;try{lookupData=JSON.parse(lookupText)}catch{lookupData=null}
+   const matches=(Array.isArray(lookupData?.items)?lookupData.items:[]).filter((item:any)=>item&&String(item.blog?.id||b.blogId)===b.blogId&&Array.isArray(item.labels)&&item.labels.includes(publishMarker)&&!!item.id);
+   if(matches.length>1)return json({error:"More than one Blogger post carries this publishing request marker. Testagram has paused automatic recovery to prevent associating the wrong post.",publishStatus:"unknown",reconciliation:"duplicate_marker"},409);
+   if(matches.length===1){
+    const recovered=matches[0];
+    if(!b.draft&&!recovered.url)return json({error:"Blogger found the post but has not returned its public URL yet. Retry the same publishing request shortly.",publishStatus:"unknown"},409);
+    const recoveredBody={id:String(recovered.id),url:recovered.url||null,title:recovered.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",reconciled:true};
+    const recoveredStatements=[];
+    if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title));
+    if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,updated_at=CURRENT_TIMESTAMP").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title,String(recovered.content||b.content),JSON.stringify(b.labels),String(recovered.published||new Date().toISOString())));
+    recoveredStatements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='unknown'").bind(String(recovered.id),recovered.url||null,JSON.stringify(recoveredBody),Math.floor(Date.now()/1000),idempotencyKey,me.id));
+    try{await e.DB.batch(recoveredStatements)}catch(error){console.error("Reconciled Blogger post ledger persistence failed",error instanceof Error?error.name:"unknown");return json({error:"Testagram found your Blogger post but could not save its confirmation. Retry this same request and key.",publishStatus:"unknown"},503)}
+    const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after publish reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Blogger post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
+    await Promise.all(invalidations);
+    return json(recoveredBody,200);
+   }
+   return json({error:"Blogger has not yet returned a post with this request marker. Testagram retained the original request; retry this same post and key rather than creating another post.",publishStatus:"unknown",reconciliation:"pending"},409);
+  }
   if(attempt?.status==="processing"&&!ownsReservation)return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
   if(attempt?.status==="failed"){
    const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
@@ -607,7 +641,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let posted:Response;
   try{
-   posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:b.labels,...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000)});
+   posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000)});
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
    return json({error:"The connection to Blogger ended before the result was confirmed. Retry only with the same Idempotency-Key; do not submit a new post.",publishStatus:"unknown"},502);
