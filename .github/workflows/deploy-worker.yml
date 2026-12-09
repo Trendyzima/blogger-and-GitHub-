@@ -101,6 +101,8 @@ jobs:
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
       - name: Apply universal Testagram identity migration
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+      - name: Apply permanent Testagram handle migration
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
       - name: Apply Google sign-in and Blogger onboarding migration
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
       - name: Apply Blogger media upload idempotency ledger
@@ -184,6 +186,7 @@ jobs:
             media_assets
             media_upload_jobs
             testagram_email_identities
+            testagram_profiles
             testagram_media_identities
             testagram_media_storage_destinations
             blogger_onboarding
@@ -260,6 +263,7 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
           done
           npx wrangler d1 execute flixnet-social --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_handles" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
