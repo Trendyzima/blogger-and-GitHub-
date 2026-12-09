@@ -122,8 +122,6 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
       - name: Enforce Testagram account ownership boundaries
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
-      - name: Close remaining Testagram tenant ownership boundaries
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
       - name: Audit existing Testagram tenant ownership data
         shell: bash
         run: |
@@ -612,4 +610,25 @@ jobs:
             echo "Public Blogger feed cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
           else
             echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
-          fi
+          fi      - name: Audit existing Testagram tenant ownership data
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --command="WITH violations AS (
+            SELECT COUNT(*) AS n FROM media_assets a LEFT JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id WHERE b.blog_id IS NULL
+            UNION ALL
+            SELECT COUNT(*) FROM media_upload_jobs j LEFT JOIN connected_blogs b ON b.blog_id=j.blog_id AND b.user_id=j.owner_id LEFT JOIN testagram_media_identities m ON m.id=j.media_identity_id AND m.user_id=j.owner_id LEFT JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE b.blog_id IS NULL OR m.id IS NULL OR (j.media_asset_id IS NOT NULL AND a.id IS NULL)
+            UNION ALL
+            SELECT COUNT(*) FROM testagram_media_storage_destinations d LEFT JOIN testagram_media_identities m ON m.id=d.media_identity_id LEFT JOIN connected_blogs b ON b.blog_id=d.blog_id AND b.user_id=m.user_id WHERE m.id IS NULL OR b.blog_id IS NULL
+            UNION ALL
+            SELECT COUNT(*) FROM publish_requests p LEFT JOIN connected_blogs b ON b.blog_id=p.blog_id AND b.user_id=p.owner_id WHERE b.blog_id IS NULL
+            UNION ALL
+            SELECT COUNT(*) FROM blogger_post_owners p LEFT JOIN connected_blogs b ON b.blog_id=p.blog_id AND b.user_id=p.owner_id WHERE b.blog_id IS NULL
+            UNION ALL
+            SELECT COUNT(*) FROM blogger_public_posts p LEFT JOIN blogger_post_owners o ON o.post_key=p.post_key AND o.owner_id=p.owner_id AND o.blog_id=p.blog_id AND o.blogger_post_id=p.blogger_post_id WHERE o.post_key IS NULL
+            UNION ALL
+            SELECT COUNT(*) FROM quote_posts q LEFT JOIN blogger_post_owners p ON p.post_key=q.quote_post_key AND p.owner_id=q.quoted_by WHERE p.post_key IS NULL
+          )
+          SELECT CASE WHEN SUM(n)>0 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS ownership_audit FROM violations" >/dev/null
+          echo "Verified existing Testagram media, publishing and post-owner records have no cross-account ownership mismatches."
+
