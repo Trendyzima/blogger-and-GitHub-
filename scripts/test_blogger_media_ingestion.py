@@ -108,6 +108,41 @@ def blogger_media_urls(value: str) -> list[str]:
     return sorted({url.rstrip(".,);") for url in candidates if MEDIA_HOST.match(urllib.parse.urlsplit(url).hostname or "")})
 
 
+def blogger_native_video_embeds(value: str) -> list[str]:
+    candidates = re.findall(r"<iframe\b[^>]{0,8192}\bsrc\s*=\s*([\"'])(.*?)\1", value or "", re.I | re.S)
+    result = set()
+    for _, raw in candidates:
+        raw = raw.replace("&amp;", "&").strip()
+        parsed = urllib.parse.urlsplit(raw)
+        query = urllib.parse.parse_qs(parsed.query)
+        if (parsed.scheme == "https" and parsed.hostname == "www.blogger.com" and
+                parsed.path == "/video.g" and not parsed.username and not parsed.password and
+                not parsed.port and len((query.get("token") or [""])[0]) >= 8):
+            result.add(raw)
+    return sorted(result)[:4]
+
+
+def verify_native_video_embed(url: str) -> dict:
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme != "https" or parsed.hostname != "www.blogger.com" or
+            parsed.path != "/video.g" or not len((urllib.parse.parse_qs(parsed.query).get("token") or [""])[0]) >= 8):
+        raise RuntimeError("Native video embed must be an HTTPS Blogger video.g URL with a valid token")
+    request = urllib.request.Request(url, headers={"Accept": "text/html", "User-Agent": "Testagram-Blogger-Media-Probe/1.0"}, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            sample = response.read(65536)
+            final = urllib.parse.urlsplit(response.geturl())
+            if response.status != 200 or not sample or content_type not in {"text/html", "application/xhtml+xml"}:
+                raise RuntimeError("Blogger native video player did not return a readable HTML player response")
+            if final.scheme != "https" or final.hostname not in {"www.blogger.com", "blogger.com"}:
+                raise RuntimeError("Blogger native video player redirected outside the Blogger host")
+            return {"status": response.status, "contentType": content_type, "bytesRead": len(sample),
+                    "finalHost": final.hostname, "verificationMode": "blogger-native-video-embed", "rangeVerified": False}
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Blogger native video player returned HTTP {exc.code}") from exc
+
+
 def verify_media_url(url: str, expected_kind: str) -> dict:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or not MEDIA_HOST.match(parsed.hostname or ""):
@@ -200,10 +235,16 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
     image_fields = readback.get("images") if isinstance(readback.get("images"), list) else []
     image_urls = [str(item.get("url")) for item in image_fields if isinstance(item, dict) and item.get("url")]
     media_urls = sorted(set(blogger_media_urls(content + " " + " ".join(image_urls))))
+    native_video_urls = blogger_native_video_embeds(content) if media_kind == "video" else []
     verified_media = []
     for media_url in media_urls:
         try:
             verified_media.append({"url": media_url, **verify_media_url(media_url, media_kind)})
+        except RuntimeError:
+            continue
+    for embed_url in native_video_urls:
+        try:
+            verified_media.append({"url": embed_url, **verify_native_video_embed(embed_url)})
         except RuntimeError:
             continue
     status = str(readback.get("status") or "").upper()
@@ -215,6 +256,7 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
         "isDraft": is_draft,
         "readback": True,
         "bloggerMediaUrls": media_urls,
+        "nativeVideoEmbedUrls": native_video_urls,
         "mediaVerified": bool(verified_media),
         "verifiedMedia": verified_media,
         "postUrl": readback.get("url"),
@@ -242,7 +284,8 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
             delayed = []
             for item in verified_media:
                 try:
-                    delayed.append({"url": item["url"], **verify_media_url(item["url"], media_kind)})
+                    check = verify_native_video_embed if item.get("verificationMode") == "blogger-native-video-embed" else lambda value: verify_media_url(value, media_kind)
+                    delayed.append({"url": item["url"], **check(item["url"])})
                 except RuntimeError as exc:
                     delayed.append({"url": item["url"], "error": str(exc)})
             result["delayedReadback"] = delayed
