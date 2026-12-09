@@ -42,6 +42,7 @@ export async function verifyBloggerMediaReference(
   const allowed=kind==="image"?IMAGE_MIMES:VIDEO_MIMES;
   const mime=expectedMime.toLowerCase().split(";",1)[0].trim();
   if(!allowed.has(mime))throw new TypeError("Unsupported Blogger media MIME type");
+  if(expectedBytes!==undefined&&expectedBytes!==null&&(!Number.isSafeInteger(expectedBytes)||expectedBytes<0||expectedBytes>2*1024*1024*1024))throw new TypeError("Invalid expected Blogger media size");
   let response:Response;
   try {
     response=await fetcher(url.href,{method:"GET",headers:{accept:mime,range:"bytes=0-63"},redirect:"error",signal:AbortSignal.timeout(8000),cf:{cacheTtl:0}} as RequestInit);
