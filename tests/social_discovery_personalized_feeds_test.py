@@ -234,11 +234,16 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('@media(max-width:1199px)', css)
         self.assertIn('overscroll-behavior:contain', css)
 
-    def test_feed_loading_uses_small_batches_and_append_pagination(self):
+    def test_feed_loading_uses_small_batches_append_cursor_and_infinite_scroll(self):
         self.assertIn('loadBloggerFeedBatch(30,1,API_BASE)', self.app)
         self.assertIn('loadBloggerFeedBatch(30,feedCursor,API_BASE)', self.app)
         self.assertIn('nextStartIndex:safeStart+safeSize', (ROOT / "src" / "blogger.ts").read_text(encoding="utf-8"))
-        self.assertIn('Load more posts', self.app)
+        self.assertIn('feed-infinite-sentinel', self.app)
+        self.assertIn('Keep scrolling · more stories are on the way', self.app)
+        self.assertIn('Retry loading stories', self.app)
+        self.assertIn('IntersectionObserver', self.app)
+        self.assertIn('rootMargin:"900px 0px"', self.app)
+        self.assertIn('feedLoadError', self.app)
 
 
     def test_worker_deploy_runs_specialized_feed_schema_probes_once(self):
