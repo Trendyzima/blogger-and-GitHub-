@@ -528,7 +528,22 @@ if(p==="/api/public/feed"&&r.method==="GET"){
    try{const refreshed=await refreshPublicFeed(cache,freshKey,staleKey,upstreamUrl.toString());const headers=new Headers(refreshed.headers);headers.set("x-testagram-cache","MISS");return new Response(refreshed.body,{status:200,headers})}
    catch(error){console.error("Blogger public feed unavailable",error instanceof Error?error.message:"unknown");return json({error:"The community feed is temporarily unavailable. Please retry shortly."},503)}
   }
-if(p==="/api/blogs/refresh"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(await rateLimited(r,e,"blogger:refresh",10,60,me.id))return json({error:"Blogger refresh is temporarily rate limited. Try again shortly."},429);const token=await accessToken(me.id,e),br=await fetch(bloggerApiUrl("users/self/blogs",me.id),{headers:{authorization:"Bearer "+token}});if(!br.ok)return json({error:"Blogger blog discovery failed"},502);const d=await br.json() as {items?:Array<{id:string;name:string;url:string}>};if(d.items?.length)await e.DB.batch(d.items.map(b=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET user_id=excluded.user_id,name=excluded.name,url=excluded.url,role=excluded.role").bind(b.id,me.id,b.name,b.url,"owner")));return json({blogs:d.items||[]})}
+if(p==="/api/blogs/refresh"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:refresh",10,60,me.id))return json({error:"Blogger refresh is temporarily rate limited. Try again shortly."},429);
+  const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
+  if(!grant)return json({error:"Connect Blogger to discover your blogs",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409);
+  let token:string;try{token=await accessToken(me.id,e)}catch{return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409)}
+  const br=await fetch(bloggerApiUrl("users/self/blogs",me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000)});
+  if(!br.ok){await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,"blog_list_http_"+br.status).run();return json({error:"Blogger blog discovery failed",onboardingStatus:"discovery_error"},502)}
+  const data=await br.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};
+  const discovered=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
+  if(discovered.length)await e.DB.batch(discovered.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,me.id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(me.id).first();
+  const status=owned?"connected":"setup_required";
+  await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+  return json({blogs:discovered,onboardingStatus:status});
+ }
  if(p==="/api/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   let payload:unknown;try{const bytes=await readBoundedRequestBody(r,128*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Post request exceeds the 128 KB limit":"Invalid or incomplete post request"},error instanceof RangeError?413:400)}
