@@ -21,6 +21,11 @@ class FederationUpdateInteropTests(unittest.TestCase):
         schema = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
         self.assertIn("CREATE TABLE IF NOT EXISTS member_profile_branding", schema)
 
+    def test_worker_deployment_verifies_webfinger_lookup_after_deploy(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn('const webfingerProbe = "ci-probe-" + crypto.randomUUID()', workflow)
+        self.assertIn('webfingerData.error !== "Federated account not found"', workflow)
+
     def test_inbound_update_is_restricted_to_signing_actors_own_note(self):
         self.assertIn('activity.type === "Update" && activity.object?.type === "Note"', self.runtime)
         self.assertIn('WHERE object_id=? AND actor_url=? AND deleted=0', self.runtime)
