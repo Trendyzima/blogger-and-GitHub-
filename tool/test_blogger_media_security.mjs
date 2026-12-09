@@ -127,7 +127,11 @@ test("Testagram uploads selected binaries to Blogger and only registers verified
   assert.ok(composer.includes("/api/media/upload-status?fingerprint="));
   assert.ok(!composer.includes("Blogger’s native video editor"));
   assert.ok(!composer.includes("Blogger-hosted video URL"));
-  assert.ok(worker.includes("25*1024*1024"));
+  assert.ok(worker.includes('fileSize>(kind==="image"?15:25)*1024*1024'));
+  assert.ok(worker.includes("createBloggerMultipartStream(head,peeked,tail,fileSize)"));
+  assert.ok(worker.includes("peekUploadBody(r.body,64)"));
+  assert.ok(composer.includes("xhr.send(item.file)"));
+  assert.ok(!composer.includes("xhr.send(form)"));
   assert.ok(composer.includes("/api/media/upload"));
   assert.ok(composer.includes('uploadStatus!=="verified"'));
   assert.ok(composer.includes("uploadLocalMediaToBlogger"));
