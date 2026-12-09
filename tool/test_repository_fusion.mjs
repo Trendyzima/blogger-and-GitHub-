@@ -10,7 +10,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const dependency = pkg.dependencies?.["@testagram/federation"];
   assert.equal(
     dependency,
-    `https://github.com/Trendyzima/federation/archive/${federationCommit}.tar.gz`
+    `git+https://github.com/Trendyzima/federation.git#${federationCommit}`
   );
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
