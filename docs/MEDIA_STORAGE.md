@@ -7,23 +7,27 @@ Blogger is the canonical binary store for Testagram-authored media. Cloudflare D
 The target workflow is direct from Testagram:
 
 1. The member chooses a photo or video inside the Testagram composer.
-2. Testagram sends the binary to its authenticated Worker upload route. The current experimental path uses Blogger `posts.insert` with a multipart request and creates an unpublished Blogger media draft.
+2. Testagram sends the selected binary to its authenticated Worker upload route, `POST /api/media/upload`. The route uses Blogger `posts.insert` with a multipart request and creates an unpublished Blogger media draft.
 3. Testagram reads that draft back, extracts a candidate Blogger media URL, and verifies the HTTPS Blogger host, MIME type, binary signature and (for video) byte-range streaming.
 4. Only a verified media URL is registered in D1 and made selectable for a Testagram post. A timeout, unverified response or unsupported media reference is never reported as a successful upload.
 5. Testagram stores metadata and a stable reference in D1; Blogger remains the binary store. Image and video delivery continue through Testagram's media routes. Cloudflare edge and Cache API storage are disabled for registered image binaries. Video bytes remain stored on Blogger and are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never redirects viewers to a Blogger page or media URL.
 
-The multipart ingestion path is implemented on the feature branch, but its live behavior is not yet proven against a connected Blogger account for both images and videos. Until the dedicated integration probes pass, treat it as experimental and do not claim production upload success. The native Blogger-editor workflow remains available as a temporary fallback. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
+Each Testagram user has a permanent internal media identity linked to their permanent Testagram user ID. A verified email identity is tracked separately from the Blogger storage destination. The media identity can map to one or more Blogger blogs the user has authorized; the destination mapping is recorded server-side and the user never needs to copy a Blogger media URL into Testagram. These are Testagram-managed identities, not automatically-created Google accounts or Blogger blogs.
+
+The multipart ingestion path is implemented and covered by mocked-origin security tests, but its live behavior is not yet proven against a connected Blogger account for both images and videos. Until the dedicated integration probes pass, treat it as experimental and do not claim production upload success. A user must currently have at least one Blogger blog connected through the in-app Google authorization flow because Blogger's upload API requires a target blog. Users without a connected Blogger destination cannot yet upload. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
 
 ## Testagram composer and media-library behavior
 
-The composer accepts local photo selections and one local video for an in-browser preview. It supports drag-and-drop, validates supported MIME types and size limits, allows individual removal or clearing the selection, and releases temporary object URLs when items are removed or the composer is closed. These local files are not transferred to the Worker and are not attached to a Blogger post. Blogger publish and draft actions remain disabled while unregistered local files are selected.
+The composer accepts local photo selections and one local video for an in-browser preview. It supports drag-and-drop, validates supported MIME types and size limits, allows individual removal or clearing the selection, and releases temporary object URLs when items are removed or the composer is closed. When the user selects **Upload to Blogger**, the binary is transferred directly from the composer to the authenticated Testagram Worker and then to the selected connected Blogger blog. The browser does not navigate to Blogger and the user does not manually copy a URL.
+
+The upload remains a separate action from local preview. A selected local file is not treated as uploaded until Blogger accepts the draft, Testagram reads it back, and the media URL passes origin verification. Blogger publish and draft actions remain disabled while unregistered local files are selected.
 
 To attach media without leaving Testagram:
-1. Upload the original image or video using Blogger's supported native media tools.
-2. In Testagram's Photos & media page, register its HTTPS Blogger-hosted URL against a connected blog you own. Supply the correct media format and alt text/caption; image dimensions are captured from the preview where available.
-3. Open the composer and choose the registered asset from the visual media-library picker. The preview and playback use Testagram media routes; image responses are `no-store`, and video bytes are streamed without writing a media object to Cloudflare storage.
+1. Connect a Blogger blog through Testagram's in-app Google authorization flow if the account has not already connected one.
+2. Select a photo or video in the composer and upload it directly to the connected Blogger destination.
+3. Testagram verifies the Blogger-hosted media URL and records it in the user's media library. The asset can then be selected for a post. The preview and playback use Testagram media routes; image responses are `no-store`, and video bytes are streamed without writing a media object to Cloudflare storage.
 
-This separates local preview from a completed upload and prevents a post from being published with missing local-only media.
+If the upload result is uncertain, Testagram retains the unpublished Blogger draft and reports an unknown or unverified state rather than inviting a blind retry that could create duplicate media.
 
 ## Direct binary ingestion and verification boundary
 
