@@ -87,5 +87,6 @@ test("Testagram uploads selected binaries to Blogger and only registers verified
   assert.ok(worker.includes("25*1024*1024"));
   assert.ok(composer.includes('API_BASE+"/api/media/upload"'));
   assert.ok(composer.includes('uploadStatus!=="verified"'));
-  assert.ok(composer.includes("Upload to Blogger"));
+  assert.ok(composer.includes("uploadLocalMediaToBlogger"));
+  assert.ok(composer.includes(" to Blogger"));
 });
