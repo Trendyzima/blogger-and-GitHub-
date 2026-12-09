@@ -11,13 +11,19 @@ class BloggerMediaMetadataUpsertTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
-        match = re.search(
+        statements = re.findall(
             r'prepare\("(INSERT INTO media_assets\([^"]+)"\)\.bind',
             source,
         )
-        if not match:
-            raise AssertionError("Could not extract the exact Blogger media metadata upsert SQL")
-        cls.sql = match.group(1)
+        # The direct-upload route has a smaller upsert that intentionally only
+        # records verified binary metadata. This test targets the richer
+        # registration upsert that preserves dimensions and duration.
+        cls.sql = next(
+            (statement for statement in statements if "duration_seconds=COALESCE" in statement),
+            None,
+        )
+        if not cls.sql:
+            raise AssertionError("Could not extract the Blogger media metadata upsert SQL")
 
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
