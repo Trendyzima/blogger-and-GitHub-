@@ -41,5 +41,5 @@ export async function fingerprintMediaFile(
   const root = new Uint8Array(await crypto.subtle.digest("SHA-256", manifest));
   let binary = "";
   for (const byte of root) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
 }
