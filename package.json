@@ -38,7 +38,8 @@
     "test:video-creator-experience": "node --test tool/test_video_experience.mjs",
     "test:unified-search-routing": "node tool/test_unified_search_routing.mjs",
     "test:world-class-mosaic": "node tool/test-world-class-mosaic.mjs",
-    "test:infinite-feed-ui": "node tool/test-infinite-feed-ui.mjs"
+    "test:infinite-feed-ui": "node tool/test-infinite-feed-ui.mjs",
+    "test:federation-storage": "node tool/test-federation-storage-contract.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
