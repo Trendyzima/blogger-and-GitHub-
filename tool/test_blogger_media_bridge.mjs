@@ -39,23 +39,23 @@ test("bounds draft parsing and deduplicates references", () => {
 });
 
 test("sync endpoint authenticates the account, checks blog ownership and verifies discovered images", () => {
-  assert.match(worker, /p==="\\/api\\/media\\/draft-sync"&&r\\.method==="POST"/);
-  assert.match(worker, /connected_blogs WHERE blog_id=\\? AND user_id=\\?/);
-  assert.match(worker, /blogs\\/+"?\\+encodeURIComponent/);
+  assert.ok(worker.includes('if(p==="/api/media/draft-sync"&&r.method==="POST"){'));
+  assert.ok(worker.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(worker.includes("encodeURIComponent(blogId)") && worker.includes("encodeURIComponent(postId)"));
   assert.ok(worker.includes("binaryCopied:false"));
   assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"image","auto",null)'));
   assert.ok(worker.includes("registeredImages"));
 });
 
 test("composer offers direct Testagram upload and keeps Blogger editor as an optional fallback", () => {
-  assert.match(ui, /uploadLocalMediaToBlogger/);
-  assert.match(ui, /\\/api\\/media\\/upload/);
+  assert.ok(ui.includes("uploadLocalMediaToBlogger"));
+  assert.ok(ui.includes("/api/media/upload"));
   assert.ok(ui.includes("Create draft & open Blogger"));
-  assert.match(ui, /https:\\/\\/www\\.blogger\\.com\\/blog\\/post\\/edit\\//);
+  assert.ok(ui.includes("https://www.blogger.com/blog/post/edit/"));
   assert.ok(ui.includes("Sync saved Blogger draft"));
-  assert.match(ui, /\\/api\\/media\\/draft-sync/);
+  assert.ok(ui.includes("/api/media/draft-sync"));
   assert.ok(ui.includes("The video file is not transferred by Testagram"));
-  assert.match(styles, /\\.blogger-media-handoff/);
+  assert.ok(styles.includes(".blogger-media-handoff"));
 });
 
 test("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {
