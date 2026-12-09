@@ -2247,7 +2247,16 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let post:any;try{const raw=await upstream.text();if(raw.length>1024*1024)return json({error:"Blogger draft response is too large to inspect"},502);post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid draft response"},502)}
   if(!post||String(post.id)!==postId||typeof post.content!=="string")return json({error:"Blogger draft response did not match the requested post"},502);
   const media=discoverBloggerDraftMedia(post.content);
-  return json({post:{id:postId,title:String(post.title||"").slice(0,300),url:typeof post.url==="string"?post.url:null,updated:post.updated||null},media,storage:"blogger",binaryTransfer:"native-editor",binaryCopied:false});
+  const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
+   try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
+   catch(error){console.warn("Blogger draft image verification failed",error instanceof Error?error.name:"unknown");return null}
+  }))).filter((item):item is NonNullable<typeof item>=>item!==null);
+  if(verifiedImages.length){
+   const statements:D1PreparedStatement[]=verifiedImages.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger image",verified.mimeType,verified.bytes,""));
+   await e.DB.batch(statements);
+  }
+  const registeredImages=verifiedImages.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedImages.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedImages.map(item=>item.url)).all()).results||[]):[];
+  return json({post:{id:postId,title:String(post.title||"").slice(0,300),url:typeof post.url==="string"?post.url:null,updated:post.updated||null},media:{...media,registeredImages,failedImageCount:media.imageUrls.length-verifiedImages.length},storage:"blogger",binaryTransfer:"native-editor",binaryCopied:false});
  }
   if(p==="/api/media/batch"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
