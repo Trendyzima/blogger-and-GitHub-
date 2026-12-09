@@ -47,7 +47,7 @@
   "dependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/a4fc8aa95bd11f17610ec4efd4d3e7920b82c1fc.tar.gz"
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/86e0a0e183042ebe530797fac5f345dbb044d3bc.tar.gz"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
