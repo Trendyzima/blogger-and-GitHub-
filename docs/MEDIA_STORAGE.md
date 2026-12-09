@@ -2,7 +2,7 @@
 
 ## Storage ownership
 
-Blogger is the canonical binary store for Testagram-authored media. Cloudflare D1 stores metadata and stable references only; Cloudflare R2 is not used as a media origin. Cloudflare edge and Cache API storage are disabled for registered image binaries.
+Blogger is the canonical binary store for Testagram-authored media. Cloudflare D1 stores metadata and stable references only; Cloudflare R2 is not used as a media origin. The Cloudflare Worker forwards video byte-range requests to Blogger without storing binary payloads, while Cloudflare edge and Cache API storage are disabled for registered image binaries.
 
 The supported workflow keeps the member in one Testagram composition journey, with Blogger's native editor as the required binary-upload step:
 
