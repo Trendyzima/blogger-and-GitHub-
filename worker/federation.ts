@@ -452,13 +452,20 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
   }
   return localAccount(env, userId);
 }
+class FederationAuthenticationError extends Error {
+  constructor(message:string){super(message);this.name="FederationAuthenticationError"}
+}
 async function resolveSignedActor(env:FederationEnv,request: Request, body: Uint8Array,services:FederationServices) {
-  const keyId = safeRemoteUrl(getSignatureKeyId(request), "signature key ID");
+  let keyId:string;
+  try{keyId=safeRemoteUrl(getSignatureKeyId(request), "signature key ID")}
+  catch{throw new FederationAuthenticationError("Missing or malformed ActivityPub signature")}
   const actorId = new URL(keyId).href.split("#")[0];
   const signer=await remoteFetchSignerForInbound(env,request,body,services);
   const resolved = await resolveRemoteActor(actorId, keyId, signer);
-  const verified = await verifyHttpSignature({ request, bodyBytes: body, publicKeyPem: resolved.key!.publicKeyPem! });
-  if (!verified.valid || verified.actorId !== resolved.actor.id) throw new TypeError("Activity signature verification failed");
+  let verified:{valid:boolean;actorId:string};
+  try{verified=await verifyHttpSignature({ request, bodyBytes: body, publicKeyPem: resolved.key!.publicKeyPem! })}
+  catch{throw new FederationAuthenticationError("ActivityPub signature verification failed")}
+  if (!verified.valid || verified.actorId !== resolved.actor.id) throw new FederationAuthenticationError("ActivityPub signature verification failed");
   return { actor: resolved.actor, key: resolved.key!, inbox: resolved.inbox };
 }
 async function queueAccept(env: FederationEnv, local: LocalProfile, remote: RemoteActor, remoteInbox: string, original: any) {
@@ -499,7 +506,9 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
   let bytes:Uint8Array;
   try{bytes=await readBoundedRequestBody(request,MAX_ACTIVITY_BYTES)}
   catch{return json({error:"Activity body exceeds its byte limit or has an invalid Content-Length"},413)}
-  const verified = await resolveSignedActor(env,request,bytes,services);
+  let verified;
+  try{verified=await resolveSignedActor(env,request,bytes,services)}
+  catch(error){if(error instanceof FederationAuthenticationError)return json({error:error.message},401);throw error}
   let activity: any;
   try { activity = JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes)); } catch { return json({ error: "Invalid ActivityPub JSON" }, 400); }
   try { validateInboundActivity(activity); } catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid activity" }, 400); }
