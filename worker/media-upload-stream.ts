@@ -65,6 +65,10 @@ export function createBloggerMultipartStream(
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
+        if (state === 5) {
+          controller.close();
+          return;
+        }
         if (state === 0) {
           state = 1;
           controller.enqueue(head);
@@ -73,7 +77,6 @@ export function createBloggerMultipartStream(
         if (state === 1) {
           state = 2;
           if (peeked.prefix.byteLength) controller.enqueue(peeked.prefix);
-          else return this.pull?.(controller);
           return;
         }
         if (state === 2 && peeked.pending) {
