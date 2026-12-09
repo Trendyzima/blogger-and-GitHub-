@@ -82,9 +82,14 @@ assert.match(main, /onOpenCreator=\{openProfile\}/, "Creator cards must open the
 assert.doesNotMatch(main, /label="Loading community creators"/, "Do not mount a duplicate legacy creator panel beside Explore Studio");
 assert.match(main, /Loading search categories/);
 assert.match(main, /Loading matching photos and videos/);
-assert.match(main, /Explore communities/);
-assert.match(main, /Conversations worth answering/);
-assert.match(main, /Pages to follow/);
+const explore = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
+assert.match(main, /<ExploreStudio posts=\{posts\}/, "Explore route must mount the unified discovery studio");
+assert.match(explore, /onNavigate\("communities"\)/, "Explore must link to community discovery");
+assert.match(explore, /onNavigate\("questions"\)/, "Explore must link to question discovery");
+assert.match(explore, /onNavigate\("pages"\)/, "Explore must link to Page discovery");
+assert.match(explore, /Find your people/);
+assert.match(explore, /Knowledge worth sharing/);
+assert.match(explore, /Independent voices/);
 assert.match(main, /preload="none"/);
 assert.match(members, /visibleMemberCount/);
 assert.match(members, /Load more members/);
