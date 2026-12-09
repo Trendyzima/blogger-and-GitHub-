@@ -104,6 +104,14 @@ test("Testagram uploads selected binaries to Blogger and only registers verified
   assert.ok(worker.includes("isDraft"));
   assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
   assert.ok(worker.includes('uploadStatus:"verified"'));
+  assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS media_upload_jobs") || worker.includes("media_upload_jobs"));
+  assert.ok(worker.includes('r.headers.get("idempotency-key")'));
+  assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
+  assert.ok(worker.includes("status='verified',media_asset_id=?"));
+  assert.ok(composer.includes('"idempotency-key":item.id'));
+  assert.ok(composer.includes("/api/media/upload-status?key="));
+  assert.ok(!composer.includes("Blogger’s native video editor"));
+  assert.ok(!composer.includes("Blogger-hosted video URL"));
   assert.ok(worker.includes("25*1024*1024"));
   assert.ok(composer.includes("/api/media/upload"));
   assert.ok(composer.includes('uploadStatus!=="verified"'));
