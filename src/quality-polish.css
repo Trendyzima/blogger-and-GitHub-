@@ -260,3 +260,5 @@ img, video, iframe { max-width: 100%; }
 .blogger-media-handoff-actions>a{font-size:13px;font-weight:750;color:var(--brand,#5267e8);text-decoration:none}
 .blogger-media-handoff-actions>small{flex-basis:100%;color:var(--muted,#667085);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:560px){.blogger-media-handoff{padding:14px;border-radius:15px}.blogger-media-handoff-actions{display:grid;grid-template-columns:1fr}.blogger-media-handoff-actions>*{width:100%;text-align:center}}
+
+.post-video-embed iframe{display:block;width:100%;min-height:220px;aspect-ratio:16/9;border:0;border-radius:14px;background:#05070c}
