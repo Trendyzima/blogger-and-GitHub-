@@ -28,11 +28,11 @@ test("rejects untrusted, credentialed, non-HTTPS and non-native iframe embeds", 
     '<iframe src="https://www.blogger.com/video.g?token=x"></iframe>',
     '<video src="https://evil.example/video.mp4"></video>',
   ].join(""));
-  assert.deepEqual(result, {directVideoUrls:[],nativeVideoEmbedUrls:[]});
+  assert.deepEqual(result, {imageUrls:[],directVideoUrls:[],nativeVideoEmbedUrls:[]});
 });
 
 test("bounds draft parsing and deduplicates references", () => {
-  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), {directVideoUrls:[],nativeVideoEmbedUrls:[]});
+  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), {imageUrls:[],directVideoUrls:[],nativeVideoEmbedUrls:[]});
   const result = discoverBloggerDraftMedia(Array(10).fill('<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890"></iframe>').join(""));
   assert.equal(result.nativeVideoEmbedUrls.length, 1);
 });
@@ -42,13 +42,30 @@ test("sync endpoint authenticates the account and checks ownership of the connec
   assert.match(worker, /connected_blogs WHERE blog_id=\? AND user_id=\?/);
   assert.match(worker, /blogs\/"\+encodeURIComponent\(blogId\)\+"\/posts\/"\+encodeURIComponent\(postId\)/);
   assert.match(worker, /binaryCopied:false/);
+  assert.match(worker, /verifyBloggerMediaReference\(mediaUrl,\"image\",\"auto\",null\)/);
+  assert.match(worker, /registeredImages/);
 });
 
 test("composer offers draft handoff, official editor opening and post-save synchronization", () => {
-  assert.match(ui, /Open Blogger upload/);
+  assert.match(ui, /Open Blogger media editor/);
   assert.match(ui, /https:\/\/www\.blogger\.com\/blog\/post\/edit\//);
-  assert.match(ui, /Sync saved draft/);
+  assert.match(ui, /Sync saved media/);
   assert.match(ui, /\/api\/media\/draft-sync/);
-  assert.match(ui, /The selected video is not transferred by Testagram/);
+  assert.match(ui, /Blogger does not provide a supported public binary-upload API/);
   assert.match(styles, /\.blogger-media-handoff/);
+});
+
+
+
+test("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {
+  const result = discoverBloggerDraftMedia([
+    '<img src="https://blogger.googleusercontent.com/img/b/R29v/photo.jpg"/>',
+    '<img src="https://1.bp.blogspot.com/photo.png"/>',
+    '<img src="https://evil.example/photo.jpg"/>',
+    '<img src="http://blogger.googleusercontent.com/photo.jpg"/>',
+  ].join(""));
+  assert.deepEqual(result.imageUrls, [
+    "https://blogger.googleusercontent.com/img/b/R29v/photo.jpg",
+    "https://1.bp.blogspot.com/photo.png",
+  ]);
 });
