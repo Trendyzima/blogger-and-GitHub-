@@ -25,8 +25,8 @@
 .app-shell .short-video-actions button{backdrop-filter:blur(8px)}
 .app-shell .short-video-actions button:active{transform:scale(.94)}
 /* Creator profile: one identity header, clear social proof and navigable work archive. */
-.app-shell .profile-page{max-width:980px;margin:18px auto 30px;border:1px solid var(--tg-line);border-radius:22px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
-.app-shell .profile-cover{height:clamp(155px,22vw,235px);background:radial-gradient(ellipse at 84% 16%,rgba(255,255,255,.38),transparent 25%),linear-gradient(115deg,#1c2d5e,#3d5fcb 58%,#8296ef)}
+.app-shell .profile-page{max-width:980px;margin:18px auto 30px;overflow:visible;border:1px solid var(--tg-line);border-radius:22px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
+.app-shell .profile-cover{height:clamp(155px,22vw,235px);border-radius:21px 21px 0 0;background:radial-gradient(ellipse at 84% 16%,rgba(255,255,255,.38),transparent 25%),linear-gradient(115deg,#1c2d5e,#3d5fcb 58%,#8296ef)}
 .app-shell .profile-page-head{align-items:flex-start;gap:17px;padding:0 24px 20px}
 .app-shell .profile-page-avatar{width:104px;height:104px;margin-top:-48px;border:5px solid var(--tg-surface);box-shadow:0 7px 22px rgba(20,35,70,.16)}
 .app-shell .profile-page-identity{padding-top:12px}
