@@ -75,6 +75,26 @@ test("video registration requires byte-range streaming and a real MP4 signature"
     async () => new Response(mp4, { status: 200, headers: { "content-type": "video/mp4" } })), /byte-range streaming/);
 });
 
+test("automatic image MIME discovery verifies Blogger-hosted bytes before registration", async () => {
+  let seenAccept = "";
+  const result = await verifyBloggerMediaReference(
+    "https://blogger.googleusercontent.com/img/b/R29v/example.png",
+    "image", "auto", null,
+    async (_url, init) => {
+      seenAccept = init.headers.accept;
+      return mockRange(png, "image/png", png.length);
+    },
+  );
+  assert.equal(seenAccept, "image/*");
+  assert.equal(result.mimeType, "image/png");
+  assert.equal(result.bytes, png.length);
+  await assert.rejects(() => verifyBloggerMediaReference(
+    "https://blogger.googleusercontent.com/img/b/R29v/example.png",
+    "image", "auto", null,
+    async () => mockRange(mp4, "video/mp4", mp4.length),
+  ), /content type/);
+});
+
 test("Testagram uploads selected binaries to Blogger and only registers verified media", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
