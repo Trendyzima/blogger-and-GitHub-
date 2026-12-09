@@ -91,7 +91,7 @@
 .app-shell .post-card{background:var(--tg-surface);border-radius:19px}
 .app-shell .post-card:hover{border-color:color-mix(in srgb,var(--tg-accent) 25%,var(--tg-line))}
 .app-shell .right-rail .side-panel{background:var(--tg-surface);border-radius:18px}
-.app-shell .mobile-nav{display:none}
+.mobile-nav{display:none}
 .app-shell[data-theme=dark] .home-discovery-studio{background:radial-gradient(ellipse at 92% 0%,rgba(117,145,255,.15),transparent 38%),linear-gradient(145deg,var(--tg-surface),var(--tg-surface-2))}
 .app-shell[data-theme=dark] .home-discovery-path:first-child{background:linear-gradient(125deg,#24375f,var(--tg-surface) 78%)}
 .app-shell[data-theme=dark] .home-discovery-path.path-community>span{background:#153b31;color:#72d7b0}
@@ -140,14 +140,14 @@
   .app-shell .home-discovery-publications article{padding:10px;border-radius:13px}
   .app-shell .home-discovery-publications article p{-webkit-line-clamp:3}
   .app-shell .destination-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .app-shell .mobile-nav{position:fixed;inset:auto 0 0;z-index:50;display:flex;align-items:stretch;justify-content:space-around;gap:2px;min-height:calc(66px + env(safe-area-inset-bottom));padding:7px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid var(--tg-line);background:color-mix(in srgb,var(--tg-surface) 94%,transparent);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 -8px 28px rgba(24,43,86,.07)}
-  .app-shell .mobile-nav>button{position:relative;display:flex;flex:1 1 0;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:49px;padding:3px 2px;border:0;border-radius:13px;background:transparent;color:var(--tg-muted);font-size:19px;line-height:1;cursor:pointer}
+  .mobile-nav{position:fixed;inset:auto 0 0;z-index:50;display:flex;align-items:stretch;justify-content:space-around;gap:2px;min-height:calc(66px + env(safe-area-inset-bottom));padding:7px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid var(--tg-line);background:color-mix(in srgb,var(--tg-surface) 94%,transparent);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 -8px 28px rgba(24,43,86,.07)}
+  .mobile-nav>button{position:relative;display:flex;flex:1 1 0;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:49px;padding:3px 2px;border:0;border-radius:13px;background:transparent;color:var(--tg-muted);font-size:19px;line-height:1;cursor:pointer}
   .app-shell .mobile-nav>button small{font-size:9px;font-weight:750;line-height:1.2}
   .app-shell .mobile-nav>button.active{background:var(--tg-accent-soft);color:var(--tg-accent)}
   .app-shell .mobile-nav>button.mobile-create{position:absolute;right:17px;bottom:calc(100% + 12px);flex:0 0 56px;width:56px;height:56px;min-height:56px;border:3px solid var(--tg-surface);border-radius:19px;background:linear-gradient(145deg,#5d7df7,#3158dc);color:#fff;font-size:34px;box-shadow:0 8px 24px rgba(49,88,220,.28)}
   .app-shell .mobile-nav>button.mobile-create small{display:none}
-  .app-shell .mobile-nav .notification-count{position:absolute;top:3px;right:calc(50% - 20px)}
-  .app-shell .mobile-nav.is-hidden{transform:translateY(110%);pointer-events:none}
+  .mobile-nav .notification-count{position:absolute;top:3px;right:calc(50% - 20px)}
+  .mobile-nav.is-hidden{transform:translateY(110%);pointer-events:none}
 }
 @media(max-width:420px){
   .app-shell .home-discovery-grid,.app-shell .home-discovery-publications>div{grid-template-columns:1fr}
