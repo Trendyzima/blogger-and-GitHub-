@@ -24,6 +24,7 @@ from pathlib import Path
 
 BLOGGER_API = "https://www.googleapis.com/blogger/v3"
 BLOGGER_UPLOAD = "https://www.googleapis.com/upload/blogger/v3"
+MAX_PROBE_BYTES = 25 * 1024 * 1024
 PRODUCTION_BLOG_ID = "1886380885620318522"
 MEDIA_HOST = re.compile(r"^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$", re.I)
 
@@ -159,6 +160,9 @@ def verify_media_url(url: str, expected_kind: str) -> dict:
 def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) -> dict:
     if not path.is_file():
         raise RuntimeError(f"{media_kind}: file does not exist: {path}")
+    file_size = path.stat().st_size
+    if file_size <= 0 or file_size > MAX_PROBE_BYTES:
+        raise RuntimeError(f"{media_kind}: probe fixture must be non-empty and no larger than {MAX_PROBE_BYTES // (1024 * 1024)} MB")
     mime = mimetypes.guess_type(path.name)[0] or ("image/jpeg" if media_kind == "image" else "video/mp4")
     if media_kind == "image" and not mime.startswith("image/"):
         raise RuntimeError(f"Image probe file has non-image MIME type: {mime}")
@@ -176,6 +180,8 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
         "labels": ["testagram-media-ingestion-probe", media_kind],
     }
     body, content_type = multipart(metadata, path, mime)
+    if len(body) > MAX_PROBE_BYTES + 64 * 1024:
+        raise RuntimeError(f"{media_kind}: multipart request exceeded the bounded probe size")
     endpoint = (
         f"{BLOGGER_UPLOAD}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts"
         "?uploadType=multipart&isDraft=true"
@@ -216,6 +222,10 @@ def probe(blog_id: str, token: str, path: Path, media_kind: str, cleanup: bool) 
         "delayedReadback": "not requested; draft retained",
     }
     if cleanup:
+        if not verified_media:
+            result["cleanup"] = "not performed: Blogger-hosted media URL was not independently verified; draft retained for forensic inspection"
+            result["delayedReadback"] = "not performed because no verified media URL exists"
+            return result
         if not is_draft:
             raise RuntimeError(f"{media_kind}: refusing to delete Blogger post {post_id} because readback did not prove it is an unpublished draft; inspect the dedicated test blog immediately")
         delete_url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}"

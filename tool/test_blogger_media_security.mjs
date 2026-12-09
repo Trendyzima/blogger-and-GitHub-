@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  parseBloggerMediaUrl,
+  bloggerMediaSignatureMatches,
+  verifyBloggerMediaReference,
+} from "../worker/blogger-media.ts";
+
+const png = Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0]);
+const mp4 = Uint8Array.from([0,0,0,24,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d]);
+const mockRange = (bytes, mime, total = bytes.length) => new Response(bytes, {
+  status: 206,
+  headers: { "content-type": mime, "content-range": `bytes 0-${bytes.length - 1}/${total}` },
+});
+
+test("Blogger media URL allow-list rejects spoofed, insecure and credentialed URLs", () => {
+  for (const url of [
+    "http://blogger.googleusercontent.com/image.png",
+    "https://blogger.googleusercontent.com.evil.test/image.png",
+    "https://evilblogger.googleusercontent.com/image.png",
+    "https://user:pass@blogger.googleusercontent.com/image.png",
+    "https://blogger.googleusercontent.com:444/image.png",
+    "javascript:alert(1)",
+  ]) assert.equal(parseBloggerMediaUrl(url), null, url);
+  assert.ok(parseBloggerMediaUrl("https://blogger.googleusercontent.com/img/b/R29v/example.png"));
+  assert.ok(parseBloggerMediaUrl("https://1.bp.blogspot.com/example.jpg"));
+});
+
+test("MIME signatures distinguish supported image and video containers", () => {
+  assert.equal(bloggerMediaSignatureMatches("image/png", png), true);
+  assert.equal(bloggerMediaSignatureMatches("video/mp4", mp4), true);
+  assert.equal(bloggerMediaSignatureMatches("image/jpeg", png), false);
+  assert.equal(bloggerMediaSignatureMatches("video/webm", mp4), false);
+  assert.equal(bloggerMediaSignatureMatches("application/pdf", png), false);
+});
+
+test("registration performs an uncached, redirect-free Blogger range read and validates MIME and bytes", async () => {
+  let seen;
+  const result = await verifyBloggerMediaReference(
+    "https://blogger.googleusercontent.com/img/b/R29v/example.png",
+    "image", "image/png", png.length,
+    async (url, init) => { seen = { url, init }; return mockRange(png, "image/png", png.length); },
+  );
+  assert.equal(result.rangeVerified, true);
+  assert.equal(result.bytes, png.length);
+  assert.equal(seen.init.method, "GET");
+  assert.equal(seen.init.redirect, "error");
+  assert.equal(seen.init.headers.range, "bytes=0-63");
+  assert.equal(seen.init.cf.cacheTtl, 0);
+});
+
+test("registration rejects redirects, MIME mismatches, invalid signatures and byte-count mismatches", async () => {
+  const url = "https://blogger.googleusercontent.com/img/b/R29v/example.png";
+  await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", null,
+    async () => new Response(null, { status: 302, headers: { location: "https://evil.test/x" } })), /readable media response/);
+  await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", null,
+    async () => mockRange(png, "text/html")), /content type/);
+  await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", null,
+    async () => mockRange(mp4, "image/png")), /bytes do not match/);
+  await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", 999,
+    async () => mockRange(png, "image/png")), /size does not match/);
+  for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY, -1, 2 * 1024 * 1024 * 1024 + 1]) {
+    await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", invalid,
+      async () => { throw new Error("network must not be reached"); }), /Invalid expected Blogger media size/);
+  }
+});
+
+test("video registration requires byte-range streaming and a real MP4 signature", async () => {
+  const url = "https://blogger.googleusercontent.com/video/example.mp4";
+  const result = await verifyBloggerMediaReference(url, "video", "video/mp4", mp4.length,
+    async () => mockRange(mp4, "video/mp4", mp4.length));
+  assert.equal(result.rangeVerified, true);
+  await assert.rejects(() => verifyBloggerMediaReference(url, "video", "video/mp4", null,
+    async () => new Response(mp4, { status: 200, headers: { "content-type": "video/mp4" } })), /byte-range streaming/);
+});

@@ -10,6 +10,7 @@ export type FederatedDiscoveryPost = {
   author: string;
   handle: string;
   url: string;
+  attachments?: Array<{ type:string; mediaType:string; name?:string; url:string; storage?:string; importRequired?:boolean }>;
 };
 
 export type CommunityFeedEntry =

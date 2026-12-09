@@ -61,6 +61,15 @@ test("publishing stays Testagram-native rather than implying an external Blogger
   assert.ok(!app.includes("Publish to Blogger ↗"));
 });
 
+test("registered Blogger media is verified against origin bytes, MIME and uncached range delivery", () => {
+  const verifier = readFileSync("worker/blogger-media.ts", "utf8");
+  assert.ok(verifier.includes("redirect:\"error\""));
+  assert.ok(verifier.includes("cf:{cacheTtl:0}"));
+  assert.ok(verifier.includes("bloggerMediaSignatureMatches"));
+  assert.ok(verifier.includes("expectedBytes"));
+  assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
+});
+
 test("storage contract remains Blogger-owned and direct upload remains gated", () => {
   assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
   assert.ok(worker.includes('p==="/api/upload"&&r.method==="POST"'));

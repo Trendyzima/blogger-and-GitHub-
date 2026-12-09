@@ -52,3 +52,12 @@ The API runtime and D1 schema are deployed, but public federation must remain op
 5. Complete staging tests against real Cloudflare D1/Worker behavior and operational monitoring for delivery dead letters, retries, revocations and moderation.
 
 The editorial scheduler remains a separate, human-approved Blogger workflow. It may only federate editorial posts after the same existing approval and dual-switch checks succeed and the content is explicitly public. It must not turn member posts into editorial posts or bypass post-level federation consent.
+
+
+## Federated media attachments
+
+When Testagram exports a Blogger-owned post, it extracts only HTTPS image/video URLs from Blogger media hosts. Image attachments are emitted as ActivityStreams `Image`; registered video assets are emitted as `Document` with their verified MIME type (`video/mp4`, `video/webm` or `video/ogg`). Video sources are resolved against the owner's registered Blogger media metadata so extensionless Blogger URLs can still carry a correct video MIME type. Unregistered or unsupported video formats are not guessed into a potentially invalid attachment. Attachment count is bounded and duplicate URLs are removed.
+
+When Testagram imports a remote ActivityPub post, it stores only the remote attachment references in federation metadata. The Home discovery API returns those validated HTTPS references and the Testagram feed card renders remote images, video and audio from their originating hosts. Remote binaries are not copied into Blogger, D1, R2 or Worker storage. The UI labels this clearly as origin-hosted remote media.
+
+Regression coverage: `npm run test:federation-media`. This verifies outbound Blogger image/video attachment extraction, host and protocol rejection, duplicate/count limits, and remote Home-feed media rendering. Protocol delivery still requires a live Mastodon/ActivityPub server test; unit tests do not claim live delivery.

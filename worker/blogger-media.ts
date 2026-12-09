@@ -1,0 +1,77 @@
+export type BloggerMediaKind = "image" | "video";
+export type BloggerMediaVerification = { url:string; mimeType:string; bytes:number|null; rangeVerified:boolean };
+
+const IMAGE_MIMES = new Set(["image/jpeg","image/png","image/gif","image/webp","image/avif"]);
+const VIDEO_MIMES = new Set(["video/mp4","video/webm","video/ogg"]);
+
+export function parseBloggerMediaUrl(rawUrl:string):URL|null {
+  if(typeof rawUrl!=="string"||rawUrl.length>2048)return null;
+  try {
+    const url=new URL(rawUrl);
+    const host=url.hostname.toLowerCase();
+    const allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");
+    if(url.protocol!=="https:"||!allowed||url.username||url.password||url.port)return null;
+    return url;
+  } catch { return null; }
+}
+
+export function bloggerMediaSignatureMatches(mimeType:string,bytes:Uint8Array):boolean {
+  const ascii=(start:number,end:number)=>String.fromCharCode(...bytes.slice(start,end));
+  switch(mimeType.toLowerCase()) {
+    case "image/jpeg": return bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+    case "image/png": return bytes.length>=8&&bytes[0]===0x89&&ascii(1,4)==="PNG"&&bytes[4]===0x0d&&bytes[5]===0x0a&&bytes[6]===0x1a&&bytes[7]===0x0a;
+    case "image/gif": return bytes.length>=6&&(ascii(0,6)==="GIF87a"||ascii(0,6)==="GIF89a");
+    case "image/webp": return bytes.length>=12&&ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP";
+    case "image/avif": return bytes.length>=12&&ascii(4,8)==="ftyp"&&(ascii(8,12)==="avif"||ascii(8,12)==="avis");
+    case "video/mp4": return bytes.length>=8&&ascii(4,8)==="ftyp";
+    case "video/webm": return bytes.length>=4&&bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3;
+    case "video/ogg": return bytes.length>=4&&ascii(0,4)==="OggS";
+    default:return false;
+  }
+}
+
+export async function verifyBloggerMediaReference(
+  rawUrl:string,
+  kind:BloggerMediaKind,
+  expectedMime:string,
+  expectedBytes?:number|null,
+  fetcher:typeof fetch=fetch
+):Promise<BloggerMediaVerification> {
+  const url=parseBloggerMediaUrl(rawUrl);
+  if(!url)throw new TypeError("Media must use an HTTPS Blogger-hosted media URL");
+  const allowed=kind==="image"?IMAGE_MIMES:VIDEO_MIMES;
+  const mime=expectedMime.toLowerCase().split(";",1)[0].trim();
+  if(!allowed.has(mime))throw new TypeError("Unsupported Blogger media MIME type");
+  if(expectedBytes!==undefined&&expectedBytes!==null&&(!Number.isSafeInteger(expectedBytes)||expectedBytes<0||expectedBytes>2*1024*1024*1024))throw new TypeError("Invalid expected Blogger media size");
+  let response:Response;
+  try {
+    response=await fetcher(url.href,{method:"GET",headers:{accept:mime,range:"bytes=0-63"},redirect:"error",signal:AbortSignal.timeout(8000),cf:{cacheTtl:0}} as RequestInit);
+  } catch { throw new Error("Blogger media URL could not be reached without redirects"); }
+  if(response.status!==200&&response.status!==206){await response.body?.cancel();throw new Error("Blogger media URL did not return a readable media response");}
+  if(kind==="video"&&response.status!==206){await response.body?.cancel();throw new Error("Blogger video must support byte-range streaming (HTTP 206)");}
+  const actualMime=(response.headers.get("content-type")||"").split(";",1)[0].trim().toLowerCase();
+  if(actualMime!==mime){await response.body?.cancel();throw new TypeError("Blogger media content type does not match the selected file type");}
+  const contentRange=response.headers.get("content-range")||"";
+  let totalBytes:number|null=null;
+  if(response.status===206){
+    const match=contentRange.match(/^bytes 0-(\d+)\/(\d+|\*)$/i);
+    if(!match){await response.body?.cancel();throw new Error("Blogger media returned an invalid byte-range response");}
+    if(match[2]!=="*")totalBytes=Number(match[2]);
+  } else {
+    const length=Number(response.headers.get("content-length")||0);
+    if(Number.isFinite(length)&&length>0)totalBytes=length;
+  }
+  if(totalBytes!==null&&(!Number.isSafeInteger(totalBytes)||totalBytes<=0||totalBytes>2*1024*1024*1024)){
+    await response.body?.cancel();throw new Error("Blogger media size is outside the supported registration range");
+  }
+  if(expectedBytes!==undefined&&expectedBytes!==null&&totalBytes!==null&&Number(expectedBytes)!==totalBytes){
+    await response.body?.cancel();throw new Error("The selected media size does not match the Blogger-hosted file");
+  }
+  const reader=response.body?.getReader();
+  if(!reader)throw new Error("Blogger media response has no readable body");
+  let sample=new Uint8Array();
+  try { const part=await reader.read();if(part.value)sample=part.value.slice(0,64); }
+  finally { await reader.cancel().catch(()=>{}); }
+  if(!bloggerMediaSignatureMatches(mime,sample))throw new TypeError("Blogger media bytes do not match the declared image/video format");
+  return {url:url.href,mimeType:actualMime,bytes:totalBytes,rangeVerified:response.status===206};
+}
