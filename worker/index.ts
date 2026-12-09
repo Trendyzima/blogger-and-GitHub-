@@ -2472,8 +2472,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const marker="testagram_"+rnd(18),metadata={kind:"blogger#post",title:title||"Testagram media upload",content:"<p>Media uploaded directly from Testagram.</p>",labels:["testagram-media-upload",kind,providerMarker]};
   const head=new TextEncoder().encode("--"+marker+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+marker+"\r\nContent-Type: "+mime+"\r\nContent-Transfer-Encoding: binary\r\n\r\n");
   const tail=new TextEncoder().encode("\r\n--"+marker+"--\r\n");
-  // File is already a Blob. Reuse it as a multipart part instead of making
-  // another full-size ArrayBuffer copy for every upload.
+  // Stream the incoming file bytes into Blogger multipart/related; do not buffer the full media file.
   const uploadBody=createBloggerMultipartStream(head,peeked,tail,fileSize);
   const endpoint=new URL("https://www.googleapis.com/upload/blogger/v3/blogs/"+encodeURIComponent(blogId)+"/posts");
   endpoint.searchParams.set("uploadType","multipart");endpoint.searchParams.set("isDraft","true");endpoint.searchParams.set("quotaUser",me.id.slice(0,40));
