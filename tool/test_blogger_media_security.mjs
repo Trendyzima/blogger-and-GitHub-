@@ -59,6 +59,10 @@ test("registration rejects redirects, MIME mismatches, invalid signatures and by
     async () => mockRange(mp4, "image/png")), /bytes do not match/);
   await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", 999,
     async () => mockRange(png, "image/png")), /size does not match/);
+  for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY, -1, 2 * 1024 * 1024 * 1024 + 1]) {
+    await assert.rejects(() => verifyBloggerMediaReference(url, "image", "image/png", invalid,
+      async () => { throw new Error("network must not be reached"); }), /Invalid expected Blogger media size/);
+  }
 });
 
 test("video registration requires byte-range streaming and a real MP4 signature", async () => {
