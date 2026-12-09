@@ -241,6 +241,42 @@ async function accessToken(userId:string,e:Env){
  try{return await refreshPromise}finally{if(bloggerTokenRefreshes.get(userId)===refreshPromise)bloggerTokenRefreshes.delete(userId)}
 }
 
+async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any){
+ if(!job.provider_marker||!job.media_kind||!job.mime_type||!job.filename||!Number(job.bytes))return {uploadStatus:"unknown",reason:"reconciliation_metadata_missing"};
+ const blogId=String(job.blog_id),kind=String(job.media_kind),mime=String(job.mime_type),marker=String(job.provider_marker);
+ let post:any=null;
+ if(job.provider_post_id){
+  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(job.provider_post_id)),userId);url.searchParams.set("fetchBody","true");url.searchParams.set("fetchImages","true");
+  const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
+  if(response.status===404)return {uploadStatus:"unknown",reason:"provider_draft_not_visible_yet"};
+  if(!response.ok)throw Error("Blogger draft reconciliation returned HTTP "+response.status);
+  const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft reconciliation response exceeded its size limit");post=JSON.parse(raw);
+ }else{
+  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","DRAFT");url.searchParams.set("labels",marker);url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
+  const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
+  if(!response.ok)throw Error("Blogger draft search returned HTTP "+response.status);
+  const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft search response exceeded its size limit");
+  const data=JSON.parse(raw) as {items?:any[]};
+  const matches=(data.items||[]).filter((item:any)=>String(item.status||"").toUpperCase()==="DRAFT"&&Array.isArray(item.labels)&&item.labels.includes(marker));
+  if(!matches.length)return {uploadStatus:"unknown",reason:"provider_draft_not_found_yet"};
+  if(matches.length>1)console.warn("Multiple Blogger drafts share one Testagram upload marker; reconciling the first verifiable match",job.id);
+  post=matches[0];
+ }
+ if(!post||String(post.id||"")==="")return {uploadStatus:"unknown",reason:"provider_draft_identity_missing"};
+ if(Array.isArray(post.labels)&&!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
+ const imageFields=Array.isArray(post.images)?post.images.map((item:any)=>typeof item?.url==="string"?item.url:""):[];
+ const candidates=String(post.content||"")+" "+imageFields.join(" ");
+ const urls=Array.from(new Set((candidates.match(/https:\/\/[^\s"'<>]+/gi)||[]).map((value:string)=>value.replace(/[.,);]+$/,"")))).slice(0,20);
+ let verified:any=null;
+ for(const rawUrl of urls){if(!parseBloggerMediaUrl(rawUrl))continue;try{verified=await verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes));break}catch{}}
+ if(!verified)return {uploadStatus:"unknown",reason:"provider_media_not_verifiable"};
+ const assetId="med_"+rnd(16);
+ await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,userId,blogId,verified.url,String(job.filename).slice(0,255),mime,verified.bytes,String(job.alt_text||"").slice(0,300)).run();
+ const asset=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url=?").bind(userId,blogId,verified.url).first<any>();
+ if(!asset)throw Error("Verified Blogger media metadata could not be saved");
+ await e.DB.prepare("UPDATE media_upload_jobs SET status='verified',provider_post_id=?,media_asset_id=?,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','verifying','uploading')").bind(String(post.id),asset.id,job.id,userId).run();
+ return {uploadStatus:"verified",media:asset,postId:String(post.id),postUrl:post.url||null,rangeVerified:verified.rangeVerified,reconciled:true};
+}
 function bloggerCommentText(html:string){return String(html||"").replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().slice(0,10000)}
 async function syncBloggerNativeComments(e:Env,userId:string,postKey:string){
  const post=await e.DB.prepare("SELECT b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id WHERE b.post_key=? AND b.owner_id=?").bind(postKey,userId).first<{blog_id:string;blogger_post_id:string}>();
@@ -2223,14 +2259,28 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(!job)return json({error:"The upload could not reserve its idempotency record. Retry with the same key."},503);
   if(job.request_fingerprint!==requestFingerprint)return json({error:"This upload key was already used for a different file or destination. Select the file again to start a new upload."},409);
+  const providerMarker="tgup_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
+  await e.DB.prepare("UPDATE media_upload_jobs SET provider_marker=COALESCE(provider_marker,?),media_kind=COALESCE(media_kind,?),mime_type=COALESCE(mime_type,?),filename=COALESCE(filename,?),bytes=COALESCE(bytes,?),alt_text=COALESCE(alt_text,?) WHERE id=? AND owner_id=?").bind(providerMarker,kind,mime,file.name.slice(0,255)||("Testagram "+kind),file.size,altText,job.id,me.id).run();
+  job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id,provider_marker FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(job.status==="verified"&&job.media_asset_id){const saved=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE id=? AND owner_id=?").bind(job.media_asset_id,me.id).first();if(saved)return json({media:saved,storage:"blogger",uploadStatus:"verified",replayed:true},200)}
   if(job.status==="uploading"&&!ownsReservation)return json({error:"This upload is already being processed. Check its status before retrying; Testagram will not create a second Blogger draft.",uploadStatus:"uploading",uploadId:job.id},409);
+  // A retry with the same key is a reconciliation request, not permission to
+  // create another Blogger draft. Search Blogger using the durable marker (or
+  // read the known post ID) before deciding whether the original upload exists.
+  if(job.status==="unknown"||job.status==="verifying"){
+   try{
+    const reconciliationJob=await e.DB.prepare("SELECT id,blog_id,status,provider_post_id,provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs WHERE id=? AND owner_id=?").bind(job.id,me.id).first<any>();
+    const reconciled=await reconcileMediaUploadJob(e,me.id,token,reconciliationJob);
+    if(reconciled.uploadStatus==="verified")return json({media:reconciled.media,storage:"blogger",uploadStatus:"verified",uploadId:job.id,postId:reconciled.postId,postUrl:reconciled.postUrl,reconciled:true},200);
+   }catch(error){console.warn("Blogger media upload retry reconciliation deferred",error instanceof Error?error.name:"unknown")}
+   return json({error:"The original Blogger upload is still being reconciled. Testagram will not create a duplicate draft. Retry this same selected file and upload key shortly.",uploadStatus:"unknown",uploadId:job.id,postId:job.provider_post_id||null},409);
+  }
   if(job.status!=="uploading"&&job.status!=="failed")return json({error:"This upload already reached Blogger and is awaiting reconciliation. Testagram will not create a duplicate media draft.",uploadStatus:job.status,uploadId:job.id,postId:job.provider_post_id||null},409);
   if(job.status==="failed"){
    const reset=await e.DB.prepare("UPDATE media_upload_jobs SET status='uploading',error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='failed' AND provider_post_id IS NULL").bind(job.id,me.id).run();
    if(Number(reset.meta?.changes||0)!==1)return json({error:"This upload is being retried by another request. Check its status before retrying.",uploadStatus:"uploading",uploadId:job.id},409);
   }
-  const marker="testagram_"+rnd(18),metadata={kind:"blogger#post",title:title||"Testagram media upload",content:"<p>Media uploaded directly from Testagram.</p>",labels:["testagram-media-upload",kind]};
+  const marker="testagram_"+rnd(18),metadata={kind:"blogger#post",title:title||"Testagram media upload",content:"<p>Media uploaded directly from Testagram.</p>",labels:["testagram-media-upload",kind,providerMarker]};
   const head=new TextEncoder().encode("--"+marker+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+marker+"\r\nContent-Type: "+mime+"\r\nContent-Transfer-Encoding: binary\r\n\r\n");
   const tail=new TextEncoder().encode("\r\n--"+marker+"--\r\n");
   // File is already a Blob. Reuse it as a multipart part instead of making
@@ -2265,9 +2315,17 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-upload-status",60,60,me.id))return json({error:"Upload status checks are temporarily rate limited"},429);
   const key=u.searchParams.get("key")||"";if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return json({error:"A valid upload key is required"},400);
-  const row=await e.DB.prepare("SELECT j.id,j.status,j.provider_post_id,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id,a.media_url,a.filename,a.mime_type,a.bytes,a.alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>();
+  let row=await e.DB.prepare("SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.provider_marker,j.media_kind,j.mime_type,j.filename,j.bytes,j.alt_text,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>();
   if(!row)return json({uploadStatus:"not_found"},404);
-  const media=row.asset_id?{id:row.asset_id,blog_id:row.blog_id,media_url:row.media_url,filename:row.filename,mime_type:row.mime_type,bytes:row.bytes,alt_text:row.alt_text,created_at:row.created_at}:null;
+  if(row.status==="unknown"||row.status==="verifying"){
+   try{
+    const token=await accessToken(me.id,e);
+    const reconciled=await reconcileMediaUploadJob(e,me.id,token,row);
+    if(reconciled.uploadStatus==="verified")return json({uploadId:row.id,...reconciled});
+    row=await e.DB.prepare("SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>();
+   }catch(error){console.warn("Blogger media upload reconciliation deferred",error instanceof Error?error.name:"unknown")}
+  }
+  const media=row.asset_id?{id:row.asset_id,blog_id:row.asset_blog_id,media_url:row.media_url,filename:row.asset_filename,mime_type:row.asset_mime_type,bytes:row.asset_bytes,alt_text:row.asset_alt_text,created_at:row.created_at}:null;
   return json({uploadId:row.id,uploadStatus:row.status,postId:row.provider_post_id||null,errorCode:row.error_code||null,updatedAt:row.updated_at,media});
  }
   if(p==="/api/media/draft-sync"&&r.method==="POST"){
