@@ -48,9 +48,27 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: e170e432a03d2ee728d2f65d960922e4cd3b95cc"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5dbce0a21e8767e6cc860539f15270256c7c3998"));
   assert.equal(contract.contract_version, 34);
   assert.equal(contract.federation_commit, federationCommit);
+  for (const required of [
+    "docs/UNIVERSAL_IDENTITY.md",
+    "worker/migrations/20261209_testagram_universal_identity.sql",
+    "worker/migrations/20261209_blogger_media_upload_jobs.sql",
+    "tests/media_upload_jobs_test.py"
+  ]) assert.ok(contract.required_runtime_files.includes(required), required);
+  for (const required of [
+    "npm run test:blogger-media-security",
+    "npm run test:blogger-media-bridge"
+  ]) assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  const mediaFeatures = contract.required_runtime_features["worker/index.ts"];
+  for (const required of [
+    'if(p==="\\/api\\/media\\/upload"&&r.method==="POST"){',
+    'if(p==="\\/api\\/media\\/upload-status"&&r.method==="GET")',
+    "media_upload_jobs",
+    'r.headers.get("idempotency-key")'
+  ]) assert.ok(mediaFeatures.includes(required), required);
+  assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 never stores media bytes"));
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.ok(actionsRankWorkflow.includes(`expected="${federationCommit}"`));
