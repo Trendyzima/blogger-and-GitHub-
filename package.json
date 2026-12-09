@@ -41,7 +41,8 @@
     "test:infinite-feed-ui": "node tool/test-infinite-feed-ui.mjs",
     "test:federation-storage": "node tool/test-federation-storage-contract.mjs",
     "test:blogger-media-security": "node --experimental-strip-types --test tool/test_blogger_media_security.mjs && python3 -m unittest tests.test_blogger_media_ingestion_probe -v",
-    "test:federation-media": "node --experimental-strip-types --test tool/test_federation_media.mjs"
+    "test:federation-media": "node --experimental-strip-types --test tool/test_federation_media.mjs",
+    "test:blogger-media-bridge": "node --experimental-strip-types --test tool/test_blogger_media_bridge.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
