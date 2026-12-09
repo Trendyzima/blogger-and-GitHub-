@@ -38,6 +38,7 @@ import "./community-intelligence.css";
 import "./composer-usability.css";
 import "./x-social-experience.css";
 import "./video-experience.css";
+import "./video-creator-experience.css";
 import "./content-mosaic.css";
 import "./theme-unification.css";
 import "./theme.css";
