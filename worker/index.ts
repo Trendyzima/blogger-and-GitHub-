@@ -424,6 +424,14 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`]]});
  }
+ if(p==="/auth/blogger/start"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting Blogger"},401);
+  if(await rateLimited(r,e,"blogger:oauth-start",8,600,me.id))return json({error:"Blogger connection is temporarily rate limited. Try again shortly."},429);
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  const cookie="flixnet_blogger_oauth="+state+"."+verifier+"."+me.id+"; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600";
+  return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
+ }
  if(p==="/auth/google/callback"){
   const [saved,verifier]=(getCookie(r,"flixnet_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
   if(!saved||saved!==state||!verifier||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
