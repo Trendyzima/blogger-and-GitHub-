@@ -10,3 +10,31 @@
 @media(max-width:560px){.federation-key-rotation{align-items:stretch;flex-direction:column}}
 
 .federation-attachments{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.federation-attachment{max-width:100%}.federation-attachment img{display:block;max-width:min(100%,420px);max-height:420px;object-fit:contain;border-radius:12px;background:var(--surface-muted,#eee)}.federation-attachments>small{flex-basis:100%;color:var(--muted,#777)}
+
+/* Federation settings: responsive identity dashboard and explicit media provenance. */
+.federation-kicker{display:block;color:var(--accent,#526de0);font-size:10px;font-weight:850;letter-spacing:.14em;margin-bottom:5px}
+.federation-heading h3{font-size:clamp(20px,3vw,25px);letter-spacing:-.035em}
+.federation-refresh{white-space:nowrap;font-weight:750!important;border-radius:999px!important;padding:10px 15px!important}
+.federation-overview{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(110px,1fr));gap:9px}
+.federation-status-card,.federation-stat-card{min-width:0;display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--line,#e5e7eb);border-radius:14px;background:var(--surface,#fff)}
+.federation-status-card>div,.federation-stat-card{display:grid;align-content:center;gap:4px}
+.federation-status-card>div{flex:1;min-width:0}
+.federation-status-card small,.federation-stat-card small,.federation-storage-grid small{font-size:9px;font-weight:850;letter-spacing:.12em;color:var(--muted,#777)}
+.federation-status-card b,.federation-stat-card b{font-size:16px;letter-spacing:-.02em}
+.federation-status-card span:not(.federation-status-icon),.federation-stat-card span{font-size:11px;line-height:1.4;color:var(--muted,#777)}
+.federation-status-icon{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:12px;background:var(--soft,#eef1ff);color:var(--accent,#526de0);font-size:20px}
+.federation-status-card>i{font-style:normal;font-size:9px;font-weight:900;letter-spacing:.08em;padding:5px 7px;border-radius:999px;background:#e9f8ef;color:#187344}
+.federation-status-card>i.is-disabled{background:var(--soft,#f2f2f2);color:var(--muted,#777)}
+.federation-storage{gap:12px!important;border:1px solid var(--line,#e5e7eb);background:linear-gradient(135deg,var(--soft,#f7f8ff),var(--surface,#fff))!important}
+.federation-storage-title{display:grid;gap:3px}.federation-storage-title>span{font-size:9px;font-weight:900;letter-spacing:.14em;color:var(--accent,#526de0)}.federation-storage-title>b{font-size:17px;letter-spacing:-.025em}
+.federation-storage-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.federation-storage-grid>div{display:grid;gap:5px;padding:12px;border:1px solid var(--line,#e5e7eb);border-radius:11px;background:var(--surface,#fff)}
+.federation-storage-grid b{font-size:14px}.federation-storage-grid span{font-size:11px;line-height:1.45;color:var(--muted,#777)}
+.federation-storage>p{font-size:12px!important;line-height:1.55!important;margin:0!important}
+.federation-remote-media-note{font-size:10px!important;font-weight:750;letter-spacing:.02em;color:var(--muted,#777)!important}
+.federation-empty-state{display:grid;justify-items:center;text-align:center;gap:7px;padding:26px 18px;border:1px dashed var(--line,#ddd);border-radius:14px;background:var(--soft,#fafafa)}
+.federation-empty-state>span{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--surface,#fff);color:var(--accent,#526de0);font-size:22px}
+.federation-empty-state>b{font-size:15px}.federation-empty-state p{max-width:440px;font-size:12px!important;line-height:1.55!important}
+.federation-feed-heading>div{display:grid;gap:2px}.federation-feed-heading h4{font-size:17px}
+@media(max-width:760px){.federation-overview{grid-template-columns:repeat(3,minmax(0,1fr))}.federation-status-card{grid-column:1/-1}.federation-stat-card{padding:11px}.federation-stat-card b{font-size:19px}}
+@media(max-width:520px){.federation-heading{align-items:flex-start;flex-direction:column}.federation-refresh{width:100%}.federation-storage-grid{grid-template-columns:1fr}.federation-stat-card span{font-size:10px}.federation-stat-card small{font-size:8px}.federation-panel{gap:13px}}
