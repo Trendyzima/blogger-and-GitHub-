@@ -75,6 +75,15 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("testagram_media_storage_destinations", worker)
         self.assertIn("emailIdentity:emailIdentity||null", worker)
         self.assertIn("mediaIdentity:mediaIdentity||null", worker)
+        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
+        self.assertIn("INSERT INTO testagram_media_storage_destinations", upload_route)
+        self.assertIn("INSERT OR IGNORE INTO testagram_media_identities", upload_route)
+
+    def test_deployment_applies_identity_migration_and_probes_all_identity_tables(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("worker/migrations/20261209_testagram_universal_identity.sql", workflow)
+        for table in ("testagram_email_identities", "testagram_media_identities", "testagram_media_storage_destinations"):
+            self.assertIn(table, workflow)
 
 
 if __name__ == "__main__":
