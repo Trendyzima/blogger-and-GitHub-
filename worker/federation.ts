@@ -1,4 +1,4 @@
-import { extractBloggerMediaAttachments } from "./federation-media";
+import { extractBloggerMediaAttachments } from "./federation-media.ts";
 import {
   ACTIVITYSTREAMS_PUBLIC,
   buildActor,
