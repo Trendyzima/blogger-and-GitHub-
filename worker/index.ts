@@ -2272,12 +2272,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const jobId="mup_"+rnd(16);
   const reservation=await e.DB.prepare("INSERT OR IGNORE INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status) VALUES(?,?,?,?,?,?,'uploading')").bind(jobId,me.id,mediaIdentity.id,blogId,idempotencyKey,requestFingerprint).run();
   const ownsReservation=Number(reservation.meta?.changes||0)===1;
-  let job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
+  let job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs WHERE owner_id=? AND (idempotency_key=? OR request_fingerprint=?) ORDER BY CASE WHEN idempotency_key=? THEN 0 ELSE 1 END LIMIT 1").bind(me.id,idempotencyKey,requestFingerprint,idempotencyKey).first<any>();
   if(!job)return json({error:"The upload could not reserve its idempotency record. Retry with the same key."},503);
   if(job.request_fingerprint!==requestFingerprint)return json({error:"This upload key was already used for a different file or destination. Select the file again to start a new upload."},409);
   const providerMarker="tgup_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
   await e.DB.prepare("UPDATE media_upload_jobs SET provider_marker=COALESCE(provider_marker,?),media_kind=COALESCE(media_kind,?),mime_type=COALESCE(mime_type,?),filename=COALESCE(filename,?),bytes=COALESCE(bytes,?),alt_text=COALESCE(alt_text,?) WHERE id=? AND owner_id=?").bind(providerMarker,kind,mime,file.name.slice(0,255)||("Testagram "+kind),file.size,altText,job.id,me.id).run();
-  job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id,provider_marker FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
+  job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id,provider_marker FROM media_upload_jobs WHERE owner_id=? AND (idempotency_key=? OR request_fingerprint=?) ORDER BY CASE WHEN idempotency_key=? THEN 0 ELSE 1 END LIMIT 1").bind(me.id,idempotencyKey,requestFingerprint,idempotencyKey).first<any>();
   if(job.status==="verified"&&job.media_asset_id){const saved=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE id=? AND owner_id=?").bind(job.media_asset_id,me.id).first();if(saved)return json({media:saved,storage:"blogger",uploadStatus:"verified",replayed:true},200)}
   if(job.status==="uploading"&&!ownsReservation)return json({error:"This upload is already being processed. Check its status before retrying; Testagram will not create a second Blogger draft.",uploadStatus:"uploading",uploadId:job.id},409);
   // A retry with the same key is a reconciliation request, not permission to
@@ -2343,9 +2343,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
     const token=await accessToken(me.id,e);
     const reconciled=await reconcileMediaUploadJob(e,me.id,token,row);
     if(reconciled.uploadStatus==="verified")return json({uploadId:row.id,...reconciled});
-    row=await e.DB.prepare("SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>();
+    row=key
+     ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>()
+     :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
    }catch(error){console.warn("Blogger media upload reconciliation deferred",error instanceof Error?error.name:"unknown")}
   }
+  if(!row)return json({uploadStatus:"not_found"},404);
   const media=row.asset_id?{id:row.asset_id,blog_id:row.asset_blog_id,media_url:row.media_url,filename:row.asset_filename,mime_type:row.asset_mime_type,bytes:row.asset_bytes,alt_text:row.asset_alt_text,created_at:row.created_at}:null;
   return json({uploadId:row.id,uploadStatus:row.status,postId:row.provider_post_id||null,errorCode:row.error_code||null,updatedAt:row.updated_at,media});
  }
