@@ -278,3 +278,15 @@
 @media(prefers-reduced-motion:reduce){
   .compose-modal .compose-media-dropzone{transition:none}
 }
+
+.compose-modal .compose-blog-destination{
+  display:grid;gap:6px;margin:-5px 0 16px;padding:12px 14px;
+  border:1px solid #dfe6f3;border-radius:13px;background:#f8faff;
+}
+.compose-modal .compose-blog-destination>span{font-size:12px;font-weight:800;color:#34425b}
+.compose-modal .compose-blog-destination select{
+  width:100%;min-height:44px;padding:10px 12px;border:1px solid #d9e0ec;
+  border-radius:10px;background:#fff;color:#1c2940;font:14px 'Atkinson Hyperlegible',system-ui;
+}
+.compose-modal .compose-blog-destination small{font-size:11px;line-height:1.4;color:#64718a}
+.compose-modal .compose-blog-destination select:focus-visible{outline:3px solid #9bb1ff;outline-offset:2px}
