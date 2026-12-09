@@ -34,6 +34,28 @@ The current `POST /api/media/upload` route buffers a multipart request in the Wo
 
 Merged PR #237 explicitly records that the real non-production Blogger image/video ingestion and delayed-durability probe was not run. Passing mocked tests is not live-provider proof.
 
+## Automatic Blogger identity and blog provisioning
+
+Blogger identity onboarding is part of Testagram registration, not a separate setup task. However, the official Blogger API v3 does **not** expose a Blogs insert/create method: its Blogs resource supports retrieval and lookup, while blog creation is not an API operation. Testagram must not fabricate a blog ID, assume a Google Account automatically has a blog, or claim that an API-created blog exists.
+
+The registration/provisioning state machine is:
+
+1. **Google identity verified:** create or resume the Testagram account using the stable OIDC `sub`. This step must not depend on a Blogger blog already existing.
+2. **Discover existing Blogger resources:** after explicit Blogger authorization, call `GET /blogger/v3/users/self/blogs`. If one or more blogs are returned, persist only verified blog IDs and metadata in `connected_blogs`; select a default deterministically or let the member choose when multiple blogs exist.
+3. **No blog found:** set a durable `blogger_setup_required` onboarding state. Keep the Testagram account and session valid. Show an in-product one-time setup screen that opens Google's Blogger creation flow in a new tab/window with a clear return-to-Testagram action. Do not block unrelated Testagram features.
+4. **Resume and verify:** when the member returns, re-run the authenticated Blogger blog-list request. Persist the real ID only after Google returns it and a follow-up blog lookup confirms access. Mark onboarding complete only after that verification.
+5. **Failure and recovery:** distinguish consent denied, API disabled, quota/network errors, account restriction and genuinely empty blog list. Provide retry/reconnect; never treat a transient API error as proof that no blog exists. Make the callback and provisioning idempotent so reloads do not create duplicate Testagram accounts or blog links.
+
+The automatic part is detection, state management, linking, retry and completion. The one manual Google-hosted step is unavoidable for a user who has never created a Blogger blog, because the public Blogger API does not provide a create-blog endpoint. Testagram owns the UX and resumes automatically after that step; it must not ask users to find or paste a numeric Blogger ID.
+
+Acceptance requirements:
+- existing Blogger account: sign-up completes with verified existing blog ID linked automatically;
+- Google account with no blog: account is created, setup-required state is shown, then real ID is discovered and linked after the Google-hosted creation step;
+- multiple blogs: no silent reassignment; user selects the intended publishing destination;
+- API errors or denied consent: no false “no blog” state and no fabricated ID;
+- repeated callback/refresh: no duplicate user, profile, connection or blog;
+- returning member: existing identity and connection are reused.
+
 ## Target user experience
 
 1. Member chooses **Continue with Google**. Google authenticates the member; Testagram creates or resumes the app profile from the verified OIDC subject.
