@@ -454,7 +454,6 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    try{const sr=await fetch(bloggerApiUrl("users/self",me.id),{headers:{authorization:"Bearer "+tok.access_token},signal:AbortSignal.timeout(8000)});if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
   }
- if(p==="/auth/google/callback"){
   const [saved,verifier]=(getCookie(r,"flixnet_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
   if(!saved||saved!==state||!verifier||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
   const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
@@ -473,18 +472,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const session=rnd(),configuredTtl=Number(e.SESSION_TTL_SECONDS||604800),ttl=Math.max(300,Math.min(Number.isFinite(configuredTtl)?configuredTtl:604800,2592000));await e.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(session),id,now+ttl,now).run();
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING").bind(id).run();
   const existingGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(id).first();
-  if(existingGrant){
-   try{
-    const legacyToken=await accessToken(id,e),blogResponse=await fetch(bloggerApiUrl("users/self/blogs",id),{headers:{authorization:"Bearer "+legacyToken,accept:"application/json"},signal:AbortSignal.timeout(10000)});
-    if(blogResponse.ok){
-     const blogData=await blogResponse.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};
-     const discovered=(blogData.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
-     if(discovered.length)await e.DB.batch(discovered.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
-     const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(id).first();
-     await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"setup_required",id).run();
-    }else await e.DB.prepare("UPDATE blogger_onboarding SET status='discovery_error',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind("blog_list_http_"+blogResponse.status,id).run();
-   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}
-  }
+  if(existingGrant){try{
+   const legacyToken=await accessToken(id,e),blogResponse=await fetch(bloggerApiUrl("users/self/blogs",id),{headers:{authorization:"Bearer "+legacyToken,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+   if(blogResponse.ok){const blogData=await blogResponse.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};const discovered=(blogData.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
+    if(discovered.length)await e.DB.batch(discovered.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
+    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(id).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"setup_required",id).run();
+   }else await e.DB.prepare("UPDATE blogger_onboarding SET status='discovery_error',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind("blog_list_http_"+blogResponse.status,id).run();
+  }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
   const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
