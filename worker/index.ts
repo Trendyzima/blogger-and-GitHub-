@@ -2,7 +2,7 @@ import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFedera
 import { validateBloggerPostInput } from "./publishing";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
-import { parseBloggerMediaUrl, verifyBloggerMediaReference } from "./blogger-media";
+import { parseBloggerMediaUrl, verifyBloggerMediaReference, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia } from "./blogger-media-bridge";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -2170,6 +2170,53 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   await e.DB.prepare("UPDATE market_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND seller_id=?").bind(b.status,order.id,me.id).run();
   await notifyUser(e,order.buyer_id,me.id,"market_order_update",order.id);
   return json({updated:true,status:b.status});
+ }
+  if(p==="/api/media/upload"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:media-upload",3,60,me.id))return json({error:"Media upload is temporarily rate limited. Please wait a moment and retry."},429);
+  const contentType=r.headers.get("content-type")||"";
+  if(!/^multipart\/form-data\s*;/i.test(contentType))return json({error:"Send the selected file as multipart form data"},415);
+  let bytes:Uint8Array;
+  try{bytes=await readBoundedRequestBody(r,25*1024*1024+64*1024)}catch(error){return json({error:error instanceof RangeError?"This upload exceeds the current 25 MB per-file limit":"The upload request was incomplete or invalid"},error instanceof RangeError?413:400)}
+  let form:FormData;try{form=await new Request(r.url,{method:"POST",headers:{"content-type":contentType},body:bytes}).formData()}catch{return json({error:"The media upload form could not be read"},400)}
+  const blogId=String(form.get("blogId")||"").trim(),kind=String(form.get("mediaKind")||""),title=String(form.get("title")||"Testagram media upload").trim().slice(0,300),altText=String(form.get("altText")||"").trim().slice(0,300),file=form.get("file");
+  if(!/^\d{5,30}$/.test(blogId))return json({error:"Choose a valid connected Blogger blog"},400);
+  if(kind!=="image"&&kind!=="video")return json({error:"Choose an image or video upload"},400);
+  if(!(file instanceof File)||file.size<1)return json({error:"Choose a non-empty media file"},400);
+  if(file.size>(kind==="image"?15:25)*1024*1024)return json({error:kind==="image"?"Images must be 15 MB or smaller":"Videos must be 25 MB or smaller for this first upload path"},413);
+  const mime=file.type.toLowerCase().split(";",1)[0].trim();
+  const allowed=kind==="image"?new Set(["image/jpeg","image/png","image/gif","image/webp","image/avif"]):new Set(["video/mp4","video/webm","video/ogg"]);
+  if(!allowed.has(mime))return json({error:"Unsupported media format. Use JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg."},415);
+  const fileBytes=new Uint8Array(await file.arrayBuffer());
+  if(!bloggerMediaSignatureMatches(mime,fileBytes.slice(0,64)))return json({error:"The file contents do not match the selected media format"},415);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own before uploading"},403);
+  let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
+  const marker="testagram_"+rnd(18),metadata={kind:"blogger#post",title:title||"Testagram media upload",content:"<p>Media uploaded directly from Testagram.</p>",labels:["testagram-media-upload",kind]};
+  const head=new TextEncoder().encode("--"+marker+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+marker+"\r\nContent-Type: "+mime+"\r\nContent-Transfer-Encoding: binary\r\n\r\n");
+  const tail=new TextEncoder().encode("\r\n--"+marker+"--\r\n");
+  const fileBuffer=fileBytes.buffer.slice(fileBytes.byteOffset,fileBytes.byteOffset+fileBytes.byteLength) as ArrayBuffer;
+  const uploadBody=new Blob([head,fileBuffer,tail],{type:"multipart/related; boundary="+marker});
+  const endpoint=new URL("https://www.googleapis.com/upload/blogger/v3/blogs/"+encodeURIComponent(blogId)+"/posts");
+  endpoint.searchParams.set("uploadType","multipart");endpoint.searchParams.set("isDraft","true");endpoint.searchParams.set("quotaUser",me.id.slice(0,40));
+  let uploaded:Response;try{uploaded=await fetch(endpoint.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"multipart/related; boundary="+marker,accept:"application/json"},body:uploadBody,signal:AbortSignal.timeout(90000),redirect:"error"})}catch{return json({error:"The connection to Blogger ended before Testagram could confirm the upload. Check your Blogger drafts before retrying to avoid duplicate uploads.",uploadStatus:"unknown"},502)}
+  let uploadText="";try{uploadText=await uploaded.text()}catch{}
+  if(uploadText.length>1024*1024)return json({error:"Blogger returned an oversized upload response. Check your Blogger drafts before retrying.",uploadStatus:"unknown"},502);
+  let created:any;try{created=JSON.parse(uploadText)}catch{created={}};
+  if(!uploaded.ok||!created.id)return json({error:created.error?.message||created.error||"Blogger rejected the media upload",upstreamStatus:uploaded.status,uploadStatus:uploaded.status>=500?"unknown":"failed"},uploaded.status===429?429:uploaded.status>=500?502:uploaded.status||502);
+  const postUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(created.id)),me.id);postUrl.searchParams.set("fetchBody","true");postUrl.searchParams.set("fetchImages","true");
+  let readback:Response;try{readback=await fetch(postUrl.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"error"})}catch{return json({error:"Blogger accepted the upload but Testagram could not verify its media. The draft has been retained for safety.",postId:String(created.id),uploadStatus:"unverified"},502)}
+  if(!readback.ok)return json({error:"Blogger accepted the upload but its draft could not be read back. The draft has been retained.",postId:String(created.id),uploadStatus:"unverified"},502);
+  let post:any;try{const raw=await readback.text();if(raw.length>1024*1024)throw Error();post=JSON.parse(raw)}catch{return json({error:"Blogger accepted the upload but returned an unreadable draft. The draft has been retained.",postId:String(created.id),uploadStatus:"unverified"},502)}
+  const imageFields=Array.isArray(post.images)?post.images.map((item:any)=>typeof item?.url==="string"?item.url:""):[];
+  const candidates=String(post.content||"")+" "+imageFields.join(" ");
+  const urls=Array.from(new Set((candidates.match(/https:\/\/[^\s"'<>]+/gi)||[]).map((value:string)=>value.replace(/[.,);]+$/,"")))).slice(0,20);
+  let verified:any=null;
+  for(const rawUrl of urls){if(!parseBloggerMediaUrl(rawUrl))continue;try{verified=await verifyBloggerMediaReference(rawUrl,kind,mime,file.size);break}catch{}}
+  if(!verified)return json({error:"Blogger accepted the file but Testagram could not yet verify a durable Blogger-hosted media URL. The unpublished upload draft has been retained for inspection.",postId:String(created.id),uploadStatus:"unverified"},502);
+  const assetId="med_"+rnd(16);
+  await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,me.id,blogId,verified.url,file.name.slice(0,255)||("Testagram "+kind),mime,verified.bytes,altText).run();
+  const asset=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url=?").bind(me.id,blogId,verified.url).first();
+  return json({media:asset,storage:"blogger",uploadStatus:"verified",postId:String(created.id),postUrl:post.url||created.url||null,rangeVerified:verified.rangeVerified},201);
  }
   if(p==="/api/media/draft-sync"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
