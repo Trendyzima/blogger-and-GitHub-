@@ -49,7 +49,7 @@ The current script checks all five steps when `--cleanup-posts` is enabled: it v
 
 ## Architecture after proof
 
-Only after both image and video have passed should the team implement the application bridge. Prefer streaming from the authenticated browser to a short-lived Cloudflare staging object only if direct streaming to the Blogger ingestion endpoint is unsuitable. Bind every staged upload to an authenticated owner, connected blog, upload ID, content hash, declared MIME type and strict byte limit. Expire abandoned uploads; retry idempotently; delete staged bytes only after the Blogger URL has been read back and verified. D1 stores only ownership and media metadata, never binary media.
+Only after both image and video have passed should the team implement a direct browser-to-Blogger upload bridge using a documented and verified Blogger endpoint. Do not stage media binaries in Cloudflare Cache API, R2, D1, Worker temporary objects, GitHub artifacts, or another intermediary store. If a secure direct upload path cannot be proven, retain Blogger native upload and URL registration. D1 stores only ownership and media metadata, never binary media.
 
 ## Running the isolated GitHub Actions probe
 
