@@ -45,7 +45,7 @@
     "test:blogger-media-bridge": "node --experimental-strip-types --test tool/test_blogger_media_bridge.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "git+https://github.com/Trendyzima/federation.git#a4fc8aa95bd11f17610ec4efd4d3e7920b82c1fc",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/86e0a0e183042ebe530797fac5f345dbb044d3bc.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

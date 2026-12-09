@@ -37,6 +37,10 @@ This implementation is not yet a production-proven contract. The isolated manual
 
 Official references: [Blogger posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert) and [Blogger API upload parameters](https://developers.google.com/resources/api-libraries/documentation/blogger/v3/java/latest/com/google/api/services/blogger/Blogger.Posts.Insert.html).
 
+The legacy generic `POST /api/upload` therefore returns HTTP 501 and remains disabled; it is not the Testagram-native `POST /api/media/upload` route described above. Video bytes remain on Blogger and playback is streamed through the Testagram Cloudflare Worker. The dedicated ingestion probe must also confirm delayed durability after the temporary Blogger draft is cleaned up; until that check passes, the multipart route remains experimental and is not a production upload guarantee.
+
+
+
 ## Supported media today
 
 - **Images:** JPEG, PNG, GIF, WebP and AVIF. The direct Testagram upload route accepts supported images and registers them only after Blogger readback and binary verification. Existing Blogger-hosted image URLs can still be registered for migration/legacy use.
