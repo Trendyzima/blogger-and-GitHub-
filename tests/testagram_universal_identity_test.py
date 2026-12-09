@@ -36,14 +36,10 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
                 "INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)",
                 ("eid_duplicate", "usr_existing", "EXISTING@example.test", 0),
             )
-        self.db.execute(
-            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
-            ("usr_second", "google-second", "second@example.test", 1, "Second"),
-        )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)",
-                ("eid_second", "usr_second", "second@example.test", 1),
+                ("eid_second", "usr_existing", "second@example.test", 1),
             )
 
     def test_one_media_identity_per_user_and_blogger_destinations_are_idempotent(self):
