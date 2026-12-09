@@ -122,7 +122,8 @@ test("Testagram uploads selected binaries to Blogger and only registers verified
   assert.ok(worker.includes("WHERE owner_id=? AND request_fingerprint=?"));
   assert.ok(composer.includes("fingerprintSeed=[draftBlogId,kind,item.file.type.toLowerCase()"));
   assert.ok(worker.includes("status='verified',media_asset_id=?"));
-  assert.ok(composer.includes('setRequestHeader("idempotency-key",uploadKey)'));\n  assert.ok(composer.includes("xhr.upload.onprogress"));
+  assert.ok(composer.includes('setRequestHeader("idempotency-key",uploadKey)'));
+  assert.ok(composer.includes("xhr.upload.onprogress"));
   assert.ok(composer.includes("/api/media/upload-status?fingerprint="));
   assert.ok(!composer.includes("Blogger’s native video editor"));
   assert.ok(!composer.includes("Blogger-hosted video URL"));
