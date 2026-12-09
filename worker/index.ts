@@ -595,7 +595,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    let reconcileToken:string;
    try{reconcileToken=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization is required to reconcile this post.",publishStatus:"unknown"},502)}
    const lookup=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id);
-   lookup.searchParams.set("status",b.draft?"DRAFT":"LIVE");
+   lookup.searchParams.set("status",b.draft?"draft":"live");
    lookup.searchParams.set("labels",publishMarker);
    lookup.searchParams.set("maxResults","10");
    lookup.searchParams.set("fetchBodies","true");
