@@ -23,6 +23,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             "SELECT id FROM testagram_media_identities WHERE user_id='usr_media'"
         ).fetchone()[0]
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
         self.db.close()
@@ -61,6 +63,36 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
                 ("mup_wrong_blog", "usr_media", self.media_identity, "9999999999999999999", "upload-key-00000002", "fingerprint", "uploading"),
             )
 
+    def test_fingerprint_guard_migration_preserves_best_duplicate_and_retires_others(self):
+        self.db.execute("DROP INDEX idx_media_upload_jobs_owner_fingerprint_active")
+        self.insert_job(key="upload-key-duplicate-01", status="unknown")
+        self.insert_job(key="upload-key-duplicate-02", status="verified")
+        self.db.execute(
+            "INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes) VALUES(?,?,?,?,?,?,?)",
+            ("med_verified", "usr_media", "1234567890123456789", "https://blogger.googleusercontent.com/video/test.mp4", "test.mp4", "video/mp4", 1024),
+        )
+        self.db.execute(
+            "UPDATE media_upload_jobs SET provider_post_id='blogger-post-orphaned',error_code='old_reconciliation_warning' WHERE id='mup_upload-key-duplicate-01'"
+        )
+        self.db.execute(
+            "UPDATE media_upload_jobs SET provider_post_id='blogger-post-verified',media_asset_id='med_verified' WHERE id='mup_upload-key-duplicate-02'"
+        )
+        migration = (ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8")
+        self.db.executescript(migration)
+        rows = {row[0]: row[1:] for row in self.db.execute(
+            "SELECT id,status,provider_post_id,media_asset_id FROM media_upload_jobs WHERE id IN ('mup_upload-key-duplicate-01','mup_upload-key-duplicate-02')"
+        )}
+        self.assertEqual(rows["mup_upload-key-duplicate-02"], ("verified", "blogger-post-verified", "med_verified"))
+        self.assertEqual(rows["mup_upload-key-duplicate-01"], ("failed", "blogger-post-orphaned", None))
+        retired = self.db.execute("SELECT error_code FROM media_upload_jobs WHERE id='mup_upload-key-duplicate-01'").fetchone()[0]
+        self.assertEqual(retired, "duplicate_fingerprint_superseded")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM media_assets WHERE id='med_verified'").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_job(key="upload-key-duplicate-03")
+        self.db.executescript(migration)
+        self.db.execute("UPDATE media_upload_jobs SET status='failed' WHERE id='mup_upload-key-duplicate-02'")
+        self.insert_job(key="upload-key-duplicate-04")
+
     def test_migration_is_repeatable(self):
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
         self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='media_upload_jobs'").fetchone())
@@ -94,7 +126,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("/api/media/upload-status?fingerprint=", ui)
         self.assertIn("reconcileUpload(uploadIdentity.fingerprint).catch(()=>null)", ui)
         self.assertIn('requestFingerprint=await digest([blogId,kind,mime,String(file.size),file.name,contentHash].join("|"))', worker)
-        self.assertIn("j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1", worker)
+        self.assertIn("request_fingerprint=? AND status IN ('uploading','verifying','verified','unknown') ORDER BY updated_at DESC LIMIT 1", worker)
         self.assertIn("original upload key is retained", ui)
 
     def test_worker_enforces_stable_keys_and_prevents_parallel_duplicate_provider_uploads(self):
@@ -114,9 +146,9 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         status_route = worker.split('if(p==="/api/media/upload-status"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
         self.assertIn('const key=u.searchParams.get("key")||"",fingerprint=u.searchParams.get("fingerprint")||""', status_route)
-        self.assertIn('WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1', status_route)
+        self.assertIn("ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1", status_route)
         self.assertIn('row=key\n     ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?")', status_route)
-        self.assertIn(' :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1")', status_route)
+        self.assertIn(' :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN (\'uploading\',\'verifying\',\'verified\',\'unknown\') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1")', status_route)
         self.assertIn('if(!row)return json({uploadStatus:"not_found"},404);', status_route)
 
     def test_all_blogger_workflows_read_blog_id_from_repository_variables_not_secrets(self):
@@ -136,6 +168,11 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("media_upload_jobs", workflow)
         self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", workflow)
+        schema_step = workflow.index("--file=worker/schema.sql")
+        guard_step = workflow.index("--file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql")
+        deploy_step = workflow.index("npx wrangler deploy --var")
+        self.assertLess(schema_step, guard_step)
+        self.assertLess(guard_step, deploy_step)
 
 
 if __name__ == "__main__":

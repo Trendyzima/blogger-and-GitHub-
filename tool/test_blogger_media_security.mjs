@@ -118,7 +118,7 @@ test("Testagram uploads selected binaries to Blogger and only registers verified
   assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS media_upload_jobs") || worker.includes("media_upload_jobs"));
   assert.ok(worker.includes('r.headers.get("idempotency-key")'));
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
-  assert.ok(worker.includes("j.request_fingerprint=? ORDER BY j.updated_at DESC LIMIT 1"));
+  assert.ok(worker.includes("j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1"));
   assert.ok(worker.includes("WHERE owner_id=? AND request_fingerprint=?"));
   assert.ok(composer.includes("fingerprintSeed=[draftBlogId,kind,item.file.type.toLowerCase()"));
   assert.ok(worker.includes("status='verified',media_asset_id=?"));
