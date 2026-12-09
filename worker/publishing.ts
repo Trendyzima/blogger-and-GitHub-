@@ -11,10 +11,10 @@ export type BloggerPostInput = {
 
 const ALLOWED_TAGS = new Set([
   "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li",
-  "blockquote", "h2", "h3", "a", "img", "video"
+  "blockquote", "h2", "h3", "a", "img", "video", "iframe"
 ]);
 const ALLOWED_ATTRIBUTES = new Set([
-  "href", "src", "alt", "title", "controls", "playsinline", "target", "rel"
+  "href", "src", "alt", "title", "controls", "playsinline", "target", "rel", "allowfullscreen"
 ]);
 
 function isBloggerMediaUrl(value: string): boolean {
@@ -29,22 +29,37 @@ function isBloggerMediaUrl(value: string): boolean {
   }
 }
 
+function isBloggerVideoEmbedUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.toLowerCase() === "www.blogger.com" &&
+      !url.username && !url.password && !url.port && url.pathname === "/video.g" &&
+      (url.searchParams.get("token") || "").length >= 8 && !url.hash;
+  } catch { return false; }
+}
+
 function safePostMarkup(content: string): boolean {
-  if (/<!--|<!doctype|<\?|<\s*(?:script|style|iframe|object|embed|svg|math|form|input|button|meta|link|base)\b/i.test(content)) return false;
+  if (/<!--|<!doctype|<\?|<\s*(?:script|style|object|embed|svg|math|form|input|button|meta|link|base)\b/i.test(content)) return false;
   const tags = /<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi;
   let match: RegExpExecArray | null;
   while ((match = tags.exec(content))) {
     const tag = match[1].toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) return false;
     const attributes = match[2].replace(/\/\s*$/, "");
+    const requiresIframeSource = tag === "iframe" && !match[0].startsWith("</");
+    let hasSafeIframeSource = !requiresIframeSource;
     const attrPattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
     let attr: RegExpExecArray | null;
     while ((attr = attrPattern.exec(attributes))) {
       const name = attr[1].toLowerCase();
       const value = attr[2] ?? attr[3] ?? attr[4] ?? "";
       if (!ALLOWED_ATTRIBUTES.has(name)) return false;
-      if ((name === "controls" || name === "playsinline") && value !== "") return false;
-      if (name === "src" && ((tag !== "img" && tag !== "video") || !isBloggerMediaUrl(value))) return false;
+      if ((name === "controls" || name === "playsinline" || name === "allowfullscreen") && value !== "") return false;
+      if (name === "src") {
+        if (tag === "iframe") { if (!isBloggerVideoEmbedUrl(value)) return false; hasSafeIframeSource = true; }
+        else if ((tag !== "img" && tag !== "video") || !isBloggerMediaUrl(value)) return false;
+      }
+      if (tag === "iframe" && name !== "src" && name !== "allowfullscreen") return false;
       if (name === "href") {
         try {
           const url = new URL(value);
@@ -54,6 +69,7 @@ function safePostMarkup(content: string): boolean {
       if (name === "target" && value !== "_blank") return false;
       if (name === "rel" && !/^(noopener noreferrer|noreferrer noopener)$/i.test(value)) return false;
     }
+    if (requiresIframeSource && !hasSafeIframeSource) return false;
   }
   // Reject stray or malformed angle brackets that were not part of a recognized tag.
   const withoutTags = content.replace(tags, "");
