@@ -898,3 +898,12 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 .app-shell .feed-infinite-retry{min-height:40px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--text);font:inherit;font-size:13px;font-weight:750;cursor:pointer}
 @keyframes tg-feed-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.app-shell .feed-infinite-spinner{animation:none;border-top-color:var(--line)}}
+
+/* Fediverse media stays origin-hosted; render native formats without mirroring bytes. */
+.federated-discovery-attachments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 4px;min-width:0}
+.federated-discovery-attachment{min-width:0;overflow:hidden;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface-muted,#f8fafc)}
+.federated-discovery-attachment img,.federated-discovery-attachment video{display:block;width:100%;max-height:460px;aspect-ratio:16/10;object-fit:cover;background:#101827}
+.federated-discovery-attachment audio{display:block;width:100%;padding:10px;max-width:100%}
+.federated-discovery-attachment>a{display:block;padding:12px;overflow-wrap:anywhere}
+.federated-discovery-attachments>small{grid-column:1/-1;color:var(--muted,#64748b);font-size:11px}
+@media(max-width:560px){.federated-discovery-attachments{gap:6px}.federated-discovery-attachment{border-radius:10px}.federated-discovery-attachment img,.federated-discovery-attachment video{max-height:320px}}

@@ -1,3 +1,4 @@
+import { extractBloggerMediaAttachments } from "./federation-media";
 import {
   ACTIVITYSTREAMS_PUBLIC,
   buildActor,
@@ -667,15 +668,9 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   const html = sanitizeHtml(rawContent);
   const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision"),
     content: html, published: post.published || new Date().toISOString(), canonicalUrl }) as any;
-  const imageUrls = Array.from(rawContent.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi), m => m[1]).slice(0, 8);
-  note.attachment = imageUrls.flatMap(url => {
-    try {
-      const parsed = new URL(url);
-      const host = parsed.hostname.toLowerCase();
-      if (parsed.protocol !== "https:" || !(host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com"))) return [];
-      return [{ type: "Image", mediaType: "image/*", url: parsed.href }];
-    } catch { return []; }
-  });
+  const registeredMedia = await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? ORDER BY created_at DESC LIMIT 200").bind(user.id,owner.blog_id).all<{media_url:string;mime_type:string}>();
+  const knownMimeByUrl = Object.fromEntries((registeredMedia.results||[]).map(item=>[item.media_url,item.mime_type]));
+  note.attachment = extractBloggerMediaAttachments(rawContent,knownMimeByUrl);
   note.attributedTo = account.actor_url;
   note.cc = [account.actor_url + "/followers"];
   if (existing) {
@@ -1051,7 +1046,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (services.rateLimitScoped && await services.rateLimitScoped("federation-discovery:"+user.id,30,60)) return json({error:"Discovery is busy. Please retry shortly."},429);
     const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")||60)));
     const rows=await env.DB.prepare(`WITH candidates AS (
-      SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,
+      SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,o.attachments_json,
         a.display_name,a.preferred_username,a.domain,
         EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
         ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
@@ -1069,7 +1064,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
-      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id};
+      let rawAttachments:any[]=[];try{rawAttachments=JSON.parse(String(x.attachments_json||"[]"))}catch{}
+      const attachments=attachmentRefs({attachment:rawAttachments}).map((item:any)=>({...item,storage:"remote-reference",importRequired:true}));
+      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,attachments};
     });
     return json({posts});
   }

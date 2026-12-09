@@ -45,7 +45,7 @@ Each media type passes only if all of these are true:
 4. The media URL can be fetched independently and returns the expected content type and non-empty bytes.
 5. The media remains readable after the draft post is closed/deleted and after a delay.
 
-The current script checks all five steps when `--cleanup-posts` is enabled: it verifies a non-empty Blogger media response, exact supported MIME type and byte-range behavior, confirms the post is an unpublished draft before deleting it, waits 60 seconds after deletion, then repeats the media byte-range readback. A published or ambiguous post is never deleted by the probe. If the media URL stops working after cleanup, the probe fails and the application upload gate stays closed. If the endpoint rejects the multipart request, does not return a Blogger media URL, or the URL fails byte/MIME verification, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
+The current script checks the upload/readback steps on every run and checks post-deletion durability when `--cleanup-posts` is enabled: it verifies a non-empty Blogger media response, exact supported MIME type and byte-range behavior, confirms the post is an unpublished draft before deleting it, waits 60 seconds after deletion, then repeats the media byte-range readback. A published or ambiguous post is never deleted by the probe. If the media URL stops working after cleanup, the probe fails and the application upload gate stays closed. If the endpoint rejects the multipart request, does not return a Blogger media URL, or the URL fails byte/MIME verification, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
 
 ## Architecture after proof
 
@@ -64,3 +64,11 @@ Before running it:
 The workflow refuses the production blog ID, never runs on pushes or deployments, and does not expose OAuth tokens. Image and video probes use separate steps and both are attempted even if one fails. The workflow succeeds only when both independently pass. If either fails, keep `POST /api/upload` disabled and continue using Blogger's native upload tools.
 
 A successful run is only the first proof stage. Before enabling the application upload bridge, also verify browser image rendering and real video playback/seek behavior with byte-range requests on mobile and desktop browsers. The application must not treat a successful draft-post response alone as proof that the binary asset is durable.
+
+
+## Current implementation verification — 9 December 2026
+
+- `worker/blogger-media.ts` now centralizes Blogger-host allow-list validation, HTTPS/credential/port checks, redirect rejection, uncached byte-range origin reads, content-type checks, file-signature checks and optional byte-count reconciliation. Both single and batch registration routes use this verifier before writing metadata.
+- Unit tests cover spoofed hosts, insecure URLs, credentials, non-default ports, MIME mismatches, invalid signatures, redirects, byte-count mismatches and video range requirements.
+- The frontend and Worker typechecks and production build pass. Existing composer/media-studio tests and video-experience tests pass.
+- No dedicated Blogger test-blog ID or Blogger OAuth probe credentials are available in the current build environment. Therefore the live multipart image/video probe has not been run, and direct local-file uploads remain intentionally disabled. Do not interpret passing unit tests as a live Blogger upload result.

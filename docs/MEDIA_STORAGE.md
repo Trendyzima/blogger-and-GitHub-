@@ -36,6 +36,12 @@ Official API definition: [Blogger API v3 discovery document](https://www.googlea
 - **Existing external video embeds:** older Blogger posts containing YouTube/Vimeo embeds may still render in the feed for compatibility, but new Testagram video publishing does not create new external embeds.
 - **Audio and arbitrary document uploads:** not supported yet. Testagram does not silently move these files to another storage provider.
 
+## Server-side verification of registered media
+
+`worker/blogger-media.ts` is the single origin-verification boundary used by both the single-item and batch registration routes. It rejects non-HTTPS URLs, host lookalikes, embedded credentials and non-default ports; accepts only the Blogger media host families; rejects redirects; bypasses Cloudflare caching; requests a small byte range; verifies the response MIME type against the selected image/video kind; checks the file signature (JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg); and compares the origin-reported total size with a caller-supplied size when present. Video registration requires HTTP 206 byte-range support. A URL is not registered merely because its hostname looks like Blogger.
+
+The security regression suite is `npm run test:blogger-media-security`; it runs mocked-origin tests for spoofed domains, redirect attempts, incorrect MIME declarations, mismatched binary signatures, inconsistent file sizes and video range behavior. These tests do not replace a real Blogger-origin integration probe.
+
 ## Security and limits
 
 - Media registration requires an authenticated member and ownership of the connected Blogger blog.

@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { extractBloggerMediaAttachments } from "../worker/federation-media.ts";
+
+const worker = readFileSync("worker/federation.ts", "utf8");
+const feedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
+const feedTypes = readFileSync("src/organic-feed.ts", "utf8");
+const appStyles = readFileSync("src/x-social-experience.css", "utf8");
+
+test("outbound ActivityPub attachments include Blogger images and registered Blogger videos", () => {
+  const html = `<p>Story</p><img src="https://blogger.googleusercontent.com/img/a/photo.png" alt="Cover"><video poster="https://blogger.googleusercontent.com/img/a/poster.jpg"><source src="https://blogger.googleusercontent.com/video/a/clip" type="video/mp4"></video>`;
+  const attachments = extractBloggerMediaAttachments(html, {
+    "https://blogger.googleusercontent.com/video/a/clip": "video/mp4",
+  });
+  assert.deepEqual(attachments.map(item => [item.type, item.mediaType]), [
+    ["Image", "image/*"], ["Image", "image/*"], ["Document", "video/mp4"],
+  ]);
+  assert.equal(attachments[0].name, "Cover");
+  assert.equal(attachments[2].url, "https://blogger.googleusercontent.com/video/a/clip");
+});
+
+test("outbound media extraction refuses non-Blogger hosts, HTTP and URL credential tricks", () => {
+  const html = `<img src="https://evil.test/photo.jpg"><img src="http://blogger.googleusercontent.com/photo.jpg"><video src="https://user:pass@blogger.googleusercontent.com/clip.mp4"></video><video src="https://blogger.googleusercontent.com:8443/clip.mp4"></video>`;
+  assert.deepEqual(extractBloggerMediaAttachments(html), []);
+});
+
+test("outbound media attachments are deduplicated and bounded", () => {
+  const images = Array.from({ length: 12 }, (_, index) => `<img src="https://blogger.googleusercontent.com/img/${index}.jpg">`).join("");
+  const attachments = extractBloggerMediaAttachments(images);
+  assert.equal(attachments.length, 8);
+  assert.equal(new Set(attachments.map(item => item.url)).size, 8);
+});
+
+test("federated discovery includes validated origin references and media in the Home card", () => {
+  assert.match(worker, /o\.attachments_json/);
+  assert.match(worker, /attachmentRefs\(\{attachment:rawAttachments\}\)/);
+  assert.match(worker, /storage:"remote-reference",importRequired:true/);
+  assert.match(feedTypes, /attachments\?: Array/);
+  assert.match(feedCard, /federated-discovery-attachments/);
+  assert.match(feedCard, /<video src=\{item\.url\} controls playsInline preload="metadata"/);
+  assert.match(feedCard, /not copied into Testagram storage/);
+  assert.match(appStyles, /\.federated-discovery-attachment video/);
+});
+
+test("Blogger post federation extracts registered video MIME and emits video attachments", () => {
+  assert.match(worker, /SELECT media_url,mime_type FROM media_assets WHERE owner_id=\? AND blog_id=\?/);
+  assert.match(worker, /extractBloggerMediaAttachments\(rawContent,knownMimeByUrl\)/);
+});
