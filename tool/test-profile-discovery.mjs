@@ -77,7 +77,9 @@ const progressiveCss = readFileSync(new URL("../src/progressive-loading.css", im
 const mosaicCss = readFileSync(new URL("../src/content-mosaic.css", import.meta.url), "utf8");
 assert.match(main, /import \{ LazySection \} from "\.\/progressive-loading"/);
 assert.match(main, /controller\.abort\(\)/);
-assert.match(main, /Loading community creators/);
+assert.match(main, /creators=\{profiles\} trends=\{trendingTags\}/, "Explore Studio owns creator discovery; the legacy duplicate panel is intentionally removed");
+assert.match(main, /onOpenCreator=\{openProfile\}/, "Creator cards must open the selected profile");
+assert.doesNotMatch(main, /label="Loading community creators"/, "Do not mount a duplicate legacy creator panel beside Explore Studio");
 assert.match(main, /Loading search categories/);
 assert.match(main, /Loading matching photos and videos/);
 assert.match(main, /Explore communities/);
