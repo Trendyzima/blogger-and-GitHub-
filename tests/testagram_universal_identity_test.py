@@ -1,0 +1,95 @@
+import sqlite3
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestagramUniversalIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.executescript((ROOT / "worker" / "schema.sql").read_text(encoding="utf-8"))
+        self.db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)",
+            ("usr_existing", "google-existing", "existing@example.test", 1, "Existing"),
+        )
+        self.db.executescript(
+            (ROOT / "worker" / "migrations" / "20261209_testagram_universal_identity.sql").read_text(encoding="utf-8")
+        )
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_migration_provisions_verified_email_and_media_identity_for_existing_users(self):
+        email = self.db.execute(
+            "SELECT user_id,email,is_primary,source FROM testagram_email_identities"
+        ).fetchone()
+        media = self.db.execute(
+            "SELECT user_id,identity_key,status FROM testagram_media_identities"
+        ).fetchone()
+        self.assertEqual(email, ("usr_existing", "existing@example.test", 1, "google_oidc"))
+        self.assertEqual(media, ("usr_existing", "testagram:user:usr_existing", "active"))
+
+    def test_email_identity_is_unique_and_only_one_primary_email_is_allowed(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)",
+                ("eid_duplicate", "usr_existing", "EXISTING@example.test", 0),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)",
+                ("eid_second", "usr_existing", "second@example.test", 1),
+            )
+
+    def test_one_media_identity_per_user_and_blogger_destinations_are_idempotent(self):
+        identity_id = self.db.execute(
+            "SELECT id FROM testagram_media_identities WHERE user_id='usr_existing'"
+        ).fetchone()[0]
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO testagram_media_identities(id,user_id,identity_key) VALUES(?,?,?)",
+                ("mid_duplicate", "usr_existing", "testagram:duplicate"),
+            )
+        values = ("msd_1", identity_id, "blogger", "1234567890123456789", "active")
+        self.db.execute(
+            "INSERT INTO testagram_media_storage_destinations(id,media_identity_id,provider,blog_id,status) VALUES(?,?,?,?,?)",
+            values,
+        )
+        self.db.execute(
+            "INSERT INTO testagram_media_storage_destinations(id,media_identity_id,provider,blog_id,status) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(media_identity_id,provider,blog_id) DO UPDATE SET status='active'",
+            ("msd_retry", identity_id, "blogger", "1234567890123456789", "active"),
+        )
+        count = self.db.execute(
+            "SELECT COUNT(*) FROM testagram_media_storage_destinations WHERE media_identity_id=?",
+            (identity_id,),
+        ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_worker_provisions_and_exposes_unified_email_and_media_identities(self):
+        worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn("emailOwner", worker)
+        self.assertIn("testagram_email_identities", worker)
+        self.assertIn("testagram_media_identities", worker)
+        self.assertIn("testagram_media_storage_destinations", worker)
+        self.assertIn("emailIdentity:emailIdentity||null", worker)
+        self.assertIn("mediaIdentity:mediaIdentity||null", worker)
+        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
+        self.assertIn("INSERT INTO testagram_media_storage_destinations", upload_route)
+        self.assertIn("SELECT id FROM testagram_media_identities", upload_route)
+        self.assertIn("media_upload_jobs", upload_route)
+        self.assertIn("idempotency-key", upload_route)
+        self.assertIn("/api/media/upload-status", worker)
+
+    def test_deployment_applies_identity_migration_and_probes_all_identity_tables(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("worker/migrations/20261209_testagram_universal_identity.sql", workflow)
+        self.assertIn("worker/migrations/20261209_blogger_media_upload_jobs.sql", workflow)
+        self.assertIn("media_upload_jobs", workflow)
+        for table in ("testagram_email_identities", "testagram_media_identities", "testagram_media_storage_destinations"):
+            self.assertIn(table, workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

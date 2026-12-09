@@ -1,4 +1,5 @@
 export type BloggerDraftMediaDiscovery = {
+  imageUrls: string[];
   directVideoUrls: string[];
   nativeVideoEmbedUrls: string[];
 };
@@ -19,13 +20,14 @@ function decodeAttribute(value: string): string {
  * This does not download or copy any media bytes.
  */
 export function discoverBloggerDraftMedia(content: string): BloggerDraftMediaDiscovery {
+  const imageUrls = new Set<string>();
   const directVideoUrls = new Set<string>();
   const nativeVideoEmbedUrls = new Set<string>();
   if (typeof content !== "string" || content.length > 1_000_000) {
-    return { directVideoUrls: [], nativeVideoEmbedUrls: [] };
+    return { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] };
   }
 
-  const tags = content.match(/<(?:video|source|iframe)\b[^>]{0,8192}>/gi) || [];
+  const tags = content.match(/<(?:img|video|source|iframe)\b[^>]{0,8192}>/gi) || [];
   for (const tag of tags) {
     const tagName = /^<\s*([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
     const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
@@ -35,6 +37,10 @@ export function discoverBloggerDraftMedia(content: string): BloggerDraftMediaDis
     try { url = new URL(decodeAttribute(raw), "https://www.blogger.com/"); } catch { continue; }
     if (url.protocol !== "https:" || url.username || url.password || url.port) continue;
 
+    if (tagName === "img" && isBloggerMediaUrl(url)) {
+      imageUrls.add(url.href);
+      continue;
+    }
     if (tagName === "iframe" && url.hostname.toLowerCase() === "www.blogger.com" &&
         url.pathname === "/video.g" && (url.searchParams.get("token") || "").length >= 8) {
       nativeVideoEmbedUrls.add(url.href);
@@ -45,6 +51,7 @@ export function discoverBloggerDraftMedia(content: string): BloggerDraftMediaDis
     }
   }
   return {
+    imageUrls: Array.from(imageUrls).slice(0, 10),
     directVideoUrls: Array.from(directVideoUrls).slice(0, 4),
     nativeVideoEmbedUrls: Array.from(nativeVideoEmbedUrls).slice(0, 4),
   };

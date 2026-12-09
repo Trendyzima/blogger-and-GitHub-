@@ -2,37 +2,45 @@
 
 ## Storage ownership
 
-Blogger is the canonical binary store for Testagram-authored media. Cloudflare D1 stores metadata and stable references only; Cloudflare R2 is not used as a media origin.
+Blogger is the canonical binary store for Testagram-authored media. Cloudflare D1 stores metadata and stable references only, including ownership mappings, idempotency keys and upload state; Cloudflare R2 is not used as a media origin. The Worker is a bounded authenticated transfer/verification gateway, not a media store.
 
-The supported workflow is intentionally explicit:
+The target workflow is direct from Testagram:
 
-1. Upload images with Blogger Media Manager.
-2. Upload videos with Blogger's native post editor.
-3. Register the HTTPS Blogger-hosted URL in Testagram. The registration is tied to a Blogger blog connected to and owned by the signed-in member.
-4. Testagram stores the URL, filename, MIME type, optional byte count, alt text, dimensions, optional duration, owner/blog identifiers and `storage_provider='blogger'` in D1. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
-5. Image previews are streamed from Blogger through the Testagram image route with `Cache-Control: no-store`; Cloudflare edge and Cache API storage are disabled for registered image binaries. Video bytes remain stored on Blogger but are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never sends the viewer to a Blogger page or media URL.
+1. The member chooses a photo or video inside the Testagram composer.
+2. Testagram sends the selected binary to its authenticated Worker upload route, `POST /api/media/upload`. The route uses Blogger `posts.insert` with a multipart request and creates an unpublished Blogger media draft.
+3. Testagram reads that draft back, extracts a candidate Blogger media URL, and verifies the HTTPS Blogger host, MIME type, binary signature and (for video) byte-range streaming.
+4. Only a verified media URL is registered in D1 and made selectable for a Testagram post. A timeout, unverified response or unsupported media reference is never reported as a successful upload.
+5. Testagram stores metadata and a stable reference in D1; Blogger remains the binary store. Image and video delivery continue through Testagram's media routes. Cloudflare edge and Cache API storage are disabled for registered image binaries. Video bytes remain stored on Blogger and are streamed through the Cloudflare Worker, which forwards browser byte-range requests and never redirects viewers to a Blogger page or media URL.
+
+Each Testagram user has a permanent internal media identity linked to their permanent Testagram user ID. A verified email identity is tracked separately from the Blogger storage destination. The media identity can map to one or more Blogger blogs the user has authorized; the destination mapping is recorded server-side and the user never needs to copy a Blogger media URL into Testagram. These are Testagram-managed identities, not automatically-created Google accounts or Blogger blogs.
+
+The multipart ingestion path is implemented and covered by mocked-origin security tests, but its live behavior is not yet proven against a connected Blogger account for both images and videos. Until the dedicated integration probes pass, treat it as experimental and do not claim production upload success. A user must currently have at least one Blogger blog connected through the in-app Google authorization flow because Blogger's upload API requires a target blog. Users without a connected Blogger destination cannot yet upload. Re-registering the same URL for the same owner/blog updates supplied metadata without changing the stable asset ID or erasing fields that were not supplied.
 
 ## Testagram composer and media-library behavior
 
-The composer accepts local photo selections and one local video for an in-browser preview. It supports drag-and-drop, validates supported MIME types and size limits, allows individual removal or clearing the selection, and releases temporary object URLs when items are removed or the composer is closed. These local files are not transferred to the Worker and are not attached to a Blogger post. Blogger publish and draft actions remain disabled while unregistered local files are selected.
+The composer accepts local photo selections and one local video for an in-browser preview. It supports drag-and-drop, validates supported MIME types and size limits, allows individual removal or clearing the selection, and releases temporary object URLs when items are removed or the composer is closed. When the user selects **Upload to Blogger**, the binary is transferred directly from the composer to the authenticated Testagram Worker and then to the selected connected Blogger blog. The browser does not navigate to Blogger and the user does not manually copy or paste a media URL. New uploads must originate from the Testagram composer or the Testagram media library.
+
+The upload remains separate from local preview. A selected local file is not treated as uploaded until Blogger accepts the draft, Testagram reads it back, and the media URL passes origin verification. Blogger publish and draft actions remain disabled while unregistered local files are selected. Failed and uncertain uploads preserve their original per-file idempotency key so a retry cannot silently create duplicate Blogger drafts.
 
 To attach media without leaving Testagram:
-1. Upload the original image or video using Blogger's supported native media tools.
-2. In Testagram's Photos & media page, register its HTTPS Blogger-hosted URL against a connected blog you own. Supply the correct media format and alt text/caption; image dimensions are captured from the preview where available.
-3. Open the composer and choose the registered asset from the visual media-library picker. The preview and playback use Testagram media routes; image responses are `no-store`, and video bytes are streamed without writing a media object to Cloudflare storage.
+1. Connect a Blogger blog through Testagram's in-app Google authorization flow if the account has not already connected one.
+2. Select a photo or video in the composer and upload it directly to the connected Blogger destination.
+3. Testagram verifies the Blogger-hosted media URL and records it in the user's media library. The asset can then be selected for a post. The preview and playback use Testagram media routes; image responses are `no-store`, and video bytes are streamed without writing a media object to Cloudflare storage.
 
-This separates local preview from a completed upload and prevents a post from being published with missing local-only media.
+Every selected file carries a stable client-generated idempotency key. D1 reserves one upload job per Testagram user/key, binds it to a content fingerprint and destination, and records `uploading`, `verifying`, `verified`, `failed` or `unknown` state. A second concurrent request with the same key cannot start a second Blogger draft. A verified retry returns the already-registered asset; a timeout or uncertain Blogger response is retained as `unknown` and must be reconciled rather than blindly re-uploaded. `GET /api/media/upload-status?key=...` lets the signed-in owner recover the result after a lost response. A scheduled reconciliation marks stale in-flight jobs unknown and prunes only old terminal metadata; unknown jobs are retained. These rows contain metadata only, never binary content.
 
-## Why binary upload is not performed by the Worker
+## Direct binary ingestion and verification boundary
 
-The public Blogger API v3 `posts.insert` reference documents a Blogger Post resource, not a supported binary media-upload contract. Generated client libraries expose generic upload-protocol setters inherited from their base request class; that is a candidate worth probing, not proof that Blogger accepts binary media for this method. The repository includes an isolated manual-only workflow (`.github/workflows/test-blogger-media-ingestion.yml`) that probes image and video independently on a dedicated non-production blog. Direct `POST /api/upload` therefore returns HTTP 501 until both probes pass and delayed durability, post-cleanup retention, browser rendering and byte-range playback are verified. Testagram does not invent or depend on undocumented endpoints.
+Blogger's generated API clients expose multipart upload support on `posts.insert`, and Google's Blogger request reference exposes the upload protocol parameters. Testagram now has an experimental authenticated route, `POST /api/media/upload`, that submits a multipart/related request to the Blogger upload endpoint and creates an unpublished media draft. The route is intentionally strict: it checks connected-blog ownership, request bounds, MIME type and binary signature; reads the resulting draft back; and registers nothing unless a Blogger-hosted media URL passes origin verification.
 
-Official API definition: [Blogger API v3 discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest).
+This implementation is not yet a production-proven contract. The isolated manual integration workflow (`.github/workflows/test-blogger-media-ingestion.yml`) must pass separately for an image and a short video on a dedicated non-production blog. The tests must prove Blogger readback, direct media URL verification, video byte-range playback and delayed URL durability after draft cleanup. The older generic `POST /api/upload` route remains disabled (HTTP 501); it is not the same route as `POST /api/media/upload`. Do not enable or announce successful production uploads until the live probes pass.
+
+Official references: [Blogger posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert) and [Blogger API upload parameters](https://developers.google.com/resources/api-libraries/documentation/blogger/v3/java/latest/com/google/api/services/blogger/Blogger.Posts.Insert.html).
 
 ## Supported media today
 
-- **Images:** JPEG, PNG, GIF, WebP and AVIF. Upload in Blogger Media Manager, then register the Blogger-hosted URL. D1 stores metadata; the image bytes remain on Blogger.
-- **Videos:** MP4, WebM and Ogg metadata can be registered for Blogger-hosted URLs. Upload in Blogger's native post editor first. New Testagram video posts require a Blogger-hosted video URL; the composer registers its metadata and the media library can preview it. Video bytes remain on Blogger and playback is streamed through the Testagram Cloudflare Worker with HTTP byte-range support.
+- **Images:** JPEG, PNG, GIF, WebP and AVIF. The direct Testagram upload route accepts supported images and registers them only after Blogger readback and binary verification. Existing Blogger-hosted image URLs can still be registered for migration/legacy use.
+- **Videos:** MP4, WebM and Ogg are accepted by the experimental direct Testagram upload route, subject to Blogger returning a verifiable Blogger-hosted media reference and byte-range support. Existing Blogger-hosted video URLs can still be registered. Video bytes remain on Blogger and playback is streamed through the Testagram Worker; do not treat a selected local preview as an uploaded asset.
 - **Existing external video embeds:** older Blogger posts containing YouTube/Vimeo embeds may still render in the feed for compatibility, but new Testagram video publishing does not create new external embeds.
 - **Audio and arbitrary document uploads:** not supported yet. Testagram does not silently move these files to another storage provider.
 
@@ -49,7 +57,9 @@ The security regression suite is `npm run test:blogger-media-security`; it runs 
 - The registration API accepts only the supported image/video MIME types and bounds URL length, metadata text, dimensions, duration and declared size.
 - Image delivery accepts only supported image MIME types, rejects redirects and declared payloads larger than 50 MB, and explicitly disables browser/CDN caching (`no-store`).
 - Video URLs are restricted to HTTPS Blogger media hosts; the Worker rejects upstream redirects, forwards single byte-range requests, streams the upstream body without buffering it, and does not copy video bytes into a Cloudflare object store.
-- Metadata is scoped to the owning Testagram user and connected Blogger blog.
+- Metadata is scoped to the owning Testagram user and connected Blogger blog. `media_upload_jobs` is unique on `(owner_id,idempotency_key)` and references the user's permanent media identity, destination blog and verified asset.
+- D1 never stores media bytes. The upload ledger contains request fingerprints, provider draft IDs, state, and references only. Terminal ledger rows are retained for 90 days; uncertain provider outcomes are not automatically deleted.
+- The current per-file limits (15 MB images / 25 MB videos) are intentionally conservative for the present Worker transfer path. Increasing them requires measured memory/latency tests and a real Blogger upload probe, not just raising a frontend limit.
 
 ## Production verification — 6 December 2026
 
@@ -60,5 +70,8 @@ The security regression suite is `npm run test:blogger-media-security`; it runs 
 ## Remaining work
 
 - Add a safe, documented audio/document workflow only if Blogger provides a supported native storage path for those formats.
-- Verify real Blogger-hosted video URLs and range playback across browsers using a connected test blog; confirm 200/206/416 handling and that no response exposes a Blogger Location header.
+- Complete the isolated image and video ingestion probes against a dedicated non-production Blogger blog; confirm readback, delayed URL durability, 200/206/416 range handling and no upstream redirect leakage.
+- Exercise timeout/retry recovery with the D1 idempotency ledger and confirm that temporary unpublished media drafts do not create confusing duplicate records in Blogger.
+- Measure Blogger project/user quota behavior, upload latency and per-user fairness before increasing throughput or declaring a millions-of-users capacity target.
+- Verify that each final Testagram post contains its uploaded media and that the original binary remains Blogger-owned after the final post is published.
 - Populate video duration and image dimensions automatically where browser metadata is available; these fields remain optional.

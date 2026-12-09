@@ -11,11 +11,12 @@ const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Preview ready"));
-  assert.ok(app.includes("Your video is still on this device."));
-  assert.ok(app.includes("Testagram’s direct Blogger upload is not enabled yet"));
-  assert.ok(app.includes('<details className="compose-advanced-media"><summary>Use Blogger’s temporary upload route</summary>'));
-  assert.ok(app.includes('<details className="compose-video-publish-source compose-advanced-media">'));
+  assert.ok(app.includes("Ready to upload to Blogger"));
+  assert.ok(app.includes("uploadLocalMediaToBlogger"));
+  assert.ok(app.includes("API_BASE+\"/api/media/upload\""));
+  assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
+  assert.ok(worker.includes("uploadType"));
+  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
@@ -23,7 +24,7 @@ test("media picker enforces explicit MIME types, count and byte limits", () => {
   for (const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"]) assert.ok(app.includes(mime));
   assert.ok(app.includes("localMedia.length+uniqueFiles.length>10"));
   assert.ok(app.includes("file.size>15*1024*1024"));
-  assert.ok(app.includes("videoFiles[0].size>100*1024*1024"));
+  assert.ok(app.includes("videoFiles[0].size>25*1024*1024"));
   assert.ok(app.includes("50*1024*1024"));
   assert.ok(app.includes("URL.revokeObjectURL"));
 });
@@ -73,10 +74,11 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
   assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
 });
 
-test("storage contract remains Blogger-owned and direct upload remains gated", () => {
-  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
-  assert.ok(worker.includes('p==="/api/upload"&&r.method==="POST"'));
-  assert.ok(worker.includes("},501)"));
+test("storage contract remains Blogger-owned and binary upload is only registered after origin verification", () => {
+  assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
+  assert.ok(worker.includes("uploadType"));
+  assert.ok(worker.includes('uploadStatus:"verified"'));
+  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
   assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
@@ -97,4 +99,11 @@ test("X-inspired social presentation is applied without changing Testagram ident
   assert.ok(socialCss.includes("Original Testagram branding"));
   assert.ok(main.includes('setPage("post")'));
   assert.ok(main.includes("isBloggerDomainUrl"));
+});
+
+
+test("composer can publish photo-only and video-only posts after media verification", () => {
+  assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
+  assert.ok(app.includes('draftSelectedImages.length||(draftType==="video"&&draftVideoUrl.trim())'));
+  assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
 });

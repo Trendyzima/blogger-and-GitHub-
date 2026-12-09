@@ -99,6 +99,10 @@ jobs:
           fi
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Apply universal Testagram identity migration
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+      - name: Apply Blogger media upload idempotency ledger
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
       - name: Apply social action-count indexes
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
@@ -136,6 +140,10 @@ jobs:
             user_feed_learning
             feed_topic_annotations
             media_assets
+            media_upload_jobs
+            testagram_email_identities
+            testagram_media_identities
+            testagram_media_storage_destinations
             rate_limits
             blogger_post_owners
             blogger_public_posts
@@ -211,6 +219,7 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id,action,previous_role,next_role FROM page_team_audit LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT original_post_key,original_title,original_author FROM quote_posts LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null

@@ -40,17 +40,18 @@ export async function verifyBloggerMediaReference(
   const url=parseBloggerMediaUrl(rawUrl);
   if(!url)throw new TypeError("Media must use an HTTPS Blogger-hosted media URL");
   const allowed=kind==="image"?IMAGE_MIMES:VIDEO_MIMES;
-  const mime=expectedMime.toLowerCase().split(";",1)[0].trim();
-  if(!allowed.has(mime))throw new TypeError("Unsupported Blogger media MIME type");
+  const requestedMime=expectedMime.toLowerCase().split(";",1)[0].trim();
+  if(requestedMime!=="auto"&&!allowed.has(requestedMime))throw new TypeError("Unsupported Blogger media MIME type");
+  const accept=requestedMime==="auto"?(kind==="image"?"image/*":"video/*"):requestedMime;
   if(expectedBytes!==undefined&&expectedBytes!==null&&(!Number.isSafeInteger(expectedBytes)||expectedBytes<0||expectedBytes>2*1024*1024*1024))throw new TypeError("Invalid expected Blogger media size");
   let response:Response;
   try {
-    response=await fetcher(url.href,{method:"GET",headers:{accept:mime,range:"bytes=0-63"},redirect:"error",signal:AbortSignal.timeout(8000),cf:{cacheTtl:0}} as RequestInit);
+    response=await fetcher(url.href,{method:"GET",headers:{accept,range:"bytes=0-63"},redirect:"error",signal:AbortSignal.timeout(8000),cf:{cacheTtl:0}} as RequestInit);
   } catch { throw new Error("Blogger media URL could not be reached without redirects"); }
   if(response.status!==200&&response.status!==206){await response.body?.cancel();throw new Error("Blogger media URL did not return a readable media response");}
   if(kind==="video"&&response.status!==206){await response.body?.cancel();throw new Error("Blogger video must support byte-range streaming (HTTP 206)");}
   const actualMime=(response.headers.get("content-type")||"").split(";",1)[0].trim().toLowerCase();
-  if(actualMime!==mime){await response.body?.cancel();throw new TypeError("Blogger media content type does not match the selected file type");}
+  if(!allowed.has(actualMime)||(requestedMime!=="auto"&&actualMime!==requestedMime)){await response.body?.cancel();throw new TypeError("Blogger media content type does not match the selected file type");}
   const contentRange=response.headers.get("content-range")||"";
   let totalBytes:number|null=null;
   if(response.status===206){
@@ -72,6 +73,6 @@ export async function verifyBloggerMediaReference(
   let sample=new Uint8Array();
   try { const part=await reader.read();if(part.value)sample=part.value.slice(0,64); }
   finally { await reader.cancel().catch(()=>{}); }
-  if(!bloggerMediaSignatureMatches(mime,sample))throw new TypeError("Blogger media bytes do not match the declared image/video format");
+  if(!bloggerMediaSignatureMatches(actualMime,sample))throw new TypeError("Blogger media bytes do not match the declared image/video format");
   return {url:url.href,mimeType:actualMime,bytes:totalBytes,rangeVerified:response.status===206};
 }

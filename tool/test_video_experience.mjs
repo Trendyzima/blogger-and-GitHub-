@@ -24,11 +24,14 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("Blogger upload endpoint explains the official API limitation and does not accept unpersisted files",()=>{
+test("legacy generic upload route stays disabled while dedicated Blogger media upload verifies stored bytes",()=>{
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
  assert.ok(worker.includes('},501)'));
+ assert.ok(worker.includes('if(p==="/api/media/upload"&&r.method==="POST"){'));
+ assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
+ assert.ok(worker.includes('uploadStatus:"verified"'));
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("test_blog_id:"));
  assert.ok(workflow.includes("Require both independent media probes to pass"));
