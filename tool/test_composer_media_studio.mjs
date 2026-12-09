@@ -11,11 +11,13 @@ const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Preview ready"));
-  assert.ok(app.includes("Your video is still on this device."));
-  assert.ok(app.includes("Testagram’s direct Blogger upload is not enabled yet"));
-  assert.ok(app.includes('<details className="compose-advanced-media"><summary>Use Blogger’s temporary upload route</summary>'));
-  assert.ok(app.includes('<details className="compose-video-publish-source compose-advanced-media">'));
+  assert.ok(app.includes("Preview ready · transfer not started"));
+  assert.ok(!app.includes("uploadLocalMediaToBlogger"));
+  assert.ok(!app.includes("/api/media/upload"));
+  assert.ok(!worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
+  assert.ok(worker.includes('p==="/api/upload"&&r.method==="POST"'));
+  assert.ok(app.includes("Open Blogger media editor"));
+  assert.ok(app.includes("/api/media/draft-sync"));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
@@ -97,4 +99,12 @@ test("X-inspired social presentation is applied without changing Testagram ident
   assert.ok(socialCss.includes("Original Testagram branding"));
   assert.ok(main.includes('setPage("post")'));
   assert.ok(main.includes("isBloggerDomainUrl"));
+});
+
+test("Blogger-native media handoff automatically synchronizes verified images and video embeds", () => {
+  assert.ok(app.includes("registeredImages"));
+  assert.ok(app.includes("setDraftBloggerVideoEmbedUrl"));
+  assert.ok(app.includes("clearLocalMedia()"));
+  assert.ok(app.includes("You can publish without copying any media URLs"));
+  assert.ok(app.includes("Open Blogger media editor"));
 });
