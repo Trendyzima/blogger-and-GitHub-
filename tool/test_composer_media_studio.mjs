@@ -11,8 +11,11 @@ const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Preview ready · transfer not started"));
-  assert.ok(app.includes("Blogger API v3 has no supported binary media-upload operation for this flow"));
+  assert.ok(app.includes("Preview ready"));
+  assert.ok(app.includes("Your video is still on this device."));
+  assert.ok(app.includes("Testagram’s direct Blogger upload is not enabled yet"));
+  assert.ok(app.includes('<details className="compose-advanced-media"><summary>Use Blogger’s temporary upload route</summary>'));
+  assert.ok(app.includes('<details className="compose-video-publish-source compose-advanced-media">'));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
