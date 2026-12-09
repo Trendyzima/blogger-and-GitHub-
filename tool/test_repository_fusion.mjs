@@ -63,8 +63,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   ]) assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
   const mediaFeatures = contract.required_runtime_features["worker/index.ts"];
   for (const required of [
-    'if(p==="\\/api\\/media\\/upload"&&r.method==="POST"){',
-    'if(p==="\\/api\\/media\\/upload-status"&&r.method==="GET")',
+    'if(p==="/api/media/upload"&&r.method==="POST"){',
+    'if(p==="/api/media/upload-status"&&r.method==="GET")',
     "media_upload_jobs",
     'r.headers.get("idempotency-key")'
   ]) assert.ok(mediaFeatures.includes(required), required);
