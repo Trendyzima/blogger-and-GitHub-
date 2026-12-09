@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS blogger_onboarding (
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  status TEXT NOT NULL DEFAULT 'authorization_required'
-  CHECK(status IN ('authorization_required','connected','setup_required','discovery_error')),
+  CHECK(status IN ('authorization_required','connected','blogger_setup_required','discovery_error')),
  last_error_code TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
