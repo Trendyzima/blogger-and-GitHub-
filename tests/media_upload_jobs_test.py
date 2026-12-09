@@ -58,6 +58,33 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
         self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='media_upload_jobs'").fetchone())
 
+    def test_reconciliation_metadata_migration_adds_provider_marker_and_original_file_details(self):
+        migration = (ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8")
+        legacy = sqlite3.connect(":memory:")
+        legacy.execute("CREATE TABLE media_upload_jobs(id TEXT PRIMARY KEY,owner_id TEXT,media_identity_id TEXT,blog_id TEXT,idempotency_key TEXT,request_fingerprint TEXT,status TEXT,provider_post_id TEXT,media_asset_id TEXT,error_code TEXT,created_at TEXT,updated_at TEXT)")
+        legacy.executescript(migration)
+        columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
+        legacy.execute("INSERT INTO media_upload_jobs(id,status,provider_marker,media_kind,mime_type,filename,bytes) VALUES('mup_reconcile','unknown','tgup_stable_marker','video','video/mp4','sample.mp4',4069149)")
+        with self.assertRaises(sqlite3.IntegrityError):
+            legacy.execute("INSERT INTO media_upload_jobs(id,status,provider_marker) VALUES('mup_reconcile_duplicate','unknown','tgup_stable_marker')")
+        legacy.close()
+
+    def test_worker_reconciles_unknown_uploads_by_stable_blogger_draft_marker(self):
+        worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn("async function reconcileMediaUploadJob", worker)
+        self.assertIn('url.searchParams.set("labels",marker)', worker)
+        self.assertIn('url.searchParams.set("status","DRAFT")', worker)
+        self.assertIn('if(row.status==="unknown"||row.status==="verifying")', worker)
+        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
+        self.assertIn('if(job.status==="unknown"||job.status==="verifying")', upload_route)
+        self.assertIn('reconcileMediaUploadJob(e,me.id,token,reconciliationJob)', upload_route)
+        self.assertIn("Retry this same selected file and upload key shortly", upload_route)
+        self.assertIn("status='verified'", worker)
+        ui = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
+        self.assertIn("const reconcileUpload=async(uploadKey:string)", ui)
+        self.assertIn("original upload key is retained", ui)
+
     def test_worker_enforces_stable_keys_and_prevents_parallel_duplicate_provider_uploads(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
