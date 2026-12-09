@@ -36,7 +36,8 @@
     "test:trending-discovery": "node tool/test_trending_discovery.mjs",
     "test:social-rich-text": "node --experimental-strip-types --test tool/test_social_rich_text.mjs",
     "test:video-creator-experience": "node --test tool/test_video_experience.mjs",
-    "test:unified-search-routing": "node tool/test_unified_search_routing.mjs"
+    "test:unified-search-routing": "node tool/test_unified_search_routing.mjs",
+    "test:world-class-mosaic": "node tool/test-world-class-mosaic.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

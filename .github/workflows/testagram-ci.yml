@@ -99,6 +99,8 @@ jobs:
         run: npm run test:explore-studio
       - name: Test unified search Page routing and privacy boundaries
         run: npm run test:unified-search-routing
+      - name: Test world-class responsive Home mosaic and shared page experience
+        run: npm run test:world-class-mosaic
       - name: Test premium custom discovery feed builder and live preview
         run: npm run test:custom-feeds-ui
       - name: Test Pages branding, profile identity and image URL validation
