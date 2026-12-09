@@ -55,6 +55,17 @@ CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status,created_at DESC)
 
 -- Flixnet social layer: Blogger remains canonical for posts and author identity.
 CREATE TABLE IF NOT EXISTS social_profiles(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,blogger_profile_url TEXT NOT NULL UNIQUE,username TEXT NOT NULL UNIQUE,bio TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+-- Canonical public Testagram identity; independent from Blogger profile URLs.
+CREATE TABLE IF NOT EXISTS testagram_profiles(
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ handle TEXT NOT NULL COLLATE NOCASE UNIQUE
+   CHECK(length(handle) BETWEEN 3 AND 24 AND handle NOT GLOB '*[^a-z0-9_]*'),
+ bio TEXT NOT NULL DEFAULT '' CHECK(length(bio)<=280),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_testagram_profiles_handle ON testagram_profiles(handle COLLATE NOCASE);
+
 CREATE TABLE IF NOT EXISTS profile_follows(follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,profile_url TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(follower_id,profile_url));
 CREATE INDEX IF NOT EXISTS idx_profile_follows_target ON profile_follows(profile_url,created_at DESC);
 CREATE TABLE IF NOT EXISTS social_comments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
