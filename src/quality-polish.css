@@ -64,7 +64,7 @@ img, video, iframe { max-width: 100%; }
 .app-shell .post-card .post-video{position:relative;width:100%;margin:12px 0 14px;overflow:hidden;border-radius:15px;background:#101827}
 .app-shell .post-card .post-media{aspect-ratio:16/9;max-height:520px}
 .app-shell .post-card .post-media img{display:block;width:100%;height:100%;max-height:520px;object-fit:cover;object-position:center}
-.app-shell .post-card .post-video video{display:block;width:100%;max-height:520px;aspect-ratio:16/9;object-fit:contain;background:#080d16}
+.app-shell .post-card .post-video video{display:block;width:100%;height:auto;max-height:min(72vh,620px);aspect-ratio:16/9;object-fit:contain;background:#080d16}
 .app-shell .post-card .media-open{position:absolute;right:12px;bottom:12px;padding:7px 11px;border-radius:999px;background:rgba(8,13,24,.78);color:#fff;font-size:12px;font-weight:750;opacity:0;transform:translateY(3px);transition:opacity .16s ease,transform .16s ease}
 .app-shell .post-card .post-media:hover .media-open,
 .app-shell .post-card .post-media:focus-visible .media-open{opacity:1;transform:translateY(0)}
@@ -87,7 +87,7 @@ img, video, iframe { max-width: 100%; }
  .app-shell .post-card .post-media,.app-shell .post-card .post-video{margin:10px 0 12px;border-radius:11px}
  .app-shell .post-card .post-media{aspect-ratio:4/3;max-height:420px}
  .app-shell .post-card .post-media img{max-height:420px;object-fit:cover}
- .app-shell .post-card .post-video video{max-height:420px;aspect-ratio:4/3}
+ .app-shell .post-card .post-video video{max-height:min(62vh,480px);aspect-ratio:16/9;object-fit:contain}
  .app-shell .post-card .post-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
  .app-shell .post-card .post-actions button{min-height:42px;padding:7px 3px;gap:4px;font-size:11.5px}
  .app-shell .post-card .post-actions button span{white-space:nowrap}

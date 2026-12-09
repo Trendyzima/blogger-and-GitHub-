@@ -17,7 +17,11 @@ test("vertical video feed has a real empty state and per-post snap cards",()=>{
 });
 
 test("autoplay is intersection-gated, pauses when hidden and avoids eager downloads",()=>{
- for(const token of ['new IntersectionObserver','entry.intersectionRatio>=0.65','document.visibilityState==="visible"','src={active?src:undefined}','preload={active?"auto":"none"}','ref.current?.pause()','prefers-reduced-motion: reduce']) assert.ok(main.includes(token),token);
+ for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.45`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(true)`]) assert.ok(main.includes(token),token);
+});
+
+test("embedded players fill the responsive post frame without oversized black letterboxing",()=>{
+ for(const token of [".post-video .embedded-video", "width: 100% !important", "height: 100% !important", "aspect-ratio: 16 / 9"]) assert.ok(css.includes(token),token);
 });
 
 test("TikTok-style feed uses vertical snap, full-height cards, touch controls and safe areas",()=>{

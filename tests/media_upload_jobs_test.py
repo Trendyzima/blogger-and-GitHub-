@@ -38,6 +38,13 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.insert_job()
 
+    def test_same_member_cannot_reserve_same_fingerprint_with_a_different_key(self):
+        self.insert_job(key="upload-key-00000001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_job(key="upload-key-00000002")
+        self.db.execute("UPDATE media_upload_jobs SET status='failed' WHERE id='mup_upload-key-00000001'")
+        self.insert_job(key="upload-key-00000003")
+
     def test_upload_lifecycle_accepts_only_known_states(self):
         self.insert_job(status="uploading")
         self.db.execute("UPDATE media_upload_jobs SET status='verifying' WHERE id='mup_upload-key-00000001'")
@@ -95,6 +102,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
         self.assertIn('r.headers.get("idempotency-key")', route)
         self.assertIn("INSERT OR IGNORE INTO media_upload_jobs", route)
+        self.assertIn("OR request_fingerprint=?", route)
+        self.assertIn("ORDER BY CASE WHEN idempotency_key=? THEN 0 ELSE 1 END LIMIT 1", route)
         self.assertIn("ownsReservation", route)
         self.assertIn('job.status==="uploading"&&!ownsReservation', route)
         self.assertIn("status='verified',media_asset_id=?", route)
@@ -105,6 +114,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("media_upload_jobs", workflow)
+        self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", workflow)
 
 
 if __name__ == "__main__":
