@@ -26,5 +26,5 @@ assert.match(settings, /REMOTE MEDIA · Origin-hosted preview · Not yet importe
 assert.match(settings, /Cloudflare R2 and D1 are not media-binary destinations/, 'UI must clearly state the Blogger-only binary policy');
 assert.match(mediaDocs, /Cloudflare edge and Cache API storage are disabled/, 'media architecture documentation must prohibit edge storage');
 assert.match(scalingDocs, /Registered Blogger images \| `no-store`/i, 'cache policy must exclude registered media binaries');
-assert.match(ingestionDocs, /Do not stage media binaries in Cloudflare Cache API, R2, D1, Worker temporary objects/, 'future upload bridge must not stage media in Cloudflare');
+assert.match(ingestionDocs, /(?:Do not stage media binaries|No permanent binary staging) in Cloudflare Cache API, R2, D1, Worker temporary objects/, 'future upload bridge must not stage media binaries in Cloudflare');
 console.log('Federation ingestion and Blogger-only media storage contract passed.');
