@@ -1,25 +1,41 @@
 # Testagram Blogger Media Bridge
 
-## Current upload contract
+**Status:** Native Blogger media ingestion is the supported path. Testagram-side binary upload is disabled. Encrypted binary storage through Blogger API v3 is not established.
 
-Blogger remains the canonical binary store for Testagram-authored images and videos. Testagram's authenticated Worker route `POST /api/media/upload` sends selected media from the composer to Blogger through the `posts.insert` multipart upload protocol. The Worker creates an unpublished media draft, reads it back, verifies the draft marker and media reference, and only then registers a D1 metadata record.
+## Google-supported boundary
 
-The route is intentionally experimental until a dedicated non-production Blogger account proves image and video upload, delayed URL/player durability, and playback after the temporary draft lifecycle. Google documents the `posts.insert` JSON resource operation; generated Blogger API clients expose `uploadType` / `uploadProtocol` setters, but those generic setters alone do not prove that binary ingestion is stable for every Blogger account or media type. See [posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert) and [the generated request reference](https://developers.google.com/resources/api-libraries/documentation/blogger/v3/java/latest/com/google/api/services/blogger/Blogger.Posts.Insert.html).
+Blogger's documented API v3 `posts.insert` operation creates a post from a JSON `Post` resource. Its documented request body is a post resource containing HTML content and metadata; the method reference does not document a binary media-upload operation. See Google's [posts.insert reference](https://developers.google.com/blogger/docs/3.0/reference/posts/insert), [Posts resource](https://developers.google.com/blogger/docs/3.0/reference/posts), and [Blogger API guide](https://developers.google.com/blogger/docs/3.0/using).
 
-## User flow
+Blogger's own editor supports uploading images and videos from a user's device and managing uploaded videos. That is a Blogger product capability, not proof that the same binary-ingestion path is exposed by Blogger API v3. Google's help also says uploaded images may be compressed/optimized and cannot currently be stored in original quality. See [Add images & videos to your blog](https://support.google.com/blogger/answer/41641).
 
-1. A signed-in Testagram user chooses a photo or video locally and writes a caption.
-2. Testagram uploads directly to its authenticated Worker API; the browser displays transfer progress and keeps the original idempotency key for recovery.
-3. The Worker checks connected-blog ownership, size, MIME type and binary signature, then sends the multipart upload to Blogger as an unpublished draft.
-4. The Worker reads the draft back and verifies the media reference. Direct media URLs are checked for Blogger origin, MIME, signature and byte-range support; Blogger-native video player URLs are separately allowlisted and rendered in an iframe.
-5. Only verified media is registered in D1 and becomes selectable for a post.
-6. If Blogger's response is uncertain, Testagram reconciles the original draft and never blindly creates a duplicate.
+Therefore:
+- Use Blogger's native editor / media manager to ingest media.
+- Use Blogger API v3 for documented post, draft, and metadata operations.
+- Do not send raw media bytes to `posts.insert` using an assumed multipart protocol.
+- Do not claim byte-for-byte encrypted-object storage or encrypted video playback through Blogger.
+- Do not loosen image/video signature checks to make ciphertext look like normal media.
 
-## Safety and limitations
+## Current Testagram behavior
 
-- No Google cookies, private upload endpoints, undocumented request signatures or Blogger editor automation are extracted or replayed.
-- The route requires a Testagram session and ownership of the connected Blogger blog.
-- D1 stores ownership, media metadata, upload fingerprints and lifecycle state only. Media bytes remain on Blogger.
-- A Blogger-native video player is not mislabeled as a direct MP4/WebM URL and does not pass through the byte-range video proxy.
-- `POST /api/upload` is a disabled legacy route and is not the same as `/api/media/upload`.
-- Live integration probes are required before calling the multipart ingestion path production-ready.
+1. The Testagram local file picker creates a local preview only. It does not upload the selected file.
+2. `POST /api/media/upload` remains blocked with HTTP 410; plaintext uploads are not accepted.
+3. The legacy `POST /api/upload` route returns HTTP 501 and explains that the documented API does not establish binary ingestion.
+4. A signed-in member can use Blogger's own editor to upload the media to a connected blog and save it in a Blogger draft.
+5. `POST /api/media/draft-sync` accepts the connected `blogId` and saved Blogger `postId`, checks blog ownership, reads the post through Blogger API v3, discovers Blogger-hosted image/video references, verifies direct image/video URLs, recognizes Blogger-native video embeds, and registers verified references in Testagram's media library. It does not copy media bytes.
+6. A direct video reference is registered only if its Blogger URL passes the current video MIME/signature and byte-range checks. A Blogger-native video player reference is recorded as `video/x-blogger-embed`; it must be rendered as a native embed, not passed to the direct MP4 proxy.
+7. Normal post publication uses the documented Blogger post resource and references media already ingested by Blogger.
+
+## Important limits
+
+- Draft synchronization is an import/registration step, not an upload operation. `binaryCopied:false` is intentional.
+- A successful registration proves the URL passed the current retrieval checks; it does not prove long-term durability, universal playback across browsers, or end-to-end encryption.
+- Blogger image optimization can change image bytes. Do not use native image ingestion as a ciphertext transport.
+- Native video embeds are not direct video files and cannot be decrypted by Testagram's E2EE client.
+- Existing Blogger media is legacy plaintext media. The current encryption gate must prevent attaching it to a feature that promises E2EE.
+- The Testagram composer still needs a complete, tested member-facing workflow to create a Blogger draft, synchronize its media, select the verified asset, and publish the referencing Testagram post. Do not represent that end-to-end UX as complete until browser acceptance proves it.
+
+## Acceptance boundary
+
+A media feature is complete only when a member can upload through Blogger's supported editor, synchronize the saved draft, select the verified image/video in Testagram, publish a Blogger post that references it, and then retrieve/render/play it from the published Testagram feed on supported desktop and Android browsers.
+
+Encrypted media is a separate, unapproved storage capability. Before any encrypted attachment implementation uses Blogger as its binary store, Google behavior must be proven with an isolated non-production compatibility test, including exact readback bytes, digest, delayed retrieval, and video playback behavior. A passing experiment would still be evidence of observed compatibility, not a documented Google API guarantee.
