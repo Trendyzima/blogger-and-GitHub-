@@ -2461,7 +2461,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-drafts",30,60,me.id))return json({error:"Blogger draft listing is temporarily rate limited"},429);
   const blogId=u.searchParams.get("blogId")||"";
-  if(!/^\\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
+  if(!/^\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const pageToken=u.searchParams.get("pageToken")||"";
@@ -2474,7 +2474,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!upstream.ok)return json({error:"Blogger could not list drafts for the connected blog",upstreamStatus:upstream.status},502);
   let payload:any;try{const raw=await upstream.text();if(raw.length>2*1024*1024)return json({error:"Blogger draft list response is too large"},502);payload=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid draft list"},502)}
   const items=Array.isArray(payload?.items)?payload.items:[];
-  const drafts=items.filter((post:any)=>post&&/^\\d{5,30}$/.test(String(post.id||""))).map((post:any)=>({id:String(post.id),title:String(post.title||"Untitled Blogger draft").slice(0,300),updated:typeof post.updated==="string"?post.updated:null,url:typeof post.url==="string"?post.url:null}));
+  const drafts=items.filter((post:any)=>post&&/^\d{5,30}$/.test(String(post.id||""))).map((post:any)=>({id:String(post.id),title:String(post.title||"Untitled Blogger draft").slice(0,300),updated:typeof post.updated==="string"?post.updated:null,url:typeof post.url==="string"?post.url:null}));
   return json({blogId,drafts,nextPageToken:typeof payload.nextPageToken==="string"?payload.nextPageToken:null,source:"blogger-api-v3",contentIncluded:false});
  }
   if(p==="/api/media/draft-sync"&&r.method==="POST"){
