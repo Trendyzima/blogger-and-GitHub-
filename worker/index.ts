@@ -2468,7 +2468,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(pageToken.length>2048)return json({error:"Invalid Blogger draft page token"},400);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
-  api.searchParams.set("status","DRAFT");api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");
+  api.searchParams.set("status","DRAFT");api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","UPDATED");
   if(pageToken)api.searchParams.set("pageToken",pageToken);
   let upstream:Response;try{upstream=await fetch(api,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger drafts could not be reached. Retry shortly."},502)}
   if(!upstream.ok)return json({error:"Blogger could not list drafts for the connected blog",upstreamStatus:upstream.status},502);
@@ -2487,7 +2487,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const draftListUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
-  draftListUrl.searchParams.set("status","DRAFT");draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");
+  draftListUrl.searchParams.set("status","DRAFT");draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","UPDATED");
   if(draftPageToken)draftListUrl.searchParams.set("pageToken",draftPageToken);
   let draftListResponse:Response;try{draftListResponse=await fetch(draftListUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger draft status could not be verified. Retry synchronization."},502)}
   if(!draftListResponse.ok)return json({error:"Blogger could not verify the selected draft",upstreamStatus:draftListResponse.status},502);
