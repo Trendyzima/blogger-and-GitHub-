@@ -33,7 +33,7 @@ test("rejects untrusted, credentialed, non-HTTPS and non-native iframe embeds", 
 });
 
 test("bounds draft parsing and deduplicates references", () => {
-  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: false });
+  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: true });
   const result = discoverBloggerDraftMedia(Array(10).fill('<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890"></iframe>').join(""));
   assert.equal(result.nativeVideoEmbedUrls.length, 1);
 });
@@ -101,6 +101,7 @@ test("includes Blogger Post images metadata and marks capped discovery incomplet
   ]);
   assert.deepEqual(metadata.imageUrls, ["https://blogger.googleusercontent.com/img/a/api-image.jpg"]);
   assert.equal(metadata.truncated, false);
+  assert.equal(discoverBloggerDraftMedia("", Array(101).fill({url:"https://blogger.googleusercontent.com/a.jpg"})).truncated, true);
   const many = discoverBloggerDraftMedia(Array.from({length: 11}, (_, index) =>
     '<img src="https://blogger.googleusercontent.com/img/a/photo-' + index + '.jpg"/>').join(""));
   assert.equal(many.imageUrls.length, 10);
