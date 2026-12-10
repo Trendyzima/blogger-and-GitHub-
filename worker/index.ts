@@ -2505,7 +2505,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   // Re-check the authoritative single-post resource: the post may have changed status after selection.
    const returnedStatus=String(post.status||"").toUpperCase();
    const returnedDraft=isUnpublishedBloggerDraft(post);
-   const returnedLive=typeof post.published==="string"&&post.published.length>0&&(!returnedStatus||returnedStatus==="LIVE");
+   const publishedAt=typeof post.published==="string"?Date.parse(post.published):NaN;
+   const returnedLive=(returnedStatus==="LIVE"||!returnedStatus)&&Number.isFinite(publishedAt)&&publishedAt<=Date.now();
    if((requestedStatus==="DRAFT"&&!returnedDraft)||(requestedStatus==="LIVE"&&!returnedLive))return json({error:"The Blogger post status changed or does not match the selected Draft/Published view. Reload the Blogger post list and try again."},409);
    const media=discoverBloggerDraftMedia(post.content,post.images);
   const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
