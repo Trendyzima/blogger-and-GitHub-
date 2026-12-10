@@ -177,3 +177,15 @@ test("single-post synchronization rechecks current status and requests full Blog
   assert.ok(route.includes('requestedStatus==="LIVE"&&!returnedLive'));
   assert.ok(route.includes("},409);"));
 });
+
+test("media-source reconciliation is monotonic across overlapping stale Blogger sync runs", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("Number.isFinite(parsedSourceUpdatedAt)"));
+  assert.ok(route.includes("new Date(parsedSourceUpdatedAt).toISOString()"));
+  assert.ok(route.includes("source_updated_at>=blogger_media_sources.source_updated_at"));
+  assert.ok(route.includes("source_updated_at<=?"));
+  assert.ok(route.includes("&&sourceUpdatedAt!==null"));
+  assert.ok(route.includes("sourceUpdatedAt,...sourceAssets.map(asset=>asset.id)"));
+});
