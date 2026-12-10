@@ -36,6 +36,11 @@
 .short-video-media > .embedded-video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .short-video-media video,
 .short-video-media iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: cover; background: #05070c; }
+.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }
+.short-video-media .immersive-video-player video::-webkit-media-controls { display: none !important; }
+.short-video-media .immersive-video-player[data-playing="true"] .video-tap-to-play { display: none; }
+.short-video-media .immersive-video-player .video-tap-to-play { z-index: 4; width: 58px; height: 58px; min-height: 58px; padding: 0; border: 1px solid #ffffff70; background: #101827b8; font-size: 22px; backdrop-filter: blur(12px); }
+
 .short-video-media video { touch-action: pan-y; }
 .autoplay-video-shell { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; background: #05070c; }
 .video-player-status { position: absolute; inset: auto 14px 16%; padding: 12px 14px; border: 1px solid #ffffff28; border-radius: 12px; background: #101827e8; color: #fff; font-size: 13px; text-align: center; }
