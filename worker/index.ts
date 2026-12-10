@@ -2438,10 +2438,10 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let body:any;try{const bytes=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Blogger upload-session request"},400)}
   const blogId=typeof body?.blogId==="string"?body.blogId.trim():"",idempotencyKey=typeof body?.idempotencyKey==="string"?body.idempotencyKey:"";
   const mediaKind=body?.mediaType==="video"?"video":body?.mediaType==="image"?"image":"",mimeType=typeof body?.mimeType==="string"?body.mimeType.trim().toLowerCase():"";
-  const filename=typeof body?.filename==="string"?body.filename.trim().replace(/[\\/\\x00-\\x1f\\x7f]/g,"_").slice(0,180):"",bytes=Number(body?.bytes),altText=typeof body?.altText==="string"?body.altText.trim().slice(0,300):"";
-  const allowedMime=mediaKind==="image"?/^image\\/(jpeg|png|gif|webp|avif)$/.test(mimeType):mediaKind==="video"?/^video\\/(mp4|webm|ogg)$/.test(mimeType):false;
+  const filename=typeof body?.filename==="string"?body.filename.trim().replace(/[\\/\x00-\x1f\x7f]/g,"_").slice(0,180):"",bytes=Number(body?.bytes),altText=typeof body?.altText==="string"?body.altText.trim().slice(0,300):"";
+  const allowedMime=mediaKind==="image"?/^image\/(jpeg|png|gif|webp|avif)$/.test(mimeType):mediaKind==="video"?/^video\/(mp4|webm|ogg)$/.test(mimeType):false;
   const maxBytes=mediaKind==="image"?15*1024*1024:25*1024*1024;
-  if(!/^\\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey)||!mediaKind||!allowedMime||!filename||!Number.isSafeInteger(bytes)||bytes<1||bytes>maxBytes)return json({error:"Provide a connected Blogger blog, idempotency key, supported image/video, filename and file size within Testagram's local preview limit."},400);
+  if(!/^\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey)||!mediaKind||!allowedMime||!filename||!Number.isSafeInteger(bytes)||bytes<1||bytes>maxBytes)return json({error:"Provide a connected Blogger blog, idempotency key, supported image/video, filename and file size within Testagram's local preview limit."},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const fingerprint=await digest(JSON.stringify([me.id,blogId,idempotencyKey,mediaKind,mimeType,filename,bytes,altText]));
   const existing=await e.DB.prepare("SELECT id,blog_id,idempotency_key,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
@@ -2467,7 +2467,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    }
    const raw=await upstream.text();if(raw.length>1024*1024)throw new Error("Blogger draft response exceeded its size limit");
    const post=JSON.parse(raw);
-   if(!post||!/^\\d{5,30}$/.test(String(post.id||""))||String(post.blog?.id||"")!==blogId){
+   if(!post||!/^\d{5,30}$/.test(String(post.id||""))||String(post.blog?.id||"")!==blogId){
     await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_draft_identity_unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
     return json({uploadId,uploadStatus:"reconciling",error:"Blogger may have created the draft, but its identity could not yet be confirmed. Reload status before retrying.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},202);
    }
