@@ -14,6 +14,7 @@ Official references:
 - [Blogger API discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest)
 - [Blogger Help: Add images & videos to your blog](https://support.google.com/blogger/answer/41641)
 - [Blogger Help: manage images and videos](https://support.google.com/blogger/answer/41641)
+- [Blogger Help: updates to image storage and unsupported legacy URLs](https://support.google.com/blogger/answer/13656070)
 
 ## 2. Supported upload workflow
 
@@ -31,7 +32,7 @@ The browser's local file picker in Testagram is **preview-only**. It does not up
 
 ## 3. Blogger media behavior and management
 
-- **Images:** Blogger says uploaded images may be compressed and optimized for web delivery; it does not currently offer storage of large images in original quality. Do not promise byte-for-byte original image retention. Image management is available through the [Blogger Media Manager](https://www.blogger.com/mediamanager).
+- **Images:** Blogger says uploaded images may be compressed and optimized for web delivery; it does not currently offer storage of large images in original quality. Do not promise byte-for-byte original image retention. Image management is available through the [Blogger Media Manager](https://www.blogger.com/mediamanager). Google says new images served from `blogger.googleusercontent.com` have non-expiring URLs and are included in Takeout. This is an image-specific statement; do not infer the same durability guarantee for Blogger video URLs. Google also provides a dashboard for unsupported legacy image URLs that may need manual replacement in the Blogger editor.
 - **Videos:** Blogger's editor supports uploading a video from a computer or selecting one from YouTube. Blogger documents video management under Settings → Manage blog → Videos from your blog. A blog owner can view/download/delete all videos uploaded to that blog; a blog author can manage videos they personally uploaded. These permissions remain controlled by Blogger.
 - **Native video player:** Blogger may put a `www.blogger.com/video.g?token=…` iframe in the saved post. Testagram validates the exact HTTPS Blogger host, path and token shape, and renders that media as a Blogger-hosted iframe. It is not an MP4 URL and must not be sent through the byte-range video proxy or represented as byte-range verified.
 - **Direct Blogger media:** supported direct image/video URLs are restricted to HTTPS Blogger media host families, verified against origin MIME/signature and retrieval behavior; direct videos require byte-range support for the streaming path. For direct video URLs, the Cloudflare Worker validates and forwards browser byte-range requests without redirecting playback to Blogger. Registered media delivery uses `no-store` response headers and disables Cloudflare edge/Cache API storage; the Worker is a bounded delivery gateway, not a media origin.
