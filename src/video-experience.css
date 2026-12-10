@@ -153,9 +153,3 @@
 .compose-caption-list{display:grid;gap:10px}.compose-caption-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(75px,.7fr) minmax(90px,.8fr) auto auto;gap:8px;align-items:end;padding:10px;border:1px solid var(--line,#dce2ec);border-radius:10px}
 .compose-caption-row label{display:grid;gap:5px;font-size:12px;font-weight:700}.compose-caption-row input:not([type=checkbox]){width:100%;min-width:0;min-height:38px;padding:7px;border:1px solid var(--line,#ccd5e2);border-radius:8px;background:var(--surface,#fff);color:inherit}.compose-caption-default{display:flex!important;align-items:center;gap:5px;white-space:nowrap}.compose-caption-row button{min-height:36px;border:1px solid var(--line,#ccd5e2);border-radius:8px;padding:0 9px;background:transparent;color:inherit}
 @media(max-width:720px){.reel-caption-controls{right:8px;top:max(8px,env(safe-area-inset-top))}.compose-caption-row{grid-template-columns:1fr 1fr}.compose-caption-row label:first-child{grid-column:1/-1}.compose-caption-default{grid-column:1}.compose-caption-row button{grid-column:2;justify-self:end}}
-
-.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }
-.reel-caption-controls { display: flex; align-items: center; gap: .45rem; min-width: 0; }
-.reel-caption-controls select { max-width: 9rem; min-width: 0; }
-.immersive-video-player video::cue { background: rgba(0,0,0,.78); color: #fff; font-size: 1.05em; }
-.compose-video-guidance { margin: .5rem 0; color: var(--muted, #64748b); font-size: .9rem; }
