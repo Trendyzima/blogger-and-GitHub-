@@ -217,8 +217,8 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes('api.searchParams.set("isDraft","true")'));
-  assert.ok(route.includes('api.searchParams.set("fetchBody","false")'));
-  assert.ok(route.includes('api.searchParams.set("fetchImages","true")'));
+  assert.ok(!route.includes('api.searchParams.set("fetchBody"'));
+  assert.ok(!route.includes('api.searchParams.set("fetchImages"'));
   assert.ok(route.includes('labels:[marker]'));
   assert.ok(route.includes("idempotencyKey"));
   assert.ok(route.includes("request_fingerprint"));
