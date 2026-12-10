@@ -307,3 +307,13 @@ test("Blogger post discovery and synchronization bound provider JSON while strea
   assert.ok(!syncRoute.includes("await draftListResponse.text()"));
   assert.ok(!syncRoute.includes("await upstream.text()"));
 });
+
+test("scheduled Blogger posts are selectable without weakening exact-page synchronization", () => {
+  assert.ok(ui.includes('React.useState<"DRAFT"|"LIVE"|"SCHEDULED">("DRAFT")'));
+  assert.ok(ui.includes('<option value="SCHEDULED">Scheduled posts</option>'));
+  assert.ok(worker.includes("scheduled"));
+  assert.ok(worker.includes("pageToken"));
+  assert.ok(worker.includes("view=AUTHOR"));
+  assert.ok(worker.includes("source_updated_at"));
+  assert.ok(worker.includes("readBoundedResponseBytes"));
+});
