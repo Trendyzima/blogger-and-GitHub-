@@ -50,21 +50,25 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
 });
 
-test("composer uploads local media directly to Blogger without requiring the Blogger editor", () => {
-  assert.ok(ui.includes("uploadLocalMediaToBlogger"));
-  assert.ok(ui.includes("/api/media/upload"));
-  assert.ok(ui.includes("const stableUploadIdentity=async"));
-  assert.ok(ui.includes('setRequestHeader("idempotency-key",uploadKey)'));
-  assert.ok(ui.includes("xhr.upload.onprogress"));
-  assert.ok(ui.includes("nativeBloggerVideo"));
-  assert.ok(ui.includes("setPublishAfterUpload(true)"));
-  assert.ok(ui.includes("Upload & publish to Testagram"));
-  assert.ok(ui.includes("upload, verify, attach and publish it in one flow"));
-  assert.ok(ui.includes("/api/media/upload-status?fingerprint="));
-  assert.ok(ui.includes("reconcileUpload(uploadIdentity.fingerprint).catch(()=>null)"));
-  assert.ok(ui.includes("Upload ") && ui.includes(" to Blogger"));
-  assert.ok(!ui.includes("Continue in Blogger's video editor"));
-  assert.ok(!ui.includes("The video file is not transferred by Testagram"));
+test("composer keeps local media preview-only until encrypted Blogger publishing is integrated", () => {
+  assert.ok(ui.includes("Selected locally · encryption gate active"));
+  assert.ok(ui.includes("Encrypted upload not yet available"));
+  assert.ok(ui.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
+  assert.ok(ui.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
+  assert.ok(ui.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(!ui.includes("uploadLocalMediaToBlogger"));
+  assert.ok(!ui.includes("xhr.send(item.file)"));
+  assert.ok(!ui.includes('setRequestHeader("idempotency-key",uploadKey)'));
+  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
+  assert.ok(uploadStart>=0 && uploadEnd>uploadStart);
+  const uploadRoute=worker.slice(uploadStart,uploadEnd);
+  assert.ok(uploadRoute.includes("Plaintext media uploads are disabled"));
+  assert.ok(uploadRoute.includes("},410);"));
+  assert.ok(!uploadRoute.includes("fetch("));
+  assert.ok(!uploadRoute.includes("accessToken("));
+  assert.ok(ui.includes("Save on this device"));
+  assert.ok(ui.includes("Publish to Testagram"));
 });
 
 test("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {
