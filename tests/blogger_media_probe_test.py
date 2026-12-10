@@ -4,9 +4,8 @@ from scripts import test_blogger_media_ingestion as probe
 
 
 class BloggerMediaProbeTests(unittest.TestCase):
-    def test_refuses_production_blog_id(self):
-        with self.assertRaisesRegex(RuntimeError, "production Blogger blog"):
-            probe.validate_test_blog_id(probe.PRODUCTION_BLOG_ID)
+    def test_does_not_guess_a_user_supplied_blog_id_is_production(self):
+        self.assertEqual(probe.validate_test_blog_id("1886380885620318522"), "1886380885620318522")
 
     def test_requires_numeric_dedicated_blog_and_post_ids(self):
         self.assertEqual(probe.validate_test_blog_id("123456789012345"), "123456789012345")
