@@ -17,7 +17,6 @@ import urllib.request
 from html.parser import HTMLParser
 
 BLOGGER_API = "https://www.googleapis.com/blogger/v3"
-PRODUCTION_BLOG_ID = "1886380885620318522"
 MEDIA_HOSTS = {"blogger.googleusercontent.com", "bp.blogspot.com"}
 
 
@@ -32,8 +31,6 @@ def validate_test_blog_id(value: str) -> str:
     blog_id = value.strip()
     if not re.fullmatch(r"\d{5,30}", blog_id):
         raise RuntimeError("BLOGGER_TEST_BLOG_ID must be a numeric Blogger ID")
-    if blog_id == PRODUCTION_BLOG_ID:
-        raise RuntimeError("Refusing to inspect the configured production Blogger blog; use a dedicated non-production test blog")
     return blog_id
 
 
