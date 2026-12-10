@@ -80,12 +80,13 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
   assert.ok(!helper.includes('url.searchParams.set("status","DRAFT")'));
   assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
   assert.ok(helper.includes("isUnpublishedBloggerDraft(item)"));
-  assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
 });
 
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
   assert.ok(ui.includes("Local preview only — not uploaded"));
-  assert.ok(ui.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
+  assert.ok(ui.includes("Blogger’s editor performs the actual file upload."));
+  assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes("/api/media/upload-session"));
   assert.ok(ui.includes("Import media from Blogger"));
   assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
   assert.ok(ui.includes("/api/media/draft-sync"));
