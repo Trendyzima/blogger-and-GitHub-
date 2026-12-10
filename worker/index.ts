@@ -2501,7 +2501,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let upstream:Response;try{upstream=await fetch(postUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post could not be reached. Retry synchronization."},502)}
   if(!upstream.ok)return json({error:upstream.status===404?"Blogger post was not found in the selected blog":"Blogger could not return this draft"},upstream.status===404?404:502);
   let post:any;try{const raw=await upstream.text();if(raw.length>1024*1024)return json({error:"Blogger post response is too large to inspect"},502);post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid post response"},502)}
-  if(!post||String(post.id)!==postId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested post"},502);
+  if(!post||String(post.id)!==postId||String(post.blog?.id||"")!==blogId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);
   const media=discoverBloggerDraftMedia(post.content,post.images);
   const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
