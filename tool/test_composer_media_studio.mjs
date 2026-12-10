@@ -86,7 +86,7 @@ test("Blogger-native media remains Blogger-hosted and direct binary upload is di
   assert.ok(legacyUploadRoute.includes("},410)"));
   assert.ok(!legacyUploadRoute.includes("uploadType"));
   assert.ok(!legacyUploadRoute.includes("createBloggerMultipartStream"));
-  assert.ok(mediaDocs.includes("Blogger is the media host"));
+  assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
 
@@ -113,7 +113,7 @@ test("composer can publish photo-only and video-only posts after media verificat
   assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
   assert.ok(app.includes("draftSelectedImages.length"));
   assert.ok(app.includes("Import media from Blogger"));
-  assert.ok(app.includes("Synchronize selected draft"));
+  assert.ok(app.includes("Synchronize selected post"));
   assert.ok(app.includes("Select this Blogger-hosted public image"));
   assert.ok(app.includes("Select this Blogger-hosted public video"));
   assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
