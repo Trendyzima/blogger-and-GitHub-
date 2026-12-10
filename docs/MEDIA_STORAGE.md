@@ -38,8 +38,8 @@ The browser's local file picker in Testagram is **preview-only**. It does not up
 
 ## 4. Implemented Testagram routes
 
-- `GET /api/media/blogger-drafts?blogId=…[&pageToken=…]`: requires a signed-in member and verifies the blog is connected to that member. Lists draft metadata only, with bounded page-token input.
-- `POST /api/media/draft-sync`: requires the signed-in member, connected blog and a post ID present in the exact Blogger draft page. Fetches only the selected post, discovers media references, verifies supported media, and registers successful image/video references. Response explicitly reports `binaryTransfer:"native-editor"` and `binaryCopied:false`.
+- `GET /api/media/blogger-drafts?blogId=…&status=draft|live[&pageToken=…]`: requires a signed-in member and verifies the blog is connected to that member. Lists draft or published-post metadata only, with bounded page-token input. Drafts remain the default for existing clients.
+- `POST /api/media/draft-sync`: requires the signed-in member, connected blog and a post ID present in the exact Blogger post page for the requested `status` (`draft` or `live`). Fetches only the selected post, discovers media references, verifies supported media, registers successful image/video references, and upserts post-to-media relationships in `blogger_media_sources`. Response explicitly reports sync completeness, linked media count, removed source-link count, `binaryTransfer:"native-editor"` and `binaryCopied:false`.
 - `GET /api/media?blogId=…`: returns the signed-in member's registered media metadata for the selected blog.
 - `POST /api/media/batch`: revalidates supported Blogger-hosted media references before associating them with a public Testagram post.
 - `POST /api/media/upload`: intentionally disabled (HTTP 410). It must not send plaintext media bytes to an undocumented Blogger API endpoint.
@@ -67,7 +67,7 @@ It does **not** prove that Google guarantees long-term media durability, that a 
 
 ## 7. Regression coverage and live acceptance
 
-The repository includes tests for URL allowlisting, media signature and byte-range verification, Blogger-native video discovery, authenticated connected-blog draft discovery, exact-page draft revalidation, media registration, composer import/selection, and the disabled direct binary upload route.
+The repository includes tests for URL allowlisting, media signature and byte-range verification, Blogger-native video discovery, authenticated connected-blog draft/live discovery, exact-page post revalidation, media registration, idempotent post-to-media source relationships, safe removal reconciliation, composer import/selection, and the disabled direct binary upload route.
 
 A real authenticated acceptance test is still required on a dedicated non-production Blogger blog:
 1. Upload an image and a short video using Blogger's native editor.
