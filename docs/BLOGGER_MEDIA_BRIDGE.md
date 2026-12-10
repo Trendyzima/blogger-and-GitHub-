@@ -1,6 +1,6 @@
 # Testagram Blogger Media Bridge
 
-**Status:** Native Blogger media ingestion is the supported path. Testagram-side binary upload is disabled. Encrypted binary storage through Blogger API v3 is not established.
+**Status:** Blogger-native media ingestion is the supported public-media path. Testagram-side binary upload remains disabled. Encrypted binary storage through Blogger API v3 is not established.
 
 ## Google-supported boundary
 
@@ -9,21 +9,46 @@ Blogger's documented API v3 `posts.insert` operation creates a post from a JSON 
 Blogger's own editor supports uploading images and videos from a user's device and managing uploaded videos. That is a Blogger product capability, not proof that the same binary-ingestion path is exposed by Blogger API v3. Google's help also says uploaded images may be compressed/optimized and cannot currently be stored in original quality. See [Add images & videos to your blog](https://support.google.com/blogger/answer/41641).
 
 Therefore:
-- Use Blogger's native editor / media manager to ingest media.
+- Use Blogger's native editor / media manager to ingest public media.
 - Use Blogger API v3 for documented post, draft, and metadata operations.
 - Do not send raw media bytes to `posts.insert` using an assumed multipart protocol.
 - Do not claim byte-for-byte encrypted-object storage or encrypted video playback through Blogger.
 - Do not loosen image/video signature checks to make ciphertext look like normal media.
+
+## Blogger Content Policy integration
+
+**Policy authority:** Blogger's Content Policy and Blogger's own enforcement systems govern what Blogger accepts and may retain. Testagram must not replace that policy with a stricter, home-grown classifier on the Blogger-native upload path.
+
+The integration follows these rules:
+
+1. **Ordinary media:** do not impose a special adult-content restriction on ordinary images or videos. Continue to validate the actual media reference, MIME/signature, URL host, retrieval behavior and ownership as described below.
+2. **Adult content Blogger permits:** Blogger's policy permits some adult themes, nudity and sexual activity when the blog is marked as adult in Blogger settings and the required warning interstitial is shown. Testagram must not automatically reject such media solely because a classifier or keyword heuristic labels it as nudity/adult. Blogger's adult-content setting is a blog-level setting; do not describe it as a per-file or per-post warning.
+3. **Content Blogger prohibits:** do not design a bypass around Blogger's policy. Blogger prohibits non-consensual private nude, sexually explicit or intimate/sexual imagery, child sexual abuse and exploitation, and other prohibited categories in its policy. Blogger is the native upload and enforcement authority for this path. Testagram must not intentionally republish or promote material known to violate those requirements.
+4. **No false claim of pre-upload moderation:** when a member uploads through Blogger's own editor, Blogger receives the file before Testagram's draft-sync endpoint can inspect the saved post. Draft-sync is post-upload import/registration; it is not a pre-upload scanner, and Testagram cannot truthfully claim that it blocked a file before Blogger received it.
+5. **No invented API setting:** the documented Blogger API v3 Blog resource does not expose a documented adult-content setting or a supported API operation to toggle it. Do not infer the setting from post HTML or silently mutate blog settings. The blog owner must configure and verify the Adult content option in Blogger Settings when applicable.
+6. **Shared-blog consequence:** because the warning is blog-level, enabling it on a shared Blogger blog can affect visitors to the entire blog, not just the individual Testagram post or asset. The connected blog owner must understand this before using that blog for content Blogger classifies as adult.
+7. **Policy changes:** re-check the live Blogger Content Policy when updating this integration. As of this implementation review, Blogger's current policy and its announced December 16, 2026 update both allow qualifying adult content subject to the adult-blog warning and prohibit NCEI and child sexual exploitation. Do not hard-code a permanent copy of Google's policy or treat a future policy change as already effective.
+
+Official policy references:
+- [Blogger Content Policy](https://www.blogger.com/content-policy)
+- [Blogger Help: Control access to your blog / adult content warning](https://support.google.com/blogger/answer/42673)
+- [Blogger Help: Add images and videos](https://support.google.com/blogger/answer/41641)
+- [Blogger API v3 Blogs resource](https://developers.google.com/blogger/docs/3.0/reference/blogs)
+
+### Important moderation boundary
+
+The current native-editor bridge does **not** perform visual sexual-content detection, age estimation, consent verification, or automated CSAM detection. Those are not safe to approximate with filename, MIME, HTML, keyword or simplistic image heuristics. Do not add a weak local classifier and describe it as enforcement. Blogger's own policy enforcement remains authoritative for uploads made in Blogger. Testagram can separately provide reporting, moderation and account-level safety controls, but those require their own reviewed implementation and must not be represented as a pre-upload Blogger gate.
 
 ## Current Testagram behavior
 
 1. The Testagram local file picker creates a local preview only. It does not upload the selected file.
 2. `POST /api/media/upload` remains blocked with HTTP 410; plaintext uploads are not accepted.
 3. The legacy `POST /api/upload` route returns HTTP 501 and explains that the documented API does not establish binary ingestion.
-4. A signed-in member can use Blogger's own editor to upload the media to a connected blog and save it in a Blogger draft.
+4. A signed-in member can use Blogger's own editor to upload media to a connected blog and save it in a Blogger draft.
 5. `POST /api/media/draft-sync` accepts the connected `blogId` and saved Blogger `postId`, checks blog ownership, reads the post through Blogger API v3, discovers Blogger-hosted image/video references, verifies direct image/video URLs, recognizes Blogger-native video embeds, and registers verified references in Testagram's media library. It does not copy media bytes.
 6. A direct video reference is registered only if its Blogger URL passes the current video MIME/signature and byte-range checks. A Blogger-native video player reference is recorded as `video/x-blogger-embed`; it must be rendered as a native embed, not passed to the direct MP4 proxy.
 7. Normal post publication uses the documented Blogger post resource and references media already ingested by Blogger.
+8. Draft-sync does not reject adult content based on a Testagram-specific classifier. Blogger policy applies at the native upload/publishing boundary. The Testagram importer still rejects untrusted or invalid media URLs and malformed references; those are technical integrity checks, not a sexual-content classifier.
 
 ## Important limits
 
@@ -32,10 +57,13 @@ Therefore:
 - Blogger image optimization can change image bytes. Do not use native image ingestion as a ciphertext transport.
 - Native video embeds are not direct video files and cannot be decrypted by Testagram's E2EE client.
 - Existing Blogger media is legacy plaintext media. The current encryption gate must prevent attaching it to a feature that promises E2EE.
-- The Testagram composer still needs a complete, tested member-facing workflow to create a Blogger draft, synchronize its media, select the verified asset, and publish the referencing Testagram post. Do not represent that end-to-end UX as complete until browser acceptance proves it.
+- The Testagram composer still needs a complete, tested member-facing workflow to create/open a Blogger draft, synchronize its media, select the verified image/video in Testagram, publish the referencing Testagram post, and render/play it in the feed. Do not represent that end-to-end UX as complete until browser acceptance proves it.
+- The API does not provide a documented way for this integration to read or set Blogger's adult-content setting. This bridge therefore cannot automatically confirm that the blog-level warning is enabled.
 
 ## Acceptance boundary
 
-A media feature is complete only when a member can upload through Blogger's supported editor, synchronize the saved draft, select the verified image/video in Testagram, publish a Blogger post that references it, and then retrieve/render/play it from the published Testagram feed on supported desktop and Android browsers.
+A public-media feature is complete only when a member can upload through Blogger's supported editor, synchronize the saved draft, select the verified image/video in Testagram, publish a Blogger post that references it, and then retrieve/render/play it from the published Testagram feed on supported desktop and Android browsers.
+
+Policy acceptance must additionally verify in Blogger settings that the connected blog's adult-content warning is configured whenever Blogger's policy requires it; verify that the warning is blog-wide; and confirm that Testagram does not add an unsupported blanket ban on adult material Blogger permits. Never use real non-consensual intimate imagery or sexual content involving minors as test fixtures. Use benign test media and Blogger's policy documentation for policy tests.
 
 Encrypted media is a separate, unapproved storage capability. Before any encrypted attachment implementation uses Blogger as its binary store, Google behavior must be proven with an isolated non-production compatibility test, including exact readback bytes, digest, delayed retrieval, and video playback behavior. A passing experiment would still be evidence of observed compatibility, not a documented Google API guarantee.
