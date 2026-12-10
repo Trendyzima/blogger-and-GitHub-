@@ -131,10 +131,15 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"/);
   assert.match(route,/maxResults","50"/);
   assert.match(route,/fetchBodies","false"/);
-  assert.match(route,/orderBy","UPDATED"/);
-  assert.match(route,/api.searchParams.set\("status",requestedStatus\)/);
+  assert.match(route,/fetchImages","true"/);
+  assert.match(route,/orderBy","updated"/);
+  assert.match(route,/api.searchParams.set\("status",requestedStatus.toLowerCase\(\)\)/);
   assert.match(route,/contentIncluded:false/);
   assert.match(route,/status:requestedStatus/);
   assert.match(route,/drafts:posts/);
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const syncRoute=worker.slice(syncStart);
+  assert.match(syncRoute,/draftListUrl.searchParams.set\("status",requestedStatus.toLowerCase\(\)\)/);
+  assert.match(syncRoute,/draftListUrl.searchParams.set\("orderBy","updated"\)/);
   assert.match(route,/pageToken/);
 });
