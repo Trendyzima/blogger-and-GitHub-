@@ -256,7 +256,10 @@ try {
   assert.equal(await reelCards.nth(1).locator(".embedded-video iframe").count(),1,"Only the active Reel provider player should remain mounted");
   await mobile.screenshot({ path: path.join(out, "mobile-reels.png"), fullPage: true });
 
-  const mobilePostKey = await mobile.locator("article.post-card[data-testagram-post]").first().getAttribute("data-testagram-post");
+  await mobile.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  const mobilePostCard = mobile.locator("article.post-card[data-testagram-post]").first();
+  await mobilePostCard.waitFor({ timeout: 15000 });
+  const mobilePostKey = await mobilePostCard.getAttribute("data-testagram-post");
   await mobile.evaluate(key => { location.hash = "#/post?key=" + encodeURIComponent(key); }, mobilePostKey);
   await mobile.locator(".post-detail-page").waitFor({ timeout: 15000 });
   const mobileDetailWidth = await mobile.evaluate(() => document.documentElement.scrollWidth);
