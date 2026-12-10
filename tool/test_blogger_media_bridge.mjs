@@ -278,4 +278,8 @@ test("prepared Blogger media automatically reconciles when the member returns fr
   assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
   assert.ok(ui.includes("Blogger media file(s) verified automatically"));
   assert.ok(ui.includes("entry.blogId===draftBlogId"), "auto reconciliation must remain scoped to the selected Blogger blog");
+  assert.ok(ui.includes('localStorage.getItem("testagram:blogger-upload-keys")'), "pending upload sessions must survive a page reload");
+  assert.ok(ui.includes('localStorage.setItem("testagram:blogger-upload-keys",JSON.stringify(bloggerUploadKeys))'), "pending upload sessions must be persisted after changes");
+  assert.ok(ui.includes("entry.userId===accountUser.id"), "a different signed-in account must never reconcile another account's upload keys");
+  assert.ok(ui.includes("userId:accountUser.id"), "new upload sessions must retain their owner scope across reloads");
 });
