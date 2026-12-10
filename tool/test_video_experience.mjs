@@ -78,6 +78,33 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(mediaDocs.includes("repeat the read-only fetch and media checks later"));
 });
 
+
+test("mobile Reels uses the viewport instead of the discovery header's fixed-height card",()=>{
+ const polish=readFileSync("src/world-class-mosaic.css","utf8");
+ for(const token of [
+  ".app-shell .video-experience-shell",
+  "height:calc(100dvh - 126px)!important",
+  "min-height:0!important",
+  ".app-shell .video-feed-intro",
+  ".app-shell .video-feed-modebar > button:not(.video-sound-toggle)",
+  "object-fit:contain",
+  "scroll-snap-type:y mandatory",
+  "height:calc(100dvh - 60px)",
+ ]) assert.ok(polish.includes(token),token);
+ assert.ok(polish.includes("display:inline-flex"),"mobile sound control must remain reachable");
+});
+
+test("home timeline video players preserve portrait and landscape source ratios without cover-cropping",()=>{
+ const polish=readFileSync("src/world-class-mosaic.css","utf8");
+ for(const token of [
+  ".app-shell .post-card .post-video > .autoplay-video-shell > video",
+  "height:auto",
+  "aspect-ratio:auto",
+  "object-fit:contain",
+  "max-height:min(68dvh,560px)",
+ ]) assert.ok(polish.includes(token),token);
+});
+
 test("watch history is searchable, sortable, replay-aware, exportable and individually removable",()=>{
  for(const token of ["videoHistoryQuery","videoHistorySort","Most replayed","Search video history","activeVideoHistory=videoHistoryAccount===(accountUser?.id||\"anonymous\")?videoHistory:[]","visibleVideoHistory","playCount:(previous?.playCount||0)+1","removeVideoHistoryItem","exportVideoHistory","testagram-video-history.json","Clear history","Remove \"+item.title+\" from history","Most recently watched","https?:\\/\\//i.test(x.url)"]) assert.ok(main.includes(token),token);
  for(const token of ["video-history-filters","video-history-remove","video-history-tools"]) assert.ok(css.includes(token),token);
