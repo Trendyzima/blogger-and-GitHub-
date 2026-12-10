@@ -260,3 +260,12 @@ img, video, iframe { max-width: 100%; }
 .blogger-media-handoff-actions>a{font-size:13px;font-weight:750;color:var(--brand,#5267e8);text-decoration:none}
 .blogger-media-handoff-actions>small{flex-basis:100%;color:var(--muted,#667085);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:560px){.blogger-media-handoff{padding:14px;border-radius:15px}.blogger-media-handoff-actions{display:grid;grid-template-columns:1fr}.blogger-media-handoff-actions>*{width:100%;text-align:center}}
+
+
+/* Blogger-native media import: the editor owns binary transfer; Testagram syncs drafts. */
+.compose-blogger-import-actions,.compose-blogger-draft-picker{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.compose-blogger-draft-picker{align-items:stretch}
+.compose-blogger-draft-picker label{flex-basis:100%;font-size:12px;font-weight:700;color:var(--muted,#64748b)}
+.compose-blogger-draft-picker select{flex:1 1 220px;min-width:0;max-width:100%;padding:11px 12px;border:1px solid var(--border,#dbe2ee);border-radius:10px;background:var(--surface,#fff);color:inherit}
+.compose-blogger-import .draft-message{flex-basis:100%;margin-top:10px}
+.compose-registered-media-item[aria-pressed="true"],.compose-video-library-item[aria-pressed="true"]{outline:2px solid var(--accent,#315ecb);outline-offset:2px}
