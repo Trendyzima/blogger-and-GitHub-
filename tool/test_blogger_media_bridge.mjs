@@ -29,11 +29,11 @@ test("rejects untrusted, credentialed, non-HTTPS and non-native iframe embeds", 
     '<iframe src="https://www.blogger.com/video.g?token=x"></iframe>',
     '<video src="https://evil.example/video.mp4"></video>',
   ].join(""));
-  assert.deepEqual(result, { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] });
+  assert.deepEqual(result, { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: false });
 });
 
 test("bounds draft parsing and deduplicates references", () => {
-  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] });
+  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: false });
   const result = discoverBloggerDraftMedia(Array(10).fill('<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890"></iframe>').join(""));
   assert.equal(result.nativeVideoEmbedUrls.length, 1);
 });
@@ -45,6 +45,8 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("binaryCopied:false"));
   assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"image","auto",null)'));
   assert.ok(worker.includes("registeredImages"));
+  assert.ok(worker.includes("discoverBloggerDraftMedia(post.content,post.images)"));
+  assert.ok(worker.includes("&&!media.truncated"));
   assert.ok(worker.includes("registeredVideos"));
   assert.ok(worker.includes("verifiedDirectVideos"));
   assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"video","auto",null)'));
@@ -92,6 +94,19 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(ui.includes("Publish to Testagram"));
 });
 
+test("includes Blogger Post images metadata and marks capped discovery incomplete", () => {
+  const metadata = discoverBloggerDraftMedia("", [
+    { url: "https://blogger.googleusercontent.com/img/a/api-image.jpg" },
+    { url: "https://evil.example/not-allowed.jpg" },
+  ]);
+  assert.deepEqual(metadata.imageUrls, ["https://blogger.googleusercontent.com/img/a/api-image.jpg"]);
+  assert.equal(metadata.truncated, false);
+  const many = discoverBloggerDraftMedia(Array.from({length: 11}, (_, index) =>
+    '<img src="https://blogger.googleusercontent.com/img/a/photo-' + index + '.jpg"/>').join(""));
+  assert.equal(many.imageUrls.length, 10);
+  assert.equal(many.truncated, true);
+});
+
 test("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {
   const result = discoverBloggerDraftMedia([
     '<img src="https://blogger.googleusercontent.com/img/b/R29v/photo.jpg"/>',
@@ -118,5 +133,6 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.match(route,/orderBy","updated"/);
   assert.match(route,/contentIncluded:false/);
   assert.match(route,/status:requestedStatus/);
+  assert.match(route,/drafts:posts/);
   assert.match(route,/pageToken/);
 });
