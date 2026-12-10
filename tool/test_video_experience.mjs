@@ -124,13 +124,13 @@ test("mobile Reels uses the viewport instead of the discovery header's fixed-hei
  const polish=readFileSync("src/world-class-mosaic.css","utf8");
  for(const token of [
   ".app-shell .video-experience-shell",
-  "height:calc(100dvh - 126px)!important",
+  "height:calc(100vh - 126px)!important;height:calc(100dvh - 126px)!important",
   "min-height:0!important",
   ".app-shell .video-feed-intro",
   ".app-shell .video-feed-modebar {left:10px;right:10px;justify-content:flex-start;gap:5px}",
   "object-fit:contain",
   "scroll-snap-type:y mandatory",
-  "height:calc(100dvh - 60px)",
+  "height:calc(100vh - 60px);height:calc(100dvh - 60px)",
  ]) assert.ok(polish.includes(token),token);
  assert.ok(polish.includes("display:inline-flex"),"mobile sound control must remain reachable");
 });
