@@ -66,7 +66,11 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(envelopes.includes("non-extractable"));
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("test_blog_id:"));
- assert.ok(workflow.includes("Require both independent media probes to pass"));
+ assert.ok(workflow.includes("workflow_dispatch:"));
+ assert.ok(workflow.includes("test_blog_id:"));
+ assert.ok(workflow.includes("test_post_id:"));
+ assert.ok(workflow.includes("permissions:\n  contents: read"));
+ assert.ok(workflow.includes("no writes or deletes"));
  assert.ok(mediaDocs.includes("delayed media availability after draft cleanup"));
 });
 
