@@ -34,7 +34,7 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("plaintext media upload is fail-closed while encrypted media foundations remain covered",()=>{
+test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
  assert.ok(uploadStart>=0,"legacy media upload route must remain explicit");
@@ -49,8 +49,14 @@ test("plaintext media upload is fail-closed while encrypted media foundations re
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
  assert.ok(worker.includes('},501)'));
- assert.ok(main.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
- assert.ok(main.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
+ assert.ok(main.includes("Local preview only — not uploaded"));
+ assert.ok(main.includes("This file is only a local preview and has not been uploaded."));
+ assert.ok(main.includes("Import media from Blogger"));
+ assert.ok(main.includes("/api/media/blogger-drafts?blogId="));
+ assert.ok(main.includes("/api/media/draft-sync"));
+ assert.ok(main.includes("Select this Blogger-hosted public image"));
+ assert.ok(main.includes("Select this Blogger-hosted public video"));
+ assert.ok(!main.includes("ENCRYPTED_MEDIA_PUBLISHING_READY"));
  const encryption=readFileSync("src/media-encryption.ts","utf8");
  assert.ok(encryption.includes('name: "AES-GCM"'));
  assert.ok(encryption.includes("new ReadableStream"));
