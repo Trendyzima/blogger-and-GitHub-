@@ -412,7 +412,7 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
  if(upstream.status===416){
   const rejectedHeaders=new Headers({"cache-control":"no-store","x-content-type-options":"nosniff"});
   const contentRange=upstream.headers.get("content-range")||"";
-  if(/^bytes \/\/\d+$/i.test(contentRange))rejectedHeaders.set("content-range",contentRange);
+  if(/^bytes \*\/\d+$/i.test(contentRange))rejectedHeaders.set("content-range",contentRange);
   await upstream.body?.cancel();
   return new Response(null,{status:416,headers:rejectedHeaders});
  }
