@@ -275,6 +275,26 @@ CREATE TABLE IF NOT EXISTS media_assets(
 CREATE INDEX IF NOT EXISTS idx_media_assets_owner ON media_assets(owner_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_media_assets_blog ON media_assets(blog_id,created_at DESC);
 
+-- Link verified Blogger media to the exact Blogger post that references it.
+-- Removing a reference from one post never deletes the shared media asset.
+CREATE TABLE IF NOT EXISTS blogger_media_sources(
+ id TEXT PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ blogger_post_id TEXT NOT NULL,
+ media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+ source_updated_at TEXT,
+ source_status TEXT NOT NULL DEFAULT 'active' CHECK(source_status IN ('active','removed')),
+ first_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(owner_id,blog_id,blogger_post_id,media_asset_id)
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_media_sources_post
+ ON blogger_media_sources(owner_id,blog_id,blogger_post_id,source_status);
+CREATE INDEX IF NOT EXISTS idx_blogger_media_sources_asset
+ ON blogger_media_sources(media_asset_id,source_status);
+
 -- D1 contains only upload lifecycle and ownership metadata, never media bytes.
 CREATE TABLE IF NOT EXISTS media_upload_jobs(
  id TEXT PRIMARY KEY,
