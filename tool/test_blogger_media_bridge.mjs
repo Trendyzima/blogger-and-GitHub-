@@ -54,6 +54,7 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
   assert.ok(worker.includes('draftListUrl.searchParams.set("status","DRAFT")'));
   assert.ok(worker.includes("selected post is not in the first page of drafts"));
+  assert.ok(worker.includes("draftListUrl.searchParams.set(\"pageToken\",draftPageToken)"));
 });
 
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
