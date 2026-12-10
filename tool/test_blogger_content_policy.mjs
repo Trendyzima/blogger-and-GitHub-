@@ -7,7 +7,7 @@ const worker = readFileSync("worker/index.ts", "utf8");
 
 function draftSyncRoute() {
   const start = worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
-  const end = worker.indexOf('\n  if(', start + 1);
+  const end = worker.indexOf('\n  if(p==="/api/media/batch"&&r.method==="POST"){', start + 1);
   assert.ok(start >= 0, "draft-sync route must exist");
   assert.ok(end > start, "draft-sync route must have a bounded body");
   return worker.slice(start, end);
@@ -43,7 +43,7 @@ test("public Blogger policy page respects account ownership and Blogger enforcem
   assert.match(policyPage, /blog-level setting/i);
   assert.match(policyPage, /Non-consensual intimate imagery/i);
   assert.match(policyPage, /Child sexual abuse and exploitation/i);
-  assert.match(policyPage, /does not claim that draft synchronization performs visual nudity detection/i);
+  assert.match(policyPage, /do not claim that draft synchronization performs visual nudity detection/i);
   assert.match(policyPage, /report-abuse process/i);
   assert.match(policyPage, /draft-sync operation happens after the upload/i);
   assert.match(policyPage, /content-policy/);
