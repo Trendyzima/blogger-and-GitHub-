@@ -257,7 +257,7 @@ async function accessToken(userId:string,e:Env){
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
 async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any){
  if(!job.provider_marker||!job.media_kind||!job.mime_type||!job.filename||!Number(job.bytes))return {uploadStatus:"unknown",reason:"reconciliation_metadata_missing"};
- const blogId=String(job.blog_id),kind=String(job.media_kind),mime=String(job.mime_type),marker=String(job.provider_marker);
+ const blogId=String(job.blog_id),kind=String(job.media_kind),marker=String(job.provider_marker);
  let post:any=null;
  if(job.provider_post_id){
   const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(job.provider_post_id)),userId);url.searchParams.set("fetchBody","true");url.searchParams.set("fetchImages","true");
