@@ -175,6 +175,8 @@ test("single-post synchronization rechecks current status and requests full Blog
   assert.ok(route.includes("const returnedDraft=isUnpublishedBloggerDraft(post)"));
   assert.ok(route.includes('requestedStatus==="DRAFT"&&!returnedDraft'));
   assert.ok(route.includes('requestedStatus==="LIVE"&&!returnedLive'));
+  assert.ok(route.includes('const publishedAt=typeof post.published==="string"?Date.parse(post.published):NaN'));
+  assert.ok(route.includes('publishedAt<=Date.now()'),"scheduled future posts must not be treated as live");
   assert.ok(route.includes("},409);"));
 });
 
