@@ -113,7 +113,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         self.assertIn("async function reconcileMediaUploadJob", worker)
         self.assertIn('url.searchParams.set("labels",marker)', worker)
-        self.assertIn('url.searchParams.set("status","DRAFT")', worker)
+        self.assertIn('url.searchParams.set("status","draft")', worker)
         self.assertIn('if(row.status==="unknown"||row.status==="verifying")', worker)
         upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
         self.assertIn("Plaintext media uploads are disabled", upload_route)

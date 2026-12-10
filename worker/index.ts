@@ -266,7 +266,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   if(!response.ok)throw Error("Blogger draft reconciliation returned HTTP "+response.status);
   const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft reconciliation response exceeded its size limit");post=JSON.parse(raw);
  }else{
-  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","DRAFT");url.searchParams.set("labels",marker);url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
+  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","draft");url.searchParams.set("labels",marker);url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(!response.ok)throw Error("Blogger draft search returned HTTP "+response.status);
   const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft search response exceeded its size limit");

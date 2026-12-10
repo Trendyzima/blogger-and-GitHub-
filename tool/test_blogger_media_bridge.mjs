@@ -71,6 +71,15 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("draftListUrl.searchParams.set(\"pageToken\",draftPageToken)"));
 });
 
+test("upload reconciliation uses Blogger's documented lowercase draft status", () => {
+  const start=worker.indexOf("async function reconcileMediaUploadJob(");
+  const end=worker.indexOf("function bloggerCommentText(",start+1);
+  assert.ok(start>=0&&end>start,"upload reconciliation helper must exist");
+  const helper=worker.slice(start,end);
+  assert.ok(helper.includes('url.searchParams.set("status","draft")'));
+  assert.ok(!helper.includes('url.searchParams.set("status","DRAFT")'));
+});
+
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
   assert.ok(ui.includes("Local preview only — not uploaded"));
   assert.ok(ui.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
