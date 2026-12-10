@@ -320,8 +320,6 @@ CREATE TABLE IF NOT EXISTS media_upload_jobs(
  UNIQUE(owner_id,idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_owner_status ON media_upload_jobs(owner_id,status,updated_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_owner_fingerprint_active ON media_upload_jobs(owner_id,request_fingerprint) WHERE request_fingerprint IS NOT NULL AND request_fingerprint<>'' AND status IN ('uploading','verifying','verified','unknown');
 CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_expiry ON media_upload_jobs(updated_at);
 
 
