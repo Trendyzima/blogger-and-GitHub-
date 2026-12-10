@@ -11,7 +11,6 @@ import { loadBloggerFeed, loadBloggerFeedBatch, type SocialPost } from "./blogge
 import "./style.css";
 import "./quality-polish.css";
 import "./world-class-mosaic.css";
-const ENCRYPTED_MEDIA_PUBLISHING_READY=false; // Enable only after ciphertext upload, Blogger readback, key-envelope attachment and feed decryption are integrated.
 const MemberDirectory=React.lazy(()=>import("./member-pages").then(module=>({default:module.MemberDirectory})));
 const MemberProfile=React.lazy(()=>import("./member-pages").then(module=>({default:module.MemberProfile})));
 const Marketplace=React.lazy(()=>import("./marketplace").then(module=>({default:module.Marketplace})));
