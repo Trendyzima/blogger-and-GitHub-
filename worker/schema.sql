@@ -307,6 +307,12 @@ CREATE TABLE IF NOT EXISTS media_upload_jobs(
  request_fingerprint TEXT NOT NULL,
  status TEXT NOT NULL CHECK(status IN ('uploading','verifying','verified','failed','unknown')),
  provider_post_id TEXT,
+ provider_marker TEXT,
+ media_kind TEXT,
+ mime_type TEXT,
+ filename TEXT,
+ bytes INTEGER,
+ alt_text TEXT NOT NULL DEFAULT '',
  media_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
  error_code TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -314,6 +320,7 @@ CREATE TABLE IF NOT EXISTS media_upload_jobs(
  UNIQUE(owner_id,idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_owner_status ON media_upload_jobs(owner_id,status,updated_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_expiry ON media_upload_jobs(updated_at);
 
 
