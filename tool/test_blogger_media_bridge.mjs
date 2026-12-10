@@ -151,3 +151,29 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.match(route,/drafts:posts/);
   assert.match(route,/pageToken/);
 });
+
+test("discovers Blogger responsive srcset image variants and rejects untrusted sources", () => {
+  const result = discoverBloggerDraftMedia([
+    '<img srcset="https://blogger.googleusercontent.com/img/a/large.jpg 2x, https://1.bp.blogspot.com/img/small.webp 1x"/>',
+    '<picture><source srcset="https://blogger.googleusercontent.com/img/a/picture.avif 1x"/></picture>',
+    '<img srcset="https://evil.example/not-owned.jpg 1x"/>',
+  ].join(""));
+  assert.deepEqual(result.imageUrls, [
+    "https://blogger.googleusercontent.com/img/a/large.jpg",
+    "https://1.bp.blogspot.com/img/small.webp",
+    "https://blogger.googleusercontent.com/img/a/picture.avif",
+  ]);
+});
+
+test("single-post synchronization rechecks current status and requests full Blogger media metadata", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"Blogger media sync route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('postUrl.searchParams.set("fetchBody","true")'));
+  assert.ok(route.includes('postUrl.searchParams.set("fetchImages","true")'));
+  assert.ok(route.includes("const returnedDraft=isUnpublishedBloggerDraft(post)"));
+  assert.ok(route.includes('requestedStatus==="DRAFT"&&!returnedDraft'));
+  assert.ok(route.includes('requestedStatus==="LIVE"&&!returnedLive'));
+  assert.ok(route.includes("},409);"));
+});
