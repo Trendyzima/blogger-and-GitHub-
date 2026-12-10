@@ -410,7 +410,7 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
  if(ifRange)headers.set("If-Range",ifRange);
  let upstream:Response;try{upstream=await fetch(target.href,{method:"GET",headers,redirect:"error",cf:{cacheTtl:0}})}catch{return new Response("Blogger video could not be streamed through Testagram",{status:502})}
  if(upstream.status===416){
-  const rejectedHeaders=new Headers({"cache-control":"no-store","x-content-type-options":"nosniff"});
+  const rejectedHeaders=new Headers({"cache-control":"no-store","accept-ranges":"bytes","x-content-type-options":"nosniff"});
   const contentRange=upstream.headers.get("content-range")||"";
   if(/^bytes \*\/\d+$/i.test(contentRange))rejectedHeaders.set("content-range",contentRange);
   await upstream.body?.cancel();
