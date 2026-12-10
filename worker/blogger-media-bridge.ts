@@ -16,6 +16,19 @@ function decodeAttribute(value: string): string {
   return value.replace(/&amp;/gi, "&").replace(/&#x2f;/gi, "/").replace(/&#47;/gi, "/").trim();
 }
 
+/** Extract candidate URLs from a standard HTML srcset without trusting descriptors. */
+function discoverSrcset(value: string, target: Set<string>): void {
+  // Blogger media URLs do not require comma separators inside the URL. Reject
+  // malformed candidates individually so one bad entry cannot hide valid media.
+  for (const candidate of value.split(",")) {
+    const raw = candidate.trim().split(/\\s+/, 1)[0];
+    if (!raw) continue;
+    let url: URL;
+    try { url = new URL(decodeAttribute(raw), "https://www.blogger.com/"); } catch { continue; }
+    if (isBloggerMediaUrl(url)) target.add(url.href);
+  }
+}
+
 /**
  * Discover only media references present in a Blogger-owned draft response.
  * This does not download or copy any media bytes.
