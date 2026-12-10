@@ -240,3 +240,14 @@ test("upload reconciliation verifies Blogger-transformed media rather than assum
   assert.ok(!helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes))'));
   assert.ok(worker.includes('row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload"'));
 });
+
+test("draft synchronization reconciles upload sessions by post ID or lost-response marker", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('provider_marker IN ('));
+  assert.ok(route.includes('provider_post_id=? OR provider_marker IN'));
+  assert.ok(route.includes('status=?,media_asset_id=COALESCE(?,media_asset_id)'));
+  assert.ok(route.includes('asset?"verified":"unknown"'));
+  assert.ok(route.includes('awaiting_blogger_editor_upload'));
+});
