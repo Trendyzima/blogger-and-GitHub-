@@ -7,6 +7,7 @@ import {
   BLOGGER_NATIVE_VIDEO_MIME,
   bloggerMediaSignatureMatches,
   verifyBloggerMediaReference,
+  verifyBloggerNativeVideoEmbed,
 } from "../worker/blogger-media.ts";
 
 const png = Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0]);
@@ -36,6 +37,24 @@ test("Blogger native video embed URLs are strictly validated and use a distinct 
   assert.equal(parseBloggerNativeVideoEmbedUrl("https://www.blogger.com.evil.test/video.g?token=abcdef1234567890"), null);
   assert.equal(parseBloggerNativeVideoEmbedUrl("https://www.blogger.com/video.g?token=x"), null);
   assert.equal(BLOGGER_NATIVE_VIDEO_MIME, "video/x-blogger-embed");
+});
+
+test("native Blogger video embeds require a reachable Blogger HTML player response", async () => {
+  const url = "https://www.blogger.com/video.g?token=abcdef1234567890";
+  const result = await verifyBloggerNativeVideoEmbed(url, async (requested, init) => {
+    assert.equal(requested, url);
+    assert.equal(init.method, "GET");
+    assert.equal(init.redirect, "error");
+    assert.match(init.headers.accept, /text\/html/);
+    return new Response("<html><body>player</body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  });
+  assert.deepEqual(result, { url, mimeType: BLOGGER_NATIVE_VIDEO_MIME, bytes: null, rangeVerified: false });
+  await assert.rejects(() => verifyBloggerNativeVideoEmbed(url, async () =>
+    new Response(null, { status: 302, headers: { location: "https://evil.example/player" } })), /HTTP 200/);
+  await assert.rejects(() => verifyBloggerNativeVideoEmbed(url, async () =>
+    new Response("not a player", { status: 200, headers: { "content-type": "application/json" } })), /HTML response/);
+  await assert.rejects(() => verifyBloggerNativeVideoEmbed(url, async () =>
+    new Response("", { status: 200, headers: { "content-type": "text/html" } })), /empty response/);
 });
 
 test("MIME signatures distinguish supported image and video containers", () => {
