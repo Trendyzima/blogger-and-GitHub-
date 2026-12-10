@@ -2475,12 +2475,25 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
    catch(error){console.warn("Blogger draft image verification failed",error instanceof Error?error.name:"unknown");return null}
   }))).filter((item):item is NonNullable<typeof item>=>item!==null);
-  if(verifiedImages.length){
-   const statements:D1PreparedStatement[]=verifiedImages.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger image",verified.mimeType,verified.bytes,""));
-   await e.DB.batch(statements);
-  }
+  const verifiedDirectVideos=(await Promise.all(media.directVideoUrls.map(async mediaUrl=>{
+   try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"video","auto",null)}}
+   catch(error){console.warn("Blogger draft video verification failed",error instanceof Error?error.name:"unknown");return null}
+  }))).filter((item):item is NonNullable<typeof item>=>item!==null);
+  const verifiedNativeVideos=media.nativeVideoEmbedUrls.map(mediaUrl=>{
+   const parsed=parseBloggerNativeVideoEmbedUrl(mediaUrl);
+   return parsed?{url:parsed.href,mimeType:BLOGGER_NATIVE_VIDEO_MIME,bytes:null}:null;
+  }).filter((item):item is NonNullable<typeof item>=>item!==null);
+  const imageStatements:D1PreparedStatement[]=verifiedImages.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger image",verified.mimeType,verified.bytes,""));
+  const videoStatements:D1PreparedStatement[]=[
+   ...verifiedDirectVideos.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger video",verified.mimeType,verified.bytes,"")),
+   ...verifiedNativeVideos.map(video=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,video.url,"Blogger video",video.mimeType,video.bytes,""))
+  ];
+  const statements=[...imageStatements,...videoStatements];
+  if(statements.length)await e.DB.batch(statements);
   const registeredImages=verifiedImages.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedImages.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedImages.map(item=>item.url)).all()).results||[]):[];
-  return json({post:{id:postId,title:String(post.title||"").slice(0,300),url:typeof post.url==="string"?post.url:null,updated:post.updated||null},media:{...media,registeredImages,failedImageCount:media.imageUrls.length-verifiedImages.length},storage:"blogger",binaryTransfer:"native-editor",binaryCopied:false});
+  const verifiedVideoUrls=[...verifiedDirectVideos.map(item=>item.url),...verifiedNativeVideos.map(item=>item.url)];
+  const registeredVideos=verifiedVideoUrls.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedVideoUrls.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedVideoUrls).all()).results||[]):[];
+  return json({post:{id:postId,title:String(post.title||"").slice(0,300),url:typeof post.url==="string"?post.url:null,updated:post.updated||null},media:{...media,registeredImages,registeredVideos,failedImageCount:media.imageUrls.length-verifiedImages.length,failedVideoCount:media.directVideoUrls.length+media.nativeVideoEmbedUrls.length-verifiedDirectVideos.length-verifiedNativeVideos.length},storage:"blogger",binaryTransfer:"native-editor",binaryCopied:false});
  }
   if(p==="/api/media/batch"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
