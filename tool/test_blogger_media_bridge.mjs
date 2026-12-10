@@ -57,7 +57,7 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(nativeVideo.href)"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
   assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
-  assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"'));
+  assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"'));
   assert.ok(worker.includes('body?.status===undefined?"DRAFT":String(body.status).toUpperCase()'));
   assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
@@ -205,4 +205,38 @@ test("scheduled Blogger posts can be listed and synchronized without being mista
   assert.ok(syncRoute.includes('returnedStatus==="SCHEDULED"'));
   assert.ok(ui.includes('<option value="SCHEDULED">Scheduled posts</option>'));
   assert.ok(ui.includes('Synchronize selected scheduled post'));
+});
+
+test("Blogger upload sessions create an idempotent native-editor draft without sending file bytes", () => {
+  const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('api.searchParams.set("isDraft","true")'));
+  assert.ok(route.includes('api.searchParams.set("fetchBody","false")'));
+  assert.ok(route.includes('api.searchParams.set("fetchImages","true")'));
+  assert.ok(route.includes('labels:[marker]'));
+  assert.ok(route.includes("idempotencyKey"));
+  assert.ok(route.includes("request_fingerprint"));
+  assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(route.includes("media_upload_jobs"));
+  assert.ok(route.includes("binaryUploaded:false"));
+  assert.ok(!route.includes("uploadType"));
+  assert.ok(!route.includes("uploadProtocol"));
+  assert.ok(!route.includes("createBloggerMultipartStream"));
+  assert.ok(!route.includes("body:file"));
+  assert.ok(ui.includes('/api/media/upload-session'));
+  assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes('item.id+"_"+draftBlogId'));
+  assert.ok(ui.includes("The file has not been sent by Testagram."));
+});
+
+test("upload reconciliation verifies Blogger-transformed media rather than assuming original byte identity", () => {
+  const start=worker.indexOf("async function reconcileMediaUploadJob(");
+  const end=worker.indexOf("function bloggerCommentText(",start+1);
+  const helper=worker.slice(start,end);
+  assert.ok(helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video","auto",null)'));
+  assert.ok(helper.includes("storedBytes=verified?.bytes??null"));
+  assert.ok(!helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes))'));
+  assert.ok(worker.includes('row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload"'));
 });
