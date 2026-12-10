@@ -170,6 +170,24 @@ async function postCreatorPaymentJournal(e:Env,payment:any,receipt:string,callba
  return Number(settled[0]?.meta?.changes||0);
 }
 const json=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
+async function readBoundedResponseBytes(response:Response,maxBytes:number):Promise<Uint8Array>{
+ const declared=Number(response.headers.get("content-length")||0);
+ if(Number.isFinite(declared)&&declared>maxBytes){await response.body?.cancel();throw new RangeError("Provider response exceeded its size limit")}
+ if(!response.body)return new Uint8Array();
+ const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;
+ try{
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   if(!part.value?.byteLength)continue;
+   total+=part.value.byteLength;
+   if(total>maxBytes){await reader.cancel();throw new RangeError("Provider response exceeded its size limit")}
+   chunks.push(part.value);
+  }
+ }finally{reader.releaseLock()}
+ const output=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength}
+ return output;
+}
 const b64=(a:ArrayBuffer)=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const rnd=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b64(a.buffer)};
@@ -2465,7 +2483,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
     await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uncertain?"unknown":"failed",uncertain?"blogger_create_outcome_uncertain":"blogger_rejected_upload_session",uploadId,me.id).run();
     return json({uploadId,uploadStatus:uncertain?"reconciling":"failed",error:uncertain?"Blogger's response was inconclusive. Check the upload status before retrying; Testagram will search for the marked draft.":"Blogger did not accept the draft-creation request.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},uncertain?202:502);
    }
-   const raw=await upstream.text();if(raw.length>1024*1024)throw new Error("Blogger draft response exceeded its size limit");
+   const contentType=upstream.headers.get("content-type")||"";if(!/^application\\/json(?:;|$)/i.test(contentType))throw new Error("Blogger draft response was not JSON");
+   const raw=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(upstream,1024*1024));
    const post=JSON.parse(raw);
    if(!post||!/^\d{5,30}$/.test(String(post.id||""))||String(post.blog?.id||"")!==blogId){
     await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_draft_identity_unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
