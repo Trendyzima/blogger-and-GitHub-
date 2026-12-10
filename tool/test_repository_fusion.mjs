@@ -48,8 +48,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5dbce0a21e8767e6cc860539f15270256c7c3998"));
-  assert.equal(contract.contract_version, 34);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 828484ad8c20ecb738fea383b9541006b0642836"));
+  assert.equal(contract.contract_version, 36);
   assert.equal(contract.federation_commit, federationCommit);
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
@@ -66,8 +66,14 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     'if(p==="/api/media/upload"&&r.method==="POST"){',
     'if(p==="/api/media/upload-status"&&r.method==="GET")',
     "media_upload_jobs",
-    'r.headers.get("idempotency-key")'
+    'async function reconcileMediaUploadJob(',
+    'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
+  for (const required of ["Prepare Blogger upload draft","/api/media/upload-session","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
+    assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_files.includes("docs/BLOGGER_MEDIA_BRIDGE.md"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
   assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 never stores media bytes"));
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
@@ -284,7 +290,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 34);
+  assert.equal(contract.contract_version, 36);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
