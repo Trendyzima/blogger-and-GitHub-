@@ -2502,7 +2502,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!upstream.ok)return json({error:upstream.status===404?"Blogger post was not found in the selected blog":"Blogger could not return this draft"},upstream.status===404?404:502);
   let post:any;try{const raw=await upstream.text();if(raw.length>1024*1024)return json({error:"Blogger post response is too large to inspect"},502);post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid post response"},502)}
   if(!post||String(post.id)!==postId||String(post.blog?.id||"")!==blogId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);
-  // Re-check the authoritative single-post resource: the post may have changed status after selection.\n   const returnedStatus=String(post.status||"").toUpperCase();\n   const returnedDraft=isUnpublishedBloggerDraft(post);\n   const returnedLive=typeof post.published==="string"&&post.published.length>0&&(!returnedStatus||returnedStatus==="LIVE");\n   if((requestedStatus==="DRAFT"&&!returnedDraft)||(requestedStatus==="LIVE"&&!returnedLive))return json({error:"The Blogger post status changed or does not match the selected Draft/Published view. Reload the Blogger post list and try again."},409);\n   const media=discoverBloggerDraftMedia(post.content,post.images);
+  // Re-check the authoritative single-post resource: the post may have changed status after selection.
+   const returnedStatus=String(post.status||"").toUpperCase();
+   const returnedDraft=isUnpublishedBloggerDraft(post);
+   const returnedLive=typeof post.published==="string"&&post.published.length>0&&(!returnedStatus||returnedStatus==="LIVE");
+   if((requestedStatus==="DRAFT"&&!returnedDraft)||(requestedStatus==="LIVE"&&!returnedLive))return json({error:"The Blogger post status changed or does not match the selected Draft/Published view. Reload the Blogger post list and try again."},409);
+   const media=discoverBloggerDraftMedia(post.content,post.images);
   const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
    catch(error){console.warn("Blogger draft image verification failed",error instanceof Error?error.name:"unknown");return null}
