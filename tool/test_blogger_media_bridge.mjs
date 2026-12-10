@@ -191,3 +191,18 @@ test("media-source reconciliation is monotonic across overlapping stale Blogger 
   assert.ok(route.includes("&&sourceUpdatedAt!==null"));
   assert.ok(route.includes("sourceUpdatedAt,...sourceAssets.map(asset=>asset.id)"));
 });
+
+test("scheduled Blogger posts can be listed and synchronized without being mistaken for live posts", () => {
+  const listStart=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const batchStart=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',syncStart+1);
+  const listRoute=worker.slice(listStart,syncStart);
+  const syncRoute=worker.slice(syncStart,batchStart);
+  assert.ok(listRoute.includes('requestedStatus!=="SCHEDULED"'));
+  assert.ok(listRoute.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(syncRoute.includes('requestedStatus!=="SCHEDULED"'));
+  assert.ok(syncRoute.includes('requestedStatus==="SCHEDULED"&&!returnedScheduled'));
+  assert.ok(syncRoute.includes('returnedStatus==="SCHEDULED"'));
+  assert.ok(ui.includes('<option value="SCHEDULED">Scheduled posts</option>'));
+  assert.ok(ui.includes('Synchronize selected scheduled post'));
+});
