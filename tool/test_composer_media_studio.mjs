@@ -37,7 +37,8 @@ test("composer switches media mode safely and does not send local-only files to 
   assert.ok(app.includes("switchComposerType="));
   assert.ok(app.includes("!!localMedia.length"));
   assert.ok(app.includes("const clearLocalMedia="));
-  assert.ok(!app.includes("idempotency-key"));
+  assert.ok(!app.includes('setRequestHeader("idempotency-key"'));
+  assert.ok(!app.includes("uploadLocalMediaToBlogger"));
   assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
 });
 
@@ -81,9 +82,13 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
 
 test("storage contract remains Blogger-owned and binary upload is only registered after origin verification", () => {
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
-  assert.ok(worker.includes("uploadType"));
-  assert.ok(worker.includes('uploadStatus:"verified"'));
-  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
+  const legacyUploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+  const legacyUploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',legacyUploadStart);
+  const legacyUploadRoute=worker.slice(legacyUploadStart,legacyUploadEnd);
+  assert.ok(legacyUploadRoute.includes("Plaintext media uploads are disabled"));
+  assert.ok(legacyUploadRoute.includes("},410)"));
+  assert.ok(!legacyUploadRoute.includes("uploadType"));
+  assert.ok(!legacyUploadRoute.includes("createBloggerMultipartStream"));
   assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });

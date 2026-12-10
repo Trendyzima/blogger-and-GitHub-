@@ -72,14 +72,16 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("emailOwner", worker)
         self.assertIn("testagram_email_identities", worker)
         self.assertIn("testagram_media_identities", worker)
-        self.assertIn("testagram_media_storage_destinations", worker)
         self.assertIn("emailIdentity:emailIdentity||null", worker)
         self.assertIn("mediaIdentity:mediaIdentity||null", worker)
-        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
-        self.assertIn("INSERT INTO testagram_media_storage_destinations", upload_route)
-        self.assertIn("SELECT id FROM testagram_media_identities", upload_route)
-        self.assertIn("media_upload_jobs", upload_route)
-        self.assertIn("idempotency-key", upload_route)
+        account_route = worker.split('if(p==="/api/me")', 1)[1].split('if(p==="/api/', 1)[0]
+        self.assertIn("INSERT OR IGNORE INTO testagram_media_identities", account_route)
+        self.assertIn("SELECT id,identity_key,status,created_at FROM testagram_media_identities", account_route)
+        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
+        self.assertIn("Plaintext media uploads are disabled", upload_route)
+        self.assertIn("},410);", upload_route)
+        self.assertNotIn("INSERT INTO testagram_media_storage_destinations", upload_route)
+        self.assertNotIn("media_upload_jobs", upload_route)
         self.assertIn("/api/media/upload-status", worker)
 
     def test_blogger_onboarding_migration_backfills_existing_grants_without_fabricating_blogs(self):
