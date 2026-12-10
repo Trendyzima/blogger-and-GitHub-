@@ -2479,7 +2479,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const upstream=await fetch(api.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({kind:"blogger#post",title,content:"<p>Upload the selected media using Blogger's Insert image or Insert video control, then save this post as a draft. Return to Testagram and synchronize this draft to verify the Blogger-hosted media.</p>",labels:[marker]}),redirect:"error",signal:AbortSignal.timeout(12000)});
    if(!upstream.ok){
     await upstream.body?.cancel();
-    const uncertain=upstream.status>=500||upstream.status===429;
+    const uncertain=upstream.status===408||upstream.status===409||upstream.status===425||upstream.status===429||upstream.status>=500;
     await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uncertain?"unknown":"failed",uncertain?"blogger_create_outcome_uncertain":"blogger_rejected_upload_session",uploadId,me.id).run();
     return json({uploadId,uploadStatus:uncertain?"reconciling":"failed",error:uncertain?"Blogger's response was inconclusive. Check the upload status before retrying; Testagram will search for the marked draft.":"Blogger did not accept the draft-creation request.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},uncertain?202:502);
    }
