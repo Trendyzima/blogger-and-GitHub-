@@ -66,8 +66,10 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(envelopes.includes("non-extractable"));
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("test_blog_id:"));
- assert.ok(workflow.includes("Require both independent media probes to pass"));
- assert.ok(mediaDocs.includes("delayed media availability after draft cleanup"));
+ assert.ok(workflow.includes("test_post_id:"));
+ assert.ok(workflow.includes("Read selected Blogger draft and verify image/video references (no writes or deletes)"));
+ assert.ok(!workflow.includes("cleanup_posts"));
+ assert.ok(mediaDocs.includes("reachability after a delay"));
 });
 
 test("watch history is searchable, sortable, replay-aware, exportable and individually removable",()=>{

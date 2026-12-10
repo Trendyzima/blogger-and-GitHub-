@@ -78,6 +78,6 @@ A real authenticated acceptance test is still required on a dedicated non-produc
 4. Confirm the expected image/video references are registered.
 5. Publish a Testagram post using those references.
 6. Verify image rendering and direct/native video playback on desktop and Android.
-7. Recheck media URL/player reachability after a delay and confirm role-specific Blogger permissions.
+7. Confirm media URL/player reachability after a delay; recheck it again after the initial import and confirm role-specific Blogger permissions.
 
 Until this live test passes, do not claim end-to-end media publishing has been production-verified.
