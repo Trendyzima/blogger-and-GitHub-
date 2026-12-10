@@ -1,100 +1,53 @@
-name: Probe Blogger image and video ingestion
+name: Verify Blogger-native media draft (read-only)
 on:
   workflow_dispatch:
     inputs:
       test_blog_id:
-        description: Numeric ID of a dedicated non-production Blogger test blog owned by the configured OAuth account
+        description: Numeric ID of a dedicated non-production Blogger test blog
         required: true
         type: string
-      cleanup_posts:
-        description: Delete each probe draft after its media URL has been read back and verified
+      test_post_id:
+        description: Numeric ID of a draft uploaded manually through Blogger's Insert image and Insert video controls
         required: true
-        default: true
-        type: boolean
+        type: string
 permissions:
   contents: read
 concurrency:
-  group: blogger-media-ingestion-probe
+  group: blogger-native-media-readonly-probe
   cancel-in-progress: false
 jobs:
-  probe:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate dedicated test blog and existing Blogger credentials
+      - name: Validate non-production blog, selected draft and existing Blogger credentials
         env:
           BLOGGER_TEST_BLOG_ID: ${{ inputs.test_blog_id }}
+          BLOGGER_TEST_POST_ID: ${{ inputs.test_post_id }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
         run: |
           python - <<'PY'
           import os
-          from scripts.test_blogger_media_ingestion import validate_test_blog_id
+          from scripts.test_blogger_media_ingestion import validate_test_blog_id, validate_test_post_id
           blog_id = validate_test_blog_id(os.environ.get("BLOGGER_TEST_BLOG_ID", ""))
+          post_id = validate_test_post_id(os.environ.get("BLOGGER_TEST_POST_ID", ""))
           required = ("BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "BLOGGER_REFRESH_TOKEN")
           missing = [name for name in required if not os.environ.get(name, "").strip()]
           if missing:
               raise SystemExit("Missing existing Blogger repository secrets: " + ", ".join(missing))
-          print(f"Dedicated Blogger test blog {blog_id} accepted; credentials are present.")
+          print(f"Read-only verification selected for non-production blog {blog_id}, draft {post_id}; credentials are present.")
           PY
-      - name: Generate tiny non-sensitive image and video fixtures
-        run: |
-          python - <<'PY'
-          import struct, zlib
-          from pathlib import Path
-          def chunk(kind, data):
-              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
-          width = height = 64
-          rows = b"".join(b"\x00" + bytes((36, 112, 196)) * width for _ in range(height))
-          png = (b"\x89PNG\r\n\x1a\n" +
-                 chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
-                 chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-          Path("/tmp/testagram-probe.png").write_bytes(png)
-          PY
-          command -v ffmpeg >/dev/null || { echo "ffmpeg is required on the runner"; exit 1; }
-          ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=blue:s=160x90:d=1:r=10" -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart -y /tmp/testagram-probe.mp4
-          file /tmp/testagram-probe.png /tmp/testagram-probe.mp4
-      - name: Probe image multipart ingestion and Blogger URL readback
-        id: image_probe
-        continue-on-error: true
+      - name: Read selected Blogger draft and verify image/video references (no writes or deletes)
         env:
           BLOGGER_TEST_BLOG_ID: ${{ inputs.test_blog_id }}
+          BLOGGER_TEST_POST_ID: ${{ inputs.test_post_id }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
-          CLEANUP_POSTS: ${{ inputs.cleanup_posts }}
-        run: |
-          args=()
-          if [[ "$CLEANUP_POSTS" == "true" ]]; then args+=(--cleanup-posts); fi
-          python scripts/test_blogger_media_ingestion.py --image /tmp/testagram-probe.png "${args[@]}"
-      - name: Probe video multipart ingestion and Blogger URL readback
-        id: video_probe
-        continue-on-error: true
-        env:
-          BLOGGER_TEST_BLOG_ID: ${{ inputs.test_blog_id }}
-          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
-          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
-          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
-          CLEANUP_POSTS: ${{ inputs.cleanup_posts }}
-        run: |
-          args=()
-          if [[ "$CLEANUP_POSTS" == "true" ]]; then args+=(--cleanup-posts); fi
-          python scripts/test_blogger_media_ingestion.py --video /tmp/testagram-probe.mp4 "${args[@]}"
-      - name: Require both independent media probes to pass
-        if: always()
-        env:
-          IMAGE_OUTCOME: ${{ steps.image_probe.outcome }}
-          VIDEO_OUTCOME: ${{ steps.video_probe.outcome }}
-        run: |
-          echo "Image ingestion probe: $IMAGE_OUTCOME"
-          echo "Video ingestion probe: $VIDEO_OUTCOME"
-          if [[ "$IMAGE_OUTCOME" != "success" || "$VIDEO_OUTCOME" != "success" ]]; then
-            echo "The Testagram-native upload route remains experimental. Do not declare it production-ready until both image and video probes independently pass."
-            exit 1
-          fi
-          echo "Both Blogger multipart media-ingestion probes passed their URL readback and MIME/byte checks."
+        run: python scripts/test_blogger_media_ingestion.py
