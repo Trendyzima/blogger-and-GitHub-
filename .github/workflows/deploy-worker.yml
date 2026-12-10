@@ -124,6 +124,13 @@ jobs:
             echo "Media upload ledger is not ready; refusing to apply its fingerprint guard."; exit 1
           fi
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
+      - name: Apply Blogger media source synchronization ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT source_updated_at FROM blogger_media_sources LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_blogger_media_source_sync.sql
+          fi
       - name: Audit existing Testagram tenant ownership data
         shell: bash
         run: |
@@ -179,6 +186,7 @@ jobs:
             user_feed_learning
             feed_topic_annotations
             media_assets
+            blogger_media_sources
             media_upload_jobs
             testagram_email_identities
             testagram_profiles

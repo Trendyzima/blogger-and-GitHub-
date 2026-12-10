@@ -109,7 +109,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             legacy.execute("INSERT INTO media_upload_jobs(id,status,provider_marker) VALUES('mup_reconcile_duplicate','unknown','tgup_stable_marker')")
         legacy.close()
 
-    def test_worker_reconciles_legacy_unknown_uploads_but_disables_new_plaintext_uploads(self):
+    def test_worker_reconciles_legacy_uploads_and_routes_new_media_through_blogger_editor(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         self.assertIn("async function reconcileMediaUploadJob", worker)
         self.assertIn('url.searchParams.set("labels",marker)', worker)
@@ -122,12 +122,16 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertNotIn("uploadType", upload_route)
         self.assertIn("status='verified'", worker)
         ui = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
-        self.assertIn("ENCRYPTED_MEDIA_PUBLISHING_READY=false", ui)
         self.assertNotIn("const reconcileUpload=async(fingerprint:string)", ui)
         self.assertNotIn("stableUploadIdentity", ui)
         self.assertNotIn("/api/media/upload-status?fingerprint=", ui)
         self.assertNotIn("uploadLocalMediaToBlogger", ui)
-        self.assertIn("Encrypted media publishing is not enabled yet", ui)
+        self.assertIn("Local preview only — not uploaded", ui)
+        self.assertIn("Blogger’s documented upload flow runs in Blogger’s editor", ui)
+        self.assertIn("Import media from Blogger", ui)
+        self.assertIn("/api/media/blogger-drafts?blogId=", ui)
+        self.assertIn("/api/media/draft-sync", ui)
+        self.assertIn("This file is only a local preview and has not been uploaded.", ui)
 
     def test_worker_does_not_retain_an_active_plaintext_upload_or_provider_multipart_path(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")

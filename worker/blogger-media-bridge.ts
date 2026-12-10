@@ -2,6 +2,7 @@ export type BloggerDraftMediaDiscovery = {
   imageUrls: string[];
   directVideoUrls: string[];
   nativeVideoEmbedUrls: string[];
+  truncated: boolean;
 };
 
 function isBloggerMediaUrl(url: URL): boolean {
@@ -19,15 +20,15 @@ function decodeAttribute(value: string): string {
  * Discover only media references present in a Blogger-owned draft response.
  * This does not download or copy any media bytes.
  */
-export function discoverBloggerDraftMedia(content: string): BloggerDraftMediaDiscovery {
+export function discoverBloggerDraftMedia(content: string, postImages: unknown = []): BloggerDraftMediaDiscovery {
   const imageUrls = new Set<string>();
   const directVideoUrls = new Set<string>();
   const nativeVideoEmbedUrls = new Set<string>();
   if (typeof content !== "string" || content.length > 1_000_000) {
-    return { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] };
+    return { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: true };
   }
 
-  const tags = content.match(/<(?:img|video|source|iframe)\b[^>]{0,8192}>/gi) || [];
+  const tags = content.match(/<(?:img|video|source|iframe)\b[^>]*>/gi) || [];
   for (const tag of tags) {
     const tagName = /^<\s*([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
     const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
@@ -50,9 +51,25 @@ export function discoverBloggerDraftMedia(content: string): BloggerDraftMediaDis
       directVideoUrls.add(url.href);
     }
   }
+  let metadataTruncated = Array.isArray(postImages) && postImages.length > 100;
+  // Blogger's documented Post resource may also expose image URL metadata.
+  // Accept only the same strict Blogger media host family as HTML references.
+  if (Array.isArray(postImages)) {
+    for (const item of postImages.slice(0, 100)) {
+      if (!item || typeof item !== "object" || typeof (item as {url?: unknown}).url !== "string") continue;
+      try {
+        const url = new URL((item as {url: string}).url);
+        if (isBloggerMediaUrl(url)) imageUrls.add(url.href);
+      } catch { /* ignore malformed provider metadata */ }
+    }
+  }
+  const allImages = Array.from(imageUrls);
+  const allDirectVideos = Array.from(directVideoUrls);
+  const allNativeVideos = Array.from(nativeVideoEmbedUrls);
   return {
-    imageUrls: Array.from(imageUrls).slice(0, 10),
-    directVideoUrls: Array.from(directVideoUrls).slice(0, 4),
-    nativeVideoEmbedUrls: Array.from(nativeVideoEmbedUrls).slice(0, 4),
+    imageUrls: allImages.slice(0, 10),
+    directVideoUrls: allDirectVideos.slice(0, 4),
+    nativeVideoEmbedUrls: allNativeVideos.slice(0, 4),
+    truncated: metadataTruncated || allImages.length > 10 || allDirectVideos.length > 4 || allNativeVideos.length > 4,
   };
 }

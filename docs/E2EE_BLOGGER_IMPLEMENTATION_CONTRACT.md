@@ -1,8 +1,8 @@
 # Testagram E2EE and Blogger-backed private attachments
 
-**Status:** Architecture decision / implementation contract (not a claim of deployed E2EE)  
+**Status:** E2EE architecture proposal; not a claim of deployed E2EE or approved Blogger encrypted-object storage  
 **Repository:** `Trendyzima/blogger-and-GitHub-`  
-**Scope:** Direct messages and private-message attachments only. Public posts and their Blogger media pipeline remain unchanged.
+**Scope:** Direct messages and private-message attachments only. Public post media follows the separate Blogger-native ingestion contract in [BLOGGER_MEDIA_BRIDGE.md](./BLOGGER_MEDIA_BRIDGE.md).
 
 ## 1. Current-state evidence
 
@@ -16,12 +16,13 @@ The current direct-message implementation is server-decryptable:
 
 This is application-level encryption at rest, **not end-to-end encryption**. Existing records must remain labelled legacy/server-encrypted. Do not claim historical messages were E2EE.
 
-The existing Blogger media contract is separate and must be preserved:
+The public Blogger media contract is separate and must be preserved:
 
-- `POST /api/media/upload` is the Testagram-native upload path.
-- It sends multipart binary to Blogger, creates an unpublished Blogger draft, reads the draft back, verifies the media reference, then records metadata in D1.
-- The current route buffers a request up to approximately 25 MiB and applies image/video MIME and file-signature verification.
-- Public media assets use `media_assets` and existing Blogger URL verification/delivery. This path must not be silently changed for ordinary public posts.
+- Blogger's native editor is the supported binary-ingestion path for images and videos.
+- Blogger API v3 `posts.insert` is documented as accepting a JSON Blogger Post resource; it does not document a binary media-upload operation.
+- Testagram's `POST /api/media/upload` route is disabled (HTTP 410); the legacy `POST /api/upload` route returns HTTP 501. Neither route may be represented as a working upload path.
+- `POST /api/media/draft-sync` reads a saved Blogger post, discovers its Blogger-hosted media references, verifies supported direct image/video URLs and recognized native video embeds, and registers references in `media_assets`. It does not upload or copy bytes.
+- Public media assets retain the existing Blogger URL verification/delivery behavior. Do not route ciphertext through normal image/video verification or claim Blogger encrypted-object support.
 
 ## 2. Security objectives
 
@@ -89,65 +90,34 @@ Protocol profile and implementation version must be explicit in every encrypted 
 - A user may view old messages through the existing legacy path while they exist, with a clear legacy label. Do not bulk re-encrypt old server-held records and claim that retroactively makes them E2EE.
 - Define opt-in, device-loss and recovery behavior before enabling E2EE by default. Recovery must not create a hidden server-side decryption key.
 
-## 4A. Blogger API compatibility findings
+## 4A. Blogger API capability boundary
 
-The current Testagram route constructs a multipart request to `/upload/blogger/v3/blogs/{blogId}/posts?uploadType=multipart`, placing a Blogger post resource and the media bytes in separate parts. That is the behavior in the repository; it is not yet evidence of a stable, documented encrypted-object API.
+Google's documented `posts.insert` method accepts a Blogger `Post` resource. Its reference does not document a binary media-upload operation or declare a method-specific media-upload capability. Generic upload setters in generated client libraries are not proof that this Blogger method accepts arbitrary binary parts.
 
-The Google Blogger v3 Discovery document was inspected directly. It exposes a global `uploadType` query parameter, but the `blogger.posts.insert` method definition contains a JSON `Post` request and does **not** declare a `supportsMediaUpload` or `mediaUpload` block. Google-generated Java client references expose generic `setUploadType` / `setUploadProtocol` methods on request classes, but those generic setters alone do not prove that Blogger posts.insert accepts arbitrary binary media. A real authenticated test is required. See the official [Blogger discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest), [posts.insert reference](https://developers.google.com/blogger/docs/3.0/reference/posts/insert), and [generated client reference](https://developers.google.com/resources/api-libraries/documentation/blogger/v3/java/latest/com/google/api/services/blogger/Blogger.Posts.Insert.html).
+Blogger's native editor does support uploading images and videos. That UI capability is distinct from the Blogger API v3 post-insert contract. Blogger also documents that uploaded images may be compressed/optimized and that original-quality storage is not currently available. See Google's [posts.insert reference](https://developers.google.com/blogger/docs/3.0/reference/posts/insert), [Posts resource](https://developers.google.com/blogger/docs/3.0/reference/posts), [API guide](https://developers.google.com/blogger/docs/3.0/using), and [Blogger media help](https://support.google.com/blogger/answer/41641).
 
-**Required compatibility experiment on a disposable connected Blogger blog:**
+**Decision:** Do not assume Blogger is a generic encrypted-object store. Do not implement or enable a multipart ciphertext upload path merely because a generic client library exposes upload-related setters. Do not alter normal image/video signature checks to admit ciphertext. Public media must use Blogger's native editor and the Testagram draft-sync/import flow described in `docs/BLOGGER_MEDIA_BRIDGE.md`.
 
-1. Create a random 1 MiB binary fixture and encrypt it in the browser. Include bytes that are deliberately not a valid JPEG, PNG, WebP, MP4 or WebM.
-2. Submit only ciphertext using the current multipart upload mechanism, with an opaque draft title/label and an encrypted-object media part content type such as `application/octet-stream`. Never use the original filename, MIME type, title, alt text, recipient ID or plaintext metadata.
-3. Retrieve the resulting draft and identify the provider media reference. Download the provider object and compare exact byte length and SHA-256 digest with the browser's ciphertext.
-4. Repeat at representative larger sizes within the current upload limit. Check whether Blogger rejects, transforms, transcodes, strips or rewrites the binary, and whether the retrieved bytes remain byte-for-byte identical.
-5. Verify that the post remains an unpublished draft, is not included in public feeds, and can be deleted/reconciled after interrupted uploads. Record actual HTTP status, response shape, retrieval status, byte count and digest; redact OAuth tokens and private URLs.
-6. Run the test again from a second account/device and after a delay to prove durable retrieval, not just immediate upload success.
+A separate non-production experiment may be proposed later if the product owner explicitly wants to test whether undocumented behavior happens to accept opaque bytes. Such a result would be experimental evidence only—not a documented Google guarantee—and must include exact byte/digest readback, delayed retrieval, object lifecycle, and video playback tests. Until separately approved and proven, Blogger encrypted-binary compatibility is **not supported / not established**.
 
-Until that experiment passes against a real Blogger account, mark Blogger ciphertext-object compatibility **unverified**. Do not loosen the existing public-media signature checks to make ciphertext pass. Keep public media upload behavior unchanged.
+## 5. Private encrypted attachment storage decision
 
-### Worker-mediated object-store adapter
+**Deferred. Blogger is not currently approved as the binary store for encrypted private-message attachments.**
 
-The SDK's adapter contract expects a short-lived upload URL. Blogger does not expose an S3-style presigned object PUT operation in the reviewed API. The compatible design, if the experiment succeeds, is therefore a **Testagram Worker-mediated broker**:
+The cryptographic design must remain storage-agnostic. Before implementing an attachment transport, select a storage mechanism whose documented contract supports opaque binary objects, exact byte preservation, bounded retrieval, lifecycle/deletion semantics, and the access-control model required by the E2EE protocol. Do not write a Blogger-specific adapter or claim that Blogger stores encrypted attachments until its capability is established and the product owner approves that architecture.
 
-- Browser calls an authenticated reservation endpoint with retry-stable `requestId`, ciphertext content length, content type and SHA-256 digest.
-- Worker scopes that request to the authenticated Testagram user, creates a random canonical object ID and private Blogger draft marker, persists an upload reservation in D1, and returns a short-lived, one-use Testagram Worker upload URL. No Blogger OAuth token or provider credential reaches the browser.
-- Browser PUTs ciphertext to that URL. Worker validates the capability, owner, expiry, exact size, content type and digest, then forwards the ciphertext to Blogger. The Worker may handle ciphertext bytes but must never receive plaintext or the attachment key.
-- Worker retrieves the stored Blogger object and verifies byte-for-byte length and SHA-256 before marking the upload complete. Unknown outcomes remain `unknown`; the same request ID is reconciled, never blindly uploaded again.
-- The recipient receives an opaque object ID and read capability inside the E2EE message. Worker stores only a digest of the read capability and authorizes downloads against the exact object/recipient grant. The download URL is short-lived; the Worker returns ciphertext only.
-- The private Blogger draft uses opaque metadata only. It must not contain original filenames, plaintext MIME type, thumbnails, recipient identities, message text or attachment keys.
-- D1 records object ownership, Blogger blog/post/media references, ciphertext length/digest, state, idempotency and capability digests. It does not store attachment plaintext, media keys or private device keys.
+Any future attachment implementation must still satisfy all of the following:
 
-This Worker-mediated flow means Cloudflare is a ciphertext relay/proxy, not an object decryption service. It also means upload/download traffic passes through the Worker and must be bounded and load-tested. Do not claim direct browser-to-Blogger upload if the Worker is proxying it.
+- Encrypt on the sender device before any network request; never send plaintext or attachment keys to the Worker or storage provider.
+- Use a reviewed, versioned authenticated attachment format; do not invent a bespoke cryptographic container.
+- Deliver attachment keys only inside authenticated recipient-device E2EE envelopes.
+- Store only ciphertext and non-sensitive routing/integrity metadata server-side.
+- Verify exact ciphertext length and digest on retrieval; reject truncation, substitution, replay, and malformed chunks.
+- Keep private attachments out of public Blogger posts, feeds, notifications, and ordinary public media tables.
+- Treat deletion as best-effort cleanup, not cryptographic revocation; recipients may retain downloaded plaintext.
+- Prove Android low-memory, interrupted transfer, reload, multi-device, revocation, and playback behavior before increasing limits.
 
-## 5. Blogger-backed private attachment design
-
-Blogger remains the canonical binary store. Add a **separate private-attachment mode**; do not change the public `/api/media/upload` contract or public `media_assets` semantics.
-
-1. The sender selects a file inside Testagram.
-2. The browser encrypts it locally with a fresh random attachment content key. Use an authenticated, versioned chunk/container format with unique nonces per chunk, authenticated chunk indexes and attachment identity. Encrypt the manifest (original filename, MIME type, dimensions/duration and other sensitive metadata) too.
-3. The attachment content key is delivered to each authorized recipient device inside that recipient's E2EE message/session. It is never sent to the Worker as plaintext.
-4. The browser uploads only ciphertext to a distinct authenticated private-attachment endpoint. The Worker relays ciphertext to the user's connected Blogger destination using the existing Blogger upload mechanism.
-5. Blogger stores opaque ciphertext. D1 stores only owner, Blogger destination/reference, ciphertext byte length, upload lifecycle/idempotency state, protocol/container version and non-sensitive routing fields. Use a dedicated private attachment table or equivalent isolation; do not put the original filename/MIME/alt text in existing plaintext media metadata columns.
-6. Recipient devices download ciphertext, authenticate/decrypt locally, and only then render or play it.
-
-### Encrypted-object lifecycle and privacy
-
-- Use a unique random content key per attachment. The E2EE message carries the key and authenticated pointer; the object store and Worker receive neither.
-- Use an authenticated chunk/container format with per-chunk nonce uniqueness, chunk indexes bound as associated data, a final manifest and whole-object digest. Do not invent a bespoke cryptographic container; use the selected SDK's attachment format after its source/API has been pinned and reviewed.
-- The SDK's documented browser attachment path has a device-local durable upload queue. Configure a realistic `maxPreparedUploadBytes` from actual device storage budget and implement the required atomic prepared-upload store. Queue ciphertext and the private pointer together; do not put the queue or ratchet state in D1.
-- The SDK's file guide describes segmented encryption but its convenience streaming functions still accept and return complete byte buffers. Do not assume this gives true constant-memory streaming. Retain the current conservative upload cap until Android low-memory tests and a real large-file pipeline pass.
-- A Blogger URL may be fetchable by anyone who obtains it. That is acceptable only for confidentiality if the bytes are strong ciphertext and the key remains inside the E2EE message; it still leaks access patterns and object size. Prefer Worker authorization and proxying when Blogger's retrieval behavior permits it.
-- Deleting a Blogger draft/object is best-effort storage cleanup, not cryptographic revocation. A recipient who has already downloaded ciphertext and received its key can retain plaintext or copies. Never promise remote recall or guaranteed deletion from caches/backups.
-
-### Blogger-specific constraints
-
-- The current media verifier expects real image/video signatures and original MIME types. A ciphertext blob will not have those signatures. Add a distinct encrypted-object verification path that checks Blogger origin, HTTPS, redirect policy, bounded response size and byte integrity without pretending ciphertext is an MP4/JPEG.
-- Encrypted attachments must use a direct retrievable Blogger binary reference. A Blogger-native video iframe/player cannot decrypt the content and must be rejected for private encrypted attachments.
-- Do not publish private Blogger draft URLs in public Blogger posts, public feeds or unencrypted notifications. Treat URLs as sensitive bearer-like references even though encryption protects the bytes.
-- The current 15 MiB image / 25 MiB video limits and Worker request buffering are not a scalable large-video transport. The first safe MVP should retain bounded limits and prove upload/retrieval; a later resumable/chunked transfer and browser playback design needs separate performance testing.
-- Standard HTML video playback, Blogger transcoding, server thumbnails, server moderation and server-side media processing cannot inspect encrypted bytes. Decryption and playback must occur on authorized clients. For large video, design authenticated chunk retrieval and client-side playback (for example, a carefully tested MediaSource path) before increasing limits.
-- Public feed media, public post publishing and the existing Blogger upload flow continue to use the current unencrypted public-media contract.
+Blogger-native video embeds are normal Blogger media presentation, not encrypted media transport. They cannot decrypt E2EE ciphertext and must not be used as a substitute for an encrypted attachment object.
 
 ## 6. Proposed API/data boundaries (not yet implemented)
 
@@ -159,7 +129,7 @@ Suggested endpoint families:
 - `POST /api/dm/devices/:deviceId/revoke`: revoke a device and invalidate future delivery.
 - `POST /api/dm/envelopes`: accept ciphertext-only envelopes.
 - `GET /api/dm/envelopes`: retrieve ciphertext-only envelopes for authorized devices.
-- `POST /api/dm/attachments`: accept ciphertext-only attachment bytes and forward them to Blogger.
+- A future `POST /api/dm/attachments` endpoint may accept ciphertext-only bytes only after an approved storage backend and its documented binary contract are selected; do not assume Blogger.
 - `GET /api/dm/attachments/:id`: authorize and stream/download the stored ciphertext.
 
 Suggested D1 entities (final schema depends on selected SDK's audited storage contract):
@@ -168,7 +138,7 @@ Suggested D1 entities (final schema depends on selected SDK's audited storage co
 - `dm_signed_prekeys`: device ID, public key, signature, key ID, expiry/rotation state.
 - `dm_one_time_prekeys` and post-quantum prekey records: public material, unique IDs, consumed state.
 - `dm_envelopes`: sender/recipient device IDs, ciphertext, protocol/message version, delivery/read state and opaque timestamps.
-- `dm_encrypted_attachments`: owner, Blogger blog/post/reference, ciphertext size, upload state, idempotency key, encrypted-container version; no plaintext filename or MIME metadata.
+- `dm_encrypted_attachments`: owner, approved storage reference, ciphertext size, upload state, idempotency key, encrypted-container version; no plaintext filename or MIME metadata. Do not add a Blogger reference unless Blogger storage is separately approved and proven.
 
 Do not create schema based on guessed SDK internals. Confirm the SDK's storage adapter interfaces and transaction requirements first.
 
@@ -182,7 +152,7 @@ A feature flag may expose E2EE only to test accounts until every required test p
 - One-time prekeys cannot be consumed twice under concurrent requests.
 - Device restart preserves session state without exporting private keys to the server.
 - Device addition, identity change, revocation and loss/recovery are exercised.
-- Image and video attachments upload to Blogger as ciphertext and are readable only after recipient-side decryption.
+- Image and video attachments upload only to a separately approved storage backend as ciphertext and are readable only after recipient-side decryption; Blogger is not assumed to provide this capability.
 - A recipient can retrieve and decrypt an attachment after a reload and from a second authorized device.
 - Public Testagram image/video uploads, public Blogger publishing, feed rendering and current media-library behavior continue to pass unchanged.
 - Browser XSS/CSP, dependency pinning, build integrity, offline/partial upload, quota, memory and network interruption cases are tested.
@@ -194,7 +164,7 @@ A feature flag may expose E2EE only to test accounts until every required test p
 2. Add versioned device/prekey/envelope schema and migration only after the storage contract is known.
 3. Implement client key lifecycle and device verification behind a test-only feature flag.
 4. Implement ciphertext-only Worker APIs and remove plaintext APIs only after client and migration compatibility is ready.
-5. Implement the separate Blogger encrypted attachment path with ciphertext-aware verification and no public-media regression.
+5. Defer attachment transport until an approved storage backend with documented opaque-binary semantics is selected; do not force Blogger into this role.
 6. Run two-device, tamper, replay, attachment, legacy-compatibility and production-like acceptance tests.
 7. Enable gradually only after security review.
 

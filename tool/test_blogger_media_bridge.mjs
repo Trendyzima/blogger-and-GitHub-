@@ -29,11 +29,11 @@ test("rejects untrusted, credentialed, non-HTTPS and non-native iframe embeds", 
     '<iframe src="https://www.blogger.com/video.g?token=x"></iframe>',
     '<video src="https://evil.example/video.mp4"></video>',
   ].join(""));
-  assert.deepEqual(result, { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] });
+  assert.deepEqual(result, { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: false });
 });
 
 test("bounds draft parsing and deduplicates references", () => {
-  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [] });
+  assert.deepEqual(discoverBloggerDraftMedia("x".repeat(1_000_001)), { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: true });
   const result = discoverBloggerDraftMedia(Array(10).fill('<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890"></iframe>').join(""));
   assert.equal(result.nativeVideoEmbedUrls.length, 1);
 });
@@ -45,17 +45,40 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("binaryCopied:false"));
   assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"image","auto",null)'));
   assert.ok(worker.includes("registeredImages"));
+  assert.ok(worker.includes("discoverBloggerDraftMedia(post.content,post.images)"));
+  assert.ok(worker.includes("&&!media.truncated"));
+  assert.ok(worker.includes("registeredVideos"));
+  assert.ok(worker.includes("verifiedDirectVideos"));
+  assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"video","auto",null)'));
+  assert.ok(worker.includes("failedVideoCount"));
   assert.ok(worker.includes("nativeVideoEmbedUrls"));
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
+  assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"'));
+  assert.ok(worker.includes('body?.status===undefined?"DRAFT":String(body.status).toUpperCase()'));
+  assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
+  assert.ok(worker.includes("selected post is not in the selected Blogger post page"));
+  assert.ok(worker.includes("sourceSyncComplete=failedImageCount===0&&failedVideoCount===0"));
+  assert.ok(worker.includes("blogger_media_sources"));
+  assert.ok(ui.includes('value={bloggerPostStatus}'));
+  assert.ok(ui.includes('<option value="LIVE">Published posts</option>'));
+  assert.ok(worker.includes("draftListUrl.searchParams.set(\"pageToken\",draftPageToken)"));
 });
 
-test("composer keeps local media preview-only until encrypted Blogger publishing is integrated", () => {
-  assert.ok(ui.includes("Selected locally · encryption gate active"));
-  assert.ok(ui.includes("Encrypted upload not yet available"));
-  assert.ok(ui.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
-  assert.ok(ui.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
-  assert.ok(ui.includes("Encrypted media publishing is not enabled yet"));
+test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
+  assert.ok(ui.includes("Local preview only — not uploaded"));
+  assert.ok(ui.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
+  assert.ok(ui.includes("Import media from Blogger"));
+  assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
+  assert.ok(ui.includes("/api/media/draft-sync"));
+  assert.ok(ui.includes("Select this Blogger-hosted public image"));
+  assert.ok(ui.includes("Select this Blogger-hosted public video"));
+  assert.ok(ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
+  assert.ok(!ui.includes("Upload videos directly from the Testagram composer"));
+  assert.ok(!ui.includes("Blogger stores the original binary"));
+  assert.ok(ui.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(!ui.includes("xhr.send(item.file)"));
   assert.ok(!ui.includes('setRequestHeader("idempotency-key",uploadKey)'));
@@ -71,6 +94,20 @@ test("composer keeps local media preview-only until encrypted Blogger publishing
   assert.ok(ui.includes("Publish to Testagram"));
 });
 
+test("includes Blogger Post images metadata and marks capped discovery incomplete", () => {
+  const metadata = discoverBloggerDraftMedia("", [
+    { url: "https://blogger.googleusercontent.com/img/a/api-image.jpg" },
+    { url: "https://evil.example/not-allowed.jpg" },
+  ]);
+  assert.deepEqual(metadata.imageUrls, ["https://blogger.googleusercontent.com/img/a/api-image.jpg"]);
+  assert.equal(metadata.truncated, false);
+  assert.equal(discoverBloggerDraftMedia("", Array(101).fill({url:"https://blogger.googleusercontent.com/a.jpg"})).truncated, true);
+  const many = discoverBloggerDraftMedia(Array.from({length: 11}, (_, index) =>
+    '<img src="https://blogger.googleusercontent.com/img/a/photo-' + index + '.jpg"/>').join(""));
+  assert.equal(many.imageUrls.length, 10);
+  assert.equal(many.truncated, true);
+});
+
 test("discovers only HTTPS Blogger-hosted image references from saved drafts", () => {
   const result = discoverBloggerDraftMedia([
     '<img src="https://blogger.googleusercontent.com/img/b/R29v/photo.jpg"/>',
@@ -82,4 +119,22 @@ test("discovers only HTTPS Blogger-hosted image references from saved drafts", (
     "https://blogger.googleusercontent.com/img/b/R29v/photo.jpg",
     "https://1.bp.blogspot.com/photo.png",
   ]);
+});
+
+
+test("Blogger draft discovery is scoped to an owned blog and requests draft metadata only", () => {
+  const start=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const end=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"authorized Blogger draft discovery route must exist");
+  const route=worker.slice(start,end);
+  assert.match(route,/connected_blogs WHERE blog_id=\? AND user_id=\?/);
+  assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"/);
+  assert.match(route,/maxResults","50"/);
+  assert.match(route,/fetchBodies","false"/);
+  assert.match(route,/orderBy","UPDATED"/);
+  assert.match(route,/api.searchParams.set\("status",requestedStatus\)/);
+  assert.match(route,/contentIncluded:false/);
+  assert.match(route,/status:requestedStatus/);
+  assert.match(route,/drafts:posts/);
+  assert.match(route,/pageToken/);
 });

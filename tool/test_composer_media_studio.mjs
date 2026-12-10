@@ -11,12 +11,9 @@ const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Selected locally · encryption gate active"));
-  assert.ok(app.includes("Encrypted upload not yet available"));
-  assert.ok(app.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
-  assert.ok(app.includes("Legacy Blogger media is not verified as encrypted"));
-  assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
-  assert.ok(app.includes("legacy Blogger asset and is not verified as encrypted"));
+  assert.ok(app.includes("Local preview only — not uploaded"));
+  assert.ok(app.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
+  assert.ok(app.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!app.includes("API_BASE+\"/api/media/upload\""));
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
   assert.ok(worker.includes("Plaintext media uploads are disabled"));
@@ -39,7 +36,7 @@ test("composer switches media mode safely and does not send local-only files to 
   assert.ok(app.includes("const clearLocalMedia="));
   assert.ok(!app.includes('setRequestHeader("idempotency-key"'));
   assert.ok(!app.includes("uploadLocalMediaToBlogger"));
-  assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
 });
 
 test("registered Blogger media is loaded when the composer opens and delivered through Testagram", () => {
@@ -80,7 +77,7 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
   assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
 });
 
-test("storage contract remains Blogger-owned and binary upload is only registered after origin verification", () => {
+test("Blogger-native media remains Blogger-hosted and direct binary upload is disabled", () => {
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
   const legacyUploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const legacyUploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',legacyUploadStart);
@@ -114,7 +111,11 @@ test("X-inspired social presentation is applied without changing Testagram ident
 
 test("composer can publish photo-only and video-only posts after media verification", () => {
   assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
-  assert.ok(app.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
-  assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(app.includes("draftSelectedImages.length"));
+  assert.ok(app.includes("Import media from Blogger"));
+  assert.ok(app.includes("Synchronize selected post"));
+  assert.ok(app.includes("Select this Blogger-hosted public image"));
+  assert.ok(app.includes("Select this Blogger-hosted public video"));
+  assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
   assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
 });
