@@ -111,6 +111,8 @@ jobs:
           if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_reconciliation.sql
           fi
+      - name: Ensure Blogger upload marker uniqueness
+        run: npx wrangler d1 execute flixnet-social --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
       - name: Verify complete Blogger media upload reconciliation schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Blogger media cross-key deduplication guard
