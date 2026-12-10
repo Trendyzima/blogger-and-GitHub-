@@ -77,7 +77,7 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
   assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
 });
 
-test("storage contract remains Blogger-owned and binary upload is only registered after origin verification", () => {
+test("Blogger-native media remains Blogger-hosted and direct binary upload is disabled", () => {
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
   const legacyUploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const legacyUploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',legacyUploadStart);
@@ -86,7 +86,7 @@ test("storage contract remains Blogger-owned and binary upload is only registere
   assert.ok(legacyUploadRoute.includes("},410)"));
   assert.ok(!legacyUploadRoute.includes("uploadType"));
   assert.ok(!legacyUploadRoute.includes("createBloggerMultipartStream"));
-  assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
+  assert.ok(mediaDocs.includes("Blogger is the media host"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
 
