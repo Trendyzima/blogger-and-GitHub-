@@ -22,6 +22,10 @@ test("autoplay is intersection-gated, pauses when hidden and avoids eager downlo
  for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
 });
 
+test("every inactive or off-screen native video is explicitly paused before autoplay state resets",()=>{
+ assert.ok(main.includes("if(!active){ref.current?.pause();setUserPaused(false);return}"));
+});
+
 test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip and retries when media becomes playable",()=>{
  for(const token of [
   'immersive src={p.video||""}',
@@ -158,6 +162,14 @@ test("creator profile and member profile pages share responsive identity, social
  assert.ok(members.includes('className="member-profile-page"'));
  const experience=readFileSync(new URL("../src/video-creator-experience.css",import.meta.url),"utf8");
  for(const token of [".profile-page{",".creator-featured-work",".creator-portfolio-gallery",".profile-owner-studio",".member-profile-page",".member-profile-tabs","@media(max-width:720px)"]) assert.ok(experience.includes(token),token);
+});
+
+test("caption creator accepts canonical BCP 47 tags and rejects malformed language subtags",()=>{
+ assert.ok(main.includes("function isValidCaptionLanguageTag(value:string)"));
+ assert.ok(main.includes("Intl.getCanonicalLocales(value).length===1"));
+ assert.ok(main.includes("!isValidCaptionLanguageTag(language)"));
+ assert.equal(Intl.getCanonicalLocales("zh-Hant").length,1);
+ assert.throws(()=>Intl.getCanonicalLocales("en--US"));
 });
 
 test("video captions are real WebVTT tracks parsed from Blogger markup and rendered with native TextTracks",()=>{
