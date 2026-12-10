@@ -62,12 +62,12 @@ test("immersive Reels use custom tap-to-pause and resume controls instead of bro
  assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
 });
 
-test("Blogger native video.g embeds retain the provider URL and delegate browser autoplay permission without inventing provider parameters",()=>{
- assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"'));
+test("Blogger native video.g embeds are recognized without rewriting the provider URL",()=>{
+ assert.ok(main.includes('url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(!main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&(u.searchParams.get("token")||"").length>=8){const params'));
+ assert.ok(!main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'));
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
