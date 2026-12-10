@@ -140,3 +140,15 @@
 .video-tap-to-play span{display:block;margin-top:3px;font-size:10px}
 @media(max-width:720px){.immersive-video-player .reel-player-controls{left:8px;right:76px;top:max(8px,env(safe-area-inset-top));bottom:auto;padding:7px 8px}.reel-control-buttons{gap:6px}.reel-control-buttons button{min-width:34px;min-height:32px;padding:0 7px}}
 @media(max-width:380px){.reel-control-buttons input{width:30px;min-width:28px}}
+
+/* Native WebVTT caption controls and authoring surface. */
+.reel-caption-controls{position:absolute;z-index:6;right:12px;top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:6px;padding:6px;border:1px solid #ffffff35;border-radius:12px;background:#07101dcc;color:#fff;backdrop-filter:blur(12px)}
+.reel-caption-controls button,.reel-caption-controls select{min-height:34px;border:1px solid #ffffff45;border-radius:8px;background:#172235;color:#fff;padding:0 9px;font-size:12px;font-weight:800}
+.reel-caption-controls button[aria-pressed="true"]{background:#fff;color:#101827}
+.reel-caption-controls button:disabled{opacity:.45}
+.immersive-video-player video::cue{background:rgba(0,0,0,.78);color:#fff;font-size:1.05em;font-weight:700;text-shadow:0 1px 2px #000}
+.compose-caption-studio{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid var(--line,#dce2ec);border-radius:14px;background:var(--surface-soft,#f7f9fc)}
+.compose-caption-studio>div:first-child{display:grid;gap:4px}.compose-caption-studio small{font-size:12px;line-height:1.45;opacity:.8}
+.compose-caption-list{display:grid;gap:10px}.compose-caption-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(75px,.7fr) minmax(90px,.8fr) auto auto;gap:8px;align-items:end;padding:10px;border:1px solid var(--line,#dce2ec);border-radius:10px}
+.compose-caption-row label{display:grid;gap:5px;font-size:12px;font-weight:700}.compose-caption-row input:not([type=checkbox]){width:100%;min-width:0;min-height:38px;padding:7px;border:1px solid var(--line,#ccd5e2);border-radius:8px;background:var(--surface,#fff);color:inherit}.compose-caption-default{display:flex!important;align-items:center;gap:5px;white-space:nowrap}.compose-caption-row button{min-height:36px;border:1px solid var(--line,#ccd5e2);border-radius:8px;padding:0 9px;background:transparent;color:inherit}
+@media(max-width:720px){.reel-caption-controls{right:8px;top:max(8px,env(safe-area-inset-top))}.compose-caption-row{grid-template-columns:1fr 1fr}.compose-caption-row label:first-child{grid-column:1/-1}.compose-caption-default{grid-column:1}.compose-caption-row button{grid-column:2;justify-self:end}}
