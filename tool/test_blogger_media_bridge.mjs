@@ -78,6 +78,8 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
   const helper=worker.slice(start,end);
   assert.ok(helper.includes('url.searchParams.set("status","draft")'));
   assert.ok(!helper.includes('url.searchParams.set("status","DRAFT")'));
+  assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
+  assert.ok(helper.includes("isUnpublishedBloggerDraft(item)"));
 });
 
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
