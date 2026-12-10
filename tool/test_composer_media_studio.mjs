@@ -14,7 +14,9 @@ test("composer supports device picker and drag/drop without pretending files wer
   assert.ok(app.includes("Selected locally · encryption gate active"));
   assert.ok(app.includes("Encrypted upload not yet available"));
   assert.ok(app.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
+  assert.ok(app.includes("Legacy Blogger media is not verified as encrypted"));
   assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(app.includes("legacy Blogger asset and is not verified as encrypted"));
   assert.ok(!app.includes("API_BASE+\"/api/media/upload\""));
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
   assert.ok(worker.includes("Plaintext media uploads are disabled"));
