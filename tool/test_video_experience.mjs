@@ -34,14 +34,30 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("legacy generic upload route stays disabled while dedicated Blogger media upload verifies stored bytes",()=>{
+test("plaintext media upload is fail-closed while encrypted media foundations remain covered",()=>{
+ const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+ const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
+ assert.ok(uploadStart>=0,"legacy media upload route must remain explicit");
+ assert.ok(uploadEnd>uploadStart,"media upload route must end before status handling");
+ const uploadRoute=worker.slice(uploadStart,uploadEnd);
+ assert.ok(uploadRoute.includes("Plaintext media uploads are disabled. Encrypted media publishing is not available yet."));
+ assert.ok(uploadRoute.includes("},410);"));
+ assert.ok(!uploadRoute.includes("fetch("),"disabled plaintext route must not contact Blogger");
+ assert.ok(!uploadRoute.includes("accessToken("),"disabled plaintext route must not obtain a Blogger token");
+ assert.ok(!uploadRoute.includes("verifyBloggerMediaReference("),"disabled plaintext route must not verify or register plaintext uploads");
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
  assert.ok(worker.includes('},501)'));
- assert.ok(worker.includes('if(p==="/api/media/upload"&&r.method==="POST"){'));
- assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
- assert.ok(worker.includes('uploadStatus:"verified"'));
+ assert.ok(main.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
+ assert.ok(main.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
+ const encryption=readFileSync("src/media-encryption.ts","utf8");
+ assert.ok(encryption.includes('name: "AES-GCM"'));
+ assert.ok(encryption.includes("new ReadableStream"));
+ assert.ok(encryption.includes("decryptMediaStream"));
+ const envelopes=readFileSync("src/media-key-envelope.ts","utf8");
+ assert.ok(envelopes.includes("ECDH-P256/HKDF-SHA256/AES-256-GCM"));
+ assert.ok(envelopes.includes("non-extractable"));
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("test_blog_id:"));
  assert.ok(workflow.includes("Require both independent media probes to pass"));
