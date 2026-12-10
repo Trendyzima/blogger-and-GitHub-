@@ -26,6 +26,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         upload_columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
         if "provider_marker" not in upload_columns:
             self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL")
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
@@ -43,10 +44,15 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         fresh.executescript((ROOT / "worker" / "schema.sql").read_text(encoding="utf-8"))
         columns = {row[1] for row in fresh.execute("PRAGMA table_info(media_upload_jobs)")}
         self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
-        indexes = {row[1] for row in fresh.execute("PRAGMA index_list(media_upload_jobs)")}
-        self.assertIn("idx_media_upload_jobs_provider_marker", indexes)
-        self.assertIn("idx_media_upload_jobs_owner_fingerprint_active", indexes)
         fresh.close()
+
+    def test_db_init_and_deploy_apply_upload_unique_guards_after_schema(self):
+        package = (ROOT / "package.json").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", package)
+        self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", package)
+        self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", workflow)
+        self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
 
     def test_same_member_cannot_create_two_jobs_for_one_idempotency_key(self):
         self.insert_job()
