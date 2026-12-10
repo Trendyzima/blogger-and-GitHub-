@@ -21,7 +21,7 @@ function discoverSrcset(value: string, target: Set<string>): void {
   // Blogger media URLs do not require comma separators inside the URL. Reject
   // malformed candidates individually so one bad entry cannot hide valid media.
   for (const candidate of value.split(",")) {
-    const raw = candidate.trim().split(/\\s+/, 1)[0];
+    const raw = candidate.trim().split(/\s+/, 1)[0];
     if (!raw) continue;
     let url: URL;
     try { url = new URL(decodeAttribute(raw), "https://www.blogger.com/"); } catch { continue; }
@@ -46,12 +46,19 @@ export function discoverBloggerDraftMedia(content: string, postImages: unknown =
     const tagName = /^<\s*([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
     const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
     const raw = srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3];
+    const srcsetMatch = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+    const srcset = srcsetMatch?.[1] ?? srcsetMatch?.[2] ?? srcsetMatch?.[3];
+    if ((tagName === "img" || tagName === "source") && srcset) discoverSrcset(srcset, imageUrls);
     if (!raw) continue;
     let url: URL;
     try { url = new URL(decodeAttribute(raw), "https://www.blogger.com/"); } catch { continue; }
     if (url.protocol !== "https:" || url.username || url.password || url.port) continue;
 
     if (tagName === "img" && isBloggerMediaUrl(url)) {
+      imageUrls.add(url.href);
+      continue;
+    }
+    if (tagName === "source" && isBloggerMediaUrl(url) && /\.(?:jpe?g|png|gif|webp|avif)(?:$|[?#])/i.test(url.pathname)) {
       imageUrls.add(url.href);
       continue;
     }
