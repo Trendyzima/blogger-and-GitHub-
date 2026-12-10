@@ -7,6 +7,7 @@ const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml","utf8");
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
+const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
 
 test("vertical video feed has a real empty state and per-post snap cards",()=>{
  assert.ok(main.includes('page==="videos"?<div className="video-experience-shell"'));
@@ -66,7 +67,12 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(envelopes.includes("non-extractable"));
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("test_blog_id:"));
- assert.ok(workflow.includes("Require both independent media probes to pass"));
+ assert.ok(workflow.includes("workflow_dispatch:"),"Blogger media verification must remain manual-only");
+ assert.ok(workflow.includes("test_blog_id:"));
+ assert.ok(workflow.includes("test_post_id:"));
+ assert.ok(workflow.includes("python scripts/test_blogger_media_ingestion.py"));
+ assert.ok(mediaProbe.includes("if not images:"),"read-only probe must require Blogger-hosted images");
+ assert.ok(mediaProbe.includes("if not direct_videos and not native_videos:"),"read-only probe must require Blogger-hosted video");
  assert.ok(mediaDocs.includes("delayed media availability after draft cleanup"));
 });
 
