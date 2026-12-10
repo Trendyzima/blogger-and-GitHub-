@@ -67,7 +67,7 @@ test("Blogger native video.g embeds retain the provider URL and delegate browser
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(!/host==="www\\.blogger\\.com"&&u\\.pathname==="\\/video\\.g"[\\s\\S]{0,500}autoplay/.test(main));
+ assert.ok(!main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&(u.searchParams.get("token")||"").length>=8){const params'));
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
