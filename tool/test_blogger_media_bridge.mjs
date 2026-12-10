@@ -283,3 +283,27 @@ test("prepared Blogger media automatically reconciles when the member returns fr
   assert.ok(ui.includes("entry.userId===accountUser.id"), "a different signed-in account must never reconcile another account's upload keys");
   assert.ok(ui.includes("userId:accountUser.id"), "new upload sessions must retain their owner scope across reloads");
 });
+
+test("interrupted Blogger draft creation is reconciled after a bounded stale-upload lease", () => {
+  const start=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){');
+  const end=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){',start+1);
+  assert.ok(start>=0&&end>start,"upload status route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('const uploadAge=Date.parse(String(row.updated_at||""))'));
+  assert.ok(route.includes('row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000)'));
+  assert.ok(route.includes("reconcileMediaUploadJob(e,me.id,token,row)"));
+});
+
+test("Blogger post discovery and synchronization bound provider JSON while streaming", () => {
+  const listStart=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const batchStart=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',syncStart+1);
+  const listRoute=worker.slice(listStart,syncStart);
+  const syncRoute=worker.slice(syncStart,batchStart);
+  assert.ok(listRoute.includes("readBoundedResponseBytes(upstream,2*1024*1024)"));
+  assert.ok(syncRoute.includes("readBoundedResponseBytes(draftListResponse,2*1024*1024)"));
+  assert.ok(syncRoute.includes("readBoundedResponseBytes(upstream,1024*1024)"));
+  assert.ok(!listRoute.includes("await upstream.text()"));
+  assert.ok(!syncRoute.includes("await draftListResponse.text()"));
+  assert.ok(!syncRoute.includes("await upstream.text()"));
+});
