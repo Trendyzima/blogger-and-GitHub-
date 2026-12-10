@@ -21,7 +21,7 @@ Official references:
 2. The member opens the selected blog in Blogger and creates or edits a post.
 3. The member uses Blogger's own **Insert image** or **Insert video** editor controls to upload media from the device (or choose a YouTube video for the Blogger post).
 4. The member saves the Blogger post as a draft.
-5. Testagram calls Blogger API v3 `posts.list` for that connected blog with `status=DRAFT`, `view=AUTHOR`, `fetchBodies=false`, and a bounded page size. The endpoint returns draft IDs/titles and the opaque page token associated with each page; it does not retrieve all draft bodies.
+5. Testagram calls Blogger API v3 `posts.list` for that connected blog with `status=DRAFT`, `view=AUTHOR`, `fetchBodies=false`, `orderBy=UPDATED`, and a bounded page size. The endpoint returns draft IDs/titles and the opaque page token associated with each page; it does not retrieve all draft bodies.
 6. The member selects the exact draft to synchronize. Testagram revalidates that the selected post ID appears on the exact draft page returned by Blogger, then fetches only that selected post using the documented `posts.get` operation.
 7. Testagram extracts supported Blogger-hosted image URLs, direct video URLs and Blogger-native video-player embeds. It verifies the media reference and registers only successful references in D1.
 8. The composer refreshes the member's Blogger media library. The member selects imported public media and publishes a Testagram post containing the verified Blogger-hosted references. The post is created through Blogger's documented post API; the media binary is not retransmitted.
