@@ -230,11 +230,14 @@
     position:absolute;z-index:5;top:8px;right:10px;display:flex!important;width:auto;padding:0;
     border:0;background:transparent;box-shadow:none;
   }
-  .app-shell .video-feed-modebar > button:not(.video-sound-toggle) {display:none}
-  .app-shell .video-feed-modebar > .video-sound-toggle {
-    display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;
-    border:1px solid #ffffff55;border-radius:999px;background:#101827b8;color:#fff;backdrop-filter:blur(12px);
+  .app-shell .video-feed-modebar {left:10px;right:10px;justify-content:flex-start;gap:5px}
+  .app-shell .video-feed-modebar > button {
+    display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 10px;
+    border:1px solid #ffffff40;border-radius:999px;background:#101827a8;color:#fff;font-size:10px;
+    backdrop-filter:blur(12px);white-space:nowrap;
   }
+  .app-shell .video-feed-modebar > button.active {background:#ffffffed;color:#17213a;border-color:#ffffffed}
+  .app-shell .video-feed-modebar > .video-sound-toggle {margin-left:auto;min-width:40px;padding-inline:12px}
 }
 @media (min-width: 721px) {
   .app-shell .short-video-feed {height:min(78dvh,900px)!important;min-height:560px!important}
