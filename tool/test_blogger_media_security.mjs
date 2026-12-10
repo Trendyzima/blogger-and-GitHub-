@@ -106,7 +106,7 @@ test("automatic image MIME discovery verifies Blogger-hosted bytes before regist
   ), /content type/);
 });
 
-test("legacy plaintext upload is rejected until encrypted ciphertext publishing is integrated", () => {
+test("legacy plaintext upload stays disabled while Blogger-native public media import remains available", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
   const routeStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
@@ -120,7 +120,9 @@ test("legacy plaintext upload is rejected until encrypted ciphertext publishing 
   assert.ok(!legacyRoute.includes("createBloggerMultipartStream"));
   assert.ok(!composer.includes("xhr.send(item.file)"));
   assert.ok(!composer.includes("uploadLocalMediaToBlogger"));
-  assert.ok(composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
-  assert.ok(composer.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(composer.includes("Local preview only — not uploaded"));
+  assert.ok(composer.includes("Import media from Blogger"));
+  assert.ok(composer.includes("/api/media/draft-sync"));
+  assert.ok(!composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY"));
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
 });
