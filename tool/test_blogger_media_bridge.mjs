@@ -65,6 +65,9 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(ui.includes("/api/media/draft-sync"));
   assert.ok(ui.includes("Select this Blogger-hosted public image"));
   assert.ok(ui.includes("Select this Blogger-hosted public video"));
+  assert.ok(ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
+  assert.ok(!ui.includes("Upload videos directly from the Testagram composer"));
+  assert.ok(!ui.includes("Blogger stores the original binary"));
   assert.ok(ui.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(!ui.includes("xhr.send(item.file)"));
