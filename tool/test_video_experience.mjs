@@ -38,6 +38,8 @@ test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip 
   'muted={muted}',
   'onTimeUpdate=',
   'aria-label=\"Seek video\"',
+  'aria-label=\"Video volume\"',
+  'onToggleMute',
   'aria-label=\"Change playback speed\"',
   'aria-label=\"Toggle full screen\"',
   'requestPictureInPicture',
