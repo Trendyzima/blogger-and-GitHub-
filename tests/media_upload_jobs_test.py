@@ -45,6 +45,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
         indexes = {row[1] for row in fresh.execute("PRAGMA index_list(media_upload_jobs)")}
         self.assertIn("idx_media_upload_jobs_provider_marker", indexes)
+        self.assertIn("idx_media_upload_jobs_owner_fingerprint_active", indexes)
         fresh.close()
 
     def test_same_member_cannot_create_two_jobs_for_one_idempotency_key(self):
