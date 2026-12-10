@@ -273,4 +273,5 @@ test("prepared Blogger media automatically reconciles when the member returns fr
   assert.ok(ui.includes('window.addEventListener("focus",reconcile)'));
   assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
   assert.ok(ui.includes("Blogger media file(s) verified automatically"));
+  assert.ok(ui.includes("entry.blogId===draftBlogId"), "auto reconciliation must remain scoped to the selected Blogger blog");
 });
