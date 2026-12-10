@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const main=readFileSync("src/main.tsx","utf8");
 const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
+const blogger=readFileSync("src/blogger.ts","utf8");
 const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml","utf8");
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
 const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
@@ -18,7 +19,47 @@ test("vertical video feed has a real empty state and per-post snap cards",()=>{
 });
 
 test("autoplay is intersection-gated, pauses when hidden and avoids eager downloads",()=>{
- for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.45`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
+ for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
+});
+
+test("every inactive or off-screen native video is explicitly paused before autoplay state resets",()=>{
+ assert.ok(main.includes("if(!active){ref.current?.pause();setUserPaused(false);return}"));
+});
+
+test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip and retries when media becomes playable",()=>{
+ for(const token of [
+  'immersive src={p.video||""}',
+  'visible=entry.isIntersecting&&entry.intersectionRatio>=0.5',
+  'rootMargin:"700px 0px 700px 0px"',
+  'const activeObserver=hasObserver?new IntersectionObserver',
+  'const preloadObserver=hasObserver?new IntersectionObserver',
+  'threshold:[0,0.5,1]',
+  'autoPlay={active&&!userPaused}',
+  'playsInline',
+  'preload={active?"auto":near?"metadata":"none"}',
+  'onCanPlay=',
+  'el.play()',
+  'el.pause()',
+  'muted={muted}',
+  'onTimeUpdate=',
+  'aria-label=\"Seek video\"',
+  'aria-label=\"Video volume\"',
+  'onToggleMute',
+  'aria-label=\"Change playback speed\"',
+  'aria-label=\"Toggle full screen\"',
+  'requestPictureInPicture',
+  'el.load()',
+  'formatVideoTime',
+  'aria-keyshortcuts',
+  'prefers-reduced-motion: reduce',
+ ]) assert.ok(main.includes(token),token);
+});
+test("immersive Reels use custom tap-to-pause and resume controls instead of browser chrome",()=>{
+ assert.ok(main.includes('controls={!immersive}'));
+ assert.ok(main.includes('className={"autoplay-video-shell"+(immersive?" immersive-video-player":"")}'));
+ assert.ok(main.includes('setUserPaused(true);el.pause()'));
+ assert.ok(main.includes('aria-label="Resume video"'));
+ assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -35,6 +76,13 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
+test("video composer explains the supported Blogger-native publishing path without contradicting library attachment",()=>{
+ assert.ok(main.includes("Device videos are preview-only here."));
+ assert.ok(main.includes("synchronize the saved Blogger post"));
+ assert.ok(main.includes("select its verified Blogger-hosted video from your library"));
+ assert.ok(main.includes("It remains publicly served by Blogger"));
+ assert.ok(!main.includes("legacy Blogger media cannot be attached to new secure posts"));
+});
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
@@ -78,6 +126,33 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(mediaDocs.includes("repeat the read-only fetch and media checks later"));
 });
 
+
+test("mobile Reels uses the viewport instead of the discovery header's fixed-height card",()=>{
+ const polish=readFileSync("src/world-class-mosaic.css","utf8");
+ for(const token of [
+  ".app-shell .video-experience-shell",
+  "height:calc(100vh - 126px)!important;height:calc(100dvh - 126px)!important",
+  "min-height:0!important",
+  ".app-shell .video-feed-intro",
+  ".app-shell .video-feed-modebar {left:10px;right:10px;justify-content:flex-start;gap:5px}",
+  "object-fit:contain",
+  "scroll-snap-type:y mandatory",
+  "height:calc(100vh - 60px);height:calc(100dvh - 60px)",
+ ]) assert.ok(polish.includes(token),token);
+ assert.ok(polish.includes("display:inline-flex"),"mobile sound control must remain reachable");
+});
+
+test("home timeline video players preserve portrait and landscape source ratios without cover-cropping",()=>{
+ const polish=readFileSync("src/world-class-mosaic.css","utf8");
+ for(const token of [
+  ".app-shell .post-card .post-video > .autoplay-video-shell > video",
+  "height:auto",
+  "aspect-ratio:auto",
+  "object-fit:contain",
+  "max-height:min(68dvh,560px)",
+ ]) assert.ok(polish.includes(token),token);
+});
+
 test("watch history is searchable, sortable, replay-aware, exportable and individually removable",()=>{
  for(const token of ["videoHistoryQuery","videoHistorySort","Most replayed","Search video history","activeVideoHistory=videoHistoryAccount===(accountUser?.id||\"anonymous\")?videoHistory:[]","visibleVideoHistory","playCount:(previous?.playCount||0)+1","removeVideoHistoryItem","exportVideoHistory","testagram-video-history.json","Clear history","Remove \"+item.title+\" from history","Most recently watched","https?:\\/\\//i.test(x.url)"]) assert.ok(main.includes(token),token);
  for(const token of ["video-history-filters","video-history-remove","video-history-tools"]) assert.ok(css.includes(token),token);
@@ -94,4 +169,36 @@ test("creator profile and member profile pages share responsive identity, social
  assert.ok(members.includes('className="member-profile-page"'));
  const experience=readFileSync(new URL("../src/video-creator-experience.css",import.meta.url),"utf8");
  for(const token of [".profile-page{",".creator-featured-work",".creator-portfolio-gallery",".profile-owner-studio",".member-profile-page",".member-profile-tabs","@media(max-width:720px)"]) assert.ok(experience.includes(token),token);
+});
+
+test("caption creator accepts canonical BCP 47 tags and rejects malformed language subtags",()=>{
+ assert.ok(main.includes("function isValidCaptionLanguageTag(value:string)"));
+ assert.ok(main.includes("Intl.getCanonicalLocales(value)[0]||\"\""));
+ assert.ok(main.includes("!isValidCaptionLanguageTag(language)"));
+ assert.equal(Intl.getCanonicalLocales("zh-Hant").length,1);
+ assert.throws(()=>Intl.getCanonicalLocales("en--US"));
+});
+
+test("switching a reused video player resets caption selection and stale playback state",()=>{
+ assert.ok(main.includes("const captionSignature=captions.map(track=>["));
+ assert.ok(main.includes("setCaptionErrors([])"));
+ assert.ok(main.includes("setCaptionsEnabled(defaultIndex>=0)"));
+ assert.ok(main.includes("setSelectedCaption(Math.max(0,defaultIndex))"));
+ assert.ok(main.includes("setCurrentTime(0);setDuration(0);setPlaybackRate(1)"));
+});
+test("caption languages are deduplicated by canonical BCP 47 identity across UI, feed and Worker",()=>{
+ assert.ok(main.includes("function canonicalCaptionLanguageTag(value:string)"));
+ assert.ok(main.includes("seenLanguages.has(canonicalCaptionLanguageTag(language).toLowerCase())"));
+ assert.ok(blogger.includes("captionLanguages.has(canonicalCaptionLanguage(srclang))"));
+ const publishing=readFileSync("worker/publishing.ts","utf8");
+ assert.ok(publishing.includes("Intl.getCanonicalLocales(value)[0]?.toLowerCase()"));
+ assert.equal(Intl.getCanonicalLocales("iw")[0].toLowerCase(),Intl.getCanonicalLocales("he")[0].toLowerCase());
+});
+test("video captions are real WebVTT tracks parsed from Blogger markup and rendered with native TextTracks",()=>{
+ for(const token of ["export type VideoCaptionTrack","media.querySelectorAll(\"video track[src]\")","trackUrl.pathname.toLowerCase().endsWith(\".vtt\")","captionTracks:captionTracks.length?captionTracks:undefined"]) assert.ok(blogger.includes(token),token);
+ for(const token of ["captions.map((track,index)=><track","track.mode=near&&captionsEnabled&&index===selectedCaption?\"showing\":\"disabled\"",
+  "near&&captions.map((track,index)=><track","aria-label=\"Caption language\"",
+  "disabled={captionErrors.length===captions.length}","aria-label={captionsEnabled?\"Turn captions off\":\"Turn captions on\"}","tracks.push(","compose-caption-studio","WebVTT (.vtt)","draftVideoCaptions.length"]) assert.ok(main.includes(token),token);
+ assert.ok(css.includes(".reel-caption-controls"));
+ assert.ok(css.includes("video::cue"));
 });

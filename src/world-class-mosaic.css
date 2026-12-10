@@ -195,7 +195,7 @@
  .app-shell .market-price{font-size:14px}
  .app-shell .notification-discovery-tools{grid-template-columns:1fr}
  .app-shell .notification-discovery-tools>small{grid-column:1}
- .app-shell .short-video-feed{height:calc(100dvh - 136px);border-radius:14px}
+ .app-shell .short-video-feed{height:calc(100vh - 136px);height:calc(100dvh - 136px);border-radius:14px}
  .app-shell .federation-panel,.app-shell .monetization-page{padding:13px;border-radius:17px}
 }
 @media(max-width:390px){
@@ -203,4 +203,55 @@
  .app-shell .market-product-body{padding:8px}
  .app-shell .market-product-body>button{padding:9px 8px}
  .app-shell .mobile-nav button small{font-size:9px}
+}
+
+/* 2026-12-10: resolve competing video-feed sizing rules and preserve source framing. */
+@media (max-width: 720px) {
+  .app-shell .page-grid:has(.short-video-feed) {
+    display:block;width:100%;height:calc(100vh - 60px);height:calc(100dvh - 60px);min-height:0;margin:0;padding:0;overflow:hidden;
+  }
+  .app-shell .page-grid:has(.short-video-feed) > .main-feed {
+    width:100%;height:100%;min-width:0;max-width:none;margin:0;padding:0;overflow:hidden;
+  }
+  .app-shell .main-feed:has(.short-video-feed) > .posts-list {
+    display:block;width:100%;height:100%;min-height:0;margin:0;overflow:hidden;
+  }
+  .app-shell .video-experience-shell {
+    position:relative;display:block;width:100%;height:100%;min-height:0;margin:0;padding:0;overflow:hidden;
+  }
+  .app-shell .video-feed-intro,.app-shell .video-topic-rail {display:none!important}
+  .app-shell .short-video-feed {
+    display:block;width:100%;height:calc(100vh - 126px)!important;height:calc(100dvh - 126px)!important;min-height:0!important;max-height:none;
+    margin:0;border:0;border-radius:0;box-shadow:none;scroll-snap-type:y mandatory;scroll-padding:0;
+  }
+  .app-shell .short-video-card {width:100%;height:100%;min-height:100%;border-radius:0}
+  .app-shell .short-video-media video,.app-shell .short-video-media iframe {width:100%;height:100%;object-fit:cover}
+  .app-shell .video-feed-modebar {
+    position:absolute;z-index:5;top:8px;right:10px;display:flex!important;width:auto;padding:0;
+    border:0;background:transparent;box-shadow:none;
+  }
+  .app-shell .video-feed-modebar {left:10px;right:10px;justify-content:flex-start;gap:5px}
+  .app-shell .video-feed-modebar > button {
+    display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 10px;
+    border:1px solid #ffffff40;border-radius:999px;background:#101827a8;color:#fff;font-size:10px;
+    backdrop-filter:blur(12px);white-space:nowrap;
+  }
+  .app-shell .video-feed-modebar > button.active {background:#ffffffed;color:#17213a;border-color:#ffffffed}
+  .app-shell .video-feed-modebar > .video-sound-toggle {margin-left:auto;min-width:40px;padding-inline:12px}
+}
+@media (min-width: 721px) {
+  .app-shell .short-video-feed {height:min(78vh,900px)!important;height:min(78dvh,900px)!important;min-height:560px!important}
+}
+/* Feed cards respect each video's actual dimensions; portrait uploads are not cover-cropped. */
+.app-shell .post-card .post-video {width:100%;height:auto;max-height:none;overflow:hidden;background:#080d16}
+.app-shell .post-card .post-video > .autoplay-video-shell {
+  width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:auto;background:#080d16;
+}
+.app-shell .post-card .post-video > .autoplay-video-shell > video {
+  display:block;width:100%;height:auto;max-height:min(72dvh,680px);aspect-ratio:auto;
+  object-fit:contain;background:#080d16;
+}
+.app-shell .post-card .post-video > .autoplay-video-shell > .video-player-status {z-index:2}
+@media (max-width: 720px) {
+  .app-shell .post-card .post-video > .autoplay-video-shell > video {max-height:min(68dvh,560px)}
 }

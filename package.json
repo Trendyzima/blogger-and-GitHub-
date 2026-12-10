@@ -36,6 +36,7 @@
     "test:trending-discovery": "node tool/test_trending_discovery.mjs",
     "test:social-rich-text": "node --experimental-strip-types --test tool/test_social_rich_text.mjs",
     "test:video-creator-experience": "node --test tool/test_video_experience.mjs",
+    "test:publishing-safety": "node --experimental-strip-types tool/test_publishing_safety.mjs",
     "test:unified-search-routing": "node tool/test_unified_search_routing.mjs",
     "test:world-class-mosaic": "node tool/test-world-class-mosaic.mjs",
     "test:infinite-feed-ui": "node tool/test-infinite-feed-ui.mjs",
