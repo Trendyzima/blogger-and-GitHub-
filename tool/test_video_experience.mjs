@@ -21,6 +21,28 @@ test("autoplay is intersection-gated, pauses when hidden and avoids eager downlo
  for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.45`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
 });
 
+test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip and retries when media becomes playable",()=>{
+ for(const token of [
+  'immersive src={p.video||""}',
+  'visible=entry.isIntersecting&&entry.intersectionRatio>=0.5',
+  'rootMargin:"700px 0px 700px 0px"',
+  'autoPlay={active&&!userPaused}',
+  'preload={near?(immersive?"auto":"metadata"):"none"}',
+  'playsInline',
+  'onCanPlay=',
+  'el.play()',
+  'el.pause()',
+  'muted={muted}',
+ ]) assert.ok(main.includes(token),token);
+});
+test("immersive Reels use custom tap-to-pause and resume controls instead of browser chrome",()=>{
+ assert.ok(main.includes('controls={!immersive}'));
+ assert.ok(main.includes('className={"autoplay-video-shell"+(immersive?" immersive-video-player":"")}'));
+ assert.ok(main.includes('setUserPaused(true);el.pause()'));
+ assert.ok(main.includes('aria-label="Resume video"'));
+ assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
+});
+
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
  assert.ok(main.includes('setMounted(embedded&&visible&&pageVisible)'));
  assert.ok(main.includes('setActive(visible&&pageVisible)'));
