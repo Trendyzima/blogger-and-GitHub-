@@ -23,7 +23,9 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             "SELECT id FROM testagram_media_identities WHERE user_id='usr_media'"
         ).fetchone()[0]
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
-        self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        upload_columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
+        if "provider_marker" not in upload_columns:
+            self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
@@ -34,6 +36,16 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             "INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status) VALUES(?,?,?,?,?,?,?)",
             ("mup_" + key, "usr_media", self.media_identity, "1234567890123456789", key, "fingerprint", status),
         )
+
+    def test_fresh_schema_includes_upload_session_reconciliation_columns(self):
+        fresh = sqlite3.connect(":memory:")
+        fresh.execute("PRAGMA foreign_keys=ON")
+        fresh.executescript((ROOT / "worker" / "schema.sql").read_text(encoding="utf-8"))
+        columns = {row[1] for row in fresh.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
+        indexes = {row[1] for row in fresh.execute("PRAGMA index_list(media_upload_jobs)")}
+        self.assertIn("idx_media_upload_jobs_provider_marker", indexes)
+        fresh.close()
 
     def test_same_member_cannot_create_two_jobs_for_one_idempotency_key(self):
         self.insert_job()
