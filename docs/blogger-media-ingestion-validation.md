@@ -50,7 +50,7 @@ The Worker requires an authenticated Testagram session and an exact `connected_b
 - The probe requires a selected numeric Blogger draft post ID. It reads only that post and never creates, edits, publishes, or deletes content.
 - Image URLs must be HTTPS and use an allowed Blogger media host. The probe fetches a bounded byte range and checks MIME type and file signature.
 - Direct video URLs must be HTTPS Blogger media URLs, support byte-range responses, and have a MIME type and file signature consistent with supported video formats.
-- Blogger-native `www.blogger.com/video.g` player embeds are treated as embeds, not direct video files. The probe checks that the native player URL returns a Blogger HTML response; it does not claim to inspect or decrypt the video bytes behind that player.
+- Blogger-native `www.blogger.com/video.g` player embeds are treated as embeds, not direct video files. Draft synchronization requests the player URL without following redirects and requires an HTTP 200 HTML response from the same approved Blogger video-embed URL. The read-only probe applies the same host/path/token check. Neither check claims to inspect or decrypt the video bytes behind that player, or to prove playback/seek behavior.
 - Redirects outside the Blogger media host family, non-Blogger URLs, empty responses, invalid signatures, and unsupported MIME types fail verification.
 - Output redacts media URL query strings. Do not print OAuth access or refresh tokens in logs.
 - The probe does not perform visual nudity detection, age estimation, consent verification, copyright clearance, or legal/content-policy certification. Technical validity is not content approval.
