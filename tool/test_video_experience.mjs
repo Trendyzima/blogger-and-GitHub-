@@ -86,7 +86,7 @@ test("mobile Reels uses the viewport instead of the discovery header's fixed-hei
   "height:calc(100dvh - 126px)!important",
   "min-height:0!important",
   ".app-shell .video-feed-intro",
-  ".app-shell .video-feed-modebar > button:not(.video-sound-toggle)",
+  ".app-shell .video-feed-modebar {left:10px;right:10px;justify-content:flex-start;gap:5px}",
   "object-fit:contain",
   "scroll-snap-type:y mandatory",
   "height:calc(100dvh - 60px)",
