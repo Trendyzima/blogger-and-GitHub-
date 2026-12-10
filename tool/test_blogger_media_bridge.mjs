@@ -248,6 +248,10 @@ test("upload reconciliation verifies Blogger-transformed media rather than assum
   assert.ok(helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video","auto",null)'));
   assert.ok(helper.includes("storedBytes=verified?.bytes??null"));
   assert.ok(!helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes))'));
+  assert.ok(helper.includes("readBoundedResponseBytes(response,1024*1024)"), "provider response bodies must be bounded while streaming");
+  assert.ok(helper.includes("provider_blog_identity_mismatch"), "a matching media URL cannot verify against another Blogger blog");
+  assert.ok(helper.includes("provider_post_identity_mismatch"), "a fetched post must match the stored Blogger post ID");
+  assert.ok(helper.includes("!Array.isArray(post.labels)||!post.labels.includes(marker)"), "the exact Testagram marker must be present before a job can be verified");
   assert.ok(worker.includes('row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload"'));
 });
 
