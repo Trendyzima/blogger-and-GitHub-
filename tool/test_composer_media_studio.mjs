@@ -11,12 +11,14 @@ const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Ready to upload to Blogger"));
-  assert.ok(app.includes("uploadLocalMediaToBlogger"));
-  assert.ok(app.includes("API_BASE+\"/api/media/upload\""));
+  assert.ok(app.includes("Selected locally · encryption gate active"));
+  assert.ok(app.includes("Encrypted upload not yet available"));
+  assert.ok(app.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
+  assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(!app.includes("API_BASE+\"/api/media/upload\""));
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
-  assert.ok(worker.includes("uploadType"));
-  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
+  assert.ok(worker.includes("Plaintext media uploads are disabled"));
+  assert.ok(worker.includes("},410)"));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
@@ -31,7 +33,7 @@ test("media picker enforces explicit MIME types, count and byte limits", () => {
 
 test("composer switches media mode safely and does not send local-only files to Blogger", () => {
   assert.ok(app.includes("switchComposerType="));
-  assert.ok(app.includes("disabled={publishBusy||localMedia.length>0"));
+  assert.ok(app.includes("!!localMedia.length"));
   assert.ok(app.includes("const clearLocalMedia="));
   assert.ok(app.includes("idempotency-key"));
 });
@@ -104,6 +106,6 @@ test("X-inspired social presentation is applied without changing Testagram ident
 
 test("composer can publish photo-only and video-only posts after media verification", () => {
   assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
-  assert.ok(app.includes('draftSelectedImages.length||(draftType==="video"&&draftVideoUrl.trim())'));
+  assert.ok(app.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
   assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
 });
