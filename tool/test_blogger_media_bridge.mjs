@@ -260,3 +260,9 @@ test("draft synchronization reconciles upload sessions by post ID or lost-respon
   assert.ok(route.includes('asset?"verified":"unknown"'));
   assert.ok(route.includes('awaiting_blogger_editor_upload'));
 });
+
+test("public Blogger-hosted media is not incorrectly gated on unfinished E2EE", () => {
+  assert.ok(ui.includes("Verified public Blogger-hosted media can be attached to public Testagram posts."));
+  assert.ok(ui.includes("End-to-end encrypted media remains unavailable"));
+  assert.ok(!ui.includes("Media publishing remains gated until end-to-end encryption and feed decryption are integrated."));
+});
