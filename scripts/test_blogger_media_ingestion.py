@@ -217,7 +217,7 @@ def main() -> int:
     post = get_json(url, token)
     if str(post.get("id") or "") != post_id:
         raise RuntimeError("Blogger returned a different post ID than the explicitly selected draft")
-    returned_blog = str(post.get("blog", {}).get("id") or post.get("blogId") or blog_id)
+    returned_blog = str(post.get("blog", {}).get("id") or "")
     if returned_blog != blog_id:
         raise RuntimeError("Blogger returned a post belonging to a different blog")
     status = str(post.get("status") or "").upper()
