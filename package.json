@@ -40,7 +40,7 @@
     "test:world-class-mosaic": "node tool/test-world-class-mosaic.mjs",
     "test:infinite-feed-ui": "node tool/test-infinite-feed-ui.mjs",
     "test:federation-storage": "node tool/test-federation-storage-contract.mjs",
-    "test:blogger-media-security": "node --experimental-strip-types --test tool/test_blogger_media_security.mjs tool/test_blogger_media_streaming.mjs tool/test_media_fingerprint.mjs && python3 -m unittest tests.test_blogger_media_ingestion_probe tests.media_upload_jobs_test -v",
+    "test:blogger-media-security": "node --experimental-strip-types --test tool/test_blogger_media_security.mjs tool/test_blogger_media_streaming.mjs tool/test_media_fingerprint.mjs tool/test_media_encryption.mjs tool/test_media_key_envelope.mjs tool/test_media_device_registry.mjs && python3 -m unittest tests.test_blogger_media_ingestion_probe tests.media_upload_jobs_test tests.test_media_device_registry -v",
     "test:federation-media": "node --experimental-strip-types --test tool/test_federation_media.mjs",
     "test:blogger-media-bridge": "node --experimental-strip-types --test tool/test_blogger_media_bridge.mjs",
     "db:migrate-google-login-blogger-onboarding": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql",
@@ -55,9 +55,9 @@
     "@cloudflare/workers-types": "^5.20261203.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "rollup": "4.30.1",
+    "rollup": "^4.70.2",
     "typescript": "^5.7.3",
-    "vite": "6.0.7",
+    "vite": "^6.4.6",
     "wrangler": "^4.171.0"
   }
 }

@@ -106,34 +106,21 @@ test("automatic image MIME discovery verifies Blogger-hosted bytes before regist
   ), /content type/);
 });
 
-test("Testagram uploads selected binaries to Blogger and only registers verified media", () => {
+test("legacy plaintext upload is rejected until encrypted ciphertext publishing is integrated", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
-  assert.ok(worker.includes('if(p==="/api/media/upload"&&r.method==="POST"){'));
-  assert.ok(worker.includes("uploadType"));
-  assert.ok(worker.includes("Content-Transfer-Encoding: binary"));
-  assert.ok(worker.includes("isDraft"));
-  assert.ok(worker.includes("verifyBloggerMediaReference(rawUrl,kind,mime,null)"));
-  assert.ok(worker.includes('uploadStatus:"verified"'));
-  assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS media_upload_jobs") || worker.includes("media_upload_jobs"));
-  assert.ok(worker.includes('r.headers.get("idempotency-key")'));
+  const routeStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+  const routeEnd = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const legacyRoute = worker.slice(routeStart, routeEnd);
+  assert.ok(legacyRoute.includes("Plaintext media uploads are disabled"));
+  assert.ok(legacyRoute.includes("},410)"));
+  assert.ok(!legacyRoute.includes("uploadType"));
+  assert.ok(!legacyRoute.includes("Content-Transfer-Encoding: binary"));
+  assert.ok(!legacyRoute.includes("createBloggerMultipartStream"));
+  assert.ok(!composer.includes("xhr.send(item.file)"));
+  assert.ok(!composer.includes("uploadLocalMediaToBlogger"));
+  assert.ok(composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
+  assert.ok(composer.includes("Encrypted media publishing is not enabled yet"));
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
-  assert.ok(worker.includes("j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1"));
-  assert.ok(worker.includes("WHERE owner_id=? AND request_fingerprint=?"));
-  assert.ok(composer.includes("fingerprintSeed=[draftBlogId,kind,item.file.type.toLowerCase()"));
-  assert.ok(worker.includes("status='verified',media_asset_id=?"));
-  assert.ok(composer.includes('setRequestHeader("idempotency-key",uploadKey)'));
-  assert.ok(composer.includes("xhr.upload.onprogress"));
-  assert.ok(composer.includes("/api/media/upload-status?fingerprint="));
-  assert.ok(!composer.includes("Blogger’s native video editor"));
-  assert.ok(!composer.includes("Blogger-hosted video URL"));
-  assert.ok(worker.includes('fileSize>(kind==="image"?15:25)*1024*1024'));
-  assert.ok(worker.includes("createBloggerMultipartStream(head,peeked,tail,fileSize)"));
-  assert.ok(worker.includes("peekUploadBody(r.body,64)"));
-  assert.ok(composer.includes("xhr.send(item.file)"));
-  assert.ok(!composer.includes("xhr.send(form)"));
-  assert.ok(composer.includes("/api/media/upload"));
-  assert.ok(composer.includes('uploadStatus!=="verified"'));
-  assert.ok(composer.includes("uploadLocalMediaToBlogger"));
-  assert.ok(composer.includes(" to Blogger"));
 });
