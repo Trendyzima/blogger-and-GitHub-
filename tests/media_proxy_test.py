@@ -62,7 +62,7 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("Blogger is the media host for public media imported into Testagram", DOCS)
         self.assertIn("Cloudflare Worker", DOCS)
         self.assertIn("byte-range", DOCS)
-        self.assertIn("Cloudflare edge and Cache API storage are disabled", DOCS)
+        self.assertIn("disables Cloudflare edge/Cache API storage", DOCS)
         self.assertNotIn("playback redirects to Blogger", DOCS)
         self.assertNotIn("Video delivery redirects to the original Blogger URL", DOCS)
 
