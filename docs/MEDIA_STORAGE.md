@@ -1,6 +1,6 @@
 # Blogger media storage and publishing contract
 
-**Status:** Blogger-native public media import is implemented in PR #251; real authenticated Blogger acceptance is still required.  
+**Status:** Blogger-native public media import and idempotent upload-draft preparation are implemented; real authenticated Blogger acceptance is still required. Testagram does not transmit selected file bytes to Blogger API v3.  
 **Scope:** Public Testagram posts and media references. Private-message attachment encryption is a separate workstream.
 
 ## 1. Storage authority
@@ -19,17 +19,16 @@ Official references:
 ## 2. Supported upload workflow
 
 1. The member connects a Blogger blog through Testagram's Google authorization flow. The selected blog must be recorded in `connected_blogs` for that signed-in Testagram member.
-2. The member opens the selected blog in Blogger and creates or edits a post.
-3. The member uses Blogger's own **Insert image** or **Insert video** editor controls to upload media from the device (or choose a YouTube video for the Blogger post).
-4. The member saves the Blogger post as a draft or publishes it.
-5. Testagram calls Blogger API v3 `posts.list` for that connected blog with the exact Blogger API enums `status=draft` or `status=live`, `view=AUTHOR`, `fetchBodies=false`, `orderBy=updated`, and a bounded page size. The Testagram endpoint accepts lowercase `draft` or `live` values and normalizes them to Blogger’s documented lowercase API values before calling Google. The endpoint returns post IDs/titles and the opaque page token associated with each page; it does not retrieve all post bodies.
-6. The member selects the exact draft or published post to synchronize. Testagram revalidates that the selected post ID appears on the exact page and status returned by Blogger, then fetches only that selected post using the documented `posts.get` operation.
-7. Testagram extracts supported Blogger-hosted image URLs, direct video URLs and Blogger-native video-player embeds. It verifies each media reference and registers successful references in D1.
-8. Testagram records an idempotent relationship between the exact Blogger post and each verified media asset. Repeated sync refreshes the same relationship. A missing reference is marked removed only after all currently discovered media in that post passed verification; temporary failures or capped/truncated discovery never trigger removal. This changes only the relationship metadata for that one selected post; it never deletes the Blogger-hosted binary or the shared `media_assets` record.
-9. The composer refreshes the member's Blogger media library. The member selects imported public media and publishes a Testagram post containing the verified Blogger-hosted references. The post is created through Blogger's documented post API; the media binary is not retransmitted.
+2. The member selects an image or video in Testagram. The browser file picker creates a local preview only. **Prepare Blogger upload draft** sends bounded metadata (blog ID, filename, MIME type, byte count and an idempotency key) to Testagram; it does not send the file bytes.
+3. Testagram verifies ownership of the connected blog, reserves an owner-scoped upload job in D1, and creates a clearly labelled Blogger draft using the documented JSON `posts.insert` operation with `isDraft=true`. The unique marker and idempotency key allow recovery if the API response is lost. Reusing a key with different metadata is rejected.
+4. The member opens the connected blog in Blogger, finds the Testagram-labelled draft, uses Blogger's own **Insert image** or **Insert video** editor control to upload the actual file, and saves the draft. Blogger's editor is the only binary-ingestion surface in this workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or call an undocumented multipart upload method.
+5. When the member returns to Testagram, the browser checks the owner-scoped upload status. The Worker reconciles uncertain or stale draft creation by the stored post ID or unique marker. A job is not marked verified until the selected Blogger post contains a supported image/video reference that passes provider verification.
+6. Testagram calls Blogger API v3 `posts.list` for the connected blog with the documented lowercase status values `draft`, `live`, or `scheduled`, `view=AUTHOR`, `fetchBodies=false`, `orderBy=updated`, and a bounded page size. It returns post IDs/titles and the opaque page token associated with each page; it does not retrieve all post bodies.
+7. The member selects the exact draft, published post, or scheduled post to synchronize. Testagram revalidates that the selected post ID appears on the exact Blogger page and status returned by the provider, then fetches only that selected post using the documented `posts.get` operation.
+8. Testagram extracts supported Blogger-hosted image URLs, direct video URLs and Blogger-native video-player embeds. It verifies each media reference and registers successful references in D1. It records an idempotent relationship between the exact Blogger post and each verified media asset. A missing reference is marked removed only after all currently discovered media in that post passed verification; temporary failures, stale overlapping syncs or capped/truncated discovery never trigger removal.
+9. The composer refreshes the member's Blogger media library. The member selects imported public media and publishes a Testagram post containing the verified Blogger-hosted references. Blogger remains the binary host; Testagram stores metadata and references, not a second copy of the uploaded binary.
 
-The browser's local file picker in Testagram is **preview-only**. It does not upload the file. The composer explicitly directs the member to Blogger's editor. After the Blogger post is synchronized, the local preview must be removed before publishing.
-
+The upload-session job is a preparation and reconciliation record, not a binary-upload proxy. The legacy `POST /api/media/upload` route remains disabled (HTTP 410). The browser's local preview must not be treated as uploaded media or published as a verified asset.
 ## 3. Blogger media behavior and management
 
 - **Images:** Blogger says uploaded images may be compressed and optimized for web delivery; it does not currently offer storage of large images in original quality. Do not promise byte-for-byte original image retention. Image management is available through the [Blogger Media Manager](https://www.blogger.com/mediamanager). Google says new images served from `blogger.googleusercontent.com` have non-expiring URLs and are included in Takeout. This is an image-specific statement; do not infer the same durability guarantee for Blogger video URLs. Google also provides a dashboard for unsupported legacy image URLs that may need manual replacement in the Blogger editor.
@@ -40,6 +39,9 @@ The browser's local file picker in Testagram is **preview-only**. It does not up
 
 ## 4. Implemented Testagram routes
 
+- `POST /api/media/upload-session`: requires a signed-in member, an owned connected blog, supported image/video metadata and a per-file idempotency key. Creates a JSON-only Blogger draft and D1 reconciliation job; the request contains no file bytes.
+- `GET /api/media/upload-status?key=…`: owner-scoped status and recovery. Reconciles uncertain or stale draft creation by post ID or unique marker, and returns `verified` only after a Blogger-hosted image/video reference passes verification.
+- `POST /api/media/upload`: intentionally disabled (HTTP 410). It must not be treated as the native-editor upload-session route.
 - `GET /api/media/blogger-drafts?blogId=…&status=draft|live[&pageToken=…]`: requires a signed-in member and verifies the blog is connected to that member. Lists draft or published-post metadata only, with bounded page-token input. Drafts remain the default for existing clients.
 - `POST /api/media/draft-sync`: requires the signed-in member, connected blog and a post ID present in the exact Blogger post page for the requested `status` (`draft` or `live`). Fetches only the selected post, discovers media references, verifies supported media, registers successful image/video references, and upserts post-to-media relationships in `blogger_media_sources`. Response explicitly reports sync completeness, linked media count, removed source-link count, `binaryTransfer:"native-editor"` and `binaryCopied:false`.
 - `GET /api/media?blogId=…`: returns the signed-in member's registered media metadata for the selected blog.
