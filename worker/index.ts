@@ -2434,6 +2434,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   return json({revoked:Number(result.meta?.changes||0)===1,deviceId});
  }
   if(p==="/api/media/upload"&&r.method==="POST"){
+  // Fail closed: this legacy endpoint accepts plaintext request bodies. Keep it disabled until the encrypted-ciphertext upload path is integrated.
+  return json({error:"Plaintext media uploads are disabled. Encrypted media publishing is not available yet."},410);
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const idempotencyKey=r.headers.get("idempotency-key")||"";if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A stable upload idempotency key is required"},400);
   if(await rateLimited(r,e,"blogger:media-upload",12,60,me.id))return json({error:"Media upload is temporarily rate limited. Please wait a moment and retry."},429);
