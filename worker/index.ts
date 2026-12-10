@@ -282,12 +282,12 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(response.status===404)return {uploadStatus:"unknown",reason:"provider_draft_not_visible_yet"};
   if(!response.ok)throw Error("Blogger draft reconciliation returned HTTP "+response.status);
-  const raw=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(response,1024*1024));post=JSON.parse(raw);
+  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));post=JSON.parse(raw);
  }else{
   const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","draft");url.searchParams.set("labels",marker);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(!response.ok)throw Error("Blogger draft search returned HTTP "+response.status);
-  const raw=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(response,1024*1024));
+  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));
   const data=JSON.parse(raw) as {items?:any[]};
   const matches=(data.items||[]).filter((item:any)=>isUnpublishedBloggerDraft(item)&&Array.isArray(item.labels)&&item.labels.includes(marker));
   if(!matches.length)return {uploadStatus:"unknown",reason:"provider_draft_not_found_yet"};
