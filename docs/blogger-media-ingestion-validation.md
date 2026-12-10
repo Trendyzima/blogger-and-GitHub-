@@ -35,7 +35,7 @@ Open **Actions → Verify Blogger-native media draft (read-only)** and run it ma
 - `test_blog_id`: the dedicated non-production blog's numeric ID.
 - `test_post_id`: the saved draft's numeric post ID.
 
-The workflow uses the repository's existing Blogger OAuth secrets. It refuses the configured production blog ID, validates the numeric IDs and checks that the selected post is an unpublished draft. It performs only Blogger API reads and media URL retrievals. There is no cleanup option and no delete operation.
+The workflow uses the repository's existing Blogger OAuth secrets. It refuses the configured production blog ID, validates the numeric IDs, calls Blogger `posts.list` with the documented lowercase `status=draft` and `orderBy=updated` values, follows page tokens until the selected post is found, then reads that post and checks it is an unpublished draft. It performs only Blogger API reads and media URL retrievals. There is no cleanup option and no delete operation.
 
 ## Pass criteria
 
