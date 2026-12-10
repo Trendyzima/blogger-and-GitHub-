@@ -135,13 +135,13 @@ test("discovers only HTTPS Blogger-hosted image references from saved drafts", (
 });
 
 
-test("Blogger draft discovery is scoped to an owned blog and requests draft metadata only", () => {
+test("Blogger post discovery is scoped to an owned blog and requests metadata only", () => {
   const start=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
   const end=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"authorized Blogger draft discovery route must exist");
   const route=worker.slice(start,end);
   assert.match(route,/connected_blogs WHERE blog_id=\? AND user_id=\?/);
-  assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"/);
+  assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"/);
   assert.match(route,/maxResults","50"/);
   assert.match(route,/fetchBodies","false"/);
   assert.match(route,/orderBy","updated"/);
