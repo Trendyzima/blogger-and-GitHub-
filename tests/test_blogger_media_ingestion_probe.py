@@ -142,9 +142,9 @@ class BloggerMediaProbeSafetyTests(unittest.TestCase):
             "BLOGGER_CLIENT_SECRET": "client-secret",
             "BLOGGER_REFRESH_TOKEN": "refresh-token",
         }
-        with patch.dict("os.environ", env, clear=False), \\
-             patch.object(probe, "access_token", return_value="access-token"), \\
-             patch.object(probe, "get_json", return_value=post), \\
+        with patch.dict("os.environ", env, clear=False), \
+             patch.object(probe, "access_token", return_value="access-token"), \
+             patch.object(probe, "get_json", return_value=post), \
              patch("urllib.request.urlopen") as network:
             with self.assertRaisesRegex(RuntimeError, "different blog"):
                 probe.main()
