@@ -18,7 +18,7 @@ test("vertical video feed has a real empty state and per-post snap cards",()=>{
 });
 
 test("autoplay is intersection-gated, pauses when hidden and avoids eager downloads",()=>{
- for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={near?(immersive?\"auto\":\"metadata\"):\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
+ for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
 });
 
 test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip and retries when media becomes playable",()=>{
@@ -26,13 +26,25 @@ test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip 
   'immersive src={p.video||""}',
   'visible=entry.isIntersecting&&entry.intersectionRatio>=0.5',
   'rootMargin:"700px 0px 700px 0px"',
+  'const activeObserver=hasObserver?new IntersectionObserver',
+  'const preloadObserver=hasObserver?new IntersectionObserver',
+  'threshold:[0,0.5,1]',
   'autoPlay={active&&!userPaused}',
-  'preload={near?(immersive?"auto":"metadata"):"none"}',
   'playsInline',
+  'preload={active?"auto":near?"metadata":"none"}',
   'onCanPlay=',
   'el.play()',
   'el.pause()',
   'muted={muted}',
+  'onTimeUpdate=',
+  'aria-label=\"Seek video\"',
+  'aria-label=\"Change playback speed\"',
+  'aria-label=\"Toggle full screen\"',
+  'requestPictureInPicture',
+  'el.load()',
+  'formatVideoTime',
+  'aria-keyshortcuts',
+  'prefers-reduced-motion: reduce',
  ]) assert.ok(main.includes(token),token);
 });
 test("immersive Reels use custom tap-to-pause and resume controls instead of browser chrome",()=>{
