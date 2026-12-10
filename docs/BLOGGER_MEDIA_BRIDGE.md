@@ -35,6 +35,17 @@ Official policy references:
 - [Blogger Help: Add images and videos](https://support.google.com/blogger/answer/41641)
 - [Blogger API v3 Blogs resource](https://developers.google.com/blogger/docs/3.0/reference/blogs)
 
+### Blogger account ownership and moderation scope
+
+Testagram must not behave as a crawler or administrator for the Blogger platform. A member's OAuth connection authorizes only the Blogger operations granted by Google and the specific connected blog/post operations implemented by this integration; it does not grant authority over every Blogger account or every unrelated blog.
+
+- Never enumerate or scan every Blogger account for nudity.
+- Never bulk-delete Blogger media based on filename tags, HTML markers, URL patterns or classifier guesses.
+- Draft-sync processes only the specific saved post requested by an authenticated member for a blog whose ownership/access has been checked. It imports and validates references; it does not moderate the entire blog.
+- If a report concerns a Blogger-hosted original, direct the reporter to Blogger's official reporting channel. Google decides whether its policy was violated and what enforcement action applies.
+- Testagram may review reports and restrict content from Testagram surfaces within its own authority. That does not delete the Blogger-hosted original. Any action against Blogger storage must be performed by the blog owner through Blogger's supported controls or by Google under its policies.
+- The member-facing explanation is published at [Blogger Media & Content Policy](/blogger-media-policy/). Keep that page aligned with Google's live policy; do not represent it as Google's policy or legal advice.
+
 ### Important moderation boundary
 
 The current native-editor bridge does **not** perform visual sexual-content detection, age estimation, consent verification, or automated CSAM detection. Those are not safe to approximate with filename, MIME, HTML, keyword or simplistic image heuristics. Do not add a weak local classifier and describe it as enforcement. Blogger's own policy enforcement remains authoritative for uploads made in Blogger. Testagram can separately provide reporting, moderation and account-level safety controls, but those require their own reviewed implementation and must not be represented as a pre-upload Blogger gate.
