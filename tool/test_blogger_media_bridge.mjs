@@ -112,10 +112,10 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.ok(start>=0&&end>start,"authorized Blogger draft discovery route must exist");
   const route=worker.slice(start,end);
   assert.match(route,/connected_blogs WHERE blog_id=\? AND user_id=\?/);
-  assert.match(route,/status","DRAFT"/);
+  assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"/);
   assert.match(route,/maxResults","50"/);
   assert.match(route,/fetchBodies","false"/);
-  assert.match(route,/orderBy","UPDATED"/);
-  assert.match(route,/contentIncluded:false/);
+  assert.match(route,/orderBy","updated"/);
+  assert.match(route,/contentIncluded:false/);\n  assert.match(route,/status:requestedStatus/);
   assert.match(route,/pageToken/);
 });
