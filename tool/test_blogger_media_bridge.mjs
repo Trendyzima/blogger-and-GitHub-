@@ -132,7 +132,7 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.match(route,/maxResults","50"/);
   assert.match(route,/fetchBodies","false"/);
   assert.match(route,/orderBy","updated"/);
-  assert.match(route,/api.searchParams.set\("status",requestedStatus\)/);
+  assert.match(route,/api.searchParams.set\("status",requestedStatus.toLowerCase\(\)\)/);
   assert.match(route,/contentIncluded:false/);
   assert.match(route,/status:requestedStatus/);
   assert.match(route,/drafts:posts/);
