@@ -267,3 +267,10 @@ test("public Blogger-hosted media is not incorrectly gated on unfinished E2EE", 
   assert.ok(ui.includes("End-to-end encrypted media remains unavailable"));
   assert.ok(!ui.includes("Media publishing remains gated until end-to-end encryption and feed decryption are integrated."));
 });
+
+test("prepared Blogger media automatically reconciles when the member returns from Blogger", () => {
+  assert.ok(ui.includes("api/media/upload-status?key="));
+  assert.ok(ui.includes('window.addEventListener("focus",reconcile)'));
+  assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
+  assert.ok(ui.includes("Blogger media file(s) verified automatically"));
+});
