@@ -88,8 +88,9 @@ function safePostMarkup(content: string): boolean {
       }
       if (name === "kind" && (tag !== "track" || !["captions", "subtitles"].includes(value))) return false;
       if (name === "srclang") {
-        const language = value.toLowerCase();
-        if (tag !== "track" || !isCaptionLanguageTag(value) || captionLanguages.has(language)) return false;
+        let language = "";
+        try { language = Intl.getCanonicalLocales(value)[0]?.toLowerCase() || ""; } catch { return false; }
+        if (tag !== "track" || !language || captionLanguages.has(language)) return false;
         captionLanguages.add(language);
       }
       if (name === "label" && (tag !== "track" || !value.trim() || value.length > 48)) return false;
