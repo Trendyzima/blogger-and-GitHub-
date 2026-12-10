@@ -27,6 +27,30 @@ export function parseBloggerNativeVideoEmbedUrl(rawUrl:string):URL|null {
   } catch { return null; }
 }
 
+export async function verifyBloggerNativeVideoEmbed(
+  rawUrl:string,
+  fetcher:typeof fetch=fetch
+):Promise<{url:string;mimeType:string;bytes:null;rangeVerified:false}> {
+  const url=parseBloggerNativeVideoEmbedUrl(rawUrl);
+  if(!url)throw new TypeError("Media must use a valid HTTPS Blogger-native video player URL");
+  let response:Response;
+  try {
+    response=await fetcher(url.href,{method:"GET",headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(8000)} as RequestInit);
+  } catch { throw new Error("Blogger native video player could not be reached without redirects"); }
+  if(response.status!==200) { await response.body?.cancel(); throw new Error("Blogger native video player did not return HTTP 200"); }
+  const actualUrl=response.url?parseBloggerNativeVideoEmbedUrl(response.url):url;
+  if(!actualUrl) { await response.body?.cancel(); throw new Error("Blogger native video player redirected outside its approved URL"); }
+  const mime=(response.headers.get("content-type")||"").split(";",1)[0].trim().toLowerCase();
+  if(mime!=="text/html"&&mime!=="application/xhtml+xml") { await response.body?.cancel(); throw new TypeError("Blogger native video player did not return an HTML response"); }
+  const reader=response.body?.getReader();
+  if(!reader)throw new Error("Blogger native video player returned no readable body");
+  let sample=new Uint8Array();
+  try { const part=await reader.read();if(part.value)sample=part.value.slice(0,4096); }
+  finally { await reader.cancel().catch(()=>{}); }
+  if(!sample.length)throw new Error("Blogger native video player returned an empty response");
+  return {url:url.href,mimeType:BLOGGER_NATIVE_VIDEO_MIME,bytes:null,rangeVerified:false};
+}
+
 export function bloggerMediaSignatureMatches(mimeType:string,bytes:Uint8Array):boolean {
   const ascii=(start:number,end:number)=>String.fromCharCode(...bytes.slice(start,end));
   switch(mimeType.toLowerCase()) {
