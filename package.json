@@ -11,7 +11,7 @@
     "worker:dev": "wrangler dev",
     "worker:deploy": "wrangler deploy",
     "db:create": "wrangler d1 create flixnet-social",
-    "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql",
+    "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql && wrangler d1 execute flixnet-social --remote --command=\"CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL\" && wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql",
     "test:ui": "node tool/test-mobile-touch-ui.mjs",
     "test:feed-ui": "node tool/test-feed-navigation-ui.mjs",
     "test:pages-ui": "node tool/test-pages-experience.mjs",

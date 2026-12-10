@@ -35,6 +35,8 @@ class BloggerVideoProxyTests(unittest.TestCase):
         helper = WORKER[start:end]
         self.assertIn("if(range&&upstream.status!==206&&!(upstream.status===200&&ifRange))", helper)
         self.assertIn('contentRange.match(/^bytes ', helper)
+        self.assertIn(r"^bytes \*\/\d+$", helper)
+        self.assertIn('"accept-ranges":"bytes"', helper)
         self.assertIn('Number(match[2])<Number(match[1])', helper)
         self.assertIn('Number(match[1])!==Number(requestedStart[1])', helper)
         self.assertIn('responseHeaders.set("accept-ranges","bytes")', helper)

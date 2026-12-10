@@ -23,7 +23,10 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             "SELECT id FROM testagram_media_identities WHERE user_id='usr_media'"
         ).fetchone()[0]
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
-        self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        upload_columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
+        if "provider_marker" not in upload_columns:
+            self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL")
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
@@ -34,6 +37,22 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             "INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status) VALUES(?,?,?,?,?,?,?)",
             ("mup_" + key, "usr_media", self.media_identity, "1234567890123456789", key, "fingerprint", status),
         )
+
+    def test_fresh_schema_includes_upload_session_reconciliation_columns(self):
+        fresh = sqlite3.connect(":memory:")
+        fresh.execute("PRAGMA foreign_keys=ON")
+        fresh.executescript((ROOT / "worker" / "schema.sql").read_text(encoding="utf-8"))
+        columns = {row[1] for row in fresh.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
+        fresh.close()
+
+    def test_db_init_and_deploy_apply_upload_unique_guards_after_schema(self):
+        package = (ROOT / "package.json").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", package)
+        self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", package)
+        self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", workflow)
+        self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
 
     def test_same_member_cannot_create_two_jobs_for_one_idempotency_key(self):
         self.insert_job()
@@ -114,7 +133,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("async function reconcileMediaUploadJob", worker)
         self.assertIn('url.searchParams.set("labels",marker)', worker)
         self.assertIn('url.searchParams.set("status","draft")', worker)
-        self.assertIn('if(row.status==="unknown"||row.status==="verifying")', worker)
+        self.assertIn('if(row.status==="unknown"||row.status==="verifying"||', worker)
         upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
         self.assertIn("Plaintext media uploads are disabled", upload_route)
         self.assertIn("},410);", upload_route)
@@ -127,7 +146,9 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertNotIn("/api/media/upload-status?fingerprint=", ui)
         self.assertNotIn("uploadLocalMediaToBlogger", ui)
         self.assertIn("Local preview only — not uploaded", ui)
-        self.assertIn("Blogger’s documented upload flow runs in Blogger’s editor", ui)
+        self.assertIn("Blogger’s editor performs the actual file upload.", ui)
+        self.assertIn("Prepare Blogger upload draft", ui)
+        self.assertIn("/api/media/upload-session", ui)
         self.assertIn("Import media from Blogger", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
         self.assertIn("/api/media/draft-sync", ui)
@@ -171,6 +192,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("media_upload_jobs", workflow)
         self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", workflow)
+        self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
         schema_step = workflow.index("--file=worker/schema.sql")
         guard_step = workflow.index("--file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql")
         deploy_step = workflow.index("npx wrangler deploy --var")

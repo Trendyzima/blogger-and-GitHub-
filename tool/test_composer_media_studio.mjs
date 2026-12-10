@@ -12,7 +12,9 @@ test("composer supports device picker and drag/drop without pretending files wer
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
   assert.ok(app.includes("Local preview only — not uploaded"));
-  assert.ok(app.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
+  assert.ok(app.includes("Blogger’s editor performs the actual file upload."));
+  assert.ok(app.includes("Prepare Blogger upload draft"));
+  assert.ok(app.includes("/api/media/upload-session"));
   assert.ok(app.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!app.includes("API_BASE+\"/api/media/upload\""));
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
@@ -113,7 +115,8 @@ test("composer can publish photo-only and video-only posts after media verificat
   assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
   assert.ok(app.includes("draftSelectedImages.length"));
   assert.ok(app.includes("Import media from Blogger"));
-  assert.ok(app.includes("Synchronize selected post"));
+  assert.ok(app.includes("Synchronize selected draft"));
+  assert.ok(app.includes("Synchronize selected scheduled post"));
   assert.ok(app.includes("Select this Blogger-hosted public image"));
   assert.ok(app.includes("Select this Blogger-hosted public video"));
   assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
