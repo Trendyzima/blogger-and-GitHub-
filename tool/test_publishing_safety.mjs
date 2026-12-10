@@ -17,6 +17,28 @@ test("accepts Blogger-hosted image and video markup", () => {
   assert.equal(result.ok, true);
 });
 
+test("accepts real HTTPS WebVTT caption tracks nested inside Blogger-hosted videos", () => {
+  const captions = "https://captions.example.org/reels/clip-en.vtt?version=2";
+  const content = `<video controls playsinline src="${image}"><track kind="captions" src="${captions}" srclang="en" label="English" default></video>`;
+  assert.equal(validateBloggerPostInput({ blogId, title: "Accessible Reel", content }).ok, true);
+});
+
+test("rejects unsafe, malformed, detached or ambiguous WebVTT tracks", () => {
+  const unsafe = [
+    `<video controls playsinline src="${image}"><track kind="captions" src="http://captions.example.org/en.vtt" srclang="en" label="English"></video>`,
+    `<video controls playsinline src="${image}"><track kind="captions" src="https://captions.example.org/en.srt" srclang="en" label="English"></video>`,
+    `<video controls playsinline src="${image}"><track kind="metadata" src="https://captions.example.org/en.vtt" srclang="en" label="English"></video>`,
+    `<video controls playsinline src="${image}"><track kind="captions" src="https://captions.example.org/en.vtt" srclang="bad language" label="English"></video>`,
+    `<track kind="captions" src="https://captions.example.org/en.vtt" srclang="en" label="English">`,
+    `<video controls playsinline src="${image}"><track kind="captions" src="https://captions.example.org/en.vtt" srclang="en" label="English" default><track kind="captions" src="https://captions.example.org/sw.vtt" srclang="sw" label="Kiswahili" default></video>`,
+    `<video controls playsinline src="${image}"><track kind="captions" src="https://captions.example.org/en-1.vtt" srclang="en" label="English"><track kind="captions" src="https://captions.example.org/en-2.vtt" srclang="en" label="English alternate"></video>`,
+    `<video controls playsinline src="${image}">${Array.from({length:9},(_,i)=>`<track kind="captions" src="https://captions.example.org/${i}.vtt" srclang="x-${i}" label="Language ${i}">`).join("")}</video>`,
+    `<video controls playsinline src="${image}"><track kind="captions" src="https://captions.example.org/en.vtt" src="https://captions.example.org/other.vtt" srclang="en" label="English"></video>`,
+    `<video controls playsinline src="${image}"><track kind="captions" src="https://captions.example.org/en.vtt" srclang="en" label="English" onload="alert(1)"></video>`
+  ];
+  for (const content of unsafe) assert.equal(validateBloggerPostInput({ blogId, title: "Unsafe captions", content }).ok, false, content);
+});
+
 test("accepts only Blogger-native video iframe embeds", () => {
   const nativeVideo = "https://www.blogger.com/video.g?token=abcdef1234567890";
   const allowed = validateBloggerPostInput({
