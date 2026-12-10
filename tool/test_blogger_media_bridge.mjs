@@ -45,6 +45,10 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("binaryCopied:false"));
   assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"image","auto",null)'));
   assert.ok(worker.includes("registeredImages"));
+  assert.ok(worker.includes("registeredVideos"));
+  assert.ok(worker.includes("verifiedDirectVideos"));
+  assert.ok(worker.includes('verifyBloggerMediaReference(mediaUrl,"video","auto",null)'));
+  assert.ok(worker.includes("failedVideoCount"));
   assert.ok(worker.includes("nativeVideoEmbedUrls"));
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
