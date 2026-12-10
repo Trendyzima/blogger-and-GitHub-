@@ -2581,11 +2581,20 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const registeredVideos=verifiedVideoUrls.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedVideoUrls.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedVideoUrls).all()).results||[]):[];
   const failedImageCount=media.imageUrls.length-verifiedImages.length;
   const failedVideoCount=media.directVideoUrls.length+media.nativeVideoEmbedUrls.length-verifiedDirectVideos.length-verifiedNativeVideos.length;
-  const sourceAssets=[...registeredImages,...registeredVideos] as Array<{id:string;media_url:string}>;
+  const sourceAssets=[...registeredImages,...registeredVideos] as Array<{id:string;media_url:string;mime_type:string}>;
   const parsedSourceUpdatedAt=typeof post.updated==="string"?Date.parse(post.updated):NaN;
   const sourceUpdatedAt=Number.isFinite(parsedSourceUpdatedAt)?new Date(parsedSourceUpdatedAt).toISOString():null;
   const sourceStatements:D1PreparedStatement[]=sourceAssets.map(asset=>e.DB.prepare("INSERT INTO blogger_media_sources(id,owner_id,blog_id,blogger_post_id,media_asset_id,source_updated_at,source_status) VALUES(?,?,?,?,?,?,'active') ON CONFLICT(owner_id,blog_id,blogger_post_id,media_asset_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,source_status='active',last_seen_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE excluded.source_updated_at IS NOT NULL AND (blogger_media_sources.source_updated_at IS NULL OR excluded.source_updated_at>=blogger_media_sources.source_updated_at)").bind("bms_"+rnd(16),me.id,blogId,postId,asset.id,sourceUpdatedAt));
   if(sourceStatements.length)await e.DB.batch(sourceStatements);
+  // Complete a guided upload session only after this exact Blogger post yields
+  // a verified asset of the requested media kind.
+  const pendingUploadJobs=await e.DB.prepare("SELECT id,media_kind FROM media_upload_jobs WHERE owner_id=? AND blog_id=? AND provider_post_id=? AND status IN ('unknown','uploading','verifying')").bind(me.id,blogId,postId).all<{id:string;media_kind:string}>();
+  const uploadJobStatements:D1PreparedStatement[]=[];
+  for(const job of pendingUploadJobs.results||[]){
+   const asset=sourceAssets.find(item=>job.media_kind==="image"?item.mime_type.startsWith("image/"):item.mime_type.startsWith("video/"));
+   if(asset)uploadJobStatements.push(e.DB.prepare("UPDATE media_upload_jobs SET status='verified',media_asset_id=?,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','uploading','verifying')").bind(asset.id,job.id,me.id));
+  }
+  if(uploadJobStatements.length)await e.DB.batch(uploadJobStatements);
   // Only reconcile removals after every reference in this source post was verified.
   // A transient Blogger/network verification failure must never mark media as removed.
   const sourceSyncComplete=failedImageCount===0&&failedVideoCount===0&&!media.truncated&&sourceUpdatedAt!==null;
