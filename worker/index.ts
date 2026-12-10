@@ -3,7 +3,7 @@ import { validateBloggerPostInput } from "./publishing";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
-import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, bloggerMediaSignatureMatches } from "./blogger-media";
+import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia } from "./blogger-media-bridge";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -2511,10 +2511,10 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"video","auto",null)}}
    catch(error){console.warn("Blogger draft video verification failed",error instanceof Error?error.name:"unknown");return null}
   }))).filter((item):item is NonNullable<typeof item>=>item!==null);
-  const verifiedNativeVideos=media.nativeVideoEmbedUrls.map(mediaUrl=>{
-   const parsed=parseBloggerNativeVideoEmbedUrl(mediaUrl);
-   return parsed?{url:parsed.href,mimeType:BLOGGER_NATIVE_VIDEO_MIME,bytes:null}:null;
-  }).filter((item):item is NonNullable<typeof item>=>item!==null);
+  const verifiedNativeVideos=(await Promise.all(media.nativeVideoEmbedUrls.map(async mediaUrl=>{
+   try{return await verifyBloggerNativeVideoEmbed(mediaUrl)}
+   catch(error){console.warn("Blogger native video player verification failed",error instanceof Error?error.name:"unknown");return null}
+  }))).filter((item):item is NonNullable<typeof item>=>item!==null);
   const imageStatements:D1PreparedStatement[]=verifiedImages.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger image",verified.mimeType,verified.bytes,""));
   const videoStatements:D1PreparedStatement[]=[
    ...verifiedDirectVideos.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger video",verified.mimeType,verified.bytes,"")),
@@ -2557,7 +2557,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const mime=String(item.mimeType||(mediaType==="video"?"video/mp4":"image/jpeg")).toLowerCase().slice(0,100);
    const nativeVideo=mediaType==="video"&&mime===BLOGGER_NATIVE_VIDEO_MIME?parseBloggerNativeVideoEmbedUrl(mediaUrl.href):null;
    if(!parseBloggerMediaUrl(mediaUrl.href)&&!nativeVideo)return json({error:"Media must be a verified Blogger media URL or a Blogger-native video embed"},400);
-   let verified:any=null;if(nativeVideo)verified={url:nativeVideo.href,mimeType:BLOGGER_NATIVE_VIDEO_MIME,bytes:Number.isFinite(item.bytes)?Number(item.bytes):null,rangeVerified:false};else{try{verified=await verifyBloggerMediaReference(mediaUrl.href,mediaType,mime,item.bytes===undefined||item.bytes===null?null:Number(item.bytes))}catch(error){return json({error:error instanceof Error?error.message:"Blogger media could not be verified"},422)}}
+   let verified:any=null;if(nativeVideo){try{verified=await verifyBloggerNativeVideoEmbed(nativeVideo.href)}catch(error){return json({error:error instanceof Error?error.message:"Blogger native video player could not be verified"},422)}}else{try{verified=await verifyBloggerMediaReference(mediaUrl.href,mediaType,mime,item.bytes===undefined||item.bytes===null?null:Number(item.bytes))}catch(error){return json({error:error instanceof Error?error.message:"Blogger media could not be verified"},422)}}
    const bytes=verified.bytes;
    const dimension=(value:unknown)=>Number.isFinite(value)&&Number(value)>0&&Number(value)<=50000?Math.floor(Number(value)):null;
    const duration=Number.isFinite(item.durationSeconds)?Math.max(0,Math.min(86400,Number(item.durationSeconds))):null;
