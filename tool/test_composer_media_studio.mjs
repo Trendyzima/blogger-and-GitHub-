@@ -35,7 +35,8 @@ test("composer switches media mode safely and does not send local-only files to 
   assert.ok(app.includes("switchComposerType="));
   assert.ok(app.includes("!!localMedia.length"));
   assert.ok(app.includes("const clearLocalMedia="));
-  assert.ok(app.includes("idempotency-key"));
+  assert.ok(!app.includes("idempotency-key"));
+  assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
 });
 
 test("registered Blogger media is loaded when the composer opens and delivered through Testagram", () => {
@@ -106,6 +107,7 @@ test("X-inspired social presentation is applied without changing Testagram ident
 
 test("composer can publish photo-only and video-only posts after media verification", () => {
   assert.ok(app.includes('Write something or attach verified Blogger media before publishing.'));
-  assert.ok(app.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
+  assert.ok(app.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
+  assert.ok(app.includes("Encrypted media publishing is not enabled yet"));
   assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
 });
