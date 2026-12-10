@@ -2474,7 +2474,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!upstream.ok)return json({error:"Blogger could not list drafts for the connected blog",upstreamStatus:upstream.status},502);
   let payload:any;try{const raw=await upstream.text();if(raw.length>2*1024*1024)return json({error:"Blogger draft list response is too large"},502);payload=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid draft list"},502)}
   const items=Array.isArray(payload?.items)?payload.items:[];
-  const drafts=items.filter((post:any)=>post&&/^\d{5,30}$/.test(String(post.id||""))).map((post:any)=>({id:String(post.id),title:String(post.title||"Untitled Blogger draft").slice(0,300),updated:typeof post.updated==="string"?post.updated:null,url:typeof post.url==="string"?post.url:null}));
+  const drafts=items.filter((post:any)=>post&&/^\d{5,30}$/.test(String(post.id||""))).map((post:any)=>({id:String(post.id),title:String(post.title||"Untitled Blogger draft").slice(0,300),updated:typeof post.updated==="string"?post.updated:null,url:typeof post.url==="string"?post.url:null,pageToken}));
   return json({blogId,drafts,nextPageToken:typeof payload.nextPageToken==="string"?payload.nextPageToken:null,source:"blogger-api-v3",contentIncluded:false});
  }
   if(p==="/api/media/draft-sync"&&r.method==="POST"){
@@ -2482,11 +2482,13 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(await rateLimited(r,e,"blogger:media-draft-sync",12,60,me.id))return json({error:"Blogger draft synchronization is temporarily rate limited"},429);
   let body:any;try{const bytes=await readBoundedRequestBody(r,16*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Blogger draft synchronization request"},400)}
   const blogId=typeof body?.blogId==="string"?body.blogId.trim():"",postId=typeof body?.postId==="string"?body.postId.trim():"";
+  const draftPageToken=typeof body?.pageToken==="string"?body.pageToken:"";if(draftPageToken.length>2048)return json({error:"Invalid Blogger draft page token"},400);
   if(!/^\d{5,30}$/.test(blogId)||!/^\d{5,30}$/.test(postId))return json({error:"A valid connected Blogger blog and draft ID are required"},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const draftListUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
   draftListUrl.searchParams.set("status","DRAFT");draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");
+  if(draftPageToken)draftListUrl.searchParams.set("pageToken",draftPageToken);
   let draftListResponse:Response;try{draftListResponse=await fetch(draftListUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger draft status could not be verified. Retry synchronization."},502)}
   if(!draftListResponse.ok)return json({error:"Blogger could not verify the selected draft",upstreamStatus:draftListResponse.status},502);
   let draftList:any;try{const raw=await draftListResponse.text();if(raw.length>2*1024*1024)return json({error:"Blogger draft list response is too large"},502);draftList=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid draft list"},502)}
