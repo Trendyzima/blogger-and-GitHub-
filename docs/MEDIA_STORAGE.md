@@ -40,7 +40,7 @@ The browser's local file picker in Testagram is **preview-only**. It does not up
 
 ## 4. Implemented Testagram routes
 
-- `GET /api/media/blogger-drafts?blogId=…&status=draft|live[&pageToken=…]`: requires a signed-in member and verifies the blog is connected to that member. Lists draft or published-post metadata only, with bounded page-token input. Drafts remain the default for existing clients.
+- `GET /api/media/blogger-drafts?blogId=…&status=draft|live[&pageToken=…]`: requires a signed-in member and verifies the blog is connected to that member. Lists draft or published-post metadata only, with bounded page-token input. It sends Blogger's documented lowercase `draft`/`live` status and `updated` order values, requests image metadata with `fetchImages=true`, and omits post bodies for the listing. Drafts remain the default for existing clients.
 - `POST /api/media/draft-sync`: requires the signed-in member, connected blog and a post ID present in the exact Blogger post page for the requested `status` (`draft` or `live`). Fetches only the selected post, discovers media references, verifies supported media, registers successful image/video references, and upserts post-to-media relationships in `blogger_media_sources`. Response explicitly reports sync completeness, linked media count, removed source-link count, `binaryTransfer:"native-editor"` and `binaryCopied:false`.
 - `GET /api/media?blogId=…`: returns the signed-in member's registered media metadata for the selected blog.
 - `POST /api/media/batch`: revalidates supported Blogger-hosted media references before associating them with a public Testagram post.
@@ -52,7 +52,7 @@ The browser's local file picker in Testagram is **preview-only**. It does not up
 A successful draft synchronization proves only that:
 - the member is authenticated;
 - the selected blog is connected to that member;
-- the selected post is listed as a draft on the verified page;
+- the selected post is listed on the exact status-filtered Blogger page that was verified;
 - the discovered media references passed the implemented technical checks; and
 - the references were registered in D1.
 
