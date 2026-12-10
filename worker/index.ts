@@ -2465,7 +2465,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const requestedStatus=(u.searchParams.get("status")||"DRAFT").toUpperCase();
-  if(requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE")return json({error:"Blogger media sync supports draft or published posts"},400);
+  if(requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED")return json({error:"Blogger media sync supports draft, published, or scheduled posts"},400);
   const pageToken=u.searchParams.get("pageToken")||"";
   if(pageToken.length>2048)return json({error:"Invalid Blogger post page token"},400);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
@@ -2485,7 +2485,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let body:any;try{const bytes=await readBoundedRequestBody(r,16*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Blogger draft synchronization request"},400)}
   const blogId=typeof body?.blogId==="string"?body.blogId.trim():"",postId=typeof body?.postId==="string"?body.postId.trim():"";
   const requestedStatus=(body?.status===undefined?"DRAFT":String(body.status).toUpperCase());
-  if(requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE")return json({error:"Blogger media sync supports draft or published posts"},400);
+  if(requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED")return json({error:"Blogger media sync supports draft, published, or scheduled posts"},400);
   const draftPageToken=typeof body?.pageToken==="string"?body.pageToken:"";if(draftPageToken.length>2048)return json({error:"Invalid Blogger post page token"},400);
   if(!/^\d{5,30}$/.test(blogId)||!/^\d{5,30}$/.test(postId))return json({error:"A valid connected Blogger blog and post ID are required"},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
@@ -2507,7 +2507,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const returnedDraft=isUnpublishedBloggerDraft(post);
    const publishedAt=typeof post.published==="string"?Date.parse(post.published):NaN;
    const returnedLive=(returnedStatus==="LIVE"||!returnedStatus)&&Number.isFinite(publishedAt)&&publishedAt<=Date.now();
-   if((requestedStatus==="DRAFT"&&!returnedDraft)||(requestedStatus==="LIVE"&&!returnedLive))return json({error:"The Blogger post status changed or does not match the selected Draft/Published view. Reload the Blogger post list and try again."},409);
+   const returnedScheduled=returnedStatus==="SCHEDULED"||(!returnedStatus&&Number.isFinite(publishedAt)&&publishedAt>Date.now());
+   if((requestedStatus==="DRAFT"&&!returnedDraft)||(requestedStatus==="LIVE"&&!returnedLive)||(requestedStatus==="SCHEDULED"&&!returnedScheduled))return json({error:"The Blogger post status changed or does not match the selected Draft/Published view. Reload the Blogger post list and try again."},409);
    const media=discoverBloggerDraftMedia(post.content,post.images);
   const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
