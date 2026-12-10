@@ -278,13 +278,13 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
  const blogId=String(job.blog_id),kind=String(job.media_kind),marker=String(job.provider_marker);
  let post:any=null;
  if(job.provider_post_id){
-  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(job.provider_post_id)),userId);url.searchParams.set("fetchBody","true");url.searchParams.set("fetchImages","true");
+  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(job.provider_post_id)),userId);url.searchParams.set("view","ADMIN");url.searchParams.set("fetchBody","true");url.searchParams.set("fetchImages","true");
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(response.status===404)return {uploadStatus:"unknown",reason:"provider_draft_not_visible_yet"};
   if(!response.ok)throw Error("Blogger draft reconciliation returned HTTP "+response.status);
   const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft reconciliation response exceeded its size limit");post=JSON.parse(raw);
  }else{
-  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","draft");url.searchParams.set("labels",marker);url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
+  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","draft");url.searchParams.set("labels",marker);url.searchParams.set("view","ADMIN");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(!response.ok)throw Error("Blogger draft search returned HTTP "+response.status);
   const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft search response exceeded its size limit");
