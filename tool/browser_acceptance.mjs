@@ -31,6 +31,7 @@ async function installFixtures(page) {
       "2026-12-06T11:" + String(59 - index).padStart(2, "0") + ":00.000Z",
     )),
     fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", "2026-12-06T11:50:00.000Z"),
+    fixtureEntry("video-scroll-second", "Second video scroll fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", "2026-12-06T11:49:00.000Z"),
   ];
   await page.route(url => url.hostname === "hotladiesprettynyash.blogspot.com" && url.pathname.includes("/feeds/posts/default"), async route => {
     const requestUrl = new URL(route.request().url());
@@ -230,6 +231,30 @@ try {
   const mobileVideoAfter = await mobileVideo.locator("iframe").count();
   assert.equal(mobileVideoBefore, 0, "Mobile off-screen video should wait for visibility");
   assert.equal(mobileVideoAfter, 0, "Mobile video player should stop when scrolled away");
+
+  // Reels acceptance: viewport sizing, full-height snap cards and one visible provider player at a time.
+  await mobile.evaluate(() => { location.hash = "#/videos"; window.scrollTo(0, 0); });
+  const reelFeed = mobile.locator(".short-video-feed");
+  await reelFeed.waitFor({ timeout: 10000 });
+  const reelCards = reelFeed.locator(".short-video-card");
+  await reelCards.nth(1).waitFor({ timeout: 10000 });
+  const reelMetrics = await mobile.evaluate(() => {
+    const feed=document.querySelector(".short-video-feed"),card=feed?.querySelector(".short-video-card");
+    if(!feed||!card)return null;
+    const feedRect=feed.getBoundingClientRect(),cardRect=card.getBoundingClientRect();
+    return {viewportHeight:window.innerHeight,documentWidth:document.documentElement.scrollWidth,feedHeight:feedRect.height,feedTop:feedRect.top,feedBottom:feedRect.bottom,cardHeight:cardRect.height,snap:getComputedStyle(feed).scrollSnapType};
+  });
+  assert.ok(reelMetrics, "Mobile Reels feed should render");
+  assert.ok(reelMetrics.documentWidth<=391, "Mobile Reels must not overflow horizontally");
+  assert.ok(reelMetrics.feedHeight>=reelMetrics.viewportHeight*.65, "Reels should occupy most of the mobile viewport");
+  assert.ok(Math.abs(reelMetrics.cardHeight-reelMetrics.feedHeight)<=2, "Each Reel card should fill exactly one feed viewport");
+  assert.match(reelMetrics.snap,/y\s+mandatory/, "Reels should enforce vertical snap scrolling");
+  await reelCards.nth(1).scrollIntoViewIfNeeded();
+  await reelCards.nth(1).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
+  await reelCards.nth(0).locator(".embedded-video .video-waiting").waitFor({ timeout: 5000 });
+  assert.equal(await reelCards.nth(0).locator(".embedded-video iframe").count(),0,"Previous provider player should unmount when the next Reel becomes active");
+  assert.equal(await reelCards.nth(1).locator(".embedded-video iframe").count(),1,"Only the active Reel provider player should remain mounted");
+  await mobile.screenshot({ path: path.join(out, "mobile-reels.png"), fullPage: true });
 
   const mobilePostKey = await mobile.locator("article.post-card[data-testagram-post]").first().getAttribute("data-testagram-post");
   await mobile.evaluate(key => { location.hash = "#/post?key=" + encodeURIComponent(key); }, mobilePostKey);
