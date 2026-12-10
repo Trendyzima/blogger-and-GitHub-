@@ -65,7 +65,7 @@ It does **not** prove that Google guarantees long-term media durability, that a 
 - The server validates actual origin responses, supported MIME types, binary signatures and byte-range behavior where applicable. A Blogger-looking hostname alone is insufficient.
 - D1 stores ownership, blog association, URL, filename, MIME type, byte count, dimensions/duration where available, and timestamps only. No binary data is stored in D1.
 - Current Testagram local-preview constraints (15 MB per image / 25 MB per video) are UI preview constraints, not Blogger upload limits. Do not represent them as Google's limits.
-- Audio and arbitrary document uploads are not supported by this Blogger media flow.
+- Audio and arbitrary document uploads are not supported yet by this Blogger media flow.
 
 ## 7. Regression coverage and live acceptance
 
