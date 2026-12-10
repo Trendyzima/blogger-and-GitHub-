@@ -166,12 +166,27 @@ test("creator profile and member profile pages share responsive identity, social
 
 test("caption creator accepts canonical BCP 47 tags and rejects malformed language subtags",()=>{
  assert.ok(main.includes("function isValidCaptionLanguageTag(value:string)"));
- assert.ok(main.includes("Intl.getCanonicalLocales(value).length===1"));
+ assert.ok(main.includes("Intl.getCanonicalLocales(value)[0]||\"\""));
  assert.ok(main.includes("!isValidCaptionLanguageTag(language)"));
  assert.equal(Intl.getCanonicalLocales("zh-Hant").length,1);
  assert.throws(()=>Intl.getCanonicalLocales("en--US"));
 });
 
+test("switching a reused video player resets caption selection and stale playback state",()=>{
+ assert.ok(main.includes("const captionSignature=captions.map(track=>["));
+ assert.ok(main.includes("setCaptionErrors([])"));
+ assert.ok(main.includes("setCaptionsEnabled(defaultIndex>=0)"));
+ assert.ok(main.includes("setSelectedCaption(Math.max(0,defaultIndex))"));
+ assert.ok(main.includes("setCurrentTime(0);setDuration(0);setPlaybackRate(1)"));
+});
+test("caption languages are deduplicated by canonical BCP 47 identity across UI, feed and Worker",()=>{
+ assert.ok(main.includes("function canonicalCaptionLanguageTag(value:string)"));
+ assert.ok(main.includes("seenLanguages.has(canonicalCaptionLanguageTag(language).toLowerCase())"));
+ assert.ok(blogger.includes("captionLanguages.has(canonicalCaptionLanguage(srclang))"));
+ const publishing=readFileSync("worker/publishing.ts","utf8");
+ assert.ok(publishing.includes("Intl.getCanonicalLocales(value)[0]?.toLowerCase()"));
+ assert.equal(Intl.getCanonicalLocales("iw")[0].toLowerCase(),Intl.getCanonicalLocales("he")[0].toLowerCase());
+});
 test("video captions are real WebVTT tracks parsed from Blogger markup and rendered with native TextTracks",()=>{
  for(const token of ["export type VideoCaptionTrack","media.querySelectorAll(\"video track[src]\")","trackUrl.pathname.toLowerCase().endsWith(\".vtt\")","captionTracks:captionTracks.length?captionTracks:undefined"]) assert.ok(blogger.includes(token),token);
  for(const token of ["captions.map((track,index)=><track","track.mode=near&&captionsEnabled&&index===selectedCaption?\"showing\":\"disabled\"",
