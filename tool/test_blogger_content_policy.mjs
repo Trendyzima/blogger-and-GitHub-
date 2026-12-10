@@ -22,7 +22,7 @@ test("Blogger-native media policy defers adult-content policy to Blogger", () =>
 
 test("Blogger-native draft sync is a post-upload importer, not a pre-upload scanner", () => {
   const route = draftSyncRoute();
-  assert.match(route, /discoverBloggerDraftMedia\(post\.content\)/);
+  assert.match(route, /discoverBloggerDraftMedia\(post\.content(?:,post\.images)?\)/);
   assert.match(route, /verifyBloggerMediaReference\(mediaUrl,"image"/);
   assert.match(route, /verifyBloggerMediaReference\(mediaUrl,"video"/);
   assert.match(route, /binaryCopied:false/);
@@ -31,7 +31,7 @@ test("Blogger-native draft sync is a post-upload importer, not a pre-upload scan
 
 test("technical media validation remains separate from content classification", () => {
   assert.match(bridge, /technical integrity checks, not a sexual-content classifier/i);
-  assert.match(bridge, /does not perform visual sexual-content detection, age estimation, consent verification/i);
+  assert.match(bridge, /does\s+\*\*not\*\*\s+perform visual sexual-content detection, age estimation, consent verification/i);
   assert.match(bridge, /Never use real non-consensual intimate imagery or sexual content involving minors as test fixtures/i);
 });
 
@@ -43,7 +43,7 @@ test("public Blogger policy page respects account ownership and Blogger enforcem
   assert.match(policyPage, /blog-level setting/i);
   assert.match(policyPage, /Non-consensual intimate imagery/i);
   assert.match(policyPage, /Child sexual abuse and exploitation/i);
-  assert.match(policyPage, /does not perform visual nudity detection/i);
+  assert.match(policyPage, /draft synchronization performs visual nudity detection/i);
   assert.match(policyPage, /report-abuse process/i);
   assert.match(policyPage, /draft-sync operation happens after the upload/i);
   assert.match(policyPage, /content-policy/);
