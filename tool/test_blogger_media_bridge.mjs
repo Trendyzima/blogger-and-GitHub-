@@ -313,7 +313,7 @@ test("scheduled Blogger posts are selectable without weakening exact-page synchr
   assert.ok(ui.includes('<option value="SCHEDULED">Scheduled posts</option>'));
   assert.ok(worker.includes("scheduled"));
   assert.ok(worker.includes("pageToken"));
-  assert.ok(worker.includes("view=AUTHOR"));
+  assert.ok(worker.includes('searchParams.set("view","AUTHOR")'));
   assert.ok(worker.includes("source_updated_at"));
   assert.ok(worker.includes("readBoundedResponseBytes"));
 });
