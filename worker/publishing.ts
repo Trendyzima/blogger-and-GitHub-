@@ -20,10 +20,11 @@ function isBloggerNativeVideoEmbedUrl(value: string): boolean {
 
 const ALLOWED_TAGS = new Set([
   "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li",
-  "blockquote", "h2", "h3", "a", "img", "video", "iframe"
+  "blockquote", "h2", "h3", "a", "img", "video", "track", "iframe"
 ]);
 const ALLOWED_ATTRIBUTES = new Set([
-  "href", "src", "alt", "title", "controls", "playsinline", "target", "rel", "allow", "allowfullscreen"
+  "href", "src", "alt", "title", "controls", "playsinline", "target", "rel", "allow", "allowfullscreen",
+  "kind", "srclang", "label", "default"
 ]);
 
 function isBloggerMediaUrl(value: string): boolean {
@@ -38,26 +39,59 @@ function isBloggerMediaUrl(value: string): boolean {
   }
 }
 
+function isSafeWebVttUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      url.href.length <= 2048 && url.pathname.toLowerCase().endsWith(".vtt");
+  } catch { return false; }
+}
+
 function safePostMarkup(content: string): boolean {
   if (/<!--|<!doctype|<\?|<\s*(?:script|style|object|embed|svg|math|form|input|button|meta|link|base)\b/i.test(content)) return false;
   const tags = /<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi;
   let match: RegExpExecArray | null;
+  let videoDepth = 0;
+  let defaultCaptionCount = 0;
+  let videoCaptionCount = 0;
+  let captionLanguages = new Set<string>();
   while ((match = tags.exec(content))) {
     const tag = match[1].toLowerCase();
+    const closing = match[0].startsWith("</");
     if (!ALLOWED_TAGS.has(tag)) return false;
+    if (tag === "track" && (closing || videoDepth < 1)) return false;
+    if (tag === "video" && closing && videoDepth < 1) return false;
+    if (tag === "video" && !closing && videoDepth > 0) return false;
     const attributes = match[2].replace(/\/\s*$/, "");
+    if (tag === "video" && !closing && !/\bsrc\s*=/i.test(attributes)) return false;
+    if (tag === "track" && ++videoCaptionCount > 8) return false;
     if (tag === "iframe" && !match[0].startsWith("</") && !/\bsrc\s*=/i.test(attributes)) return false;
     const attrPattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+    const seenAttributes = new Set<string>();
     let attr: RegExpExecArray | null;
     while ((attr = attrPattern.exec(attributes))) {
       const name = attr[1].toLowerCase();
+      if (seenAttributes.has(name)) return false;
+      seenAttributes.add(name);
       const value = attr[2] ?? attr[3] ?? attr[4] ?? "";
       if (!ALLOWED_ATTRIBUTES.has(name)) return false;
       if ((name === "controls" || name === "playsinline") && value !== "") return false;
       if (name === "src") {
         if (tag === "iframe") { if (!isBloggerNativeVideoEmbedUrl(value)) return false; }
+        else if (tag === "track") { if (!isSafeWebVttUrl(value)) return false; }
         else if ((tag !== "img" && tag !== "video") || !isBloggerMediaUrl(value)) return false;
       }
+      if (name === "kind" && (tag !== "track" || !["captions", "subtitles"].includes(value))) return false;
+      if (name === "srclang") {
+        const language = value.toLowerCase();
+        if (tag !== "track" || !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value) || captionLanguages.has(language)) return false;
+        captionLanguages.add(language);
+      }
+      if (name === "label" && (tag !== "track" || !value.trim() || value.length > 48)) return false;
+      if (name === "default") {
+        if (tag !== "track" || value !== "" || ++defaultCaptionCount > 1) return false;
+      }
+      if (["kind", "srclang", "label"].includes(name) && tag !== "track") return false;
       if (name === "allow" && (tag !== "iframe" || value !== "autoplay; encrypted-media; picture-in-picture")) return false;
       if (name === "allowfullscreen" && (tag !== "iframe" || value !== "")) return false;
       if (name === "href") {
@@ -69,7 +103,12 @@ function safePostMarkup(content: string): boolean {
       if (name === "target" && value !== "_blank") return false;
       if (name === "rel" && !/^(noopener noreferrer|noreferrer noopener)$/i.test(value)) return false;
     }
+    if (tag === "video") {
+      if (closing) videoDepth = Math.max(0, videoDepth - 1);
+      else { videoDepth++; defaultCaptionCount = 0; videoCaptionCount = 0; captionLanguages = new Set<string>(); }
+    }
   }
+  if (videoDepth !== 0) return false;
   // Reject stray or malformed angle brackets that were not part of a recognized tag.
   const withoutTags = content.replace(tags, "");
   return !/[<>]/.test(withoutTags);
