@@ -25,10 +25,10 @@ export function discoverBloggerDraftMedia(content: string, postImages: unknown =
   const directVideoUrls = new Set<string>();
   const nativeVideoEmbedUrls = new Set<string>();
   if (typeof content !== "string" || content.length > 1_000_000) {
-    return { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: false };
+    return { imageUrls: [], directVideoUrls: [], nativeVideoEmbedUrls: [], truncated: true };
   }
 
-  const tags = content.match(/<(?:img|video|source|iframe)\b[^>]{0,8192}>/gi) || [];
+  const tags = content.match(/<(?:img|video|source|iframe)\b[^>]*>/gi) || [];
   for (const tag of tags) {
     const tagName = /^<\s*([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
     const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
@@ -51,6 +51,7 @@ export function discoverBloggerDraftMedia(content: string, postImages: unknown =
       directVideoUrls.add(url.href);
     }
   }
+  let metadataTruncated = Array.isArray(postImages) && postImages.length > 100;
   // Blogger's documented Post resource may also expose image URL metadata.
   // Accept only the same strict Blogger media host family as HTML references.
   if (Array.isArray(postImages)) {
@@ -69,6 +70,6 @@ export function discoverBloggerDraftMedia(content: string, postImages: unknown =
     imageUrls: allImages.slice(0, 10),
     directVideoUrls: allDirectVideos.slice(0, 4),
     nativeVideoEmbedUrls: allNativeVideos.slice(0, 4),
-    truncated: allImages.length > 10 || allDirectVideos.length > 4 || allNativeVideos.length > 4,
+    truncated: metadataTruncated || allImages.length > 10 || allDirectVideos.length > 4 || allNativeVideos.length > 4,
   };
 }
