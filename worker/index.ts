@@ -2533,16 +2533,17 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const failedImageCount=media.imageUrls.length-verifiedImages.length;
   const failedVideoCount=media.directVideoUrls.length+media.nativeVideoEmbedUrls.length-verifiedDirectVideos.length-verifiedNativeVideos.length;
   const sourceAssets=[...registeredImages,...registeredVideos] as Array<{id:string;media_url:string}>;
-  const sourceUpdatedAt=typeof post.updated==="string"?post.updated.slice(0,64):null;
-  const sourceStatements:D1PreparedStatement[]=sourceAssets.map(asset=>e.DB.prepare("INSERT INTO blogger_media_sources(id,owner_id,blog_id,blogger_post_id,media_asset_id,source_updated_at,source_status) VALUES(?,?,?,?,?,?,'active') ON CONFLICT(owner_id,blog_id,blogger_post_id,media_asset_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,source_status='active',last_seen_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind("bms_"+rnd(16),me.id,blogId,postId,asset.id,sourceUpdatedAt));
+  const parsedSourceUpdatedAt=typeof post.updated==="string"?Date.parse(post.updated):NaN;
+  const sourceUpdatedAt=Number.isFinite(parsedSourceUpdatedAt)?new Date(parsedSourceUpdatedAt).toISOString():null;
+  const sourceStatements:D1PreparedStatement[]=sourceAssets.map(asset=>e.DB.prepare("INSERT INTO blogger_media_sources(id,owner_id,blog_id,blogger_post_id,media_asset_id,source_updated_at,source_status) VALUES(?,?,?,?,?,?,'active') ON CONFLICT(owner_id,blog_id,blogger_post_id,media_asset_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,source_status='active',last_seen_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE excluded.source_updated_at IS NOT NULL AND (blogger_media_sources.source_updated_at IS NULL OR excluded.source_updated_at>=blogger_media_sources.source_updated_at)").bind("bms_"+rnd(16),me.id,blogId,postId,asset.id,sourceUpdatedAt));
   if(sourceStatements.length)await e.DB.batch(sourceStatements);
   // Only reconcile removals after every reference in this source post was verified.
   // A transient Blogger/network verification failure must never mark media as removed.
-  const sourceSyncComplete=failedImageCount===0&&failedVideoCount===0&&!media.truncated;
+  const sourceSyncComplete=failedImageCount===0&&failedVideoCount===0&&!media.truncated&&sourceUpdatedAt!==null;
   let removedSourceLinks=0;
   if(sourceSyncComplete){
    const keepClause=sourceAssets.length?" AND media_asset_id NOT IN ("+sourceAssets.map(()=>"?").join(",")+")":"";
-   const removed=await e.DB.prepare("UPDATE blogger_media_sources SET source_status='removed',updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND blog_id=? AND blogger_post_id=? AND source_status='active'"+keepClause).bind(me.id,blogId,postId,...sourceAssets.map(asset=>asset.id)).run();
+   const removed=await e.DB.prepare("UPDATE blogger_media_sources SET source_status='removed',updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND blog_id=? AND blogger_post_id=? AND source_status='active' AND (source_updated_at IS NULL OR source_updated_at<=?)"+keepClause).bind(me.id,blogId,postId,sourceUpdatedAt,...sourceAssets.map(asset=>asset.id)).run();
    removedSourceLinks=Number(removed.meta?.changes||0);
   }
   return json({post:{id:postId,status:requestedStatus,title:String(post.title||"").slice(0,300),url:typeof post.url==="string"?post.url:null,updated:post.updated||null},media:{...media,registeredImages,registeredVideos,failedImageCount,failedVideoCount},sync:{status:sourceSyncComplete?"complete":"partial",linkedMediaCount:sourceAssets.length,removedSourceLinks,sourceUpdatedAt},storage:"blogger",binaryTransfer:"native-editor",binaryCopied:false});
