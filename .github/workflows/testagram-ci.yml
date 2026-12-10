@@ -198,6 +198,7 @@ jobs:
               "publish_requests",
               "quote_posts",
               "blogger_public_posts",
+              "blogger_media_sources",
               "community_submissions",
               "community_events",
               "community_event_rsvps",
