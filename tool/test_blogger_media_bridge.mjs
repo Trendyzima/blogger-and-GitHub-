@@ -62,6 +62,7 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
   assert.ok(worker.includes("selected post is not in the selected Blogger post page"));
+  assert.ok(worker.includes('String(post.blog?.id||"")!==blogId'));
   assert.ok(worker.includes('postUrl.searchParams.set("view","AUTHOR")'));
   assert.ok(worker.includes("sourceSyncComplete=failedImageCount===0&&failedVideoCount===0"));
   assert.ok(worker.includes("blogger_media_sources"));
