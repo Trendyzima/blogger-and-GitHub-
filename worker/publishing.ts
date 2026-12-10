@@ -39,6 +39,11 @@ function isBloggerMediaUrl(value: string): boolean {
   }
 }
 
+function isCaptionLanguageTag(value: string): boolean {
+  try { return Intl.getCanonicalLocales(value).length === 1; }
+  catch { return false; }
+}
+
 function isSafeWebVttUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -84,7 +89,7 @@ function safePostMarkup(content: string): boolean {
       if (name === "kind" && (tag !== "track" || !["captions", "subtitles"].includes(value))) return false;
       if (name === "srclang") {
         const language = value.toLowerCase();
-        if (tag !== "track" || !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value) || captionLanguages.has(language)) return false;
+        if (tag !== "track" || !isCaptionLanguageTag(value) || captionLanguages.has(language)) return false;
         captionLanguages.add(language);
       }
       if (name === "label" && (tag !== "track" || !value.trim() || value.length > 48)) return false;
@@ -103,6 +108,7 @@ function safePostMarkup(content: string): boolean {
       if (name === "target" && value !== "_blank") return false;
       if (name === "rel" && !/^(noopener noreferrer|noreferrer noopener)$/i.test(value)) return false;
     }
+    if (tag === "track" && (!seenAttributes.has("src") || !seenAttributes.has("srclang"))) return false;
     if (tag === "video") {
       if (closing) videoDepth = Math.max(0, videoDepth - 1);
       else { videoDepth++; defaultCaptionCount = 0; videoCaptionCount = 0; captionLanguages = new Set<string>(); }
