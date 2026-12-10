@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import unittest
+import urllib.parse
 from unittest.mock import patch
 
 from scripts import test_blogger_media_ingestion as probe
@@ -124,7 +125,30 @@ class BloggerMediaProbeSafetyTests(unittest.TestCase):
         self.assertEqual(result["imageCountVerified"], 1)
         self.assertEqual(result["videoCountVerified"], 1)
         read_post.assert_called_once()
+        request_url = read_post.call_args.args[0]
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request_url).query)
+        self.assertEqual(query.get("view"), ["AUTHOR"])
+        self.assertNotIn("fetchBody", query)
+        self.assertNotIn("fetchImages", query)
         self.assertEqual(network.call_count, 2)
+
+    def test_main_rejects_a_post_returned_from_a_different_blog(self):
+        post = {"id": "987654321012345", "blog": {"id": "555555555555555"},
+                "status": "DRAFT", "title": "Wrong blog", "content": ""}
+        env = {
+            "BLOGGER_TEST_BLOG_ID": "123456789012345",
+            "BLOGGER_TEST_POST_ID": "987654321012345",
+            "BLOGGER_CLIENT_ID": "client-id",
+            "BLOGGER_CLIENT_SECRET": "client-secret",
+            "BLOGGER_REFRESH_TOKEN": "refresh-token",
+        }
+        with patch.dict("os.environ", env, clear=False), \\
+             patch.object(probe, "access_token", return_value="access-token"), \\
+             patch.object(probe, "get_json", return_value=post), \\
+             patch("urllib.request.urlopen") as network:
+            with self.assertRaisesRegex(RuntimeError, "different blog"):
+                probe.main()
+            network.assert_not_called()
 
     def test_main_refuses_published_posts_without_modifying_them(self):
         post = {"id": "987654321012345", "blog": {"id": "123456789012345"},
