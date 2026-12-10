@@ -2587,12 +2587,15 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const sourceStatements:D1PreparedStatement[]=sourceAssets.map(asset=>e.DB.prepare("INSERT INTO blogger_media_sources(id,owner_id,blog_id,blogger_post_id,media_asset_id,source_updated_at,source_status) VALUES(?,?,?,?,?,?,'active') ON CONFLICT(owner_id,blog_id,blogger_post_id,media_asset_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,source_status='active',last_seen_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE excluded.source_updated_at IS NOT NULL AND (blogger_media_sources.source_updated_at IS NULL OR excluded.source_updated_at>=blogger_media_sources.source_updated_at)").bind("bms_"+rnd(16),me.id,blogId,postId,asset.id,sourceUpdatedAt));
   if(sourceStatements.length)await e.DB.batch(sourceStatements);
   // Complete a guided upload session only after this exact Blogger post yields
-  // a verified asset of the requested media kind.
-  const pendingUploadJobs=await e.DB.prepare("SELECT id,media_kind FROM media_upload_jobs WHERE owner_id=? AND blog_id=? AND provider_post_id=? AND status IN ('unknown','uploading','verifying')").bind(me.id,blogId,postId).all<{id:string;media_kind:string}>();
+  // a verified asset of the requested media kind. If the insert response was
+  // lost, recover the job by its unique Testagram label on the selected post.
+  const uploadMarkers=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string"&&/^testagram-upload-[A-Za-z0-9_-]{24}$/.test(label)).slice(0,10):[];
+  const uploadJobPredicate=uploadMarkers.length?"(provider_post_id=? OR provider_marker IN ("+uploadMarkers.map(() => "?").join(",")+"))":"provider_post_id=?";
+  const pendingUploadJobs=await e.DB.prepare("SELECT id,media_kind FROM media_upload_jobs WHERE owner_id=? AND blog_id=? AND "+uploadJobPredicate+" AND status IN ('unknown','uploading','verifying')").bind(me.id,blogId,postId,...uploadMarkers).all<{id:string;media_kind:string}>();
   const uploadJobStatements:D1PreparedStatement[]=[];
   for(const job of pendingUploadJobs.results||[]){
    const asset=sourceAssets.find(item=>job.media_kind==="image"?item.mime_type.startsWith("image/"):item.mime_type.startsWith("video/"));
-   if(asset)uploadJobStatements.push(e.DB.prepare("UPDATE media_upload_jobs SET status='verified',media_asset_id=?,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','uploading','verifying')").bind(asset.id,job.id,me.id));
+   uploadJobStatements.push(e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,status=?,media_asset_id=COALESCE(?,media_asset_id),error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','uploading','verifying')").bind(postId,asset?"verified":"unknown",asset?.id||null,asset?null:"awaiting_blogger_editor_upload",job.id,me.id));
   }
   if(uploadJobStatements.length)await e.DB.batch(uploadJobStatements);
   // Only reconcile removals after every reference in this source post was verified.
