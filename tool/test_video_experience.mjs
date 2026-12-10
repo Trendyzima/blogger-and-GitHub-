@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const main=readFileSync("src/main.tsx","utf8");
 const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
+const blogger=readFileSync("src/blogger.ts","utf8");
 const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml","utf8");
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
 const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
@@ -157,4 +158,13 @@ test("creator profile and member profile pages share responsive identity, social
  assert.ok(members.includes('className="member-profile-page"'));
  const experience=readFileSync(new URL("../src/video-creator-experience.css",import.meta.url),"utf8");
  for(const token of [".profile-page{",".creator-featured-work",".creator-portfolio-gallery",".profile-owner-studio",".member-profile-page",".member-profile-tabs","@media(max-width:720px)"]) assert.ok(experience.includes(token),token);
+});
+
+test("video captions are real WebVTT tracks parsed from Blogger markup and rendered with native TextTracks",()=>{
+ for(const token of ["export type VideoCaptionTrack","media.querySelectorAll(\"video track[src]\")","trackUrl.pathname.toLowerCase().endsWith(\".vtt\")","captionTracks:captionTracks.length?captionTracks:undefined"]) assert.ok(blogger.includes(token),token);
+ for(const token of ["captions.map((track,index)=><track","track.mode=near&&captionsEnabled&&index===selectedCaption?\"showing\":\"disabled\"",
+  "near&&captions.map((track,index)=><track","aria-label=\"Caption language\"",
+  "disabled={captionErrors.length===captions.length}","aria-label={captionsEnabled?\"Turn captions off\":\"Turn captions on\"}","tracks.push(","compose-caption-studio","WebVTT (.vtt)","draftVideoCaptions.length"]) assert.ok(main.includes(token),token);
+ assert.ok(css.includes(".reel-caption-controls"));
+ assert.ok(css.includes("video::cue"));
 });
