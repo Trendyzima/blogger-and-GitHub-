@@ -52,8 +52,16 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("nativeVideoEmbedUrls"));
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
-  assert.ok(worker.includes('draftListUrl.searchParams.set("status","DRAFT")'));
-  assert.ok(worker.includes("selected post is not in the selected page of drafts"));
+  assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"'));
+  assert.ok(worker.includes('body?.status===undefined?"DRAFT":String(body.status).toUpperCase()'));
+  assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
+  assert.ok(worker.includes("selected post is not in the selected Blogger post page"));
+  assert.ok(worker.includes("sourceSyncComplete=failedImageCount===0&&failedVideoCount===0"));
+  assert.ok(worker.includes("blogger_media_sources"));
+  assert.ok(ui.includes('value={bloggerPostStatus}'));
+  assert.ok(ui.includes('<option value="LIVE">Published posts</option>'));
   assert.ok(worker.includes("draftListUrl.searchParams.set(\"pageToken\",draftPageToken)"));
 });
 
