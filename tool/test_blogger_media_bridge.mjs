@@ -137,7 +137,7 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.match(route,/contentIncluded:false/);
   assert.match(route,/status:requestedStatus/);
   assert.match(route,/drafts:posts/);
-  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){ ');
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
   const syncRoute=worker.slice(syncStart);
   assert.match(syncRoute,/draftListUrl.searchParams.set\("status",requestedStatus.toLowerCase\(\)\)/);
   assert.match(syncRoute,/draftListUrl.searchParams.set\("orderBy","updated"\)/);
