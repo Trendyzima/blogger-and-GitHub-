@@ -124,6 +124,11 @@ class BloggerMediaProbeSafetyTests(unittest.TestCase):
         self.assertEqual(result["imageCountVerified"], 1)
         self.assertEqual(result["videoCountVerified"], 1)
         read_post.assert_called_once()
+        request_url = read_post.call_args.args[0]
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request_url).query)
+        self.assertEqual(query.get("view"), ["AUTHOR"])
+        self.assertNotIn("fetchBody", query)
+        self.assertNotIn("fetchImages", query)
         self.assertEqual(network.call_count, 2)
 
     def test_main_refuses_published_posts_without_modifying_them(self):
