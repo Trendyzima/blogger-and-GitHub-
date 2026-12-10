@@ -3,7 +3,7 @@ import { validateBloggerPostInput } from "./publishing";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
-import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, bloggerMediaSignatureMatches } from "./blogger-media";
+import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia } from "./blogger-media-bridge";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -2470,7 +2470,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(pageToken.length>2048)return json({error:"Invalid Blogger post page token"},400);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
-  api.searchParams.set("status",requestedStatus);api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","UPDATED");
+  api.searchParams.set("status",requestedStatus.toLowerCase());api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","updated");
   if(pageToken)api.searchParams.set("pageToken",pageToken);
   let upstream:Response;try{upstream=await fetch(api,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger posts could not be reached. Retry shortly."},502)}
   if(!upstream.ok)return json({error:"Blogger could not list drafts for the connected blog",upstreamStatus:upstream.status},502);
@@ -2491,16 +2491,17 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const draftListUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
-  draftListUrl.searchParams.set("status",requestedStatus);draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","UPDATED");
+  draftListUrl.searchParams.set("status",requestedStatus.toLowerCase());draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","updated");
   if(draftPageToken)draftListUrl.searchParams.set("pageToken",draftPageToken);
   let draftListResponse:Response;try{draftListResponse=await fetch(draftListUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post status could not be verified. Retry synchronization."},502)}
   if(!draftListResponse.ok)return json({error:"Blogger could not verify the selected draft",upstreamStatus:draftListResponse.status},502);
   let draftList:any;try{const raw=await draftListResponse.text();if(raw.length>2*1024*1024)return json({error:"Blogger draft list response is too large"},502);draftList=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid draft list"},502)}
   if(!Array.isArray(draftList?.items)||!draftList.items.some((item:any)=>String(item?.id||"")===postId))return json({error:"The selected post is not in the selected Blogger post page for this connected blog. Reload posts and select a listed post."},409);
-  let upstream:Response;try{upstream=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post could not be reached. Retry synchronization."},502)}
+  const postUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),me.id);postUrl.searchParams.set("view","AUTHOR");
+  let upstream:Response;try{upstream=await fetch(postUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post could not be reached. Retry synchronization."},502)}
   if(!upstream.ok)return json({error:upstream.status===404?"Blogger post was not found in the selected blog":"Blogger could not return this draft"},upstream.status===404?404:502);
   let post:any;try{const raw=await upstream.text();if(raw.length>1024*1024)return json({error:"Blogger post response is too large to inspect"},502);post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid post response"},502)}
-  if(!post||String(post.id)!==postId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested post"},502);
+  if(!post||String(post.id)!==postId||String(post.blog?.id||"")!==blogId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);
   const media=discoverBloggerDraftMedia(post.content,post.images);
   const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
@@ -2510,10 +2511,10 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"video","auto",null)}}
    catch(error){console.warn("Blogger draft video verification failed",error instanceof Error?error.name:"unknown");return null}
   }))).filter((item):item is NonNullable<typeof item>=>item!==null);
-  const verifiedNativeVideos=media.nativeVideoEmbedUrls.map(mediaUrl=>{
-   const parsed=parseBloggerNativeVideoEmbedUrl(mediaUrl);
-   return parsed?{url:parsed.href,mimeType:BLOGGER_NATIVE_VIDEO_MIME,bytes:null}:null;
-  }).filter((item):item is NonNullable<typeof item>=>item!==null);
+  const verifiedNativeVideos=(await Promise.all(media.nativeVideoEmbedUrls.map(async mediaUrl=>{
+   try{return await verifyBloggerNativeVideoEmbed(mediaUrl)}
+   catch(error){console.warn("Blogger native video player verification failed",error instanceof Error?error.name:"unknown");return null}
+  }))).filter((item):item is NonNullable<typeof item>=>item!==null);
   const imageStatements:D1PreparedStatement[]=verifiedImages.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger image",verified.mimeType,verified.bytes,""));
   const videoStatements:D1PreparedStatement[]=[
    ...verifiedDirectVideos.map(({verified})=>e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET mime_type=excluded.mime_type,bytes=COALESCE(excluded.bytes,media_assets.bytes)").bind("med_"+rnd(16),me.id,blogId,verified.url,"Blogger video",verified.mimeType,verified.bytes,"")),
@@ -2556,7 +2557,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const mime=String(item.mimeType||(mediaType==="video"?"video/mp4":"image/jpeg")).toLowerCase().slice(0,100);
    const nativeVideo=mediaType==="video"&&mime===BLOGGER_NATIVE_VIDEO_MIME?parseBloggerNativeVideoEmbedUrl(mediaUrl.href):null;
    if(!parseBloggerMediaUrl(mediaUrl.href)&&!nativeVideo)return json({error:"Media must be a verified Blogger media URL or a Blogger-native video embed"},400);
-   let verified:any=null;if(nativeVideo)verified={url:nativeVideo.href,mimeType:BLOGGER_NATIVE_VIDEO_MIME,bytes:Number.isFinite(item.bytes)?Number(item.bytes):null,rangeVerified:false};else{try{verified=await verifyBloggerMediaReference(mediaUrl.href,mediaType,mime,item.bytes===undefined||item.bytes===null?null:Number(item.bytes))}catch(error){return json({error:error instanceof Error?error.message:"Blogger media could not be verified"},422)}}
+   let verified:any=null;if(nativeVideo){try{verified=await verifyBloggerNativeVideoEmbed(nativeVideo.href)}catch(error){return json({error:error instanceof Error?error.message:"Blogger native video player could not be verified"},422)}}else{try{verified=await verifyBloggerMediaReference(mediaUrl.href,mediaType,mime,item.bytes===undefined||item.bytes===null?null:Number(item.bytes))}catch(error){return json({error:error instanceof Error?error.message:"Blogger media could not be verified"},422)}}
    const bytes=verified.bytes;
    const dimension=(value:unknown)=>Number.isFinite(value)&&Number(value)>0&&Number(value)<=50000?Math.floor(Number(value)):null;
    const duration=Number.isFinite(item.durationSeconds)?Math.max(0,Math.min(86400,Number(item.durationSeconds))):null;

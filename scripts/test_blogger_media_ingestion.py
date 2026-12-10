@@ -201,8 +201,8 @@ def verify_native_video(value: str) -> dict:
             mime = (response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
             if response.status != 200 or mime not in {"text/html", "application/xhtml+xml"} or not sample:
                 raise RuntimeError("Blogger native video player did not return a readable HTML response")
-            if not final or (final.hostname or "").lower() not in {"www.blogger.com", "blogger.com"}:
-                raise RuntimeError("Blogger native video player redirected outside Blogger")
+            if not final or not is_native_video_embed(response.geturl()):
+                raise RuntimeError("Blogger native video player redirected outside its approved video embed URL")
             return {"verified": True, "kind": "video", "verificationMode": "blogger-native-video-embed",
                     "httpStatus": response.status, "rangeVerified": False, "reference": redacted_url(value)}
     except urllib.error.HTTPError as exc:
@@ -213,11 +213,11 @@ def main() -> int:
     blog_id = validate_test_blog_id(required_env("BLOGGER_TEST_BLOG_ID"))
     post_id = validate_test_post_id(required_env("BLOGGER_TEST_POST_ID"))
     token = access_token()
-    url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}?fetchBody=true&fetchImages=true&view=AUTHOR"
+    url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}?view=AUTHOR"
     post = get_json(url, token)
     if str(post.get("id") or "") != post_id:
         raise RuntimeError("Blogger returned a different post ID than the explicitly selected draft")
-    returned_blog = str(post.get("blog", {}).get("id") or post.get("blogId") or blog_id)
+    returned_blog = str(post.get("blog", {}).get("id") or "")
     if returned_blog != blog_id:
         raise RuntimeError("Blogger returned a post belonging to a different blog")
     status = str(post.get("status") or "").upper()
