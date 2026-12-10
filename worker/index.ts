@@ -1,6 +1,7 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { validateBloggerPostInput } from "./publishing";
 import { peekUploadBody, createBloggerMultipartStream } from "./media-upload-stream";
+import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, bloggerMediaSignatureMatches } from "./blogger-media";
@@ -2406,6 +2407,31 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   await e.DB.prepare("UPDATE market_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND seller_id=?").bind(b.status,order.id,me.id).run();
   await notifyUser(e,order.buyer_id,me.id,"market_order_update",order.id);
   return json({updated:true,status:b.status});
+ }
+  if(p==="/api/media/devices"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const rows=await e.DB.prepare("SELECT device_id,public_key_jwk,key_fingerprint,created_at,updated_at FROM testagram_media_devices WHERE user_id=? AND status='active' ORDER BY updated_at DESC LIMIT 50").bind(me.id).all<any>();
+  return json({devices:(rows.results||[]).map((row:any)=>({...row,publicKey:JSON.parse(row.public_key_jwk)}))});
+ }
+ if(p==="/api/media/devices"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:media-device-register",20,60,me.id))return json({error:"Device registration is temporarily rate limited"},429);
+  let body:any;try{body=await r.json()}catch{return json({error:"A valid device registration is required"},400)}
+  const deviceId=typeof body?.deviceId==="string"?body.deviceId:"",jwk=body?.publicKey;
+  if(!isValidMediaDeviceId(deviceId))return json({error:"Invalid Testagram media device identifier"},400);
+  const publicKey=await normalizeMediaDevicePublicKey(jwk);
+  if(!publicKey)return json({error:"A valid public P-256 device encryption key is required"},400);
+  const serialized=JSON.stringify(publicKey),fingerprint=await fingerprintMediaDevicePublicKey(publicKey);
+  await e.DB.prepare("INSERT INTO testagram_media_devices(id,user_id,device_id,public_key_jwk,key_fingerprint,status) VALUES(?,?,?,?,?,'active') ON CONFLICT(user_id,device_id) DO UPDATE SET public_key_jwk=excluded.public_key_jwk,key_fingerprint=excluded.key_fingerprint,status='active',updated_at=CURRENT_TIMESTAMP").bind("tmd_"+rnd(16),me.id,deviceId,serialized,fingerprint).run();
+  return json({deviceId,fingerprint,status:"active"},201);
+ }
+ if(p==="/api/media/devices"&&r.method==="DELETE"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let body:any;try{body=await r.json()}catch{return json({error:"A device identifier is required"},400)}
+  const deviceId=typeof body?.deviceId==="string"?body.deviceId:"";
+  if(!isValidMediaDeviceId(deviceId))return json({error:"Invalid Testagram media device identifier"},400);
+  const result=await e.DB.prepare("UPDATE testagram_media_devices SET status='revoked',updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND device_id=? AND status='active'").bind(me.id,deviceId).run();
+  return json({revoked:Number(result.meta?.changes||0)===1,deviceId});
  }
   if(p==="/api/media/upload"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
