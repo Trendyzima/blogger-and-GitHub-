@@ -38,6 +38,8 @@ For synchronization, the Worker first confirms that the selected post ID is pres
 
 `GET https://www.googleapis.com/blogger/v3/blogs/{blogId}/posts/{postId}`
 
+The selected-post GET uses the documented `view=AUTHOR` parameter. The probe does not depend on client-library-only `fetchBody` / `fetchImages` query parameters; media discovery reads image URLs embedded in the returned HTML content and the documented post resource fields.
+
 The Worker requires an authenticated Testagram session and an exact `connected_blogs(blog_id,user_id)` ownership match before making Blogger requests. The OAuth token is kept server-side. The sync endpoint does not create, edit, publish, or delete Blogger posts.
 
 ## Safety and verification behavior
