@@ -113,17 +113,25 @@ class BloggerMediaProbeSafetyTests(unittest.TestCase):
         output = io.StringIO()
         with patch.dict("os.environ", env, clear=False), \
              patch.object(probe, "access_token", return_value="access-token"), \
-             patch.object(probe, "get_json", return_value=post) as read_post, \
+             patch.object(probe, "get_json", side_effect=[{"items": [{"id": "987654321012345"}]}, post]) as read_post, \
              patch("urllib.request.urlopen", side_effect=open_url) as network, \
              contextlib.redirect_stdout(output):
             self.assertEqual(probe.main(), 0)
         result = json.loads(output.getvalue())
         self.assertTrue(result["readOnly"])
+        self.assertTrue(result["draftListed"])
+        self.assertEqual(result["draftListPagesVisited"], 1)
         self.assertEqual(result["writesPerformed"], 0)
         self.assertEqual(result["deletionsPerformed"], 0)
         self.assertEqual(result["imageCountVerified"], 1)
         self.assertEqual(result["videoCountVerified"], 1)
-        read_post.assert_called_once()
+        self.assertEqual(read_post.call_count, 2)
+        from urllib.parse import parse_qs, urlsplit
+        list_query = parse_qs(urlsplit(read_post.call_args_list[0].args[0]).query)
+        self.assertEqual(list_query["status"], ["draft"])
+        self.assertEqual(list_query["orderBy"], ["updated"])
+        self.assertEqual(list_query["view"], ["AUTHOR"])
+        self.assertEqual(list_query["fetchBodies"], ["false"])
         self.assertEqual(network.call_count, 2)
 
     def test_main_refuses_published_posts_without_modifying_them(self):
@@ -138,7 +146,7 @@ class BloggerMediaProbeSafetyTests(unittest.TestCase):
         }
         with patch.dict("os.environ", env, clear=False), \
              patch.object(probe, "access_token", return_value="access-token"), \
-             patch.object(probe, "get_json", return_value=post), \
+             patch.object(probe, "get_json", side_effect=[{"items": [{"id": "987654321012345"}]}, post]), \
              patch("urllib.request.urlopen") as network:
             with self.assertRaisesRegex(RuntimeError, "not an unpublished draft"):
                 probe.main()
