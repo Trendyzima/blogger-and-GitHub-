@@ -76,6 +76,13 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
+test("video composer explains the supported Blogger-native publishing path without contradicting library attachment",()=>{
+ assert.ok(main.includes("Device videos are preview-only here."));
+ assert.ok(main.includes("synchronize the saved Blogger post"));
+ assert.ok(main.includes("select its verified Blogger-hosted video from your library"));
+ assert.ok(main.includes("It remains publicly served by Blogger"));
+ assert.ok(!main.includes("legacy Blogger media cannot be attached to new secure posts"));
+});
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
