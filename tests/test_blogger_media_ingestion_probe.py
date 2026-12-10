@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import unittest
+import urllib.parse
 from unittest.mock import patch
 
 from scripts import test_blogger_media_ingestion as probe
