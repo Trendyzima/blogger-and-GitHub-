@@ -1,75 +1,99 @@
-# Blogger media-ingestion validation
+# Blogger-native media synchronization validation
 
-## Why this probe exists
+## Purpose and supported boundary
 
-Testagram keeps Blogger as the canonical binary-media store. The public Blogger API reference documents `posts.insert` with a Posts resource. The generated Blogger client libraries also expose generic upload-protocol/media-upload helpers on the insert request. That is a lead worth testing, not proof that Blogger accepts binary media for this method.
+Testagram's supported public-media ingestion path is the Blogger editor:
 
-This probe tests the candidate Google multipart upload protocol on a dedicated, non-production Blogger blog. It does not change the application upload endpoint or enable local-file publishing.
+1. A member uploads an image or video using Blogger's documented **Insert image** or **Insert video** controls.
+2. The member saves the Blogger post as a draft.
+3. Testagram lists posts from that member's connected blog through Blogger API v3.
+4. The member selects one post and asks Testagram to synchronize its media references.
+5. Testagram reads only that selected post, extracts supported Blogger-hosted image/video references, verifies the remote media response, and registers metadata in Testagram.
 
-## Safety requirements
+This is an import/registration workflow after Blogger has received the file. It is not a Testagram binary upload and does not copy the file into Testagram, Cloudflare, R2, D1, GitHub artifacts, or another intermediary.
 
-- Create a separate Blogger test blog owned by the same Google account used for the OAuth credentials.
-- Never set `BLOGGER_TEST_BLOG_ID` to the production blog ID.
-- Use small, non-sensitive image and video fixtures.
-- Use OAuth credentials with the Blogger scope. Keep all secrets in environment variables or a secret manager; never commit them.
-- The script creates unpublished draft posts. Inspect the test blog and remove drafts manually, or use `--cleanup-posts` after the run. Deleting a draft does not prove Blogger has deleted its underlying media bytes.
-- Run image and video probes independently. A successful image upload does not prove video upload support.
-- Account explicitly for delayed media availability after draft cleanup: an upload response and immediate readback do not prove the underlying Blogger media bytes remain durable. The probe must repeat byte/MIME verification after the cleanup delay.
-- If no returned media URL passes independent byte/MIME verification, retain the unpublished probe draft for forensic inspection; never delete the only evidence of a failed ingestion attempt.
+Google documents `posts.insert` as a JSON Posts-resource operation. The public API reference does not document a binary upload endpoint for Blogger API v3. Do not infer binary-upload support from generic upload helpers in generated client libraries. Blogger's own editor separately documents uploading images and videos. Sources:
 
-## Run
+- [Blogger API v3: Posts insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert)
+- [Blogger API v3: Posts list](https://developers.google.com/blogger/docs/3.0/reference/posts/list)
+- [Blogger API v3: Posts get](https://developers.google.com/blogger/docs/3.0/reference/posts/get)
+- [Blogger Help: Add images and videos](https://support.google.com/blogger/answer/41641)
 
-```bash
-export BLOGGER_TEST_BLOG_ID="numeric-id-of-dedicated-test-blog"
-export BLOGGER_CLIENT_ID="..."
-export BLOGGER_CLIENT_SECRET="..."
-export BLOGGER_REFRESH_TOKEN="..."
+Blogger may compress and optimize uploaded images; Google says original-quality storage is not currently available through this Blogger image workflow. Do not use this path as encrypted ciphertext storage or claim byte-for-byte preservation.
 
-python3 scripts/test_blogger_media_ingestion.py --image ./fixtures/test-image.jpg
-python3 scripts/test_blogger_media_ingestion.py --video ./fixtures/test-video.mp4
-```
+## Blogger API request contract
 
-To delete only the draft post created by each probe after the readback:
+For post discovery, the Worker uses the documented collection endpoint:
 
-```bash
-python3 scripts/test_blogger_media_ingestion.py --image ./fixtures/test-image.jpg --cleanup-posts
-```
+`GET https://www.googleapis.com/blogger/v3/blogs/{blogId}/posts`
 
-## Pass criteria
+The request is OAuth-authorized for the connected blog and uses:
+- `status=draft` for drafts or `status=live` for published posts (lowercase values required by the Blogger reference);
+- `maxResults=50` and `pageToken` for bounded pagination;
+- `fetchBodies=false` because the listing view needs only post metadata;
+- `view=AUTHOR`;
+- `orderBy=updated` (lowercase enum value).
 
-Each media type passes only if all of these are true:
+For synchronization, the Worker first confirms that the selected post ID is present in the selected status-filtered page for the connected blog, then reads that single post using the documented resource endpoint:
 
-1. Blogger accepts the multipart request and returns a post ID.
-2. The post can be fetched back using the Blogger API.
-3. The fetched post content contains a permanent HTTPS URL on a Blogger media host.
-4. The media URL can be fetched independently and returns the expected content type and non-empty bytes.
-5. The media remains readable after the draft post is closed/deleted and after a delay.
+`GET https://www.googleapis.com/blogger/v3/blogs/{blogId}/posts/{postId}`
 
-The current script checks the upload/readback steps on every run and checks post-deletion durability when `--cleanup-posts` is enabled: it verifies a non-empty Blogger media response, exact supported MIME type and byte-range behavior, confirms the post is an unpublished draft before deleting it, waits 60 seconds after deletion, then repeats the media byte-range readback. A published or ambiguous post is never deleted by the probe. If the media URL stops working after cleanup, the probe fails and the application upload gate stays closed. If the endpoint rejects the multipart request, does not return a Blogger media URL, or the URL fails byte/MIME verification, mark this candidate unsupported and retain the Blogger native editor workflow. Do not silently route bytes into R2 or make Cloudflare staging permanent.
+The Worker requires an authenticated Testagram session and an exact `connected_blogs(blog_id,user_id)` ownership match before making Blogger requests. The OAuth token is kept server-side. The sync endpoint does not create, edit, publish, or delete Blogger posts.
 
-## Architecture after proof
+## Safety and verification behavior
 
-Only after both image and video have passed should the team implement a direct browser-to-Blogger upload bridge using a documented and verified Blogger endpoint. Do not stage media binaries in Cloudflare Cache API, R2, D1, Worker temporary objects, GitHub artifacts, or another intermediary store. If a secure direct upload path cannot be proven, retain Blogger native upload and URL registration. D1 stores only ownership and media metadata, never binary media.
+- Use a dedicated non-production Blogger test blog owned by the same Google account as the repository's existing Blogger OAuth credentials.
+- Never use the production blog ID. The read-only probe refuses the configured production blog ID.
+- Use ordinary, non-sensitive test images and videos. Never use non-consensual intimate imagery or sexual content involving minors as test fixtures.
+- The probe requires a selected numeric Blogger draft post ID. It reads only that post and never creates, edits, publishes, or deletes content.
+- Image URLs must be HTTPS and use an allowed Blogger media host. The probe fetches a bounded byte range and checks MIME type and file signature.
+- Direct video URLs must be HTTPS Blogger media URLs, support byte-range responses, and have a MIME type and file signature consistent with supported video formats.
+- Blogger-native `www.blogger.com/video.g` player embeds are treated as embeds, not direct video files. The probe checks that the native player URL returns a Blogger HTML response; it does not claim to inspect or decrypt the video bytes behind that player.
+- Redirects outside the Blogger media host family, non-Blogger URLs, empty responses, invalid signatures, and unsupported MIME types fail verification.
+- Output redacts media URL query strings. Do not print OAuth access or refresh tokens in logs.
+- The probe does not perform visual nudity detection, age estimation, consent verification, copyright clearance, or legal/content-policy certification. Technical validity is not content approval.
 
-## Running the isolated GitHub Actions probe
+The production importer stores references and metadata only. A successful sync means the selected references passed the current technical checks; it does not prove indefinite retention, universal browser compatibility, or end-to-end encryption.
 
-The repository now includes a manual-only workflow at **Actions → Probe Blogger image and video ingestion**. It creates tiny, non-sensitive image and video fixtures on the runner, runs the image and video probes as separate steps, reads each resulting Blogger post back, and independently checks the returned Blogger media URL, MIME type and non-empty byte range.
+## Run the manual GitHub Actions verification
 
-Before running it:
+The repository workflow is **Verify Blogger-native media draft (read-only)**. It is manual-only and requires two inputs:
 
-1. Create a dedicated, non-production Blogger test blog under the same Google account used by the repository's existing `BLOGGER_CLIENT_ID`, `BLOGGER_CLIENT_SECRET` and `BLOGGER_REFRESH_TOKEN` secrets.
-2. Copy the test blog's numeric ID from Blogger settings. Do not use the production blog ID.
-3. Run the workflow manually and enter that test blog ID. Leave draft cleanup enabled unless you specifically need to inspect the draft posts.
+1. `test_blog_id`: numeric ID of a dedicated non-production Blogger test blog.
+2. `test_post_id`: numeric ID of a draft created by uploading at least one image and one video through Blogger's own editor.
 
-The workflow refuses the production blog ID, never runs on pushes or deployments, and does not expose OAuth tokens. Image and video probes use separate steps and both are attempted even if one fails. The workflow succeeds only when both independently pass. If either fails, keep `POST /api/upload` disabled and continue using Blogger's native upload tools.
+The workflow uses the existing repository secrets:
+- `BLOGGER_CLIENT_ID`
+- `BLOGGER_CLIENT_SECRET`
+- `BLOGGER_REFRESH_TOKEN`
 
-A successful run is only the first proof stage. Before enabling the application upload bridge, also verify browser image rendering and real video playback/seek behavior with byte-range requests on mobile and desktop browsers. The application must not treat a successful draft-post response alone as proof that the binary asset is durable.
+The OAuth account must have access to the test blog and the refresh token must carry the Blogger scope:
+`https://www.googleapis.com/auth/blogger`.
 
+Run it from **GitHub → Actions → Verify Blogger-native media draft (read-only) → Run workflow**. Do not paste credentials or tokens into workflow inputs, issues, pull requests, or chat. Only provide the two numeric IDs as workflow inputs.
 
-## Current implementation verification — 9 December 2026
+The workflow performs a read-only API fetch and media-reference verification. It does not upload fixtures or alter Blogger content. A pass requires at least one supported Blogger-hosted image and one supported Blogger-hosted video reference in the selected draft, with successful independent technical checks.
 
-- `worker/blogger-media.ts` now centralizes Blogger-host allow-list validation, HTTPS/credential/port checks, redirect rejection, uncached byte-range origin reads, content-type checks, file-signature checks and optional byte-count reconciliation. Both single and batch registration routes use this verifier before writing metadata.
-- Unit tests cover spoofed hosts, insecure URLs, credentials, non-default ports, MIME mismatches, invalid signatures, redirects, byte-count mismatches and video range requirements.
-- The frontend and Worker typechecks and production build pass. Existing composer/media-studio tests and video-experience tests pass.
-- The `/api/media/upload` candidate route is implemented in the proposed streaming branch but is not deployed until the change is merged and released. In this branch, the browser-to-Worker leg sends the selected file as a raw stream; the Worker wraps that stream in Blogger's candidate multipart/related request without buffering the complete file. The browser's SHA-256 fingerprint is used as an idempotency/reconciliation hint; the Worker independently enforces the declared byte count and file-signature checks.
-- No dedicated Blogger test-blog ID has been supplied, so the live Blogger multipart image/video probe has not been run. The candidate upload path is therefore **not yet proven end-to-end**. Do not interpret a successful Worker deployment or unit tests as proof that Blogger accepted, retained, and serves the original media.
+## Acceptance stages and release gate
+
+A passing read-only probe is necessary but not sufficient for release. Complete these stages independently:
+
+1. **Blogger source acceptance:** Blogger's editor successfully accepts the test image and video and saves the selected draft.
+2. **API discovery:** the connected account can list the draft with `status=draft`, and Testagram can fetch that exact post.
+3. **Reference discovery:** image references and either direct Blogger video URLs or native video embeds are extracted from the saved post.
+4. **Origin verification:** direct media URLs pass HTTPS host validation, MIME/signature checks, and video byte-range checks. Native video embeds are separately classified.
+5. **Testagram registration:** verified references are registered against the correct member and connected blog without copying binary media.
+6. **Client acceptance:** the registered image renders and the video plays/seeks on supported Android and desktop browsers. A native video embed must be rendered as an embed, not fed into a direct-file video element.
+7. **Persistence observation:** repeat the read-only fetch and media checks later to establish that the references remain available over time. This is an observation, not a guarantee of indefinite durability.
+
+Keep `POST /api/media/upload` fail-closed. Do not enable direct Testagram binary upload, claim encrypted media storage through Blogger, or change production deployment based only on unit tests or a successful draft sync. If a test fails, preserve the draft for inspection and record the exact Blogger HTTP status, response class, media host, MIME type, and verification stage without exposing tokens or private content.
+
+## Architectural invariants
+
+- Blogger remains the public media host for this integration.
+- Blogger API v3 is used only for documented post and metadata operations.
+- Testagram's draft-sync is post-upload import/registration, not pre-upload scanning.
+- D1 stores ownership and media metadata, never media bytes.
+- No permanent binary staging in Cloudflare Cache API, R2, Worker temporary objects, D1, GitHub artifacts, or another intermediary.
+- Do not label ordinary Blogger-hosted public media as end-to-end encrypted. Legacy/public Blogger media is plaintext at the hosting provider.
+- If a future direct upload mechanism is considered, require a specific documented Google endpoint and isolated live acceptance evidence before implementation. Do not rely on undocumented private editor endpoints or inferred multipart behavior.
