@@ -43,7 +43,7 @@ test("public Blogger policy page respects account ownership and Blogger enforcem
   assert.match(policyPage, /blog-level setting/i);
   assert.match(policyPage, /Non-consensual intimate imagery/i);
   assert.match(policyPage, /Child sexual abuse and exploitation/i);
-  assert.match(policyPage, /does not perform visual nudity detection/i);
+  assert.match(policyPage, /does not claim that draft synchronization performs visual nudity detection/i);
   assert.match(policyPage, /report-abuse process/i);
   assert.match(policyPage, /draft-sync operation happens after the upload/i);
   assert.match(policyPage, /content-policy/);
