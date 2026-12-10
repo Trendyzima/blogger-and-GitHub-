@@ -2501,7 +2501,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!upstream.ok)return json({error:upstream.status===404?"Blogger draft was not found in the selected blog":"Blogger could not return this draft"},upstream.status===404?404:502);
   let post:any;try{const raw=await upstream.text();if(raw.length>1024*1024)return json({error:"Blogger draft response is too large to inspect"},502);post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid draft response"},502)}
   if(!post||String(post.id)!==postId||typeof post.content!=="string")return json({error:"Blogger draft response did not match the requested post"},502);
-  const media=discoverBloggerDraftMedia(post.content);
+  const media=discoverBloggerDraftMedia(post.content,post.images);
   const verifiedImages=(await Promise.all(media.imageUrls.map(async mediaUrl=>{
    try{return {url:mediaUrl,verified:await verifyBloggerMediaReference(mediaUrl,"image","auto",null)}}
    catch(error){console.warn("Blogger draft image verification failed",error instanceof Error?error.name:"unknown");return null}
@@ -2532,7 +2532,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(sourceStatements.length)await e.DB.batch(sourceStatements);
   // Only reconcile removals after every reference in this source post was verified.
   // A transient Blogger/network verification failure must never mark media as removed.
-  const sourceSyncComplete=failedImageCount===0&&failedVideoCount===0;
+  const sourceSyncComplete=failedImageCount===0&&failedVideoCount===0&&!media.truncated;
   let removedSourceLinks=0;
   if(sourceSyncComplete){
    const keepClause=sourceAssets.length?" AND media_asset_id NOT IN ("+sourceAssets.map(()=>"?").join(",")+")":"";
