@@ -1,12 +1,7 @@
 name: Deploy Testagram API
+# Production API deployment is intentionally manual.
+# A main-branch merge must never mutate production D1, Worker secrets or routes by itself.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "worker/**"
-      - "wrangler.toml"
-      - "package.json"
-      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 permissions:
   contents: read
