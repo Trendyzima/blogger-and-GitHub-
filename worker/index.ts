@@ -2473,7 +2473,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!identity||identity.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
   const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
   await e.DB.prepare("INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,?,?,?,?,?,?)").bind(uploadId,me.id,identity.id,blogId,idempotencyKey,fingerprint,marker,mediaKind,mimeType,filename,bytes,altText,"creating_blogger_draft").run();
-  const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);api.searchParams.set("isDraft","true");api.searchParams.set("fetchBody","false");api.searchParams.set("fetchImages","true");
+  const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);api.searchParams.set("isDraft","true");
   const title=("Testagram media upload · "+filename).slice(0,300);
   try{
    const upstream=await fetch(api.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({kind:"blogger#post",title,content:"<p>Upload the selected media using Blogger's Insert image or Insert video control, then save this post as a draft. Return to Testagram and synchronize this draft to verify the Blogger-hosted media.</p>",labels:[marker]}),redirect:"error",signal:AbortSignal.timeout(12000)});
