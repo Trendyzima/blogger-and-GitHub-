@@ -134,8 +134,9 @@
 .reel-progress-row input{width:100%;min-width:0;height:22px;margin:0;accent-color:#fff;cursor:pointer}
 .reel-control-buttons{display:flex;align-items:center;gap:8px}
 .reel-control-buttons button{min-width:38px;min-height:34px;padding:0 9px;border:1px solid #ffffff35;border-radius:9px;background:#ffffff16;color:#fff;font-size:13px;font-weight:800}
-.reel-control-buttons button:focus-visible,.reel-progress-row input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.reel-control-buttons input{width:clamp(54px,12vw,110px);min-width:42px;height:22px;margin:0;accent-color:#fff}.reel-control-buttons button:focus-visible,.reel-control-buttons input:focus-visible,.reel-progress-row input:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .video-player-status{display:grid;justify-items:center;gap:8px}
 .video-player-status button{min-height:36px;padding:0 14px;border:1px solid #ffffff55;border-radius:999px;background:#ffffff18;color:#fff;font-weight:800}
 .video-tap-to-play span{display:block;margin-top:3px;font-size:10px}
 @media(max-width:720px){.immersive-video-player .reel-player-controls{left:8px;right:76px;top:max(8px,env(safe-area-inset-top));bottom:auto;padding:7px 8px}.reel-control-buttons{gap:6px}.reel-control-buttons button{min-width:34px;min-height:32px;padding:0 7px}}
+@media(max-width:380px){.reel-control-buttons input{width:30px;min-width:28px}}
