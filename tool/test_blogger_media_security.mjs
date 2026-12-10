@@ -120,7 +120,9 @@ test("legacy plaintext upload is rejected until encrypted ciphertext publishing 
   assert.ok(!legacyRoute.includes("createBloggerMultipartStream"));
   assert.ok(!composer.includes("xhr.send(item.file)"));
   assert.ok(!composer.includes("uploadLocalMediaToBlogger"));
-  assert.ok(composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
-  assert.ok(composer.includes("Encrypted media publishing is not enabled yet"));
+  assert.ok(!composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY"));
+  assert.ok(composer.includes("This file is only a local preview and has not been uploaded."));
+  assert.ok(composer.includes("Upload it with Blogger’s own editor"));
+  assert.ok(composer.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
 });
