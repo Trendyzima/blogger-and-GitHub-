@@ -31,7 +31,7 @@ test("Blogger-native draft sync is a post-upload importer, not a pre-upload scan
 
 test("technical media validation remains separate from content classification", () => {
   assert.match(bridge, /technical integrity checks, not a sexual-content classifier/i);
-  assert.match(bridge, /Draft synchronization is an import/registration step, not an upload operation/i);
+  assert.ok(bridge.includes("Draft synchronization is an import/registration step, not an upload operation"));
   assert.match(bridge, /Never use real non-consensual intimate imagery or sexual content involving minors as test fixtures/i);
 });
 
