@@ -10,6 +10,10 @@ on:
         description: Numeric ID of a draft uploaded manually through Blogger's Insert image and Insert video controls
         required: true
         type: string
+      confirm_nonproduction:
+        description: Confirm this is a dedicated non-production test blog, not a live member or production blog
+        required: true
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -28,6 +32,7 @@ jobs:
         env:
           BLOGGER_TEST_BLOG_ID: ${{ inputs.test_blog_id }}
           BLOGGER_TEST_POST_ID: ${{ inputs.test_post_id }}
+          CONFIRM_NONPRODUCTION: ${{ inputs.confirm_nonproduction }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
@@ -37,6 +42,8 @@ jobs:
           from scripts.test_blogger_media_ingestion import validate_test_blog_id, validate_test_post_id
           blog_id = validate_test_blog_id(os.environ.get("BLOGGER_TEST_BLOG_ID", ""))
           post_id = validate_test_post_id(os.environ.get("BLOGGER_TEST_POST_ID", ""))
+          if os.environ.get("CONFIRM_NONPRODUCTION", "").lower() != "true":
+              raise SystemExit("Refusing to run without explicit confirmation that this is a dedicated non-production Blogger test blog.")
           required = ("BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "BLOGGER_REFRESH_TOKEN")
           missing = [name for name in required if not os.environ.get(name, "").strip()]
           if missing:
