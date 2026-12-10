@@ -53,6 +53,8 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("failedVideoCount"));
   assert.ok(worker.includes("nativeVideoEmbedUrls"));
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
+  assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(mediaUrl)"));
+  assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(nativeVideo.href)"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
   assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"'));
