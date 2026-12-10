@@ -282,12 +282,12 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(response.status===404)return {uploadStatus:"unknown",reason:"provider_draft_not_visible_yet"};
   if(!response.ok)throw Error("Blogger draft reconciliation returned HTTP "+response.status);
-  const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft reconciliation response exceeded its size limit");post=JSON.parse(raw);
+  const raw=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(response,1024*1024));post=JSON.parse(raw);
  }else{
   const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","draft");url.searchParams.set("labels",marker);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"error"});
   if(!response.ok)throw Error("Blogger draft search returned HTTP "+response.status);
-  const raw=await response.text();if(raw.length>1024*1024)throw Error("Blogger draft search response exceeded its size limit");
+  const raw=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(response,1024*1024));
   const data=JSON.parse(raw) as {items?:any[]};
   const matches=(data.items||[]).filter((item:any)=>isUnpublishedBloggerDraft(item)&&Array.isArray(item.labels)&&item.labels.includes(marker));
   if(!matches.length)return {uploadStatus:"unknown",reason:"provider_draft_not_found_yet"};
@@ -295,8 +295,10 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   post=matches[0];
  }
  if(!post||String(post.id||"")==="")return {uploadStatus:"unknown",reason:"provider_draft_identity_missing"};
+ if(String(post.blog?.id||"")!==blogId)return {uploadStatus:"unknown",reason:"provider_blog_identity_mismatch"};
+ if(job.provider_post_id&&String(post.id)!==String(job.provider_post_id))return {uploadStatus:"unknown",reason:"provider_post_identity_mismatch"};
+ if(!Array.isArray(post.labels)||!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  if(!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"provider_post_is_not_an_unpublished_draft"};
- if(Array.isArray(post.labels)&&!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  const imageFields=Array.isArray(post.images)?post.images.map((item:any)=>typeof item?.url==="string"?item.url:""):[];
  const candidates=String(post.content||"")+" "+imageFields.join(" ");
  const urls=Array.from(new Set((candidates.match(/https:\/\/[^\s"'<>]+/gi)||[]).map((value:string)=>value.replace(/[.,);]+$/, "")))).slice(0,20);
