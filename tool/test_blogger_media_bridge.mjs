@@ -54,12 +54,15 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
 });
 
-test("composer keeps local media preview-only until encrypted Blogger publishing is integrated", () => {
-  assert.ok(ui.includes("Selected locally · encryption gate active"));
-  assert.ok(ui.includes("Encrypted upload not yet available"));
-  assert.ok(ui.includes("ENCRYPTED_MEDIA_PUBLISHING_READY=false"));
-  assert.ok(ui.includes("!ENCRYPTED_MEDIA_PUBLISHING_READY"));
-  assert.ok(ui.includes("Encrypted media publishing is not enabled yet"));
+test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
+  assert.ok(ui.includes("Local preview only — not uploaded"));
+  assert.ok(ui.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
+  assert.ok(ui.includes("Import media from Blogger"));
+  assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
+  assert.ok(ui.includes("/api/media/draft-sync"));
+  assert.ok(ui.includes("Select this Blogger-hosted public image"));
+  assert.ok(ui.includes("Select this Blogger-hosted public video"));
+  assert.ok(ui.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(!ui.includes("xhr.send(item.file)"));
   assert.ok(!ui.includes('setRequestHeader("idempotency-key",uploadKey)'));
@@ -86,4 +89,18 @@ test("discovers only HTTPS Blogger-hosted image references from saved drafts", (
     "https://blogger.googleusercontent.com/img/b/R29v/photo.jpg",
     "https://1.bp.blogspot.com/photo.png",
   ]);
+});
+
+
+test("Blogger draft discovery is scoped to an owned blog and requests draft metadata only", () => {
+  const start=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const end=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"authorized Blogger draft discovery route must exist");
+  const route=worker.slice(start,end);
+  assert.match(route,/connected_blogs WHERE blog_id=\? AND user_id=\?/);
+  assert.match(route,/status","DRAFT"/);
+  assert.match(route,/maxResults","50"/);
+  assert.match(route,/fetchBodies","false"/);
+  assert.match(route,/contentIncluded:false/);
+  assert.match(route,/pageToken/);
 });
