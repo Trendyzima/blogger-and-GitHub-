@@ -4,7 +4,7 @@
 
 Testagram's supported public-media ingestion path is the Blogger editor:
 
-1. A member uploads an image or video using Blogger's documented **Insert image** or **Insert video** controls.
+1. A member uploads an image or video using Blogger's documented **Insert image** or **Insert video** controls. For the video acceptance fixture, choose the local-device upload option, not a YouTube selection: a YouTube selection remains YouTube-hosted and is outside this Blogger-hosted media registration test.
 2. The member saves the Blogger post as a draft.
 3. Testagram lists posts from that member's connected blog through Blogger API v3.
 4. The member selects one post and asks Testagram to synchronize its media references.
