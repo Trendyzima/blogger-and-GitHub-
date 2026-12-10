@@ -57,7 +57,7 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(nativeVideo.href)"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
   assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
-  assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"'));
+  assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"'));
   assert.ok(worker.includes('body?.status===undefined?"DRAFT":String(body.status).toUpperCase()'));
   assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
@@ -78,11 +78,15 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
   const helper=worker.slice(start,end);
   assert.ok(helper.includes('url.searchParams.set("status","draft")'));
   assert.ok(!helper.includes('url.searchParams.set("status","DRAFT")'));
+  assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
+  assert.ok(helper.includes("isUnpublishedBloggerDraft(item)"));
 });
 
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
   assert.ok(ui.includes("Local preview only — not uploaded"));
-  assert.ok(ui.includes("Blogger’s documented upload flow runs in Blogger’s editor"));
+  assert.ok(ui.includes("Blogger’s editor performs the actual file upload."));
+  assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes("/api/media/upload-session"));
   assert.ok(ui.includes("Import media from Blogger"));
   assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
   assert.ok(ui.includes("/api/media/draft-sync"));
@@ -135,13 +139,13 @@ test("discovers only HTTPS Blogger-hosted image references from saved drafts", (
 });
 
 
-test("Blogger draft discovery is scoped to an owned blog and requests draft metadata only", () => {
+test("Blogger post discovery is scoped to an owned blog and requests metadata only", () => {
   const start=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
   const end=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"authorized Blogger draft discovery route must exist");
   const route=worker.slice(start,end);
   assert.match(route,/connected_blogs WHERE blog_id=\? AND user_id=\?/);
-  assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"/);
+  assert.match(route,/requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"/);
   assert.match(route,/maxResults","50"/);
   assert.match(route,/fetchBodies","false"/);
   assert.match(route,/orderBy","updated"/);
@@ -150,4 +154,156 @@ test("Blogger draft discovery is scoped to an owned blog and requests draft meta
   assert.match(route,/status:requestedStatus/);
   assert.match(route,/drafts:posts/);
   assert.match(route,/pageToken/);
+});
+
+test("discovers Blogger responsive srcset image variants and rejects untrusted sources", () => {
+  const result = discoverBloggerDraftMedia([
+    '<img srcset="https://blogger.googleusercontent.com/img/a/large.jpg 2x, https://1.bp.blogspot.com/img/small.webp 1x"/>',
+    '<picture><source srcset="https://blogger.googleusercontent.com/img/a/picture.avif 1x"/></picture>',
+    '<img srcset="https://evil.example/not-owned.jpg 1x"/>',
+  ].join(""));
+  assert.deepEqual(result.imageUrls, [
+    "https://blogger.googleusercontent.com/img/a/large.jpg",
+    "https://1.bp.blogspot.com/img/small.webp",
+    "https://blogger.googleusercontent.com/img/a/picture.avif",
+  ]);
+});
+
+test("single-post synchronization rechecks current status and requests full Blogger media metadata", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"Blogger media sync route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('postUrl.searchParams.set("fetchBody","true")'));
+  assert.ok(route.includes('postUrl.searchParams.set("fetchImages","true")'));
+  assert.ok(route.includes("const returnedDraft=isUnpublishedBloggerDraft(post)"));
+  assert.ok(route.includes('requestedStatus==="DRAFT"&&!returnedDraft'));
+  assert.ok(route.includes('requestedStatus==="LIVE"&&!returnedLive'));
+  assert.ok(route.includes('const publishedAt=typeof post.published==="string"?Date.parse(post.published):NaN'));
+  assert.ok(route.includes('publishedAt<=Date.now()'),"scheduled future posts must not be treated as live");
+  assert.ok(route.includes("},409);"));
+});
+
+test("media-source reconciliation is monotonic across overlapping stale Blogger sync runs", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("Number.isFinite(parsedSourceUpdatedAt)"));
+  assert.ok(route.includes("new Date(parsedSourceUpdatedAt).toISOString()"));
+  assert.ok(route.includes("source_updated_at>=blogger_media_sources.source_updated_at"));
+  assert.ok(route.includes("source_updated_at<=?"));
+  assert.ok(route.includes("&&sourceUpdatedAt!==null"));
+  assert.ok(route.includes("sourceUpdatedAt,...sourceAssets.map(asset=>asset.id)"));
+});
+
+test("scheduled Blogger posts can be listed and synchronized without being mistaken for live posts", () => {
+  const listStart=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const batchStart=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',syncStart+1);
+  const listRoute=worker.slice(listStart,syncStart);
+  const syncRoute=worker.slice(syncStart,batchStart);
+  assert.ok(listRoute.includes('requestedStatus!=="SCHEDULED"'));
+  assert.ok(listRoute.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(syncRoute.includes('requestedStatus!=="SCHEDULED"'));
+  assert.ok(syncRoute.includes('requestedStatus==="SCHEDULED"&&!returnedScheduled'));
+  assert.ok(syncRoute.includes('returnedStatus==="SCHEDULED"'));
+  assert.ok(ui.includes('<option value="SCHEDULED">Scheduled posts</option>'));
+  assert.ok(ui.includes('Synchronize selected scheduled post'));
+});
+
+test("Blogger upload sessions create an idempotent native-editor draft without sending file bytes", () => {
+  const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('api.searchParams.set("isDraft","true")'));
+  assert.ok(!route.includes('api.searchParams.set("fetchBody"'));
+  assert.ok(!route.includes('api.searchParams.set("fetchImages"'));
+  assert.ok(route.includes('labels:[marker]'));
+  assert.ok(route.includes("idempotencyKey"));
+  assert.ok(route.includes("request_fingerprint"));
+  assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(route.includes("media_upload_jobs"));
+  assert.ok(route.includes("binaryUploaded:false"));
+  assert.ok(!route.includes("uploadType"));
+  assert.ok(!route.includes("uploadProtocol"));
+  assert.ok(!route.includes("createBloggerMultipartStream"));
+  assert.ok(!route.includes("body:file"));
+  assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425||upstream.status===429"));
+  assert.ok(worker.includes("readBoundedResponseBytes(upstream,1024*1024)"));
+  assert.ok(route.includes("readBoundedResponseBytes(upstream,1024*1024)"));
+  assert.ok(route.includes("contentType=upstream.headers.get"));
+  assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425"));
+  assert.ok(ui.includes("!!mediaUploadBusyId"));
+  assert.ok(ui.includes('/api/media/upload-session'));
+  assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes('item.id+"_"+draftBlogId'));
+  assert.ok(ui.includes("The file has not been sent by Testagram."));
+});
+
+test("upload reconciliation verifies Blogger-transformed media rather than assuming original byte identity", () => {
+  const start=worker.indexOf("async function reconcileMediaUploadJob(");
+  const end=worker.indexOf("function bloggerCommentText(",start+1);
+  const helper=worker.slice(start,end);
+  assert.ok(helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video","auto",null)'));
+  assert.ok(helper.includes("storedBytes=verified?.bytes??null"));
+  assert.ok(!helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes))'));
+  assert.ok(helper.includes("readBoundedResponseBytes(response,1024*1024)"), "provider response bodies must be bounded while streaming");
+  assert.ok(helper.includes("provider_blog_identity_mismatch"), "a matching media URL cannot verify against another Blogger blog");
+  assert.ok(helper.includes("provider_post_identity_mismatch"), "a fetched post must match the stored Blogger post ID");
+  assert.ok(helper.includes("!Array.isArray(post.labels)||!post.labels.includes(marker)"), "the exact Testagram marker must be present before a job can be verified");
+  assert.ok(worker.includes('row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload"'));
+});
+
+test("draft synchronization reconciles upload sessions by post ID or lost-response marker", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('provider_marker IN ('));
+  assert.ok(route.includes('provider_post_id=? OR provider_marker IN'));
+  assert.ok(route.includes('status=?,media_asset_id=COALESCE(?,media_asset_id)'));
+  assert.ok(route.includes('asset?"verified":"unknown"'));
+  assert.ok(route.includes('awaiting_blogger_editor_upload'));
+});
+
+test("public Blogger-hosted media is not incorrectly gated on unfinished E2EE", () => {
+  assert.ok(ui.includes("Verified public Blogger-hosted media can be attached to public Testagram posts."));
+  assert.ok(ui.includes("End-to-end encrypted media remains unavailable"));
+  assert.ok(!ui.includes("Media publishing remains gated until end-to-end encryption and feed decryption are integrated."));
+});
+
+test("prepared Blogger media automatically reconciles when the member returns from Blogger", () => {
+  assert.ok(ui.includes("api/media/upload-status?key="));
+  assert.ok(ui.includes('window.addEventListener("focus",reconcile)'));
+  assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
+  assert.ok(ui.includes("Blogger media file(s) verified automatically"));
+  assert.ok(ui.includes("entry.blogId===draftBlogId"), "auto reconciliation must remain scoped to the selected Blogger blog");
+  assert.ok(ui.includes('localStorage.getItem("testagram:blogger-upload-keys")'), "pending upload sessions must survive a page reload");
+  assert.ok(ui.includes('localStorage.setItem("testagram:blogger-upload-keys",JSON.stringify(bloggerUploadKeys))'), "pending upload sessions must be persisted after changes");
+  assert.ok(ui.includes("entry.userId===accountUser.id"), "a different signed-in account must never reconcile another account's upload keys");
+  assert.ok(ui.includes("userId:accountUser.id"), "new upload sessions must retain their owner scope across reloads");
+});
+
+test("interrupted Blogger draft creation is reconciled after a bounded stale-upload lease", () => {
+  const start=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){');
+  const end=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){',start+1);
+  assert.ok(start>=0&&end>start,"upload status route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('const uploadAge=Date.parse(String(row.updated_at||""))'));
+  assert.ok(route.includes('row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000)'));
+  assert.ok(route.includes("reconcileMediaUploadJob(e,me.id,token,row)"));
+});
+
+test("Blogger post discovery and synchronization bound provider JSON while streaming", () => {
+  const listStart=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const batchStart=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',syncStart+1);
+  const listRoute=worker.slice(listStart,syncStart);
+  const syncRoute=worker.slice(syncStart,batchStart);
+  assert.ok(listRoute.includes("readBoundedResponseBytes(upstream,2*1024*1024)"));
+  assert.ok(syncRoute.includes("readBoundedResponseBytes(draftListResponse,2*1024*1024)"));
+  assert.ok(syncRoute.includes("readBoundedResponseBytes(upstream,1024*1024)"));
+  assert.ok(!listRoute.includes("await upstream.text()"));
+  assert.ok(!syncRoute.includes("await draftListResponse.text()"));
+  assert.ok(!syncRoute.includes("await upstream.text()"));
 });
