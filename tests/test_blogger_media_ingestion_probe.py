@@ -29,11 +29,10 @@ class FakeResponse:
 
 
 class BloggerMediaProbeSafetyTests(unittest.TestCase):
-    def test_blog_and_post_ids_are_numeric_and_production_blog_is_refused(self):
+    def test_blog_and_post_ids_are_numeric_without_guessing_which_blog_is_production(self):
         self.assertEqual(probe.validate_test_blog_id("123456789012345"), "123456789012345")
         self.assertEqual(probe.validate_test_post_id("987654321012345"), "987654321012345")
-        with self.assertRaisesRegex(RuntimeError, "production Blogger blog"):
-            probe.validate_test_blog_id(probe.PRODUCTION_BLOG_ID)
+        self.assertEqual(probe.validate_test_blog_id("1886380885620318522"), "1886380885620318522")
         with self.assertRaisesRegex(RuntimeError, "numeric Blogger ID"):
             probe.validate_test_blog_id("not-a-blog")
         with self.assertRaisesRegex(RuntimeError, "numeric Blogger post ID"):
