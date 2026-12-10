@@ -1,12 +1,12 @@
 # ADR: Google-owned identity and per-user media storage
 
-Status: Proposed — implementation must be delivered in independently testable stages.
+Status: Superseded for media storage by [Blogger-backed encrypted media for Compose Post](./blogger-encrypted-post-media.md). Google OIDC remains the login identity authority; Drive/YouTube are not Testagram media stores under the accepted decision.
 
 Date: 2026-12-09
 
-## Decision
+## Historical proposal (superseded for media)
 
-Testagram is the unified product interface and social experience. Google is the identity authority and the user's media-provider ecosystem. Each member authorizes their own Google resources; Testagram must never silently upload one member's files into a platform-owned Blogger account.
+This document records an earlier proposal to use per-user Drive and YouTube storage. That proposal is no longer authoritative for Testagram media. The accepted decision is that Blogger stores encrypted attachments, Cloudflare routes and tracks them, and only authorized Testagram devices decrypt them. See [the current media ADR](./blogger-encrypted-post-media.md). Google OIDC remains the sign-in identity authority; each member must still explicitly connect and own the Blogger blog used for their media.
 
 This is a provider-owned architecture, not a claim that Google hosts Testagram's social graph. Testagram still needs a small application identity and metadata index to implement follows, reactions, notifications, moderation, feed ranking, and ownership checks.
 

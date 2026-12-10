@@ -1,5 +1,6 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { validateBloggerPostInput } from "./publishing";
+import { peekUploadBody, createBloggerMultipartStream } from "./media-upload-stream";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, bloggerMediaSignatureMatches } from "./blogger-media";
@@ -184,7 +185,7 @@ async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))retu
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
 const CORS_METHODS=["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"];
-const CORS_HEADERS=["content-type","authorization","cache-control","x-requested-with","x-csrf-token","idempotency-key"];
+const CORS_HEADERS=["content-type","authorization","cache-control","x-requested-with","x-csrf-token","idempotency-key","x-blog-id","x-media-kind","x-media-title","x-media-alt-text","x-media-filename","x-media-size","x-upload-fingerprint"];
 function allowedOrigin(origin:string,e:Env):boolean{
  if(!origin||origin==="null")return false;
  let normalized:string;try{normalized=new URL(origin).origin}catch{return false}
@@ -2410,28 +2411,26 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const idempotencyKey=r.headers.get("idempotency-key")||"";if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A stable upload idempotency key is required"},400);
   if(await rateLimited(r,e,"blogger:media-upload",12,60,me.id))return json({error:"Media upload is temporarily rate limited. Please wait a moment and retry."},429);
-  const contentType=r.headers.get("content-type")||"";
-  if(!/^multipart\/form-data\s*;/i.test(contentType))return json({error:"Send the selected file as multipart form data"},415);
-  let bytes:Uint8Array;
-  try{bytes=await readBoundedRequestBody(r,25*1024*1024+64*1024)}catch(error){return json({error:error instanceof RangeError?"This upload exceeds the current 25 MB per-file limit":"The upload request was incomplete or invalid"},error instanceof RangeError?413:400)}
-  let form:FormData;try{form=await new Request(r.url,{method:"POST",headers:{"content-type":contentType},body:bytes}).formData()}catch{return json({error:"The media upload form could not be read"},400)}
-  const blogId=String(form.get("blogId")||"").trim(),kind=String(form.get("mediaKind")||""),title=String(form.get("title")||"Testagram media upload").trim().slice(0,300),altText=String(form.get("altText")||"").trim().slice(0,300),file=form.get("file");
+  const headerText=(name:string,fallback="")=>{const value=r.headers.get(name)||fallback;try{return decodeURIComponent(value)}catch{return value}};
+  const blogId=(r.headers.get("x-blog-id")||"").trim(),kind=r.headers.get("x-media-kind")||"",title=headerText("x-media-title","Testagram media upload").trim().slice(0,300),altText=headerText("x-media-alt-text").trim().slice(0,300),fileName=headerText("x-media-filename","testagram-media").trim().slice(0,255)||"testagram-media";
+  const fileSize=Number(r.headers.get("x-media-size")||0),mime=(r.headers.get("content-type")||"").toLowerCase().split(";",1)[0].trim(),requestFingerprint=r.headers.get("x-upload-fingerprint")||"";
   if(!/^\d{5,30}$/.test(blogId))return json({error:"Choose a valid connected Blogger blog"},400);
   if(kind!=="image"&&kind!=="video")return json({error:"Choose an image or video upload"},400);
-  if(!(file instanceof File)||file.size<1)return json({error:"Choose a non-empty media file"},400);
-  if(file.size>(kind==="image"?15:25)*1024*1024)return json({error:kind==="image"?"Images must be 15 MB or smaller":"Videos must be 25 MB or smaller for this first upload path"},413);
-  const mime=file.type.toLowerCase().split(";",1)[0].trim();
+  if(!Number.isSafeInteger(fileSize)||fileSize<1)return json({error:"Choose a non-empty media file"},400);
+  if(fileSize>(kind==="image"?15:25)*1024*1024)return json({error:kind==="image"?"Images must be 15 MB or smaller":"Videos must be 25 MB or smaller for this first upload path"},413);
+  if(!/^[A-Za-z0-9_-]{43}$/.test(requestFingerprint))return json({error:"A valid content fingerprint is required for safe upload reconciliation"},400);
   const allowed=kind==="image"?new Set(["image/jpeg","image/png","image/gif","image/webp","image/avif"]):new Set(["video/mp4","video/webm","video/ogg"]);
   if(!allowed.has(mime))return json({error:"Unsupported media format. Use JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg."},415);
-  const fileBytes=new Uint8Array(await file.arrayBuffer());
-  if(!bloggerMediaSignatureMatches(mime,fileBytes.slice(0,64)))return json({error:"The file contents do not match the selected media format"},415);
+  if(!r.body)return json({error:"The selected media stream is empty"},400);
+  let peeked:Awaited<ReturnType<typeof peekUploadBody>>;
+  try{peeked=await peekUploadBody(r.body,64)}catch{return json({error:"The selected media stream could not be read"},400)}
+  if(!bloggerMediaSignatureMatches(mime,peeked.prefix)){await peeked.reader.cancel("invalid media signature").catch(()=>undefined);return json({error:"The file contents do not match the selected media format"},415)}
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own before uploading"},403);
   const mediaIdentity=await e.DB.prepare("SELECT id FROM testagram_media_identities WHERE user_id=? AND status='active'").bind(me.id).first<{id:string}>();
   if(!mediaIdentity)return json({error:"Your permanent Testagram media identity is not active. Please reconnect support before uploading."},409);
   await e.DB.prepare("INSERT INTO testagram_media_storage_destinations(id,media_identity_id,provider,blog_id,status) VALUES(?,?,'blogger',?,'active') ON CONFLICT(media_identity_id,provider,blog_id) DO UPDATE SET status='active',updated_at=CURRENT_TIMESTAMP").bind("msd_"+rnd(16),mediaIdentity.id,blogId).run();
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
-  const contentHash=b64(await crypto.subtle.digest("SHA-256",fileBytes));
-  const requestFingerprint=await digest([blogId,kind,mime,String(file.size),file.name,contentHash].join("|"));
+  // The client supplies a stable SHA-256 content fingerprint; the Worker validates size and signature while streaming.
   // A client may reload or upgrade while an older upload key is still pending.
   // Match the exact content+destination fingerprint before reserving a new job.
   const priorJob=await e.DB.prepare("SELECT id,idempotency_key,status,provider_post_id,media_asset_id,provider_marker,media_kind,mime_type,filename,bytes,alt_text,blog_id FROM media_upload_jobs WHERE owner_id=? AND request_fingerprint=? AND status IN ('uploading','verifying','verified','unknown') ORDER BY updated_at DESC LIMIT 1").bind(me.id,requestFingerprint).first<any>();
@@ -2450,7 +2449,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!job)return json({error:"The upload could not reserve its idempotency record. Retry with the same key."},503);
   if(job.request_fingerprint!==requestFingerprint)return json({error:"This upload key was already used for a different file or destination. Select the file again to start a new upload."},409);
   const providerMarker="tgup_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
-  await e.DB.prepare("UPDATE media_upload_jobs SET provider_marker=COALESCE(provider_marker,?),media_kind=COALESCE(media_kind,?),mime_type=COALESCE(mime_type,?),filename=COALESCE(filename,?),bytes=COALESCE(bytes,?),alt_text=COALESCE(alt_text,?) WHERE id=? AND owner_id=?").bind(providerMarker,kind,mime,file.name.slice(0,255)||("Testagram "+kind),file.size,altText,job.id,me.id).run();
+  await e.DB.prepare("UPDATE media_upload_jobs SET provider_marker=COALESCE(provider_marker,?),media_kind=COALESCE(media_kind,?),mime_type=COALESCE(mime_type,?),filename=COALESCE(filename,?),bytes=COALESCE(bytes,?),alt_text=COALESCE(alt_text,?) WHERE id=? AND owner_id=?").bind(providerMarker,kind,mime,fileName||("Testagram "+kind),fileSize,altText,job.id,me.id).run();
   job=await e.DB.prepare("SELECT id,request_fingerprint,status,provider_post_id,media_asset_id,provider_marker FROM media_upload_jobs WHERE owner_id=? AND (idempotency_key=? OR request_fingerprint=?) ORDER BY CASE WHEN idempotency_key=? THEN 0 ELSE 1 END LIMIT 1").bind(me.id,idempotencyKey,requestFingerprint,idempotencyKey).first<any>();
   if(job.status==="verified"&&job.media_asset_id){const saved=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE id=? AND owner_id=?").bind(job.media_asset_id,me.id).first();if(saved)return json({media:saved,storage:"blogger",uploadStatus:"verified",replayed:true},200)}
   if(job.status==="uploading"&&!ownsReservation)return json({error:"This upload is already being processed. Check its status before retrying; Testagram will not create a second Blogger draft.",uploadStatus:"uploading",uploadId:job.id},409);
@@ -2473,9 +2472,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const marker="testagram_"+rnd(18),metadata={kind:"blogger#post",title:title||"Testagram media upload",content:"<p>Media uploaded directly from Testagram.</p>",labels:["testagram-media-upload",kind,providerMarker]};
   const head=new TextEncoder().encode("--"+marker+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+marker+"\r\nContent-Type: "+mime+"\r\nContent-Transfer-Encoding: binary\r\n\r\n");
   const tail=new TextEncoder().encode("\r\n--"+marker+"--\r\n");
-  // File is already a Blob. Reuse it as a multipart part instead of making
-  // another full-size ArrayBuffer copy for every upload.
-  const uploadBody=new Blob([head,file,tail],{type:"multipart/related; boundary="+marker});
+  // Stream the incoming file bytes into Blogger multipart/related; do not buffer the full media file.
+  const uploadBody=createBloggerMultipartStream(head,peeked,tail,fileSize);
   const endpoint=new URL("https://www.googleapis.com/upload/blogger/v3/blogs/"+encodeURIComponent(blogId)+"/posts");
   endpoint.searchParams.set("uploadType","multipart");endpoint.searchParams.set("isDraft","true");endpoint.searchParams.set("quotaUser",me.id.slice(0,40));
   let uploaded:Response;try{uploaded=await fetch(endpoint.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"multipart/related; boundary="+marker,accept:"application/json"},body:uploadBody,signal:AbortSignal.timeout(90000),redirect:"error"})}catch{await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='provider_timeout',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(job.id,me.id).run();return json({error:"The connection to Blogger ended before Testagram could confirm the upload. Check its status in Testagram before retrying; duplicate drafts are blocked.",uploadStatus:"unknown",uploadId:job.id},502)}
@@ -2497,9 +2495,9 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let nativeVideoUrl:URL|null=null;
   if(kind==="video"&&!verified){for(const rawUrl of discoverBloggerDraftMedia(String(post.content||"")).nativeVideoEmbedUrls){nativeVideoUrl=parseBloggerNativeVideoEmbedUrl(rawUrl);if(nativeVideoUrl)break}}
   if(!verified&&!nativeVideoUrl){await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='media_reference_unverified',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(job.id,me.id).run();return json({error:"Blogger accepted the file but Testagram could not yet verify a playable Blogger-hosted video or media URL. The unpublished draft is retained and duplicate uploads are blocked.",postId:String(created.id),uploadStatus:"unknown",uploadId:job.id},502);}
-  const mediaUrl=verified?.url||nativeVideoUrl!.href,storedMime=verified?.mimeType||BLOGGER_NATIVE_VIDEO_MIME,storedBytes=verified?.bytes??file.size;
+  const mediaUrl=verified?.url||nativeVideoUrl!.href,storedMime=verified?.mimeType||BLOGGER_NATIVE_VIDEO_MIME,storedBytes=verified?.bytes??fileSize;
   const assetId="med_"+rnd(16);
-  await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,me.id,blogId,mediaUrl,file.name.slice(0,255)||("Testagram "+kind),storedMime,storedBytes,altText).run();
+  await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,me.id,blogId,mediaUrl,fileName||("Testagram "+kind),storedMime,storedBytes,altText).run();
   const asset=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url=?").bind(me.id,blogId,mediaUrl).first<any>();
   if(!asset)return json({error:"Blogger media was verified but its metadata could not be saved. Reconcile this upload before retrying.",uploadStatus:"unknown",uploadId:job.id,postId:String(created.id)},503);
   await e.DB.prepare("UPDATE media_upload_jobs SET status='verified',media_asset_id=?,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(asset.id,job.id,me.id).run();

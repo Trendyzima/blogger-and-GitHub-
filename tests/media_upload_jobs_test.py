@@ -125,7 +125,9 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("stableUploadIdentity", ui)
         self.assertIn("/api/media/upload-status?fingerprint=", ui)
         self.assertIn("reconcileUpload(uploadIdentity.fingerprint).catch(()=>null)", ui)
-        self.assertIn('requestFingerprint=await digest([blogId,kind,mime,String(file.size),file.name,contentHash].join("|"))', worker)
+        self.assertIn('const fileSize=Number(r.headers.get("x-media-size")||0)', worker)
+        self.assertIn('const uploadBody=createBloggerMultipartStream(head,peeked,tail,fileSize)', worker)
+        self.assertIn('peekUploadBody(r.body,64)', worker)
         self.assertIn("request_fingerprint=? AND status IN ('uploading','verifying','verified','unknown') ORDER BY updated_at DESC LIMIT 1", worker)
         self.assertIn("original upload key is retained", ui)
 
