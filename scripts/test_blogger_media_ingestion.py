@@ -213,7 +213,36 @@ def main() -> int:
     blog_id = validate_test_blog_id(required_env("BLOGGER_TEST_BLOG_ID"))
     post_id = validate_test_post_id(required_env("BLOGGER_TEST_POST_ID"))
     token = access_token()
-    url = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts/{urllib.parse.quote(post_id, safe='')}?fetchBody=true&fetchImages=true&view=AUTHOR"
+    blog_path = f"{BLOGGER_API}/blogs/{urllib.parse.quote(blog_id, safe='')}/posts"
+    query = {
+        "status": "draft",
+        "view": "AUTHOR",
+        "fetchBodies": "false",
+        "orderBy": "updated",
+        "maxResults": "50",
+    }
+    next_page_token = None
+    draft_list_pages = 0
+    draft_was_listed = False
+    while draft_list_pages < 20:
+        page_query = dict(query)
+        if next_page_token:
+            page_query["pageToken"] = next_page_token
+        list_url = blog_path + "?" + urllib.parse.urlencode(page_query)
+        page = get_json(list_url, token)
+        items = page.get("items") if isinstance(page.get("items"), list) else []
+        if any(str(item.get("id") or "") == post_id for item in items if isinstance(item, dict)):
+            draft_was_listed = True
+            draft_list_pages += 1
+            break
+        next_page_token = page.get("nextPageToken")
+        draft_list_pages += 1
+        if not next_page_token:
+            break
+    if not draft_was_listed:
+        raise RuntimeError("Selected post was not found in Blogger's paginated draft list")
+
+    url = f"{blog_path}/{urllib.parse.quote(post_id, safe='')}?fetchBody=true&fetchImages=true&view=AUTHOR"
     post = get_json(url, token)
     if str(post.get("id") or "") != post_id:
         raise RuntimeError("Blogger returned a different post ID than the explicitly selected draft")
@@ -263,6 +292,8 @@ def main() -> int:
         "blogId": blog_id,
         "postId": post_id,
         "isDraft": True,
+        "draftListed": True,
+        "draftListPagesVisited": draft_list_pages,
         "title": str(post.get("title") or "")[:200],
         "imageCountVerified": sum(1 for item in results if item["kind"] == "image"),
         "videoCountVerified": sum(1 for item in results if item["kind"] == "video"),
