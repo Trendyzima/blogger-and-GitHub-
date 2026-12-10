@@ -80,6 +80,7 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
   assert.ok(!helper.includes('url.searchParams.set("status","DRAFT")'));
   assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
   assert.ok(helper.includes("isUnpublishedBloggerDraft(item)"));
+  assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
 });
 
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
@@ -229,6 +230,9 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(!route.includes("body:file"));
   assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425||upstream.status===429"));
   assert.ok(worker.includes("readBoundedResponseBytes(upstream,1024*1024)"));
+  assert.ok(route.includes("readBoundedResponseBytes(upstream,1024*1024)"));
+  assert.ok(route.includes("contentType=upstream.headers.get"));
+  assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425"));
   assert.ok(ui.includes("!!mediaUploadBusyId"));
   assert.ok(ui.includes('/api/media/upload-session'));
   assert.ok(ui.includes("Prepare Blogger upload draft"));
