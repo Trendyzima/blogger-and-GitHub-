@@ -15,6 +15,19 @@ Therefore:
 - Do not claim byte-for-byte encrypted-object storage or encrypted video playback through Blogger.
 - Do not loosen image/video signature checks to make ciphertext look like normal media.
 
+## Implemented member workflow
+
+1. In Testagram's composer, choose the connected Blogger blog.
+2. Open that blog's Blogger dashboard using the official Blogger editor surface.
+3. In Blogger, create or edit the intended post. Use **Insert image** to upload one or more images, or **Insert video** to upload a video from the device or select a YouTube video. Save the post as a draft. Testagram does not automate Blogger's private editor endpoints or replay browser cookies.
+4. Return to Testagram and load drafts. The Worker calls the documented Blogger API v3 `posts.list` operation for the connected blog with `status=DRAFT`, `view=AUTHOR`, `fetchBodies=false`, and a bounded page size. It returns draft IDs/titles only; it does not download all draft bodies during discovery.
+5. Select the exact draft and synchronize it. The Worker verifies that the blog is connected to the signed-in Testagram member, fetches only that selected post with the documented `posts.get` operation, extracts Blogger-hosted image/video references, verifies supported direct media and native video embeds, and registers only successful references.
+6. Select registered public media in the composer and publish the Testagram post. Blogger remains the media host; Testagram stores metadata and references, not a second copy of the uploaded binary.
+
+Blogger Help states that uploaded images may be compressed/optimized and that original-quality storage is not currently available. Blogger's Help Center describes video upload from the editor and video management through Settings → Manage blog → Videos from your blog. A blog owner can manage all videos uploaded to the blog; a blog author can manage videos they personally uploaded. These Blogger UI permissions remain controlled by Google and the blog's roles.
+
+**Important:** selecting a file in Testagram currently creates a local preview only. It does not upload that file. The composer now tells the member to upload through Blogger, then import the saved draft. The local preview size checks are Testagram UI constraints, not claims about Blogger's file-size limits.
+
 ## Blogger Content Policy integration
 
 **Policy authority:** Blogger's Content Policy and Blogger's own enforcement systems govern what Blogger accepts and may retain. Testagram must not replace that policy with a stricter, home-grown classifier on the Blogger-native upload path.
