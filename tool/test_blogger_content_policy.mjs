@@ -7,7 +7,7 @@ const worker = readFileSync("worker/index.ts", "utf8");
 
 function draftSyncRoute() {
   const start = worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
-  const end = worker.indexOf('\n  if(', start + 1);
+  const end = worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){', start + 1);
   assert.ok(start >= 0, "draft-sync route must exist");
   assert.ok(end > start, "draft-sync route must have a bounded body");
   return worker.slice(start, end);
