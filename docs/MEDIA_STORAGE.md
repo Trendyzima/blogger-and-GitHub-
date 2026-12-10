@@ -5,7 +5,7 @@
 
 ## 1. Storage authority
 
-Blogger is the media host for public media imported into Testagram. Testagram does not claim that Blogger API v3 is a general-purpose binary object-storage API. Cloudflare D1 stores metadata and stable references only; it does not store image or video bytes. Testagram does not copy media binaries to Cloudflare R2 or another unapproved storage provider.
+Blogger is the canonical binary store for public media uploaded through Blogger's own editor and then imported into Testagram. Testagram does not claim that Blogger API v3 is a general-purpose binary object-storage API. Cloudflare D1 stores metadata and stable references only; it does not store image or video bytes. Testagram does not copy media binaries to Cloudflare R2 or another unapproved storage provider.
 
 Google documents `posts.insert` as accepting a Blogger `Post` resource. Its method reference does not declare a method-specific binary media upload capability. Generated client libraries expose generic `uploadType` / `uploadProtocol` request setters, but those generic setters do not prove that Blogger `posts.insert` accepts arbitrary binary media. Do not construct an assumed multipart upload request or replay private Blogger editor endpoints.
 
@@ -33,7 +33,7 @@ The browser's local file picker in Testagram is **preview-only**. It does not up
 - **Images:** Blogger says uploaded images may be compressed and optimized for web delivery; it does not currently offer storage of large images in original quality. Do not promise byte-for-byte original image retention. Image management is available through the [Blogger Media Manager](https://www.blogger.com/mediamanager).
 - **Videos:** Blogger's editor supports uploading a video from a computer or selecting one from YouTube. Blogger documents video management under Settings → Manage blog → Videos from your blog. A blog owner can view/download/delete all videos uploaded to that blog; a blog author can manage videos they personally uploaded. These permissions remain controlled by Blogger.
 - **Native video player:** Blogger may put a `www.blogger.com/video.g?token=…` iframe in the saved post. Testagram validates the exact HTTPS Blogger host, path and token shape, and renders that media as a Blogger-hosted iframe. It is not an MP4 URL and must not be sent through the byte-range video proxy or represented as byte-range verified.
-- **Direct Blogger media:** supported direct image/video URLs are restricted to HTTPS Blogger media host families, verified against origin MIME/signature and retrieval behavior; direct videos require byte-range support for the streaming path.
+- **Direct Blogger media:** supported direct image/video URLs are restricted to HTTPS Blogger media host families, verified against origin MIME/signature and retrieval behavior; direct videos require byte-range support for the streaming path. For direct video URLs, the Cloudflare Worker validates and forwards browser byte-range requests without redirecting playback to Blogger. Registered media delivery uses `no-store` response headers and disables Cloudflare edge/Cache API storage; the Worker is a bounded delivery gateway, not a media origin.
 - **Manual URL registration:** the media-library form can register an existing Blogger-hosted URL after server verification. It does not upload a local file. For new uploads, use Blogger's editor and the draft-sync flow.
 
 ## 4. Implemented Testagram routes
