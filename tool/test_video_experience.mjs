@@ -73,7 +73,9 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(workflow.includes("python scripts/test_blogger_media_ingestion.py"));
  assert.ok(mediaProbe.includes("if not images:"),"read-only probe must require Blogger-hosted images");
  assert.ok(mediaProbe.includes("if not direct_videos and not native_videos:"),"read-only probe must require Blogger-hosted video");
- assert.ok(mediaDocs.includes("delayed media availability after draft cleanup"));
+ assert.ok(mediaDocs.includes("read-only API fetch and media-reference verification"));
+ assert.ok(mediaDocs.includes("does not create, edit, publish, or delete"));
+ assert.ok(mediaDocs.includes("repeat the read-only fetch and media checks later"));
 });
 
 test("watch history is searchable, sortable, replay-aware, exportable and individually removable",()=>{
