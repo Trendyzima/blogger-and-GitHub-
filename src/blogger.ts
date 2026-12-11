@@ -91,9 +91,10 @@ export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):
    }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
    return {posts,total:shared.total,hasMore:safeStart+posts.length<=shared.total,nextStartIndex:safeStart+safeSize};
   }catch(error){
-   // Preserve availability if the shared index is temporarily unavailable.
-   // The Worker /api/public/feed endpoint is itself restricted to public content.
-   console.warn("Shared public feed unavailable; using the public Blogger fallback",error);
+   // Never replace the shared all-creator inventory with the legacy single-blog
+   // feed: doing so hides other creators and makes discovery appear complete.
+   console.warn("Shared public feed unavailable",error);
+   throw error;
   }
  }
  const fallback=await loadBloggerFeedPage(safeSize,safeStart,apiBase);
