@@ -11,6 +11,8 @@ assert.match(routes, /export function isAppPage/, "hash routing must use the sha
 assert.match(routes, /PRIMARY_NAV_ITEMS/, "primary navigation must come from the shared registry");
 assert.match(routes, /MOBILE_NAV_ITEMS/, "mobile navigation must come from the shared registry");
 assert.match(routes, /APP_NAV_ITEMS/, "all feature navigation must come from one shared registry");
+assert.equal((app.match(/APP_NAV_ITEMS\.map\(/g) || []).length, 2, "desktop rail and drawer must use the same complete feature registry");
+assert.match(app, /const navigateFeature=/, "shared navigation surfaces must use one route handler");
 assert.match(routes, /"moderation".*moderatorOnly: true/, "moderation remains explicitly moderator-only");
 assert.match(app, /return isAppPage\(value\)\?value:"home"/, "unknown hash routes must safely fall back to Home");
 assert.match(app, /PRIMARY_NAV_ITEMS\.map\(/, "top navigation must render from the shared registry");
