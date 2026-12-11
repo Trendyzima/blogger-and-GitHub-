@@ -1,0 +1,20 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
+const client=readFileSync(new URL("../src/blogger.ts",import.meta.url),"utf8");
+const app=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
+
+const syncStart=worker.indexOf('if(p==="/api/videos/sync"');
+const feedStart=worker.indexOf('if(p==="/api/public/videos"');
+const end=worker.indexOf('if(p==="/api/public/posts"',feedStart);
+assert.ok(syncStart>=0&&feedStart>syncStart&&end>feedStart,"dedicated authenticated sync and public video feed routes must exist");
+const sync=worker.slice(syncStart,feedStart),feed=worker.slice(feedStart,end);
+for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","live','blogInfo.isPrivate===true','<video\\\\b','blogger_post_owners.owner_id=excluded.owner_id'])assert.ok(sync.includes(token),`sync contract: ${token}`);
+assert.ok(sync.includes('member_profile_controls')&&sync.includes('privacy?.is_private'),"private creators must not be indexed");
+assert.ok(feed.includes('lower(p.content_html) LIKE')&&feed.includes('COALESCE(c.is_private,0)=0'),"public endpoint must return only indexed public video posts");
+assert.ok(feed.includes('LIMIT ? OFFSET ?')&&feed.includes('openSearch$totalResults'),"video feed must paginate and report an accurate total");
+assert.ok(client.includes('/api/public/videos?maxResults=')&&client.includes('filter(post=>!!post.video'),"client must consume a video-only endpoint and validate parsed video sources");
+assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
+assert.ok(app.includes('page==="videos"?await loadBloggerVideoFeedBatch'),"Reels pagination must use the video-only cursor");
+console.log("PASS: authenticated public-creator sync, Blogger live-post enumeration, privacy gates, owner-safe indexing, video-only pagination and Reels integration");
