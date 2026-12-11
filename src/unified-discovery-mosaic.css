@@ -289,3 +289,9 @@
  .app-shell .hashtag-topic-signal>span{flex-basis:100%}
  .app-shell .hashtag-remote-post>img{width:76px;height:68px}
 }
+
+.app-shell .search-summary-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.app-shell .search-summary-actions button{min-height:34px;padding:6px 11px;border:1px solid var(--tg-line);border-radius:999px;background:var(--tg-surface);color:var(--tg-text);font-size:10px;font-weight:800}
+.app-shell .search-summary-actions .search-refresh-button{border-color:color-mix(in srgb,var(--tg-accent) 35%,var(--tg-line));background:color-mix(in srgb,var(--tg-accent) 8%,var(--tg-surface))}
+.app-shell .search-summary-actions button:hover:not(:disabled){border-color:var(--tg-accent);color:var(--tg-accent)}
+.app-shell .search-summary-actions button:disabled{opacity:.5;cursor:wait}
