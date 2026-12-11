@@ -11,7 +11,7 @@
     "worker:dev": "wrangler dev",
     "worker:deploy": "wrangler deploy",
     "db:create": "wrangler d1 create flixnet-social",
-    "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql && wrangler d1 execute flixnet-social --remote --command=\"CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL\" && wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql",
+    "db:init": "wrangler d1 execute flixnet-social --remote --file=worker/schema.sql && (wrangler d1 execute flixnet-social --remote --command=\"SELECT source_updated_at FROM blogger_public_posts LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_shared_public_ingestion_topics.sql) && wrangler d1 execute flixnet-social --remote --command=\"CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL\" && wrangler d1 execute flixnet-social --remote --command=\"CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)\" && wrangler d1 execute flixnet-social --remote --command=\"CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)\" && wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql",
     "test:ui": "node tool/test-mobile-touch-ui.mjs",
     "test:feed-ui": "node tool/test-feed-navigation-ui.mjs",
     "test:pages-ui": "node tool/test-pages-experience.mjs",
@@ -46,7 +46,8 @@
     "test:blogger-media-bridge": "node --experimental-strip-types --test tool/test_blogger_media_bridge.mjs tool/test_blogger_content_policy.mjs",
     "db:migrate-google-login-blogger-onboarding": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql",
     "test:blogger-media-streaming": "node --experimental-strip-types --test tool/test_blogger_media_streaming.mjs",
-    "test:video-discovery": "node tool/test-video-discovery.mjs && node --experimental-strip-types tool/test_video_feed_ranking.mjs",
+    "test:video-discovery": "node tool/test-video-discovery.mjs && node --experimental-strip-types --test tool/test-video-classification.mjs && node --experimental-strip-types tool/test_video_feed_ranking.mjs",
+    "test:shared-public-ingestion": "node tool/test-shared-public-ingestion.mjs",
     "db:migrate-public-video-discovery": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_video_discovery.sql"
   },
   "dependencies": {

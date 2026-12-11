@@ -1,5 +1,6 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { validateBloggerPostInput } from "./publishing";
+import { isBloggerVideoPost } from "./video-classification";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
@@ -48,7 +49,7 @@ async function invalidateBloggerPublicPostsCache(request:Request){
  const url=new URL(request.url);url.pathname="/__testagram_cache/public-posts";url.search="";
  const keys:Request[]=[];
  for(let page=0;page<10;page++){
-  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v1");
+  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v3");
   keys.push(new Request(url.toString(),{method:"GET"}));
  }
  await Promise.all(keys.map(key=>caches.default.delete(key)));
@@ -544,40 +545,42 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  if(privacy?.is_private)return json({error:"Make your Testagram profile public before contributing videos to community discovery."},403);
  const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY COALESCE((SELECT last_synced_at FROM blogger_video_sync_state WHERE user_id=connected_blogs.user_id AND blog_id=connected_blogs.blog_id),'') ASC,blog_id LIMIT 5").bind(me.id).all<{blog_id:string}>();
  if(!(blogs.results||[]).length)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
- let scanned=0,indexed=0,failed=0;
+ let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of blogs.results||[]){
   try{
    const token=await accessToken(me.id,e);
    const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
-   if(!blogResponse.ok){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run();continue}
-   const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run();continue}
+   if(!blogResponse.ok)throw Error("Blogger blog metadata HTTP "+blogResponse.status);
+   const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run();continue}
    const syncState=await e.DB.prepare("SELECT page_token,completed FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(me.id,blog.blog_id).first<{page_token:string|null;completed:number}>();
-   let pageToken=syncState?.completed?"":String(syncState?.page_token||"");
+   const incrementalRun=!!syncState?.completed;
+   let pageToken=String(syncState?.page_token||"");
    for(let page=0;page<2;page++){
     const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",me.id);
-    endpoint.searchParams.set("status","live");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
+    endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
     const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
-    if(!response.ok){failed++;break}
+    if(!response.ok){if(pageToken&&(response.status===400||response.status===410))await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,incrementalRun?1:0).run();throw Error("Blogger live posts HTTP "+response.status)}
     const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];
     scanned+=items.length;
     const statements=[];
     for(const post of items){
-     const html=String(post.content||"");const lower=html.toLowerCase();
-     const hasVideo=/<video\b|<source\b[^>]+(?:mp4|webm|ogg)|<iframe\b[^>]+(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com|www\.blogger\.com\/video\.g)|(?:https?:)?[^"'\s<>]+\.(?:mp4|webm|og[gv])(?:[?#][^"'\s<>]*)?/i.test(html);
-     if(!hasVideo||!post.id||!post.url||!post.published||post.status==="DRAFT")continue;
+     const html=String(post.content||"");
+     const hasVideo=isBloggerVideoPost(post);
+     if(!post.id||!post.url||!post.published||post.status==="DRAFT")continue;
      const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];const firstImage=Array.isArray(post.images)?post.images[0]:null;const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
      const key=String(post.url);
      statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title WHERE blogger_post_owners.owner_id=excluded.owner_id AND blogger_post_owners.blog_id=excluded.blog_id").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||"")));
-     statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,thumbnail_url,updated_at) VALUES(?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,updated_at=CURRENT_TIMESTAMP WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||""),html,JSON.stringify(labels),String(post.published),thumbnail));
-     indexed++;
+     statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,thumbnail_url=excluded.thumbnail_url,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||""),html,JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,hasVideo?1:0));
+     postsIndexed++;if(hasVideo)indexed++;
     }
     for(let offset=0;offset<statements.length;offset+=80)await e.DB.batch(statements.slice(offset,offset+80));
-    pageToken=String(payload.nextPageToken||"");await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,pageToken||null,pageToken?0:1).run();if(!pageToken||!items.length)break;
+    const nextPageToken=String(payload.nextPageToken||"");if(nextPageToken&&nextPageToken===pageToken)throw Error("Blogger pagination cursor did not advance");pageToken=nextPageToken;const continuePaging=!!pageToken&&!!items.length;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,continuePaging?pageToken:null,incrementalRun?1:continuePaging?0:1).run();if(!continuePaging)break;
    }
   }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run().catch(()=>{});console.warn("Creator video sync failed",error instanceof Error?error.name:"unknown")}
  }
  const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-videos";cacheUrl.search="";await caches.default.delete(new Request(cacheUrl.toString(),{method:"GET"}));
- return json({ok:true,scanned,indexed,failed,blogs:(blogs.results||[]).length});
+ await invalidateBloggerPublicPostsCache(r);
+ return json({ok:true,scanned,indexed,postsIndexed,failed,blogs:(blogs.results||[]).length});
 }
 if(p==="/api/public/videos"&&r.method==="GET"){
  // Reconcile legacy public posts owned by every connected creator before querying
@@ -603,20 +606,30 @@ if(p==="/api/public/videos"&&r.method==="GET"){
     const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
     const firstImage=Array.isArray(post.images)?post.images[0]:null;
     const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-    await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,thumbnail_url) VALUES(?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),thumbnail).run();
+    await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,isBloggerVideoPost(post)?1:0).run();
    }catch(error){console.warn("Could not backfill a public video-discovery source post",error instanceof Error?error.name:"unknown")}
   }));
  }
  const maxResults=Math.max(1,Math.min(50,Number(u.searchParams.get("maxResults")||20)||20));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- const videoMatch="(lower(p.content_html) LIKE '%<video%' OR lower(p.content_html) LIKE '%<iframe%' AND (lower(p.content_html) LIKE '%youtube%' OR lower(p.content_html) LIKE '%youtu.be%' OR lower(p.content_html) LIKE '%vimeo%' OR lower(p.content_html) LIKE '%blogger.com/video.g%') OR lower(p.content_html) LIKE '%.mp4%' OR lower(p.content_html) LIKE '%.webm%' OR lower(p.content_html) LIKE '%.ogv%' OR lower(p.content_html) LIKE '%.ogg%')";
+ const videoMatch="p.has_video=1";
  const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch+" ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch).first<{total:number}>()
+  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch+" ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch).first<{total:number}>()
  ]);
- const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};});
+ const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};});
  return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
 }
+if(p==="/api/public/topics"&&r.method==="GET"){
+ const topicCacheKey=new Request(new URL("/__testagram_cache/public-topics/v1",r.url).toString(),{method:"GET"});
+ const topicCache=caches.default;const cachedTopics=await topicCache.match(topicCacheKey);
+ if(cachedTopics)return new Response(cachedTopics.body,{status:cachedTopics.status,headers:cachedTopics.headers});
+ const rows=await e.DB.prepare("WITH topic_posts AS (SELECT trim(j.value) AS topic,p.published_at FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id JOIN json_each(CASE WHEN json_valid(p.labels_json) THEN p.labels_json ELSE '[]' END) j WHERE COALESCE(c.is_private,0)=0 AND typeof(j.value)='text' AND length(trim(j.value)) BETWEEN 2 AND 48) SELECT MIN(topic) AS topic,lower(topic) AS normalized,COUNT(*) AS count,SUM(CASE WHEN datetime(published_at)>=datetime('now','-24 hours') THEN 1 ELSE 0 END) AS recent,SUM(CASE WHEN datetime(published_at)>=datetime('now','-48 hours') AND datetime(published_at)<datetime('now','-24 hours') THEN 1 ELSE 0 END) AS previous FROM topic_posts GROUP BY lower(topic) ORDER BY recent DESC,count DESC,normalized ASC LIMIT 40").all<{topic:string;normalized:string;count:number;recent:number;previous:number}>();
+ const topics=(rows.results||[]).map(row=>({name:String(row.topic),count:Number(row.count||0),recent:Number(row.recent||0),previous:Number(row.previous||0),rising:Number(row.recent||0)>Number(row.previous||0),emerging:Number(row.recent||0)>=2&&Number(row.previous||0)===0}));
+ const topicResponse=new Response(JSON.stringify({topics,updatedAt:new Date().toISOString()}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30, stale-while-revalidate=60","cloudflare-cdn-cache-control":"public, max-age=30, stale-while-revalidate=60","x-content-type-options":"nosniff"}});
+ await topicCache.put(topicCacheKey,topicResponse.clone());return topicResponse;
+}
+
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
@@ -624,38 +637,31 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  const cacheKey=new Request(cacheUrl.toString(),{method:"GET"}),cache=caches.default;
  const cached=await cache.match(cacheKey);
  if(cached){const headers=new Headers(cached.headers);headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers})}
- // Backfill legacy posts only from still-connected public Blogger blogs and public Testagram profiles.
- const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
- const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>();
+ // Backfill recent posts created before this feed index existed. Each member's own
+ // OAuth token is used only to read that member's already-public Blogger post.
+ const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+ const pending=missing.results||[];
  for(let offset=0;offset<pending.length;offset+=4){
   await Promise.all(pending.slice(offset,offset+4).map(async row=>{
    try{
     const token=await accessToken(row.owner_id,e);
-    let blogCheck=publicBlogs.get(row.blog_id);
-    if(!blogCheck){
-     blogCheck=(async()=>{const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!blogResponse.ok)return false;const blogInfo=await blogResponse.json() as any;return blogInfo?.isPrivate!==true})();
-     publicBlogs.set(row.blog_id,blogCheck);
-    }
-    if(!(await blogCheck))return;
     const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
     if(!response.ok)return;
     const post=await response.json() as any;
-    if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT")return;
+    if(!post?.id||!post.content||!post.published||post.status==="DRAFT")return;
     const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
-    const firstImage=Array.isArray(post.images)?post.images[0]:null;
-    const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-    await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,thumbnail_url) VALUES(?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),thumbnail).run();
-   }catch(error){console.warn("Could not backfill a public Blogger post",error instanceof Error?error.name:"unknown")}
+    await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),isBloggerVideoPost(post)?1:0).run();
+   }catch(error){console.warn("Could not backfill a public Blogger post",error instanceof Error?error.message:"unknown")}
   }));
  }
  const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
+  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
  ]);
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}
   const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));
-  return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Testagram update")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
+  return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Testagram update")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
  const response=new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
@@ -742,7 +748,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     const recoveredBody={id:String(recovered.id),url:recovered.url||null,title:recovered.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",reconciled:true};
     const recoveredStatements=[];
     if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title));
-    if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,updated_at=CURRENT_TIMESTAMP").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title,String(recovered.content||b.content),JSON.stringify(b.labels),String(recovered.published||new Date().toISOString())));
+    if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title,String(recovered.content||b.content),JSON.stringify(b.labels),String(recovered.published||new Date().toISOString()),String(recovered.updated||recovered.published||new Date().toISOString()),isBloggerVideoPost(recovered)?1:0));
     recoveredStatements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='unknown'").bind(String(recovered.id),recovered.url||null,JSON.stringify(recoveredBody),Math.floor(Date.now()/1000),idempotencyKey,me.id));
     try{await e.DB.batch(recoveredStatements)}catch(error){console.error("Reconciled Blogger post ledger persistence failed",error instanceof Error?error.name:"unknown");return json({error:"Testagram found your Blogger post but could not save its confirmation. Retry this same request and key.",publishStatus:"unknown"},503)}
     const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after publish reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Blogger post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
@@ -791,7 +797,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const quoteSelfReference=!!b.quoteOf&&b.quoteOf===result.url;const responseBody={id:String(result.id),url:result.url||null,title:result.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",...(quoteSelfReference?{quoteWarning:"A post cannot quote itself; it was published without a quote relationship."}:{})};
   const statements=[];
   if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title));
-  if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,updated_at=CURRENT_TIMESTAMP").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title,String(result.content||b.content),JSON.stringify(b.labels),String(result.published||new Date().toISOString())));
+  if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title,String(result.content||b.content),JSON.stringify(b.labels),String(result.published||new Date().toISOString()),String(result.updated||result.published||new Date().toISOString()),isBloggerVideoPost(result)?1:0));
   if(!b.draft&&b.quoteOf&&b.quoteOfTitle&&b.quoteOfAuthor&&b.quoteOf!==result.url)statements.push(e.DB.prepare("INSERT INTO quote_posts(quote_post_key,quoted_by,original_post_key,original_title,original_author) VALUES(?,?,?,?,?) ON CONFLICT(quote_post_key) DO UPDATE SET quoted_by=excluded.quoted_by,original_post_key=excluded.original_post_key,original_title=excluded.original_title,original_author=excluded.original_author").bind(result.url,me.id,b.quoteOf,b.quoteOfTitle,b.quoteOfAuthor));
   statements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND status IN ('processing','unknown')").bind(String(result.id),result.url||null,JSON.stringify(responseBody),Math.floor(Date.now()/1000),idempotencyKey));
   try{await e.DB.batch(statements)}catch(error){
@@ -2753,52 +2759,62 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
  return json({error:"Not found"},404)
 }
 
-/** Incrementally index public videos for every eligible Testagram creator. */
+/** Incrementally reconcile the shared public Blogger inventory for every eligible creator. */
 async function syncPublicCreatorContent(e:Env){
- const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE state.user_id IS NULL OR state.completed=0 OR state.last_synced_at<datetime('now','-1 day')) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").all<{user_id:string;blog_id:string}>();
- let scanned=0,indexed=0,failed=0;
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-1 day')) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").all<{user_id:string;blog_id:string}>();
+ let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of due.results||[]){
   try{
    const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(blog.user_id).first<{is_private:number}>();
-   if(privacy?.is_private){await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP").bind(blog.user_id,blog.blog_id).run();continue;}
+   if(privacy?.is_private){
+    const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);
+    await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();
+    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
+   }
    const token=await accessToken(blog.user_id,e);
    const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),blog.user_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
    if(!blogResponse.ok)throw Error("Blogger blog metadata HTTP "+blogResponse.status);
    const blogInfo=await blogResponse.json() as any;
-   if(blogInfo.isPrivate===true){await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP").bind(blog.user_id,blog.blog_id).run();continue;}
+   if(blogInfo.isPrivate===true){
+    const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);
+    await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();
+    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
+   }
    const state=await e.DB.prepare("SELECT page_token,completed,crawl_started_at FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{page_token:string|null;completed:number;crawl_started_at:string|null}>();
    const crawlStartedAt=state?.completed?new Date().toISOString():String(state?.crawl_started_at||new Date().toISOString());
    const pageToken=state?.completed?"":String(state?.page_token||"");
    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",blog.user_id);
-   endpoint.searchParams.set("status","live");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
+   endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
    const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
-   if(!response.ok)throw Error("Blogger live posts HTTP "+response.status);
-   const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];
-   scanned+=items.length;const statements=[];
+   if(!response.ok){if(pageToken&&(response.status===400||response.status===410))await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=0,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();throw Error("Blogger live posts HTTP "+response.status);}
+   const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];scanned+=items.length;
+   const statements:D1PreparedStatement[]=[];
    for(const post of items){
-    const html=String(post.content||"");
+    const html=String(post.content||"");const hasVideo=isBloggerVideoPost(post);
     if(!post.id||!post.url||!post.published||post.status==="DRAFT")continue;
     const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];
     const firstImage=Array.isArray(post.images)?post.images[0]:null;
     const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
     const key=String(post.url);
     statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title WHERE blogger_post_owners.owner_id=excluded.owner_id AND blogger_post_owners.blog_id=excluded.blog_id").bind(key,blog.user_id,blog.blog_id,String(post.id),String(post.title||"")));
-    statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,thumbnail_url,last_seen_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,last_seen_at=excluded.last_seen_at,updated_at=CURRENT_TIMESTAMP WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id").bind(key,blog.user_id,blog.blog_id,String(post.id),String(post.title||""),html,JSON.stringify(labels),String(post.published),thumbnail,crawlStartedAt));
-    indexed++;
+    statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video,last_seen_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,thumbnail_url=excluded.thumbnail_url,has_video=excluded.has_video,last_seen_at=excluded.last_seen_at,updated_at=CURRENT_TIMESTAMP WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id").bind(key,blog.user_id,blog.blog_id,String(post.id),String(post.title||""),html,JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,hasVideo?1:0,crawlStartedAt));
+    postsIndexed++;if(hasVideo)indexed++;
    }
    for(let offset=0;offset<statements.length;offset+=80)await e.DB.batch(statements.slice(offset,offset+80));
-   const nextToken=String(payload.nextPageToken||"");
+   const nextToken=String(payload.nextPageToken||"");if(nextToken&&nextToken===pageToken)throw Error("Blogger pagination cursor did not advance");
    if(!nextToken){
-    // Prune only after Blogger confirms the final page. A failed/partial crawl
-    // never deletes content merely because it was not observed in that run.
+    // Reconcile deletions/unpublishes only after a complete, successful full crawl.
     await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND (last_seen_at IS NULL OR datetime(last_seen_at)<datetime(?))").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=? AND NOT EXISTS(SELECT 1 FROM blogger_public_posts p WHERE p.post_key=blogger_post_owners.post_key)").bind(blog.user_id,blog.blog_id).run();
    }
    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,nextToken||null,nextToken?0:1,nextToken?crawlStartedAt:null).run();
-  }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP").bind(blog.user_id,blog.blog_id).run().catch(()=>{});console.warn("Scheduled public video indexing failed",error instanceof Error?error.name:"unknown");}
+  }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP").bind(blog.user_id,blog.blog_id).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
  }
- if(indexed){const cacheUrl=new URL("https://testagram.site/__testagram_cache/public-videos");await caches.default.delete(new Request(cacheUrl.toString(),{method:"GET"}));}
- return {scanned,indexed,failed,blogs:(due.results||[]).length};
+ if(postsIndexed||removedPosts){
+  const videoCacheUrl=new URL("https://testagram.site/__testagram_cache/public-videos");await caches.default.delete(new Request(videoCacheUrl.toString(),{method:"GET"}));
+  await invalidateBloggerPublicPostsCache(new Request("https://testagram.site/")).catch(error=>console.warn("Scheduled public-post cache invalidation failed",error instanceof Error?error.name:"unknown"));
+ }
+ return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcileMediaUploadJobs(e).catch(err=>console.error("Testagram media upload reconciliation failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram public video discovery failed",err instanceof Error?err.name:"unknown")))}};
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcileMediaUploadJobs(e).catch(err=>console.error("Testagram media upload reconciliation failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
