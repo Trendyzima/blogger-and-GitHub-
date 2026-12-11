@@ -2,8 +2,13 @@ import React from "react";
 import "./explore-studio.css";
 import type { SocialPost } from "./blogger";
 import { rankSocialFeed } from "./social-feed-ranking.ts";
+import { mixCommunityFeed, type FederatedDiscoveryPost } from "./organic-feed";
 
 type DiscoveryPost = SocialPost;
+type DiscoveryEntry = { source: "blogger"; post: SocialPost } | { source: "federation"; post: FederatedDiscoveryPost };
+
+function safeRemoteUrl(value: string) { try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && (!url.port || url.port === "443") ? url.toString() : ""; } catch { return ""; } }
+function remoteMedia(post: FederatedDiscoveryPost) { return (post.attachments || []).map(item => ({ ...item, url: safeRemoteUrl(item.url), kind: String(item.mediaType || "").toLowerCase().startsWith("image/") || item.type === "Image" ? "image" : String(item.mediaType || "").toLowerCase().startsWith("video/") ? "video" : "other" })).filter(item => item.url && item.kind !== "other"); }
 
 type DiscoveryCommunity = { id: string; name: string; topic?: string; members?: number; posts?: number };
 type DiscoveryQuestion = { id: string; title: string; answers?: number; upvotes?: number };
@@ -13,6 +18,8 @@ type DiscoveryTrend = { tag: string; count: number; rising?: boolean; emerging?:
 
 type Props = {
   posts: DiscoveryPost[];
+  federatedPosts?: FederatedDiscoveryPost[];
+  mixWindow?: number;
   labels: string[];
   followedAuthors?: string[];
   followedTopics?: string[];
@@ -40,7 +47,7 @@ const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export function ExploreStudio({
-  posts, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onNavigate,
+  posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onNavigate,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
   followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
 }: Props) {
@@ -50,43 +57,47 @@ export function ExploreStudio({
   const [showAllTopics, setShowAllTopics] = React.useState(false);
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
 
-  const visiblePosts = React.useMemo(() => {
+  const visibleEntries = React.useMemo(() => {
     const needle = normalize(query);
-    const filtered = posts.filter((post) => {
+    const filteredBlogger = posts.filter((post) => {
       const text = normalize([post.title || "", post.author || "", ...(post.labels || [])].join(" "));
       const matchesQuery = !needle || text.includes(needle);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
-      const hasVisual = Boolean(post.image || post.video);
+      const hasVisual = Boolean(post.image || post.images?.length || post.video);
       return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
     });
-    const ranked = rankSocialFeed(filtered.map((post) => ({
-      item: post,
-      id: post.id,
-      title: post.title,
-      sourceKey: "shared-public-posts",
-      canonicalUrl: post.url,
-      labels: post.labels || [],
-      published: post.published,
-      authorKey: post.authorUrl || post.author,
-      mediaType: post.video ? "video" as const : (post.image || post.images?.length) ? "image" as const : "text" as const,
+    const filteredFederated = federatedPosts.filter((post) => {
+      const text = normalize([post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" "));
+      const matchesQuery = !needle || text.includes(needle);
+      const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
+        normalize(post.title || "").includes(normalize(activeTopic));
+      const hasVisual = remoteMedia(post).length > 0;
+      return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
+    });
+    const mixed = mixCommunityFeed(filteredBlogger, filteredFederated, mixWindow);
+    const ranked = rankSocialFeed(mixed.map((entry) => ({
+      entry,
+      id: entry.source === "blogger" ? entry.post.id : entry.post.url,
+      title: entry.post.title,
+      sourceKey: entry.source,
+      canonicalUrl: entry.post.url,
+      labels: entry.post.labels || [],
+      published: entry.post.published,
+      authorKey: entry.source === "blogger" ? entry.post.authorUrl || entry.post.author : entry.post.actorUrl,
+      personalized: entry.source === "federation" ? entry.post.personalized : false,
+      mediaType: entry.source === "blogger"
+        ? entry.post.video ? "video" as const : (entry.post.image || entry.post.images?.length) ? "image" as const : "text" as const
+        : remoteMedia(entry.post).some(item => item.kind === "video") ? "video" as const : remoteMedia(entry.post).length ? "image" as const : "text" as const,
     })), {
-      followedAuthors,
-      followedTopics,
-      mutedAuthors,
-      mutedTopics,
-      notInterestedIds,
-      maxPerAuthor: 2,
-      maxPerTopic: 4,
-      maxPerSource: 10,
-      deduplicateNearDuplicates: true,
-    }).map((entry) => entry.item);
+      followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds,
+      maxPerAuthor: 2, maxPerTopic: 4, maxPerSource: 10, deduplicateNearDuplicates: true,
+    }).map((item) => item.entry as DiscoveryEntry);
     if (mode === "fresh") {
-      return [...ranked].sort((a, b) =>
-        Date.parse(b.published || "") - Date.parse(a.published || ""));
+      return [...ranked].sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""));
     }
     return ranked;
-  }, [posts, query, activeTopic, mode, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
+  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
 
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
@@ -101,7 +112,7 @@ export function ExploreStudio({
     }, { rootMargin: "1000px 0px", threshold: 0.01 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [mode, hasMore, loadingMore, loadError, onLoadMore, visiblePosts.length]);
+  }, [mode, hasMore, loadingMore, loadError, onLoadMore, visibleEntries.length]);
   const modes: Array<{ id: Mode; label: string; description: string }> = [
     { id: "for-you", label: "For you", description: "A mix from across Testagram" },
     { id: "fresh", label: "Fresh", description: "Newest public conversations" },
@@ -184,11 +195,15 @@ export function ExploreStudio({
             <span>{visiblePosts.length} posts</span>
           </div>
           {visiblePosts.length ? <div className="explore-studio-post-grid">
-            {visiblePosts.map((post) => <button type="button" className="explore-studio-post" data-media-kind={post.video ? "video" : post.image || post.images?.length ? "image" : "text"} key={post.url || post.id} onClick={() => onOpenPost(post)} aria-label={`Open ${post.title || "community post"} by ${post.author || "Testagram creator"}`}>
-              {post.image || post.images?.[0] ? <img src={post.image || post.images?.[0]} alt="" loading="lazy" decoding="async" /> : <span className="explore-studio-post-placeholder">{post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
-              {post.video && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
-              <span className="explore-studio-post-copy"><b>{post.title || "Community post"}</b><small>{post.author || "Testagram creator"}{post.video ? " · Video" : post.image || post.images?.length ? " · Photo" : " · Post"}</small></span>
-            </button>)}
+            {visibleEntries.map((entry) => entry.source === "blogger" ? <button type="button" className="explore-studio-post" data-source="blogger" data-media-kind={entry.post.video ? "video" : entry.post.image || entry.post.images?.length ? "image" : "text"} key={"blogger:" + entry.post.url} onClick={() => onOpenPost(entry.post)} aria-label={`Open ${entry.post.title || "community post"} by ${entry.post.author || "Testagram creator"}`}>
+              {entry.post.image || entry.post.images?.[0] ? <img src={entry.post.image || entry.post.images?.[0]} alt="" loading="lazy" decoding="async" /> : <span className="explore-studio-post-placeholder">{entry.post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
+              {entry.post.video && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
+              <span className="explore-studio-post-copy"><b>{entry.post.title || "Community post"}</b><small>{entry.post.author || "Testagram creator"}{entry.post.video ? " · Video" : entry.post.image || entry.post.images?.length ? " · Photo" : " · Post"}</small><small className="explore-studio-post-source">BLOGGER · TESTAGRAM</small></span>
+            </button> : <a className="explore-studio-post" data-source="federation" data-media-kind={remoteMedia(entry.post).some(item => item.kind === "video") ? "video" : remoteMedia(entry.post).length ? "image" : "text"} key={"federation:" + entry.post.url} href={safeRemoteUrl(entry.post.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open original post by ${entry.post.author || "Fediverse creator"}`}>
+              {remoteMedia(entry.post).find(item => item.kind === "image") ? <img src={remoteMedia(entry.post).find(item => item.kind === "image")!.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"/> : <span className="explore-studio-post-placeholder">{remoteMedia(entry.post).some(item => item.kind === "video") ? "▶ VIDEO" : "✦ FEDIVERSE"}</span>}
+              {remoteMedia(entry.post).some(item => item.kind === "video") && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
+              <span className="explore-studio-post-copy"><b>{entry.post.title || "Community conversation"}</b><small>{entry.post.author || "Fediverse creator"} · {entry.post.handle || "Public server"}</small><small className="explore-studio-post-source">FEDIVERSE · ORIGINAL SERVER ↗</small></span>
+            </a>)}
           </div> : initialLoading ? <div className="explore-studio-skeleton-grid" aria-label="Loading discoveries">{Array.from({ length: 6 }, (_, index) => <div className="explore-studio-skeleton" key={index}><span/><i/><i/></div>)}</div> : <div className="explore-studio-empty-state"><b>No matching discoveries yet</b><p>Try another topic, switch discovery views or clear your search to see more of Testagram.</p><button type="button" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>Clear filters</button></div>}
           <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={onLoadMore}>Retry loading discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visiblePosts.length ? <span>You’re all caught up</span> : null}</div>
         </div>
