@@ -344,6 +344,7 @@ CREATE TABLE IF NOT EXISTS blogger_public_posts(
  labels_json TEXT NOT NULL DEFAULT '[]',
  published_at TEXT NOT NULL,
  thumbnail_url TEXT,
+ has_video INTEGER NOT NULL DEFAULT 0 CHECK(has_video IN (0,1)),
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_published ON blogger_public_posts(published_at DESC,post_key);
