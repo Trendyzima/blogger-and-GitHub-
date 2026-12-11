@@ -593,7 +593,27 @@ jobs:
           const cloudflareCacheControl = feedSecond.headers.get("cloudflare-cdn-cache-control") || "";
           if (!feedCacheControl.includes("public")) throw new Error("Public browser cache policy is missing.");
           console.log("Public Blogger feed JSON, trusted CORS and cache policies passed. Public entries: " + feedEntries.length + "; Blogger total: " + feedTotal + "; Worker cache state: " + cacheState + "; CDN cache state: " + (cdnCacheState || "not exposed") + "; same colo: " + sameColo + "; Cloudflare ray: " + (secondRay || "not exposed"));
-          console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
+          const videos = await request("/api/public/videos?maxResults=5&startIndex=1", { headers: { "Origin": origin, "Accept": "application/json" } });
+          const videosData = await videos.json();
+          if (videos.status !== 200 || !videosData.feed || (videosData.feed.entry !== undefined && !Array.isArray(videosData.feed.entry))) throw new Error("Public Reels endpoint must exist without authentication and return a valid Atom JSON feed; got HTTP " + videos.status);
+          const videoEntries = videosData.feed.entry || [];
+          const videoTotal = Number(videosData.feed["openSearch$totalResults"]?.$t ?? videoEntries.length);
+          if (!Number.isFinite(videoTotal) || videoTotal < videoEntries.length) throw new Error("Public Reels endpoint returned an invalid total or fewer total records than its current page.");
+          if (videos.headers.get("access-control-allow-origin") !== origin) throw new Error("Public Reels endpoint must allow the trusted Testagram origin.");
+          if (!(videos.headers.get("cache-control") || "").includes("public")) throw new Error("Public Reels endpoint must use an explicit public cache policy.");
+          for (const entry of videoEntries) {
+            if (!entry.id?.$t || !entry.content?.$t || !entry.published?.$t || !entry.author?.[0]?.name?.$t) throw new Error("Every public Reels item must include its canonical ID, video content, publication date and creator attribution.");
+            if (Object.hasOwn(entry, "owner_id") || Object.hasOwn(entry, "access_token")) throw new Error("Public Reels must not expose internal ownership or credential fields.");
+          }
+          if (videoTotal > videoEntries.length) {
+            const nextVideos = await request("/api/public/videos?maxResults=5&startIndex=6", { headers: { "Origin": origin, "Accept": "application/json" } });
+            const nextVideosData = await nextVideos.json();
+            if (nextVideos.status !== 200 || !nextVideosData.feed || (nextVideosData.feed.entry !== undefined && !Array.isArray(nextVideosData.feed.entry))) throw new Error("Public Reels pagination must return a valid second page.");
+            const firstIds = new Set(videoEntries.map(entry => entry.id.$t));
+            if ((nextVideosData.feed.entry || []).some(entry => firstIds.has(entry.id?.$t))) throw new Error("Public Reels pagination must not repeat an item across adjacent pages.");
+          }
+          console.log("Public Reels API passed unauthenticated discovery, creator attribution, safe response shape, public cache policy and pagination. Page entries: " + videoEntries.length + "; public video total: " + videoTotal + ".");
+                    console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
           NODE
       - name: Verify public Blogger feed cache behavior
         shell: bash
