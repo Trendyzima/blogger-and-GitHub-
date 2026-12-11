@@ -115,11 +115,7 @@
   .app-shell :is(.explore-studio-head,.trending-discovery-hero,.hashtag-studio-hero,.market-hero,.monetization-hero){
     border-radius:16px;
   }
-  .app-shell .dm-layout{
-    display:flex;
-    flex-direction:column;
-    min-height:0;
-  }
+  .app-shell .dm-layout{min-height:0}
   .app-shell .dm-inbox,.app-shell .dm-thread{
     width:100%;
     max-width:100%;
