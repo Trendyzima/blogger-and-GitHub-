@@ -31,7 +31,13 @@ const highlightEnd=app.indexOf('{page==="explore"&&<ExploreStudio',highlightStar
 const highlights=app.slice(highlightStart,highlightEnd);
 assert.ok(highlights.includes("profileIdentity")&&highlights.includes("testagram:author:"),"hash-based Testagram profile URLs must group by author ID instead of their shared root pathname");
 assert.ok(highlights.includes(".slice(0,24)"),"Community highlights must cap rendered account tiles so a growing user base cannot create an unbounded DOM rail");
-assert.ok(worker.includes("async function syncPublicCreatorVideos")&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorVideos(e)"),"scheduled indexing must discover public creator videos without requiring each creator to open Reels");
+const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
+const scheduledEnd=worker.indexOf("\\nexport default",scheduledStart);
+const scheduled=worker.slice(scheduledStart,scheduledEnd);
+assert.ok(scheduledStart>=0&&scheduledEnd>scheduledStart&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorContent(e)"),"scheduled indexing must reconcile every connected creator without requiring them to open a feed");
+assert.ok(scheduled.includes('endpoint.searchParams.set("status","live")')&&scheduled.includes('endpoint.searchParams.set("maxResults","250")')&&scheduled.includes("blogger_public_posts")&&scheduled.includes("blogger_post_owners"),"scheduled ingestion must index all live public Blogger posts, not only videos");
+assert.ok(!scheduled.includes("const hasVideo=")&&!scheduled.includes("if(!hasVideo"),"the shared public content index must include text, image and video posts");
+assert.ok(scheduled.includes("blogInfo.isPrivate===true")&&scheduled.includes("privacy?.is_private"),"scheduled all-format ingestion must exclude private Blogger blogs and private Testagram profiles");
 const deployWorkerSmoke=readFileSync(new URL("../.github/workflows/deploy-worker.yml",import.meta.url),"utf8");
 assert.ok(deployWorkerSmoke.includes('request("/api/public/videos?maxResults=5&startIndex=1"')&&deployWorkerSmoke.includes("Public Reels endpoint must exist without authentication"),"production Worker smoke tests must fail if the public video endpoint is missing or protected");
 assert.ok(deployWorkerSmoke.includes("Every public Reels item must include its canonical ID")&&deployWorkerSmoke.includes("must not expose internal ownership or credential fields"),"production Reels smoke tests must verify creator attribution and safe public response fields");
