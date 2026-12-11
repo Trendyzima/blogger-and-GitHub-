@@ -550,7 +550,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
    const token=await accessToken(me.id,e);
    const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
    if(!blogResponse.ok){failed++;continue}
-   const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){continue}
+   const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();continue}
    const syncState=await e.DB.prepare("SELECT page_token,completed FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(me.id,blog.blog_id).first<{page_token:string|null;completed:number}>();
    let pageToken=syncState?.completed?"":String(syncState?.page_token||"");
    for(let page=0;page<4;page++){
