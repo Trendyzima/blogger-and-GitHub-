@@ -26,6 +26,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Typecheck frontend and Worker
         run: npm run typecheck
+      - name: Test public creator video discovery and pagination
+        run: npm run test:video-discovery
       - name: Build production frontend and Worker types
         run: npm run build
       - name: Validate automation Python
