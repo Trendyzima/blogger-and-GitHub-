@@ -33,6 +33,7 @@ type Props = {
   trends: DiscoveryTrend[];
   onOpenPost: (post: DiscoveryPost) => void;
   onOpenCreator: (url: string) => void;
+  onFollowCreator: (url: string, currentlyFollowing: boolean) => Promise<void>;
   onNavigate: (page: string) => void;
   hasMore: boolean;
   loadingMore: boolean;
@@ -55,6 +56,8 @@ export function ExploreStudio({
   const [query, setQuery] = React.useState("");
   const [activeTopic, setActiveTopic] = React.useState("");
   const [showAllTopics, setShowAllTopics] = React.useState(false);
+  const [followBusyUrl, setFollowBusyUrl] = React.useState("");
+  const [followError, setFollowError] = React.useState("");
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
 
   const visibleEntries = React.useMemo(() => {
@@ -114,6 +117,14 @@ export function ExploreStudio({
     observer.observe(node);
     return () => observer.disconnect();
   }, [mode, hasMore, loadingMore, loadError, onLoadMore, visibleEntries.length]);
+  const toggleCreatorFollow = async (url: string) => {
+    if (!url || followBusyUrl) return;
+    setFollowBusyUrl(url); setFollowError("");
+    try { await onFollowCreator(url, followedAuthors.includes(url)); }
+    catch (error) { setFollowError(error instanceof Error ? error.message : "Could not update follow"); }
+    finally { setFollowBusyUrl(""); }
+  };
+
   const modes: Array<{ id: Mode; label: string; description: string }> = [
     { id: "for-you", label: "For you", description: "A mix from across Testagram" },
     { id: "fresh", label: "Fresh", description: "Newest public conversations" },
@@ -168,10 +179,19 @@ export function ExploreStudio({
       </section>}
       {mode !== "conversations" && <section className="explore-studio-creators" aria-label="Creator discovery">
         <div className="explore-studio-subhead"><div><span className="eyebrow">CREATOR SPOTLIGHT</span><h3>People worth following</h3></div><button type="button" onClick={() => onNavigate("people")}>Discover everyone →</button></div>
-        <div className="explore-studio-creator-grid">{visibleCreators.map((creator) => <button type="button" className="explore-studio-creator" key={creator.url} onClick={() => onOpenCreator(creator.url)}>
-          {creator.image ? <img src={creator.image} alt="" loading="lazy" decoding="async"/> : <span className="explore-studio-creator-avatar">{creator.name.slice(0,1).toUpperCase()}</span>}
-          <b>{creator.name}</b><small>{Number(creator.posts || 0).toLocaleString()} public posts</small>
-        </button>)}</div>
+        <div className="explore-studio-creator-grid">{visibleCreators.map((creator) => {
+          const following = followedAuthors.includes(creator.url);
+          return <article className="explore-studio-creator" key={creator.url}>
+            <button type="button" className="explore-studio-creator-open" onClick={() => onOpenCreator(creator.url)} aria-label={"Open " + creator.name + " profile"}>
+              {creator.image ? <img src={creator.image} alt="" loading="lazy" decoding="async"/> : <span className="explore-studio-creator-avatar">{creator.name.slice(0,1).toUpperCase()}</span>}
+              <b>{creator.name}</b><small>{Number(creator.posts || 0).toLocaleString()} public posts</small>
+            </button>
+            <button type="button" className="explore-studio-creator-follow" aria-pressed={following} disabled={followBusyUrl === creator.url} onClick={() => void toggleCreatorFollow(creator.url)}>
+              {followBusyUrl === creator.url ? "Saving…" : following ? "Following" : "Follow"}
+            </button>
+          </article>;
+        })}</div>
+        {followError && <p className="explore-studio-follow-error" role="status">{followError}</p>}
         {!visibleCreators.length && <p className="explore-studio-empty">Creator profiles will appear as public posts are discovered.</p>}
       </section>}
       {mode === "conversations" ? (
