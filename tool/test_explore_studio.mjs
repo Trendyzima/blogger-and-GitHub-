@@ -13,9 +13,6 @@ for (const token of [
   'id: "conversations"',
   'aria-label="Search discovery posts and creators"',
   "setActiveTopic",
-  "communities.slice(0, 6)",
-  "questions.slice(0, 6)",
-  "pages.slice(0, 6)",
   "visibleCreators.map",
   "visibleTrends.map",
   "People worth following",
@@ -52,3 +49,8 @@ assert.ok(app.includes('onLoadMore={()=>{setFeedLoadError(false);void loadMoreFe
 assert.ok(styles.includes('.explore-studio-post-play'));
 assert.ok(styles.includes('@media(prefers-reduced-motion:reduce)'));
 console.log("Explore Studio upgrade contract passed: independent infinite pagination, media-first cards, loading/retry states and responsive accessibility.");
+
+assert.ok(component.includes("communities.map((item)"), "Explore directory must show every supplied community");
+assert.ok(component.includes("questions.map((item)"), "Explore directory must show every supplied question");
+assert.ok(component.includes("pages.map((item)"), "Explore directory must show every supplied publication");
+assert.ok(!component.includes("visiblePosts.slice(0, 12)"), "Explore must not cap discovery at twelve posts");
