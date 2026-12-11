@@ -57,7 +57,7 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
 }
 
 /** Rank topic chips by breadth, freshness and creator diversity, not feed arrival order. */
-export function rankVideoTopics<T extends Pick<VideoFeedItem, "labels" | "published" | "authorUrl">>(items: T[], now = Date.now(), limit = 12): string[] {
+export function rankDiscoveryTopics<T extends Pick<VideoFeedItem, "labels" | "published" | "authorUrl">>(items: T[], now = Date.now(), limit = 12): string[] {
   const topics = new Map<string, { label: string; count: number; recent: number; creators: Set<string>; latest: number }>();
   for (const item of items) {
     const published = Date.parse(item.published || "");
@@ -79,3 +79,7 @@ export function rankVideoTopics<T extends Pick<VideoFeedItem, "labels" | "publis
     .slice(0, Math.max(0, Math.min(24, Math.floor(limit))))
     .map(item => item.label);
 }
+
+
+/** Backwards-compatible name for the Reels topic rail. */
+export const rankVideoTopics = rankDiscoveryTopics;
