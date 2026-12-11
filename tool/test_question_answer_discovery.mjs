@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const main=readFileSync("src/main.tsx","utf8");
 const css=readFileSync("src/style.css","utf8")+"\\n"+readFileSync("src/quality-polish.css","utf8");
+const worker=readFileSync("worker/index.ts","utf8");
 assert.match(main,/answerSearch/);
+assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=q.user_id") && worker.includes("b.blocker_id=q.user_id AND b.blocked_id=?"),"question discovery must hide authors blocked by the viewer and viewers blocked by the author");
+assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=a.user_id") && worker.includes("b.blocker_id=a.user_id AND b.blocked_id=?"),"answer discovery must apply the same two-way block visibility policy");
+assert.ok(worker.includes("Membership required to view this community question"),"private community question access must remain membership-gated");
+
 assert.match(main,/answerSort/);
 assert.match(main,/visibleAnswers/);
 assert.match(main,/setAnswerSearch\(""\);setAnswerSort\("recommended"\)/);
