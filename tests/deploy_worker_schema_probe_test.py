@@ -7,12 +7,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
-    def test_production_deployments_are_manual_only(self):
+    def test_production_deployment_runs_on_main_push_and_manual_release_only(self):
         worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         pages_workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", worker_workflow)
         self.assertNotRegex(worker_workflow, r"(?m)^  push:")
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", pages_workflow)
+        self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", pages_workflow)
+        self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.reconcile_dns == true", pages_workflow)
 
     def test_required_d1_table_loop_is_one_valid_shell_word_list(self):
