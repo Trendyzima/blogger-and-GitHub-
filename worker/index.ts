@@ -2721,7 +2721,7 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
 
 /** Incrementally index public videos for every eligible Testagram creator. */
 async function syncPublicCreatorVideos(e:Env){
- const due=await e.DB.prepare("SELECT cb.user_id,cb.blog_id FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN member_profile_controls pc ON pc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE COALESCE(pc.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR state.last_synced_at<datetime('now','-1 day')) ORDER BY COALESCE(state.last_synced_at,'') ASC,cb.user_id,cb.blog_id LIMIT 4").all<{user_id:string;blog_id:string}>();
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE state.user_id IS NULL OR state.completed=0 OR state.last_synced_at<datetime('now','-1 day')) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,failed=0;
  for(const blog of due.results||[]){
   try{
