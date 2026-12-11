@@ -1,4 +1,4 @@
-import { rankSocialFeed } from "./social-feed-ranking";
+import { rankSocialFeed } from "./social-feed-ranking.ts";
 
 export type VideoFeedItem = {
   id: string; url: string; title: string; labels: string[]; published: string;
