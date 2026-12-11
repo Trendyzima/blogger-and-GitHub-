@@ -26,7 +26,18 @@ const viral = rankSocialFeed([
   { id: "ordinary", title: "Ordinary", labels: [], published: ago(1) },
 ], { now });
 assert.equal(viral[0].id, "ordinary", "engagement is capped and cannot swamp freshness or relevance");
-console.log("Personalized social feed ranking tests passed.");
+console.log("Public visitor and personalized social feed ranking tests passed.");
+
+// Public For You ranking is available without an authenticated account.
+// The baseline uses public recency, engagement and diversity; account signals are optional.
+const publicVisitorFeed = rankSocialFeed([
+  { id: "public-fresh", title: "A fresh public community story", labels: ["Kenya"], published: ago(1), likes: 2, sourceKey: "blogger" },
+  { id: "public-older", title: "An older public community story", labels: ["Culture"], published: ago(24), likes: 5, sourceKey: "federation" },
+  { id: "public-fresh-two", title: "Another fresh public community story", labels: ["Technology"], published: ago(2), sourceKey: "blogger" },
+], { now, maxPerAuthor: 2, maxPerTopic: 4, maxPerSource: 6 });
+assert.equal(publicVisitorFeed.length, 3, "anonymous visitors receive the public discovery inventory");
+assert.equal(rankSocialFeed([{ id: "public-a", title: "Public A", labels: [], published: ago(1) }, { id: "public-b", title: "Public B", labels: [], published: ago(2) }], { now }).length, 2, "public ranking has no sign-in prerequisite");
+
 
 const followed = posts.find((post) => post.id === "followed-author");
 assert.ok(explainSocialFeedItem(followed, { now, followedAuthors: ["https://example.net/followed"] }).some((reason) => reason.includes("follow this creator")), "For You explanations disclose followed-author relevance");
