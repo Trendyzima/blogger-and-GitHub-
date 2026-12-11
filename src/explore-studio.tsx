@@ -60,7 +60,7 @@ export function ExploreStudio({
     return filtered;
   }, [posts, query, activeTopic, mode]);
 
-  const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
+  const topicList = Array.from(new Set([...trends.map((trend) => trend.tag), ...labels.filter((label) => label && label !== "All")])).slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
   const visibleTrends = trends.slice(0, 8);
   React.useEffect(() => {

@@ -94,7 +94,7 @@ assert.doesNotMatch(main, /label="Loading community creators"/, "Do not mount a 
 assert.match(main, /Loading search categories/);
 assert.match(main, /Loading matching photos and videos/);
 const explore = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
-assert.match(main, /<ExploreStudio posts=\{posts\}/, "Explore route must mount the unified discovery studio");
+assert.match(main, /<ExploreStudio posts=\{exploreRankedPosts\}/, "Explore route must mount the unified diversity-ranked discovery studio");
 assert.match(explore, /onNavigate\("communities"\)/, "Explore must link to community discovery");
 assert.match(explore, /onNavigate\("questions"\)/, "Explore must link to question discovery");
 assert.match(explore, /onNavigate\("pages"\)/, "Explore must link to Page discovery");

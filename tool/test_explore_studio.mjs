@@ -21,7 +21,9 @@ for (const token of [
 ]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
 
 assert.ok(app.includes('import { ExploreStudio } from "./explore-studio"'));
-assert.ok(app.includes("<ExploreStudio posts={posts}"));
+assert.ok(app.includes("<ExploreStudio posts={exploreRankedPosts}"));
+assert.ok(component.includes("trends.map((trend) => trend.tag)"), "Explore topic chips prioritize global trend ranking before the alphabetical long tail");
+assert.ok(app.includes("maxPerAuthor:2,maxPerTopic:4,maxPerSource:10"), "Explore uses creator and topic diversity limits");
 assert.ok(app.includes("creators={profiles} trends={trendingTags}"));
 assert.ok(app.includes("onOpenCreator={openProfile}"));
 assert.equal([...app.matchAll(/page===\"explore\"&&<ExploreStudio/g)].length, 1, "Explore must render one unified discovery studio");

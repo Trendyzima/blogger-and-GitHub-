@@ -52,6 +52,8 @@ jobs:
         run: node --experimental-strip-types tool/test_feed_session.mjs
       - name: Test personalized social feed ranking
         run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
+      - name: Test shared public ingestion, cursor recovery and global topic ranking
+        run: npm run test:shared-public-ingestion
       - name: Test Gemini provider authentication and response privacy
         run: node --experimental-strip-types tool/test_gemini_provider.mjs
       - name: Run Web Push VAPID and endpoint security tests
