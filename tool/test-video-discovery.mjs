@@ -16,7 +16,7 @@ assert.ok(sync.includes('member_profile_controls')&&sync.includes('privacy?.is_p
 assert.ok(feed.includes('lower(p.content_html) LIKE')&&feed.includes("LIKE '%.ogg%'")&&feed.includes('COALESCE(c.is_private,0)=0'),"public endpoint must return only indexed public video posts");
 assert.ok(feed.includes('thumbnail_url')&&feed.includes('media$thumbnail'),"video cards must receive their Blogger poster metadata");
 assert.ok(feed.includes("const missing=await e.DB.prepare")&&feed.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id"),"public video discovery must backfill legacy indexed posts across every connected creator, not only the current account");
-assert.ok(feed.includes("publicBlogs=new Map<string,boolean>()")&&feed.includes("blogInfo?.isPrivate!==true"),"cross-account backfill must verify the source Blogger blog is public before indexing");
+assert.ok(feed.includes("publicBlogs=new Map<string,Promise<boolean>>()")&&feed.includes("blogInfo?.isPrivate!==true"),"cross-account backfill must verify the source Blogger blog is public before indexing");
 assert.ok(feed.includes("COALESCE(c.is_private,0)=0")&&feed.includes("String(post.id)!==row.blogger_post_id")&&feed.includes("String(post.url||\"\")!==row.post_key"),"cross-account backfill must preserve profile privacy and exact post ownership");
 assert.ok(feed.includes("INSERT OR IGNORE INTO blogger_public_posts")&&feed.includes("accessToken(row.owner_id,e)"),"backfill must use each creator's own authorization and safely populate the shared public index");
 assert.ok(!feed.includes("WHERE p.owner_id=?")&&!feed.includes("current(r,e)"),"the public video feed must not be scoped to the signed-in viewer or require authentication");
