@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const [routes, app] = await Promise.all([
+  readFile(new URL("../src/app-navigation.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+]);
+
+assert.match(routes, /"federation"/, "Fediverse must be a registered application route");
+assert.match(routes, /export function isAppPage/, "hash routing must use the shared route registry");
+assert.match(routes, /PRIMARY_NAV_ITEMS/, "primary navigation must come from the shared registry");
+assert.match(routes, /MOBILE_NAV_ITEMS/, "mobile navigation must come from the shared registry");
+assert.match(app, /return isAppPage\(value\)\?value:"home"/, "unknown hash routes must safely fall back to Home");
+assert.match(app, /PRIMARY_NAV_ITEMS\.map\(/, "top navigation must render from the shared registry");
+assert.match(app, /page==="federation"&&[\s\S]*?<FederationPanel/, "Fediverse settings and sharing must have a first-class page");
+assert.match(app, /navigatePage\("federation"\)/, "Fediverse must be reachable from the application drawer");
+assert.doesNotMatch(app.match(/page==="settings"&&[\s\S]*?(?=\n\s*\{page===|$)/)?.[0] || "", /<FederationPanel/, "Fediverse panel must not be duplicated inside Settings");
+console.log("Unified Testagram navigation and first-class Fediverse route checks passed.");
