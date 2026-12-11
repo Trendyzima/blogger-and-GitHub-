@@ -22,6 +22,12 @@ assert.ok(feed.includes("INSERT OR IGNORE INTO blogger_public_posts")&&feed.incl
 assert.ok(!feed.includes("WHERE p.owner_id=?")&&!feed.includes("current(r,e)"),"the public video feed must not be scoped to the signed-in viewer or require authentication");
 assert.ok(feed.includes('LIMIT ? OFFSET ?')&&feed.includes('openSearch$totalResults'),"video feed must paginate and report an accurate total");
 assert.ok(client.includes('/api/public/videos?maxResults=')&&client.includes('directVideoUrl')&&client.includes('directVideoLink')&&client.includes('filter(post=>!!post.video'),"client must consume a video-only endpoint and validate parsed video sources");
+const publicPostsStart=worker.indexOf('if(p==="/api/public/posts"&&r.method==="GET")');
+const publicFeedStart=worker.indexOf('if(p==="/api/public/feed"&&r.method==="GET")',publicPostsStart);
+const publicPosts=worker.slice(publicPostsStart,publicFeedStart);
+assert.ok(publicPosts.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id")&&publicPosts.includes("publicBlogs=new Map<string,Promise<boolean>>()"),"all-format public backfill must require an active connected Blogger blog");
+assert.ok(publicPosts.includes("blogInfo?.isPrivate!==true")&&publicPosts.includes("COALESCE(c.is_private,0)=0"),"all-format public backfill must reject private Blogger blogs and private Testagram profiles");
+assert.ok(publicPosts.includes("String(post.id)!==row.blogger_post_id")&&publicPosts.includes('String(post.url||"")!==row.post_key'),"all-format backfill must validate exact Blogger ownership and canonical URL");
 const videoClient=client.slice(client.indexOf("export async function loadBloggerVideoFeedBatch"),client.indexOf("export async function loadBloggerFeedBatch"));
 assert.ok(videoClient.includes("if(!apiBase)")&&videoClient.includes("loadBloggerFeedPage(safeSize,safeStart)")&&videoClient.includes("filter(post=>!!post.video"),"Reels must retain a public Blogger-feed fallback when the optional discovery API is not configured");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
