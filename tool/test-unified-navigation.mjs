@@ -17,6 +17,7 @@ assert.match(routes, /"moderation".*moderatorOnly: true/, "moderation remains ex
 assert.match(app, /return isAppPage\(value\)\?value:"home"/, "unknown hash routes must safely fall back to Home");
 assert.match(app, /PRIMARY_NAV_ITEMS\.map\(/, "top navigation must render from the shared registry");
 assert.match(app, /page==="federation"&&[\s\S]*?<FederationPanel/, "Fediverse settings and sharing must have a first-class page");
-assert.match(app, /navigatePage\("federation"\)/, "Fediverse must be reachable from the application drawer");
+assert.match(routes, /page: "federation", label: "Fediverse"/, "Fediverse must be present in the shared feature directory");
+assert.match(app, /onClick=\{\(\)=>navigateFeature\(item\.page\)\}/, "the navigation drawer and desktop rail must route through the shared feature handler");
 assert.doesNotMatch(app.match(/page==="settings"&&[\s\S]*?(?=\n\s*\{page===|$)/)?.[0] || "", /<FederationPanel/, "Fediverse panel must not be duplicated inside Settings");
 console.log("Unified Testagram navigation and first-class Fediverse route checks passed.");
