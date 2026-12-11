@@ -32,7 +32,7 @@ const highlights=app.slice(highlightStart,highlightEnd);
 assert.ok(highlights.includes("profileIdentity")&&highlights.includes("testagram:author:"),"hash-based Testagram profile URLs must group by author ID instead of their shared root pathname");
 assert.ok(highlights.includes(".slice(0,24)"),"Community highlights must cap rendered account tiles so a growing user base cannot create an unbounded DOM rail");
 const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
-const scheduledEnd=worker.indexOf("\\nexport default",scheduledStart);
+const scheduledEnd=worker.indexOf("\nexport default",scheduledStart);
 const scheduled=worker.slice(scheduledStart,scheduledEnd);
 assert.ok(scheduledStart>=0&&scheduledEnd>scheduledStart&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorContent(e)"),"scheduled indexing must reconcile every connected creator without requiring them to open a feed");
 assert.ok(scheduled.includes('endpoint.searchParams.set("status","live")')&&scheduled.includes('endpoint.searchParams.set("maxResults","250")')&&scheduled.includes("blogger_public_posts")&&scheduled.includes("blogger_post_owners"),"scheduled ingestion must index all live public Blogger posts, not only videos");
