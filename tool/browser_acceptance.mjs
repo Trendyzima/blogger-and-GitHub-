@@ -93,7 +93,9 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.evaluate(() => { location.hash = "#/search"; window.scrollTo(0, 0); });
   const search = page.locator("#testagram-unified-search");
   await search.waitFor({ timeout: 10000 });
-  await search.fill("mosaic-qa");
+  await search.fill("mos");
+  await page.locator(".search-suggestions").waitFor({ timeout: 10000 });
+  await page.locator(".search-suggestion").filter({ hasText: "#mosaic-qa" }).click();
   await page.locator("#testagram-search-results").scrollIntoViewIfNeeded();
   await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
@@ -106,6 +108,11 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   assert.ok(results.width <= results.viewport + 1, prefix + " Unified Search mosaic must not overflow");
   assert.equal(results.columns, results.viewport <= 760 ? 6 : 12, prefix + " Search must use the shared responsive mosaic grid");
   assert.ok(results.groups >= 7, prefix + " Unified Search must retain all discovery categories");
+  const scopeTabs = page.locator(".search-scope-tabs");
+  await scopeTabs.getByRole("tab", { name: "Topics" }).click();
+  assert.equal(await page.locator("#testagram-search-results").getAttribute("data-scope"), "topics", prefix + " Search topic filter must update the result scope");
+  assert.equal(await page.locator(".search-result-groups > div:visible").count(), 1, prefix + " Search topic filter should isolate its matching category");
+  await scopeTabs.getByRole("tab", { name: "All" }).click();
   await page.screenshot({ path: path.join(out, prefix + "-unified-search-mosaic.png"), fullPage: true });
   await page.locator(".search-refresh-button").click();
   await page.locator("#testagram-search-status").filter({ hasText: "Live results across Testagram" }).waitFor({ timeout: 10000 });
