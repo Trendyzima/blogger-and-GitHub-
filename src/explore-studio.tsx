@@ -68,6 +68,7 @@ export function ExploreStudio({
       return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
     });
     const filteredFederated = federatedPosts.filter((post) => {
+      if (!safeRemoteUrl(post.url)) return false;
       const text = normalize([post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" "));
       const matchesQuery = !needle || text.includes(needle);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
