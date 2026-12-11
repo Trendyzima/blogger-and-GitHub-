@@ -46,6 +46,7 @@ import "./x-social-experience.css";
 import "./video-experience.css";
 import "./video-creator-experience.css";
 import "./content-mosaic.css";
+import "./unified-discovery-mosaic.css";
 import "./theme-unification.css";
 import "./theme.css";
 import "./world-class-experience.css";
