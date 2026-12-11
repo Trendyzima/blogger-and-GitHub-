@@ -17,7 +17,7 @@ assert.match(home,/className="stories-panel"/);
 assert.ok(source.includes('className="composer"'));
 assert.ok(source.includes('className="posts-list"'));
 assert.ok(source.includes('page==="explore"&&<ExploreStudio posts={exploreRankedPosts}'),'People and destination discovery belong in the unified Explore Studio');
-assert.match(source, /creators=\\{profiles\\} trends=\\{trendingTags\\}/,'Explore Studio receives creator and live trend data');
+assert.ok(source.includes('creators={profiles} trends={trendingTags}'),'Explore Studio receives creator and live trend data');
 assert.doesNotMatch(source, /label="Loading community creators"/,'Legacy duplicate creator panel must stay removed');
 assert.match(source, /navigatePage\\("monetization"\\).*Creator Studio|navigatePage\\("monetization"\\)/s,'Creator Studio must be reachable');
 console.log('PASS: authenticated and guest Home is timeline-first; discovery surfaces live in Explore');
