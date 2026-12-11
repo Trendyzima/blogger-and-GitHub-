@@ -11,7 +11,7 @@ const end=worker.indexOf('if(p==="/api/public/posts"',feedStart);
 assert.ok(syncStart>=0&&feedStart>syncStart&&end>feedStart,"dedicated authenticated sync and public video feed routes must exist");
 const sync=worker.slice(syncStart,feedStart),feed=worker.slice(feedStart,end);
 for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","live','blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id'])assert.ok(sync.includes(token),`sync contract: ${token}`);
-assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed:excluded.completed')&&sync.includes('LIMIT 1')&&sync.includes('page<2'),"sync must persist pagination cursors across bounded runs");
+assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 1')&&sync.includes('page<2'),"sync must persist pagination cursors across bounded runs");
 assert.ok(sync.includes('member_profile_controls')&&sync.includes('privacy?.is_private'),"private creators must not be indexed");
 assert.ok(feed.includes('lower(p.content_html) LIKE')&&feed.includes('COALESCE(c.is_private,0)=0'),"public endpoint must return only indexed public video posts");
 assert.ok(feed.includes('LIMIT ? OFFSET ?')&&feed.includes('openSearch$totalResults'),"video feed must paginate and report an accurate total");
