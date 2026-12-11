@@ -65,3 +65,12 @@ assert.ok(app.includes('{page!=="post"&&page!=="explore"&&<> <div className="top
 assert.ok(component.includes("onFollowCreator") && component.includes("explore-studio-creator-follow"), "Creator discovery must expose a separate, working follow action");
 assert.ok(component.includes("aria-pressed={following}"), "Creator follow state must be accessible and reflect the shared follow graph");
 assert.ok(app.includes("onFollowCreator={toggleSuggestedCreatorFollow}"), "Explore creator follows must use the authoritative Testagram follow API");
+
+const exploreSource = component;
+for (const category of ['Explore', 'Trending', 'News', 'Sports', 'Entertainment']) {
+  assert.ok(exploreSource.includes('>' + category + '<') || exploreSource.includes('>' + category + ' '), `missing ${category} discovery tab`);
+}
+assert.match(exploreSource, /categoryTerms/);
+assert.match(exploreSource, /matchesCategory/);
+assert.match(exploreSource, /data-category=\{category\}/);
+console.log('Explore category navigation contract passed: Explore, Trending, News, Sports and Entertainment filters are present.');
