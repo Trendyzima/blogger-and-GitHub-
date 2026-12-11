@@ -67,7 +67,9 @@ test("Blogger native video.g embeds are recognized without rewriting the provide
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- const embedBuilder=main.slice(main.indexOf("let embed=src,autoplaySrc=src;"),main.indexOf("catch{}",main.indexOf("let embed=src,autoplaySrc=src;")));\n assert.ok(embedBuilder.includes("autoplaySrc=src"));\n assert.ok(!embedBuilder.includes('host==="www.blogger.com"'),"Blogger video.g URLs must not be rewritten by provider-specific autoplay builders");
+ const embedBuilder=main.slice(main.indexOf("let embed=src,autoplaySrc=src;"),main.indexOf("catch{}",main.indexOf("let embed=src,autoplaySrc=src;")));
+ assert.ok(embedBuilder.includes("autoplaySrc=src"));
+ assert.ok(!embedBuilder.includes('host==="www.blogger.com"'),"Blogger video.g URLs must not be rewritten by provider-specific autoplay builders");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
