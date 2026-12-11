@@ -580,6 +580,36 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  return json({ok:true,scanned,indexed,failed,blogs:(blogs.results||[]).length});
 }
 if(p==="/api/public/videos"&&r.method==="GET"){
+ // Reconcile legacy public posts owned by every connected creator before querying
+ // the shared video index. Each creator's own OAuth grant is used only to read
+ // their already-published Blogger content; private blogs and private profiles
+ // are never copied into the public index.
+ const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+ const pending=missing.results||[],publicBlogs=new Map<string,boolean>();
+ for(let offset=0;offset<pending.length;offset+=4){
+  await Promise.all(pending.slice(offset,offset+4).map(async row=>{
+   try{
+    let blogIsPublic=publicBlogs.get(row.blog_id);
+    if(blogIsPublic===undefined){
+     const token=await accessToken(row.owner_id,e);
+     const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+     if(!blogResponse.ok)return;
+     const blogInfo=await blogResponse.json() as any;
+     blogIsPublic=blogInfo?.isPrivate!==true;publicBlogs.set(row.blog_id,blogIsPublic);
+    }
+    if(!blogIsPublic)return;
+    const token=await accessToken(row.owner_id,e);
+    const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return;
+    const post=await response.json() as any;
+    if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT")return;
+    const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
+    const firstImage=Array.isArray(post.images)?post.images[0]:null;
+    const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
+    await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,thumbnail_url) VALUES(?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),thumbnail).run();
+   }catch(error){console.warn("Could not backfill a public video-discovery source post",error instanceof Error?error.name:"unknown")}
+  }));
+ }
  const maxResults=Math.max(1,Math.min(50,Number(u.searchParams.get("maxResults")||20)||20));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
  const videoMatch="(lower(p.content_html) LIKE '%<video%' OR lower(p.content_html) LIKE '%<iframe%' AND (lower(p.content_html) LIKE '%youtube%' OR lower(p.content_html) LIKE '%youtu.be%' OR lower(p.content_html) LIKE '%vimeo%' OR lower(p.content_html) LIKE '%blogger.com/video.g%') OR lower(p.content_html) LIKE '%.mp4%' OR lower(p.content_html) LIKE '%.webm%' OR lower(p.content_html) LIKE '%.ogv%' OR lower(p.content_html) LIKE '%.ogg%')";
