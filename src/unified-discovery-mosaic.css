@@ -204,3 +204,70 @@
 }
 .app-shell[data-theme=dark] .trending-topic-card,
 .app-shell[data-theme=dark] .hashtag-topic-card{background:var(--tg-surface)}
+
+
+/* Human energy: visible freshness, tactile feedback and real topic media. */
+.app-shell .trending-hero-copy,
+.app-shell .hashtag-hero-copy{display:grid;gap:9px}
+.app-shell .trending-discovery-hero,
+.app-shell .hashtag-studio-hero{
+  position:relative;
+  overflow:hidden;
+  padding:clamp(18px,3vw,30px);
+  border:1px solid color-mix(in srgb,var(--tg-accent,#4d63e8) 18%,var(--tg-line));
+  border-radius:24px;
+  background:
+    radial-gradient(ellipse at 92% 0%,color-mix(in srgb,#8c70ff 20%,transparent),transparent 45%),
+    radial-gradient(ellipse at 0% 100%,color-mix(in srgb,#21b8a6 12%,transparent),transparent 42%),
+    var(--tg-surface);
+}
+.app-shell .trending-discovery-hero h2,
+.app-shell .hashtag-studio-hero h2{font-size:clamp(27px,4vw,42px);line-height:1.02;letter-spacing:-.055em}
+.app-shell .trending-live-row,
+.app-shell .hashtag-live-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:5px}
+.app-shell .trending-live-row b,
+.app-shell .hashtag-live-row b{font-size:11px}
+.app-shell .trending-live-row small{font-size:10px;color:var(--tg-muted)}
+.app-shell .trending-live-row button,
+.app-shell .hashtag-live-row button{
+  min-height:34px;margin-left:auto;padding:6px 12px;border:1px solid var(--tg-line);
+  border-radius:999px;background:var(--tg-surface);color:var(--tg-text);
+  font-size:11px;font-weight:800;cursor:pointer
+}
+.app-shell .trending-live-row button:hover,
+.app-shell .hashtag-live-row button:hover{border-color:var(--tg-accent);color:var(--tg-accent)}
+.app-shell .trending-live-dot,
+.app-shell .hashtag-live-dot{
+  width:9px;height:9px;flex:none;border-radius:50%;
+  background:#16a36a;box-shadow:0 0 0 4px color-mix(in srgb,#16a36a 14%,transparent);
+  animation:discovery-pulse 2.2s ease-out infinite
+}
+.app-shell .trending-live-dot.is-refreshing,
+.app-shell .hashtag-live-dot.is-refreshing{background:#e3a12f;box-shadow:0 0 0 4px color-mix(in srgb,#e3a12f 16%,transparent)}
+@keyframes discovery-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,#16a36a 28%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.app-shell .trending-topic-media{display:flex;gap:6px;margin-top:12px;overflow:hidden}
+.app-shell .trending-topic-media img{width:54px;height:44px;object-fit:cover;border-radius:9px;border:1px solid color-mix(in srgb,var(--tg-line) 70%,transparent)}
+.app-shell .trending-topic-media img:first-child{width:78px}
+.app-shell .trending-topic-card:nth-child(5n+1) .trending-topic-media img{width:64px;height:50px}
+.app-shell .hashtag-topic-card{position:relative;overflow:hidden}
+.app-shell .hashtag-topic-card:after{
+  content:"";position:absolute;inset:auto -28px -38px auto;width:104px;height:104px;
+  border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--tg-accent,#4d63e8) 12%,transparent),transparent 70%);
+  pointer-events:none
+}
+.app-shell .hashtag-topic-card-actions{position:relative;z-index:1}
+.app-shell .search-page-intro{background:
+  radial-gradient(ellipse at 100% 0%,color-mix(in srgb,#8c70ff 15%,transparent),transparent 42%),
+  var(--tg-surface)}
+.app-shell .search-quick-topics button{transition:transform .16s ease,border-color .16s ease,background .16s ease}
+.app-shell .search-quick-topics button:hover{transform:translateY(-2px);border-color:var(--tg-accent);background:color-mix(in srgb,var(--tg-accent) 9%,var(--tg-surface))}
+.app-shell .search-result-groups>div{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.app-shell .search-result-groups>div:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--tg-accent) 35%,var(--tg-line));box-shadow:var(--tg-shadow-md)}
+@media(max-width:640px){
+  .app-shell .trending-discovery-hero,.app-shell .hashtag-studio-hero{padding:17px;border-radius:19px}
+  .app-shell .trending-live-row button,.app-shell .hashtag-live-row button{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .trending-live-dot,.app-shell .hashtag-live-dot{animation:none}
+  .app-shell .search-quick-topics button,.app-shell .search-result-groups>div{transition:none}
+}
