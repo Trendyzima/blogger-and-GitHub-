@@ -551,7 +551,8 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
    const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
    if(!blogResponse.ok){failed++;continue}
    const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){continue}
-   let pageToken="";
+   const syncState=await e.DB.prepare("SELECT page_token,completed FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(me.id,blog.blog_id).first<{page_token:string|null;completed:number}>();
+   let pageToken=syncState?.completed?"":String(syncState?.page_token||"");
    for(let page=0;page<4;page++){
     const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",me.id);
     endpoint.searchParams.set("status","live");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
@@ -571,7 +572,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
      indexed++;
     }
     for(let offset=0;offset<statements.length;offset+=80)await e.DB.batch(statements.slice(offset,offset+80));
-    pageToken=String(payload.nextPageToken||"");if(!pageToken||!items.length)break;
+    pageToken=String(payload.nextPageToken||"");await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,pageToken||null,pageToken?0:1).run();if(!pageToken||!items.length)break;
    }
   }catch(error){failed++;console.warn("Creator video sync failed",error instanceof Error?error.name:"unknown")}
  }
