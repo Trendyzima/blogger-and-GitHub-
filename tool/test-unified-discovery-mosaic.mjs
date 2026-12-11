@@ -23,6 +23,8 @@ assert.ok(trending.includes("mediaPreviews") && trending.includes("trending-topi
 assert.ok(trending.includes("Catching up with the community"), "Trending should communicate active refresh state");
 assert.ok(hashtags.includes("onRefresh") && hashtags.includes("refreshing"), "Hashtag discovery should expose shared refresh state");
 assert.ok(hashtags.includes("Find your next rabbit hole."), "Hashtag discovery should invite exploration");
+assert.ok(hashtags.includes("hashtag-topic-signal") && hashtags.includes("item.previous"), "Hashtag tiles should show an honest recent-activity pulse");
+assert.ok(hashtags.includes("hashtag-remote-post") && hashtags.includes("mediaType.startsWith(\"image/\")"), "Hashtag conversations should preview eligible public Fediverse media");
 assert.ok(app.includes("lastRefresh=Date.now()") && app.includes("75_000"), "Discovery pages should refresh periodically while active");
 assert.ok(app.includes("refreshing={refreshing}"), "Discovery surfaces should share refresh state");
 assert.ok(hashtags.includes('data-testid="hashtag-discovery-studio"'));
