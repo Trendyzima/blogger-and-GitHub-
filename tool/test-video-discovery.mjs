@@ -14,6 +14,7 @@ for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","l
 assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 5')&&sync.includes('page<2'),"sync must persist pagination cursors across bounded runs");
 assert.ok(sync.includes('member_profile_controls')&&sync.includes('privacy?.is_private'),"private creators must not be indexed");
 assert.ok(feed.includes('lower(p.content_html) LIKE')&&feed.includes("LIKE '%.ogg%'")&&feed.includes('COALESCE(c.is_private,0)=0'),"public endpoint must return only indexed public video posts");
+assert.ok(feed.includes('thumbnail_url')&&feed.includes('media$thumbnail'),"video cards must receive their Blogger poster metadata");
 assert.ok(feed.includes('LIMIT ? OFFSET ?')&&feed.includes('openSearch$totalResults'),"video feed must paginate and report an accurate total");
 assert.ok(client.includes('/api/public/videos?maxResults=')&&client.includes('directVideoUrl')&&client.includes('directVideoLink')&&client.includes('filter(post=>!!post.video'),"client must consume a video-only endpoint and validate parsed video sources");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
