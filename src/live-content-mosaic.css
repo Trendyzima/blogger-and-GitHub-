@@ -127,7 +127,7 @@
  .app-shell .explore-studio-post-grid>.explore-studio-post:nth-child(7n+1) img,
  .app-shell .explore-studio-post-grid>.explore-studio-post:nth-child(7n+1) .explore-studio-post-placeholder{min-height:190px}
 }
-@media(max-width:420px){
+@media(max-width:340px){
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]{grid-template-columns:1fr}
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card,
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card:nth-of-type(n){grid-column:1/-1}
