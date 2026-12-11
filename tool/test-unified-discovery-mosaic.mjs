@@ -22,7 +22,7 @@ assert.ok(hashtags.includes('data-testid="hashtag-discovery-studio"'));
 assert.ok(app.includes('page==="search"&&<section className="search-page-intro"'));
 assert.ok(app.includes('className="search-result-groups"'));
 assert.ok(app.includes('className="search-media-results"'));
-assert.ok(app.includes('onOpenHashtag(tag)'), "Search hashtag result must keep its existing interactive route");
+assert.ok(app.includes('onClick={()=>openHashtag(tag)}'), "Search hashtag result must keep its existing interactive route");
 assert.ok(app.includes('data-search-result="page"'), "Search Page deep links must remain interactive");
 assert.ok(css.includes("@media(max-width:760px)") && css.includes("@media(max-width:430px)"), "Mosaic must cover tablet and narrow mobile layouts");
 console.log("Unified discovery mosaic contract passed: Trending, Hashtags and Search share one responsive theme layer without replacing their data, privacy or navigation owners.");
