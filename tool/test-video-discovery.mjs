@@ -37,6 +37,7 @@ assert.ok(videoClient.includes("if(!apiBase)")&&videoClient.includes("loadBlogge
 assert.ok(videoClient.includes("response.status===404")&&videoClient.includes("loadTestagramPostsPage(Math.min(scanPageSize,scanLimit-scanned),sourceStart,base)")&&videoClient.includes("scanLimit=500")&&videoClient.includes("never the legacy single-blog feed"),"Reels must recover from an older Worker without hiding other creators or bypassing the shared public index");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
 assert.ok(app.includes('page==="videos"?await loadBloggerVideoFeedBatch'),"Reels pagination must use the video-only cursor");
+assert.ok(app.includes("Load more videos")&&app.includes("feedHasMore&&<button type=\"button\" onClick={()=>void loadMoreFeed()}>Load more videos</button>"),"An empty first video batch must still let people advance through the shared public inventory");
 const highlightStart=app.indexOf('{page==="home"&&<section className="stories-panel"');
 const highlightEnd=app.indexOf('{page==="explore"&&<ExploreStudio',highlightStart);
 const highlights=app.slice(highlightStart,highlightEnd);
