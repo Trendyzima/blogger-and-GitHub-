@@ -18,16 +18,27 @@ const ACTIONS: Action[] = [
   { id: "marketplace", label: "Marketplace", detail: "Explore products and creator commerce", page: "marketplace", keywords: ["shop", "store"] },
   { id: "federation", label: "Fediverse", detail: "Explore connected open social networks", page: "federation", keywords: ["activitypub", "bluesky", "open social"] },
   { id: "curation", label: "Lists & starter packs", detail: "Organize people and discovery", page: "curation", keywords: ["curate", "lists"] },
+  { id: "posts", label: "All posts", detail: "Browse the public post inventory", page: "posts", keywords: ["timeline", "articles"] },
+  { id: "profile", label: "Your profile", detail: "Open your public Testagram identity", page: "profile", keywords: ["account", "me"] },
+  { id: "saved", label: "Saved posts", detail: "Return to posts you bookmarked", page: "saved", keywords: ["bookmarks", "reading list"] },
+  { id: "mentions", label: "Mentions", detail: "Find conversations that mention you", page: "mentions", keywords: ["at", "tagged"] },
+  { id: "pages", label: "Community Pages", detail: "Visit creator and community pages", page: "pages", keywords: ["publisher", "brand"] },
+  { id: "media", label: "Photos & media", detail: "Open your registered media library", page: "media", keywords: ["images", "library"] },
+  { id: "video-history", label: "Video history", detail: "Continue videos you watched before", page: "video-history", keywords: ["watch history", "resume"] },
+  { id: "monetization", label: "Creator Studio", detail: "Manage creator tools and monetization", page: "monetization", keywords: ["earnings", "creator"] },
+  { id: "moderation", label: "Moderation", detail: "Review reports and community safety", page: "moderation", keywords: ["reports", "safety", "admin"] },
+  { id: "about", label: "About Testagram", detail: "Learn about the platform", page: "about", keywords: ["help", "information"] },
   { id: "settings", label: "Settings", detail: "Manage your account and preferences", page: "settings", keywords: ["preferences", "account"] },
   { id: "refresh", label: "Refresh current feed", detail: "Fetch the latest eligible public content", keywords: ["reload", "sync"], run: "refresh" },
   { id: "theme", label: "Switch appearance", detail: "Toggle light and dark mode", keywords: ["dark", "light", "theme"], run: "theme" },
 ];
 
-export function ActionHub({ onNavigate, onCreate, onRefresh, onToggleTheme }: {
+export function ActionHub({ onNavigate, onCreate, onRefresh, onToggleTheme, isModerator = false }: {
   onNavigate: (page: AppPage) => void;
   onCreate: () => void;
   onRefresh: () => void;
   onToggleTheme: () => void;
+  isModerator?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -42,7 +53,7 @@ export function ActionHub({ onNavigate, onCreate, onRefresh, onToggleTheme }: {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   React.useEffect(() => { if (open) input.current?.focus(); }, [open]);
-  const visible = ACTIONS.filter(action => (action.label + " " + action.detail + " " + action.keywords.join(" ")).toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = ACTIONS.filter(action => (action.id !== "moderation" || isModerator) && (action.label + " " + action.detail + " " + action.keywords.join(" ")).toLowerCase().includes(query.trim().toLowerCase()));
   const run = (action: Action) => {
     setOpen(false); setQuery("");
     if (action.page) onNavigate(action.page);
