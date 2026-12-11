@@ -35,7 +35,7 @@ assert.ok(app.includes("setFeedCursor(current=>Math.max(current+fresh.length,r.n
 assert.ok(!explore.includes("visiblePosts"), "Explore must not retain the Blogger-only list rendering");
 
 for (const selector of [
-  '.main-feed[data-page="home"] .posts-list[data-layout="mosaic"]',
+  ':is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]',
   '.post-card:nth-of-type(5n+1)',
   '.post-image-grid img',
   '.post-video video',
