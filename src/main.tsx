@@ -84,7 +84,7 @@ function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,o
   let visible=false,nearby=false;
   // Reels scroll inside their own viewport. Use that element as the observer root so
   // activation, preloading and the no-IntersectionObserver fallback share one geometry.
-  const scrollRoot=immersive?frameRef.current?.closest<HTMLElement>(".short-video-feed")||null:null;
+  const scrollRoot=immersive?target.closest<HTMLElement>(".short-video-feed"):null;
   const sync=()=>{const pageVisible=document.visibilityState==="visible";setNear(nearby);setActive(visible&&pageVisible);setMounted(embedded&&visible&&pageVisible)};
   const hasObserver="IntersectionObserver" in window;
   const activeObserver=hasObserver?new IntersectionObserver(entries=>{for(const entry of entries){if(entry.target===target){visible=entry.isIntersecting&&entry.intersectionRatio>=0.5;sync()}}},{root:scrollRoot,threshold:[0,0.5,1]}):undefined;
