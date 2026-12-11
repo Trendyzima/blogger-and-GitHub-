@@ -197,7 +197,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
 
   return <section className="trending-discovery" data-testid="trending-discovery" aria-label="Testagram trends and discovery">
     <header className="trending-discovery-hero">
-      <div className="trending-hero-copy"><span className="trending-eyebrow">WHAT’S HAPPENING · PUBLIC CONVERSATIONS</span><h2>What’s moving right now?</h2><p>Catch the conversations people are joining, see the creators shaping them and jump into something worth talking about.</p><div className="trending-live-row"><span className={"trending-live-dot"+(refreshing?" is-refreshing":"")}></span><b>{refreshing?"Catching up with the community":"Discovery is ready"}</b><small>{entries.length.toLocaleString()} public posts in view</small><button type="button" onClick={onRefresh} disabled={refreshing}>{refreshing?"Refreshing…":"↻ Refresh"}</button></div></div>
+      <div className="trending-hero-copy"><span className="trending-eyebrow">WHAT’S HAPPENING · PUBLIC CONVERSATIONS</span><h2>Trends for you. What’s moving right now?</h2><p>Catch the conversations people are joining, see the creators shaping them and jump into something worth talking about.</p><div className="trending-live-row"><span className={"trending-live-dot"+(refreshing?" is-refreshing":"")}></span><b>{refreshing?"Catching up with the community":"Discovery is ready"}</b><small>{entries.length.toLocaleString()} public posts in view</small><button type="button" onClick={onRefresh} disabled={refreshing}>{refreshing?"Refreshing…":"↻ Refresh"}</button></div></div>
       <div className="trending-hero-stats"><span><b>{compact(totalPosts)}</b><small>posts in this window</small></span><span><b>{topics.length}</b><small>topics detected</small></span><span><b>{risingCount}</b><small>rising topics</small></span></div>
     </header>
 
@@ -225,7 +225,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
             <span className="trending-rank">{index + 1}</span><span className="trending-topic-main"><small>{item.emerging ? "✦ Emerging conversation" : item.rising ? "↗ Gaining momentum" : "Trending in Testagram"}</small><b>#{item.name}</b><span>{compact(item.count)} {period === "24h" ? "posts in 24h" : "posts in 7d"} · {item.authors} contributors</span></span>
             <span className="trending-topic-momentum">{item.velocity.toFixed(2)}<small>posts / hour</small></span>
           </button>
-          {item.mediaPreviews.length>0&&<div className="trending-topic-media" aria-label="Recent public media in this topic">{item.mediaPreviews.map((url,mediaIndex)=><img key={url} src={url} alt="" loading="lazy" decoding="async"/>)}</div>}
+          {item.mediaPreviews.length>0&&<div className="trending-topic-media" aria-label="Recent public media in this topic">{item.mediaPreviews.map(url=><img key={url} src={url} alt="" loading="lazy" decoding="async"/>)}</div>}
           <div className="trending-topic-actions"><span>{item.rising ? "People are joining this conversation" : "A conversation worth exploring"}</span><button type="button" disabled={busyKey === normalize(item.name)} onClick={() => void toggleFollow(item)}>{busyKey === normalize(item.name) ? "Saving…" : followedKeys.has(normalize(item.name)) ? "✓ Following" : "＋ Follow"}</button><button type="button" onClick={() => onOpenHashtag(item.name)}>View posts →</button></div>
         </article>)}
       </div>
