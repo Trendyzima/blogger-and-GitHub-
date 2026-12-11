@@ -71,6 +71,26 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
  if(!apiBase){const fallback=await loadBloggerFeedPage(safeSize,safeStart);return {posts:fallback.posts.filter(post=>!!post.video&&isGeneralAudiencePost(post)),total:fallback.total,hasMore:safeStart+safeSize<=fallback.total,nextStartIndex:safeStart+safeSize}}
  const base=apiBase.endsWith("/")?apiBase.slice(0,-1):apiBase;const response=await fetch(base+"/api/public/videos?maxResults="+safeSize+"&startIndex="+safeStart,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+ if(response.status===404){
+  // Older production Worker revisions may not yet expose the dedicated indexed
+  // Reels route. Fall back to the privacy-filtered, all-creator public post index,
+  // never the legacy single-blog feed, and classify videos from their real media.
+  const scanPageSize=100,scanLimit=500,found:SocialPost[]=[],seen=new Set<string>();
+  let sourceStart=safeStart,sourceTotal=0,scanned=0;
+  while(scanned<scanLimit&&found.length<safeSize){
+   const batch=await loadTestagramPostsPage(Math.min(scanPageSize,scanLimit-scanned),sourceStart,base);
+   sourceTotal=batch.total;
+   for(const post of batch.posts){
+    const key=post.url||post.id;
+    if(!post.video||!isGeneralAudiencePost(post)||seen.has(key))continue;
+    seen.add(key);found.push(post);
+   }
+   scanned+=batch.posts.length;
+   sourceStart+=batch.posts.length;
+   if(!batch.posts.length||sourceStart>sourceTotal)break;
+  }
+  return {posts:found,total:found.length,hasMore:sourceStart<=sourceTotal,nextStartIndex:sourceStart};
+ }
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
  const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
