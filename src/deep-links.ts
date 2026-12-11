@@ -4,7 +4,7 @@ export type TestagramDeepLinkTarget =
   | { page: "post"; key: string }
   | { page: "profile"; userId: string }
   | { page: "profile"; author: string }
-  | { page: AppPage; params?: Record<string, string | number | boolean | null | undefined> };
+  | { page: Exclude<AppPage, "post" | "profile">; params?: Record<string, string | number | boolean | null | undefined> };
 
 export type ParsedTestagramRoute = { page: AppPage; params: URLSearchParams };
 
