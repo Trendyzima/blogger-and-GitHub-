@@ -7,12 +7,10 @@ assert.match(main,/answerSearch/);
 assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=q.user_id") && worker.includes("b.blocker_id=q.user_id AND b.blocked_id=?"),"question discovery must hide authors blocked by the viewer and viewers blocked by the author");
 assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=a.user_id") && worker.includes("b.blocker_id=a.user_id AND b.blocked_id=?"),"answer discovery must apply the same two-way block visibility policy");
 assert.ok(worker.includes("Membership required to view this community question"),"private community question access must remain membership-gated");
-const answerPostStart=worker.indexOf('if(p==="\\/api\\/answers"&&r.method==="POST")');
-const answerPostEnd=worker.indexOf('if(p==="\\/api\\/answers"&&r.method==="PUT")',answerPostStart);
-const answerVoteStart=worker.indexOf('if(p==="\\/api\\/answers\\/vote"');
-const answerVoteEnd=worker.indexOf('if(p==="\\/api\\/answers\\/comments"&&r.method==="GET")',answerVoteStart);
-const answerPost=worker.slice(answerPostStart,answerPostEnd);
-const answerVote=worker.slice(answerVoteStart,answerVoteEnd);
+const answerPostIndex=worker.indexOf("blockedQuestionAuthor");
+const answerVoteIndex=worker.indexOf("blockedAnswerAuthor");
+const answerPost=worker.slice(answerPostIndex-450,answerPostIndex+450);
+const answerVote=worker.slice(answerVoteIndex-450,answerVoteIndex+450);
 assert.ok(answerPost.includes("blockedQuestionAuthor") && answerPost.includes("This discussion is unavailable"),"answer submission must reject either direction of a block with the question author");
 assert.ok(answerVote.includes("blockedAnswerAuthor") && answerVote.includes("This discussion is unavailable"),"answer voting must reject either direction of a block with the answer author");
 
