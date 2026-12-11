@@ -19,8 +19,8 @@ console.log("PASS: automatic cursor-based infinite feed, URL deduplication, retr
 
 
 // Reels scroll inside their own viewport, so pagination must observe a sentinel inside that same scroll root.
-assert.match(app, /videoFeedScrollerRef=React\\.useRef/);
-assert.match(app, /videoFeedSentinelRef=React\\.useRef/);
+assert.match(app, /videoFeedScrollerRef=React\.useRef/);
+assert.match(app, /videoFeedSentinelRef=React\.useRef/);
 assert.match(app, /root,rootMargin:"1200px 0px"/);
 assert.match(app, /data-testid="video-feed-sentinel"/);
 assert.match(app, /Loading more videos/);
