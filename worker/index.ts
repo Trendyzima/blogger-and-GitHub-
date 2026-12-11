@@ -537,6 +537,58 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
   return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:bloggerOnboarding||{status:"authorization_required",last_error_code:null,updated_at:null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
  
+if(p==="/api/videos/sync"&&r.method==="POST"){
+ const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+ if(await rateLimited(r,e,"blogger:video-sync",3,300,me.id))return json({error:"Video discovery is refreshing too quickly. Try again shortly."},429);
+ const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number}>();
+ if(privacy?.is_private)return json({error:"Make your Testagram profile public before contributing videos to community discovery."},403);
+ const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY blog_id LIMIT 20").bind(me.id).all<{blog_id:string}>();
+ if(!(blogs.results||[]).length)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
+ let scanned=0,indexed=0,failed=0;
+ for(const blog of blogs.results||[]){
+  try{
+   const token=await accessToken(me.id,e);
+   const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+   if(!blogResponse.ok){failed++;continue}
+   const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){continue}
+   let pageToken="";
+   for(let page=0;page<4;page++){
+    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",me.id);
+    endpoint.searchParams.set("status","live");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
+    const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
+    if(!response.ok){failed++;break}
+    const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];
+    scanned+=items.length;
+    const statements=[];
+    for(const post of items){
+     const html=String(post.content||"");const lower=html.toLowerCase();
+     const hasVideo=/<video\\b|<source\\b[^>]+(?:mp4|webm|ogg)|<iframe\\b[^>]+(?:youtube(?:-nocookie)?\\.com|youtu\\.be|vimeo\\.com|www\\.blogger\\.com\\/video\\.g)|(?:https?:)?[^"'\\s<>]+\\.(?:mp4|webm|og[gv])(?:[?#][^"'\\s<>]*)?/i.test(html);
+     if(!hasVideo||!post.id||!post.url||!post.published||post.status==="DRAFT")continue;
+     const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];
+     const key=String(post.url);
+     statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||"")));
+     statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,updated_at=CURRENT_TIMESTAMP").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||""),html,JSON.stringify(labels),String(post.published)));
+     indexed++;
+    }
+    for(let offset=0;offset<statements.length;offset+=80)await e.DB.batch(statements.slice(offset,offset+80));
+    pageToken=String(payload.nextPageToken||"");if(!pageToken||!items.length)break;
+   }
+  }catch(error){failed++;console.warn("Creator video sync failed",error instanceof Error?error.name:"unknown")}
+ }
+ const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-videos";cacheUrl.search="";await caches.default.delete(new Request(cacheUrl.toString(),{method:"GET"}));
+ return json({ok:true,scanned,indexed,failed,blogs:(blogs.results||[]).length});
+}
+if(p==="/api/public/videos"&&r.method==="GET"){
+ const maxResults=Math.max(1,Math.min(50,Number(u.searchParams.get("maxResults")||20)||20));
+ const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
+ const videoMatch="(lower(p.content_html) LIKE '%<video%' OR lower(p.content_html) LIKE '%<iframe%' AND (lower(p.content_html) LIKE '%youtube%' OR lower(p.content_html) LIKE '%youtu.be%' OR lower(p.content_html) LIKE '%vimeo%' OR lower(p.content_html) LIKE '%blogger.com/video.g%') OR lower(p.content_html) LIKE '%.mp4%' OR lower(p.content_html) LIKE '%.webm%' OR lower(p.content_html) LIKE '%.ogv%')";
+ const [rows,count]=await Promise.all([
+  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch+" ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch).first<{total:number}>()
+ ]);
+ const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};});
+ return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
+}
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
