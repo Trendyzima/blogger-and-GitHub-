@@ -161,3 +161,115 @@
   .app-shell :where(button,a){scroll-behavior:auto!important;transition:none!important}
   .app-shell .home-discovery-path:hover{transform:none}
 }
+
+/* Final mobile Reels runtime contract: this file is imported after the legacy
+   video-creator stylesheet, so these rules intentionally own the cascade. */
+@media (max-width: 720px) {
+  .app-shell .page-grid:has(.short-video-feed) {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 60px);
+    height: calc(100dvh - 60px);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .app-shell .page-grid:has(.short-video-feed) > .main-feed,
+  .app-shell .main-feed:has(.short-video-feed) > .posts-list,
+  .app-shell .video-experience-shell {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .app-shell .video-feed-intro,
+  .app-shell .video-topic-rail {
+    display: none !important;
+  }
+  .app-shell .short-video-feed {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 126px) !important;
+    height: calc(100dvh - 126px) !important;
+    min-height: 0 !important;
+    max-height: none;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    scroll-snap-type: y mandatory;
+    scroll-padding: 0;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+  .app-shell .short-video-card {
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    border-radius: 0;
+  }
+  .app-shell .short-video-media,
+  .app-shell .short-video-media > .autoplay-video-shell,
+  .app-shell .short-video-media > .embedded-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .app-shell .short-video-media video,
+  .app-shell .short-video-media iframe {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .app-shell .video-feed-modebar {
+    position: absolute;
+    z-index: 8;
+    top: 8px;
+    right: 10px;
+    left: 10px;
+    display: flex !important;
+    width: auto;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .app-shell .video-feed-modebar > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid #ffffff40;
+    border-radius: 999px;
+    background: #101827a8;
+    color: #fff;
+    font-size: 10px;
+    white-space: nowrap;
+    backdrop-filter: blur(12px);
+  }
+  .app-shell .video-feed-modebar > button.active {
+    border-color: #ffffffed;
+    background: #ffffffed;
+    color: #17213a;
+  }
+  .app-shell .video-feed-modebar > .video-sound-toggle {
+    min-width: 40px;
+    margin-left: auto;
+    padding-inline: 12px;
+  }
+}

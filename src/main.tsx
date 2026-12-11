@@ -82,15 +82,18 @@ function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,o
  React.useEffect(()=>{
   const target=embedded?frameRef.current:ref.current;if(!target)return;
   let visible=false,nearby=false;
+  // Reels scroll inside their own viewport. Use that element as the observer root so
+  // activation, preloading and the no-IntersectionObserver fallback share one geometry.
+  const scrollRoot=immersive?target.closest<HTMLElement>(".short-video-feed"):null;
   const sync=()=>{const pageVisible=document.visibilityState==="visible";setNear(nearby);setActive(visible&&pageVisible);setMounted(embedded&&visible&&pageVisible)};
   const hasObserver="IntersectionObserver" in window;
-  const activeObserver=hasObserver?new IntersectionObserver(entries=>{for(const entry of entries){if(entry.target===target){visible=entry.isIntersecting&&entry.intersectionRatio>=0.5;sync()}}},{threshold:[0,0.5,1]}):undefined;
-  const preloadObserver=hasObserver?new IntersectionObserver(entries=>{for(const entry of entries){if(entry.target===target){nearby=entry.isIntersecting&&entry.intersectionRatio>=0.02;sync()}}},{threshold:[0,0.02],rootMargin:"700px 0px 700px 0px"}):undefined;
-  const measure=()=>{const rect=target.getBoundingClientRect(),height=Math.max(0,Math.min(rect.bottom,window.innerHeight)-Math.max(rect.top,0));nearby=rect.bottom>0&&rect.top<window.innerHeight;visible=nearby&&height/Math.max(1,rect.height)>=0.5;sync()};
-  if(activeObserver&&preloadObserver){activeObserver.observe(target);preloadObserver.observe(target)}else{measure();window.addEventListener("scroll",measure,{passive:true,capture:true});window.addEventListener("resize",measure)}
+  const activeObserver=hasObserver?new IntersectionObserver(entries=>{for(const entry of entries){if(entry.target===target){visible=entry.isIntersecting&&entry.intersectionRatio>=0.5;sync()}}},{root:scrollRoot,threshold:[0,0.5,1]}):undefined;
+  const preloadObserver=hasObserver?new IntersectionObserver(entries=>{for(const entry of entries){if(entry.target===target){nearby=entry.isIntersecting&&entry.intersectionRatio>=0.02;sync()}}},{root:scrollRoot,threshold:[0,0.02],rootMargin:"700px 0px 700px 0px"}):undefined;
+  const measure=()=>{const rect=target.getBoundingClientRect(),bounds=scrollRoot?.getBoundingClientRect(),top=bounds?Math.max(rect.top,bounds.top):Math.max(rect.top,0),bottom=bounds?Math.min(rect.bottom,bounds.bottom):Math.min(rect.bottom,window.innerHeight),height=Math.max(0,bottom-top),rootHeight=bounds?.height||window.innerHeight;nearby=bottom> (bounds?.top??0)&&top<(bounds?.bottom??window.innerHeight);visible=nearby&&height/Math.max(1,Math.min(rect.height,rootHeight))>=0.5;sync()};
+  if(activeObserver&&preloadObserver){activeObserver.observe(target);preloadObserver.observe(target)}else{measure();(scrollRoot||window).addEventListener("scroll",measure,{passive:true,capture:true});window.addEventListener("resize",measure)}
   const onVisibility=()=>{if(document.visibilityState==="visible"&&!hasObserver)measure();else sync()};document.addEventListener("visibilitychange",onVisibility);
-  return()=>{activeObserver?.disconnect();preloadObserver?.disconnect();if(!hasObserver){window.removeEventListener("scroll",measure,true);window.removeEventListener("resize",measure)}document.removeEventListener("visibilitychange",onVisibility);ref.current?.pause()};
- },[src,embedded]);
+  return()=>{activeObserver?.disconnect();preloadObserver?.disconnect();if(!hasObserver){(scrollRoot||window).removeEventListener("scroll",measure,true);window.removeEventListener("resize",measure)}document.removeEventListener("visibilitychange",onVisibility);ref.current?.pause()};
+ },[src,embedded,immersive]);
  React.useEffect(()=>{if(!active){ref.current?.pause();setUserPaused(false);return}if(embedded)return;const el=ref.current;if(!el)return;
   if(!userPaused&&document.visibilityState==="visible"&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){el.muted=muted;void el.play().then(()=>setAutoplayBlocked(false)).catch(()=>setAutoplayBlocked(true))}else{el.pause();if(!userPaused&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)setAutoplayBlocked(true)}
  },[active,src,embedded,muted,userPaused]);
