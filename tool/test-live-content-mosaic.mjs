@@ -11,6 +11,7 @@ const packageJson = JSON.parse(read("package.json"));
 assert.ok(app.includes('import "./live-content-mosaic.css";'), "The shared live mosaic stylesheet must load");
 assert.ok(app.includes('<main className="main-feed" id="home" data-page={page}>'), "The active route must scope the feed presentation");
 assert.ok(app.includes('data-testid="home-live-mosaic"'), "The homepage feed must expose its real-content mosaic surface");
+assert.ok(app.includes('const shouldMixCommunityFeed=(page==="home"||page==="posts")'), "The public Posts route must share the Home Blogger/Fediverse mixer");
 assert.ok(app.includes('data-layout={page==="home"&&view==="latest"&&!activeFeedId&&!selectedProfile?"mosaic":"timeline"}'), "Only the default Home feed should use mosaic layout");
 assert.ok(app.includes('federatedPosts={visibleFederatedDiscoveryPosts} mixWindow={feedMixWindow}'), "Explore must receive the same live Fediverse inventory and mix window");
 assert.ok(app.includes('Math.floor(Date.now()/120000)'), "The source-mix window must rotate every two minutes");
