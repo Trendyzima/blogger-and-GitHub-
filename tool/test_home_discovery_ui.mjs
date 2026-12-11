@@ -5,7 +5,7 @@ const discovery = readFileSync("src/home-discovery.tsx", "utf8");
 const styles = readFileSync("src/home-discovery.css", "utf8");
 assert.match(app, /React\.lazy\(\(\)=>import\("\.\/home-discovery"\)/);
 assert.match(app, /React\.Suspense fallback=\{<main className="app-loading" role="status"/);
-assert.match(app, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
+assert.match(app, /page==="explore"&&<HomeDiscovery/);
 for (const endpoint of ["/api/members/suggested", "/api/pages", "/api/communities/discovery", "/api/questions?sort=popular&limit=12", "/api/creator/offers", "/api/pages/posts?pageId=", "/api/communities/posts?communityId="]) assert.ok(discovery.includes(endpoint), `Missing discovery source ${endpoint}`);
 for (const section of ["Creators to know", "Brands & publications", "Conversations to join", "Worth answering", "Creator offerings", "Pages & community conversations", "There’s more than one way to find your people.", "Explore the unexpected", "Find your corner", "Share what you know", "Watch something fresh", "Discover something useful", "Make the first move", "Build a custom feed"]) assert.ok(discovery.includes(section), `Missing homepage discovery section ${section}`);
 assert.match(discovery, /credentials: "include"/);
