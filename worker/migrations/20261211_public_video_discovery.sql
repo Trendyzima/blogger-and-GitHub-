@@ -1,3 +1,5 @@
+ALTER TABLE blogger_public_posts ADD COLUMN thumbnail_url TEXT;
+
 CREATE TABLE IF NOT EXISTS blogger_video_sync_state(
  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
