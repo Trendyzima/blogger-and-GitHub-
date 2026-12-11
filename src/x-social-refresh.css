@@ -110,3 +110,12 @@
  .app-shell .main-feed{max-width:680px}
  .app-shell .member-profile-page,.app-shell .profile-page{max-width:680px;margin:0 auto}
 }
+
+/* Match the actual responsive page-grid and persistent mobile navigation shell. */
+@media(max-width:760px){
+ .app-shell .page-grid{display:block!important;grid-template-columns:minmax(0,1fr)!important;max-width:100%!important;margin:0 auto 78px!important;padding:0!important;gap:0!important}
+ .app-shell .left-rail,.app-shell .right-rail{display:none!important}
+ .app-shell .main-feed{width:100%;max-width:100%;margin:0;padding-bottom:12px}
+ .app-shell .mobile-nav{z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(18px);border:1px solid #e7e9ec;box-shadow:0 5px 24px rgba(15,20,25,.12);border-radius:28px}
+ .app-shell .mobile-nav button{color:#0f1419}
+}
