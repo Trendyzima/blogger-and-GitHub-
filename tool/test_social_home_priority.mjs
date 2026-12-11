@@ -6,7 +6,7 @@ const navigation=readFileSync(new URL('../src/app-navigation.ts',import.meta.url
 const home=source.slice(source.indexOf('<main className="main-feed"'),source.indexOf('{page==="explore"&&<LazySection label="Preparing discovery topics and media"'));
 assert.doesNotMatch(home,/hero-panel|homepage-mosaic/,'Home should be a social timeline, not a landing page or directory dashboard');
 assert.match(home,/className="feed-toolbar"/);
-assert.match(home,/className="feed-tabs"/);
+assert.match(home,/className="feed-tabs(?:\s[^"]*)?"/);
 assert.match(source,/first-run-card/);
 assert.match(source,/followingProfiles.length===0/);
 assert.match(source,/localStorage.setItem\("testagram:onboarding-dismissed:/);
