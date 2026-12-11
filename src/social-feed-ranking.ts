@@ -87,7 +87,7 @@ function isNearDuplicate(candidate: { item: SocialFeedRankable; author: string; 
 }
 
 /**
- * Transparent, bounded ranking for the signed-in For You timeline.
+ * Transparent, bounded ranking for the public For You timeline, with optional account-level signals.
  * It uses only visible post metadata, explicit follows/topics and real engagement
  * counts already loaded by Testagram. It never invents engagement or changes Following.
  */
