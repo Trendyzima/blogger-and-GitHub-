@@ -60,7 +60,7 @@ assert.ok(component.includes("questions.map((item)"), "Explore directory must sh
 assert.ok(component.includes("pages.map((item)"), "Explore directory must show every supplied publication");
 assert.ok(!component.includes("visiblePosts.slice(0, 12)"), "Explore must not cap discovery at twelve posts");
 
-assert.ok(app.includes('{page!=="explore"&&<section className="feed-tabs"'), "Explore must not show unrelated Home feed tabs");
+assert.ok(app.includes('{page!==\"explore\"&&<section className=\"feed-tabs home-category-tabs\"'), "Explore must not show unrelated Home feed tabs");
 assert.ok(app.includes('{page!=="post"&&page!=="explore"&&<> <div className="topic-chips">'), "Explore must not duplicate its own topic filter rail");
 assert.ok(component.includes("onFollowCreator") && component.includes("explore-studio-creator-follow"), "Creator discovery must expose a separate, working follow action");
 assert.ok(component.includes("aria-pressed={following}"), "Creator follow state must be accessible and reflect the shared follow graph");
