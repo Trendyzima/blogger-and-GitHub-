@@ -13,6 +13,12 @@ test("action hub is keyboard reachable, searchable and responsive", () => {
   assert.match(component, /metaKey\s*\|\|\s*event\.ctrlKey/);
   assert.match(component, /event\.key\.toLowerCase\(\)\s*===\s*"k"/);
   assert.match(component, /role="dialog"/);
+  assert.match(component, /role="combobox"/);
+  assert.match(component, /aria-activedescendant/);
+  assert.match(component, /event.key === "ArrowDown"/);
+  assert.match(component, /event.key === "ArrowUp"/);
+  assert.match(component, /event.key === "Enter"/);
+  assert.match(component, /aria-selected=\{index === activeIndex\}/);
   assert.match(component, /aria-modal="true"/);
   assert.match(component, /action.id !== "moderation" \|\| isModerator/);
   assert.match(stylesheet, /@media\(max-width:720px\)/);
