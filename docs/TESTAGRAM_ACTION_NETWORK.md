@@ -65,3 +65,17 @@ Internal post and profile shares are canonical Testagram hash deep links. Existi
 - Observe scheduled failures, queue age, retry counts, dead-letter counts, sync lag and per-provider health.
 - Add a new background binding only when the owning workflow needs it and its idempotency/recovery behavior is tested.
 - Production deployment remains an explicit release action. DNS changes are never coupled to a routine frontend release.
+
+## X.com-first product hierarchy
+
+X.com is the primary product reference for Testagram's user experience. Home is a conversation-first timeline, not a discovery landing page:
+
+1. Home heading and For you / Following feed controls.
+2. Prominent post composer connected to the existing Testagram publishing flow.
+3. Compact public post cards with replies, reposts, likes, bookmarks and quote actions.
+4. Search, notifications, profiles, mentions, trends and public video discovery.
+5. Trending and suggested creators in supporting rails; communities, Q&A, marketplace and federation remain reachable through the same navigation and Action Hub.
+
+Large discovery modules and onboarding panels must not precede or displace the Home composer and timeline. Broader people, community, page, question and creator discovery belongs in Explore. Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own brand, identity, Blogger publishing ownership, privacy and moderation rules.
+
+The Home hierarchy is regression-tested in tool/test_x_home_timeline.mjs and in real desktop/mobile Chromium acceptance. Route changes must reveal the mobile navigation; the global Action Hub must remain clear of the primary mobile Create control.
