@@ -91,8 +91,9 @@ export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):
    }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
    return {posts,total:shared.total,hasMore:safeStart+posts.length<=shared.total,nextStartIndex:safeStart+safeSize};
   }catch(error){
-   // Never replace the shared all-creator inventory with the legacy single-blog
-   // feed: doing so hides other creators and makes discovery appear complete.
+   // Never silently replace the shared all-creator inventory with the legacy
+   // single-blog feed: that would hide other creators and make discovery appear
+   // healthy while returning an incomplete public ecosystem.
    console.warn("Shared public feed unavailable",error);
    throw error;
   }
