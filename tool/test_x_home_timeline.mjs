@@ -18,7 +18,7 @@ test("Home leads with the X-style timeline controls and composer", () => {
   assert.ok(posts > composer, "The public timeline must follow the composer");
   assert.match(main, /page==="home"\?"HOME"/);
   assert.match(main, /page==="home"&&!activeCustomFeed\?"Home"/);
-  assert.match(main, /view==="latest"\?"selected"/);
+  assert.match(main, /view==="latest"&&!activeFeedId\\?"selected"/);
   assert.match(main, /view==="following"\?"selected"/);
 });
 
