@@ -26,3 +26,12 @@ export const PRIMARY_NAV_ITEMS = [
   { page: "pages", label: "Pages", icon: "▣" },
   { page: "communities", label: "Groups", icon: "◉" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string; ariaLabel?: string }[];
+
+export const MOBILE_NAV_ITEMS = [
+  { page: "home", label: "Home", icon: "⌂" },
+  { page: "explore", label: "Explore", icon: "✦" },
+  { page: "search", label: "Search", icon: "⌕" },
+  { page: "videos", label: "Videos", icon: "▷" },
+  { page: "notifications", label: "Alerts", icon: "♧" },
+  { page: "profile", label: "Profile", icon: "◉" },
+] as const satisfies readonly { page: AppPage; label: string; icon: string }[];
