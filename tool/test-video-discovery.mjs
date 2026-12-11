@@ -55,4 +55,11 @@ const deployWorker=readFileSync(new URL("../.github/workflows/deploy-worker.yml"
 assert.ok(deployWorker.includes("Upgrade public video discovery schema when needed")&&deployWorkerSmoke.includes("SELECT thumbnail_url FROM blogger_public_posts")&&deployWorkerSmoke.includes("SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state"),"Worker deployment must safely upgrade and verify the video discovery schema on both fresh and existing D1 databases");
 assert.ok(deployWorker.includes("blogger_video_sync_state\n")&&deployWorkerSmoke.includes("preserving the existing Worker allowlist"),"Worker deployment must verify the durable video cursor table and preserve existing moderator secrets when GitHub input is absent");
 assert.ok(!deployWorker.includes('secret delete TESTAGRAM_MODERATOR_EMAILS'),"an absent optional GitHub secret must never silently delete a live Worker moderator allowlist");
+
+const sharedBatch=client.slice(client.indexOf("export async function loadBloggerFeedBatch"),client.indexOf("export async function loadBloggerFeed("));
+assert.ok(sharedBatch.includes("loadTestagramPostsPage(safeSize,safeStart)")&&sharedBatch.includes("canonical public inventory")&&sharedBatch.includes("independently paginated sources"),"Home and Posts must page through the shared all-creator public index without offset-merging unrelated sources");
+assert.ok(scheduled.includes("crawl_started_at")&&scheduled.includes("last_seen_at")&&scheduled.includes("datetime(last_seen_at)<datetime(?)"),"scheduled indexing must persist a full-crawl marker and reconcile removed/unpublished posts only after the final page");
+assert.ok(scheduled.includes("if(!nextToken)")&&scheduled.includes("DELETE FROM blogger_public_posts")&&scheduled.includes("NOT EXISTS(SELECT 1 FROM blogger_public_posts"),"full-crawl reconciliation must prune stale post and ownership rows only on successful completion");
+assert.ok(worker.includes("JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id"),"public post and video responses must exclude content from disconnected Blogger sources");
+
 console.log("PASS: scheduled platform-wide public creator indexing, privacy-safe Blogger enumeration, account-keyed Community highlights, video-only pagination and Reels integration");
