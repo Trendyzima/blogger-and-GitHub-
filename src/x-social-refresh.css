@@ -46,7 +46,7 @@
 .app-shell .member-stats button{display:flex;gap:4px;align-items:baseline;padding:0;border:0;background:none;color:#536471}
 .app-shell .member-stats b{color:#0f1419;font-size:14px}
 .app-shell .member-stats span{font-size:12px}
-.app-shell .member-profile-tabs{position:sticky;top:0;z-index:12;display:flex;overflow-x:auto;gap:0;border-bottom:1px solid #eff1f3;background:rgba(255,255,255,.97);backdrop-filter:blur(12px);scrollbar-width:none}
+.app-shell .member-profile-tabs{position:sticky;top:72px;z-index:12;display:flex;overflow-x:auto;gap:0;border-bottom:1px solid #eff1f3;background:rgba(255,255,255,.97);backdrop-filter:blur(12px);scrollbar-width:none}
 .app-shell .member-profile-tabs button{flex:1 0 auto;min-height:52px;padding:0 17px;border:0;border-bottom:3px solid transparent;background:none;color:#536471;font-size:13px;font-weight:650}
 .app-shell .member-profile-tabs button.active{border-bottom-color:#168bd2;color:#0f1419}
 .app-shell .member-post-list>article,.app-shell .member-activity-list>article{padding:15px 18px;border:0;border-bottom:1px solid #eff1f3;border-radius:0;background:#fff}
@@ -61,17 +61,14 @@
 .app-shell .profile-head-actions{align-items:flex-end}
 .app-shell .profile-follow-button{border-radius:999px}
 .app-shell .profile-stat-row{display:flex;gap:20px;padding:12px 22px;border-top:1px solid #eff1f3;border-bottom:1px solid #eff1f3}
-.app-shell .profile-content-tabs{position:sticky;top:0;z-index:10;display:flex;overflow-x:auto;background:rgba(255,255,255,.97);border-bottom:1px solid #eff1f3;scrollbar-width:none}
+.app-shell .profile-content-tabs{position:sticky;top:72px;z-index:10;display:flex;overflow-x:auto;background:rgba(255,255,255,.97);border-bottom:1px solid #eff1f3;scrollbar-width:none}
 .app-shell .profile-content-tabs button{flex:1 0 auto;min-height:52px;padding:0 15px;border:0;border-bottom:3px solid transparent;background:none;color:#536471}
 .app-shell .profile-content-tabs button.selected{border-bottom-color:#168bd2;color:#0f1419}
 @media(max-width:760px){
  .app-shell{background:#fff}
  /* Keep the desktop live mosaic intact; use a readable chronological stack on phones. */
- .app-shell .posts-list[data-layout="mosaic"]{display:block!important;padding:0!important;gap:0!important}
- .app-shell .posts-list[data-layout="mosaic"]>.post-card{display:block!important;grid-column:auto!important;min-height:0!important;margin:0!important;padding:13px 14px 9px!important;border:0!important;border-bottom:1px solid #eff1f3!important;border-radius:0!important;background:#fff!important;box-shadow:none!important}
- .app-shell .posts-list[data-layout="mosaic"]>.post-card:hover{transform:none!important;box-shadow:none!important}
  .app-shell .topbar{position:sticky;top:0;height:54px;min-height:54px;padding:0 14px;gap:10px;justify-content:space-between;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);border-bottom:1px solid #eff1f3}
- .app-shell .menu-toggle{display:none}
+ .app-shell .menu-toggle{display:grid;place-items:center;width:36px;height:36px;border:1px solid #e7ebf4;border-radius:11px;background:#fff;color:#0f1419;font-size:17px;flex:none}
  .app-shell .brand{min-width:0;gap:0;font-size:0}
  .app-shell .brand-symbol{width:34px;height:34px;border-radius:11px;background:#149447;color:#fff;font-size:24px;box-shadow:none}
  .app-shell .topnav{display:none}
@@ -87,12 +84,14 @@
  .app-shell .composer{padding:10px 14px}
  .app-shell .composer-main span{display:none}
  .app-shell .composer-button{min-height:34px;padding:0 13px;font-size:12px}
- .app-shell .posts-list[data-layout="mosaic"]>.post-card{padding:13px 14px 9px!important}
- .app-shell .post-avatar{width:40px;height:40px}
- .app-shell .post-card h3,.app-shell .post-card .post-copy{margin-left:50px}
- .app-shell .post-card .post-image-grid,.app-shell .post-card .post-video,.app-shell .post-card .post-link-preview,.app-shell .post-card .post-actions{margin-left:50px}
+ .app-shell .posts-list[data-layout="mosaic"]>.post-card{padding:10px 9px 9px!important;border-radius:14px!important;background:#fff!important;border:1px solid #eff1f3!important;box-shadow:0 2px 9px rgba(15,20,25,.04)!important}
+ .app-shell .post-avatar{width:32px;height:32px}
+ .app-shell .post-card h3,.app-shell .post-card .post-copy{margin-left:0;font-size:13px}
+ .app-shell .post-card .post-image-grid,.app-shell .post-card .post-video,.app-shell .post-card .post-link-preview,.app-shell .post-card .post-actions{margin-left:0}
+ .app-shell .post-card .post-actions{gap:2px}
+ .app-shell .post-card .post-actions>button{padding:4px 2px;font-size:11px}
  .app-shell .post-card .post-actions>button span{display:none}
- .app-shell .post-card .post-image-grid.single img{max-height:380px;object-fit:cover}
+ .app-shell .post-card .post-image-grid.single img{max-height:240px;object-fit:cover}
  .app-shell .member-cover{height:190px;min-height:150px}
  .app-shell .member-profile-main{padding:0 16px 14px}
  .app-shell .member-profile-main>.member-avatar.large{width:112px;height:112px;margin-top:-62px}
