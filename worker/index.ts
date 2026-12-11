@@ -49,7 +49,7 @@ async function invalidateBloggerPublicPostsCache(request:Request){
  const url=new URL(request.url);url.pathname="/__testagram_cache/public-posts";url.search="";
  const keys:Request[]=[];
  for(let page=0;page<10;page++){
-  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v1");
+  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v3");
   keys.push(new Request(url.toString(),{method:"GET"}));
  }
  await Promise.all(keys.map(key=>caches.default.delete(key)));
@@ -622,7 +622,7 @@ if(p==="/api/public/videos"&&r.method==="GET"){
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-posts";cacheUrl.searchParams.set("__testagram_public_posts","v2");
+ const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-posts";cacheUrl.searchParams.set("__testagram_public_posts","v3");
  const cacheKey=new Request(cacheUrl.toString(),{method:"GET"}),cache=caches.default;
  const cached=await cache.match(cacheKey);
  if(cached){const headers=new Headers(cached.headers);headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers})}

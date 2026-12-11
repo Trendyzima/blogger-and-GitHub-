@@ -14,6 +14,9 @@ for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","l
 assert.ok(sync.includes('postsIndexed')&&sync.includes('if(hasVideo)indexed++'),"creator sync must index every public post while separately counting video posts");
 assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 5')&&sync.includes('page<2'),"sync must persist pagination cursors across bounded runs");
 assert.ok(worker.includes('import { isBloggerVideoPost } from \"./video-classification\"')&&worker.includes('has_video=excluded.has_video')&&worker.includes('has_video,updated_at'),"all video index writes must persist one shared ingestion-time classification");
+const cacheInvalidation=worker.slice(worker.indexOf("async function invalidateBloggerPublicPostsCache"),worker.indexOf("type CachedPollCounts"));
+const publicPostsRoute=worker.slice(worker.indexOf('if(p===\"/api/public/posts\"'),worker.indexOf('if(p===\"/api/public/feed\"'));
+assert.ok(cacheInvalidation.includes('"__testagram_public_posts","v3"')&&publicPostsRoute.includes('"__testagram_public_posts","v3"'),"shared public-post sync must invalidate the exact cache generation consumed by the public feed");
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 const migration=readFileSync(new URL("../worker/migrations/20261211_indexed_public_video_classification.sql",import.meta.url),"utf8");
 assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&migration.includes('ADD COLUMN has_video')&&migration.includes('UPDATE blogger_public_posts')&&migration.includes('idx_blogger_public_posts_video_feed'),"fresh and existing D1 databases must receive the indexed video classification");
