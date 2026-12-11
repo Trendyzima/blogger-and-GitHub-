@@ -324,7 +324,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
   const excluded=excludeKeywords.some((keyword:string)=>post.title.toLowerCase().includes(keyword.toLowerCase()));
   return topicMatch&&keywordMatch&&!excluded&&!rules.mediaOnly;
  });
- const shouldMixCommunityFeed=page==="home"&&!selectedProfile&&(view==="latest"||view==="following");
+ const shouldMixCommunityFeed=(page==="home"||page==="posts")&&!selectedProfile&&(view==="latest"||view==="following");
  const mixedFeed=React.useMemo(()=>{if(!shouldMixCommunityFeed)return filtered.map(post=>({source:"blogger" as const,post}));const combined=mixCommunityFeed(filtered,federatedFeedBase,feedMixWindow);return view==="following"?sortCommunityFeedChronologically(combined):combined},[shouldMixCommunityFeed,filtered,federatedFeedBase,feedMixWindow,view]);
  React.useEffect(()=>{const key="testagram:prioritized-creators:"+(accountUser?.id||"anonymous");try{const value=JSON.parse(localStorage.getItem(key)||"[]");setPrioritizedAuthors(Array.isArray(value)?value.filter((item:any)=>typeof item==="string").slice(0,100):[])}catch{setPrioritizedAuthors([])}},[accountUser?.id]);
  const togglePrioritizedCreator=(authorUrl:string)=>{if(!authorUrl)return;setPrioritizedAuthors(current=>{const next=current.includes(authorUrl)?current.filter(value=>value!==authorUrl):[...current,authorUrl].slice(-100);try{localStorage.setItem("testagram:prioritized-creators:"+(accountUser?.id||"anonymous"),JSON.stringify(next))}catch{}return next})};
