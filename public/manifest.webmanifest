@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Testagram Social",
+  "short_name": "Testagram",
+  "description": "A unified social network for conversations, discovery, communities and creators.",
+  "start_url": "/#/home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f7fc",
+  "theme_color": "#1d9bf0",
+  "categories": ["social", "communication", "news"],
+  "icons": [
+    { "src": "/testagram-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

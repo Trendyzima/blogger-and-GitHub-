@@ -101,6 +101,8 @@ jobs:
         run: npm run test:explore-studio
       - name: Test unified search Page routing and privacy boundaries
         run: npm run test:unified-search-routing
+      - name: Test installable frontend, deep links and global action hub
+        run: npm run test:deep-links
       - name: Test world-class responsive Home mosaic and shared page experience
         run: npm run test:world-class-mosaic
       - name: Test premium custom discovery feed builder and live preview

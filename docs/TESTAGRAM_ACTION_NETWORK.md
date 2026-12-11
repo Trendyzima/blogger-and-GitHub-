@@ -1,0 +1,67 @@
+# Testagram action network — no VPS required
+
+## Runtime ownership
+
+Testagram does not need a permanently running VPS for its current architecture. Its existing edge runtime is the production API in `Trendyzima/blogger-and-GitHub-`:
+
+- **Frontend:** one React application, with a single navigation registry and a global Action Hub. Internal deep links use stable hash routes so links work on the current static-hosting setup without requiring path-rewrite rules.
+- **Cloudflare Worker:** authenticated APIs, permissions, publishing orchestration, social interactions, notification creation, federation HTTP and scheduled dispatch.
+- **D1:** canonical social metadata, identity, relationships, moderation, notification outbox, federation delivery jobs, media upload reconciliation and synchronization state.
+- **Blogger:** canonical post and image/video binary store. The Worker stores and verifies references and metadata; it does not pretend a local preview is an uploaded video.
+- **Cloudflare scheduled Worker:** the current one-minute cron entry dispatches Web Push jobs, reconciles federation accounts and delivery jobs, reconciles Blogger media upload jobs, and synchronizes public creator content. Each branch is isolated with `waitUntil` and error logging; one failure does not synchronously block the others.
+- **GitHub Actions:** CI, cross-repository contract verification, editorial automation under its separate human-approval switches, and read-only health/reporting. GitHub-hosted runners are ephemeral jobs, not an always-on server.
+
+## Three-repository contract
+
+| Repository | Runtime responsibility | Integration |
+|---|---|---|
+| `Trendyzima/blogger-and-GitHub-` | Sole product, frontend, Worker, D1 schema and production deployment | Authoritative source of truth |
+| `Trendyzima/federation` | ActivityPub protocol primitives and conformance tests | Immutable dependency pinned at `86e0a0e183042ebe530797fac5f345dbb044d3bc`; CI checks protocol behavior against the main runtime |
+| `Trendyzima/actions-rank` | Cross-repository integration contract and CI guardrails | Immutable contract checkout pinned in the main CI; not a second API, publisher, database or VPS |
+
+The companion repositories must not be deployed as separate services or given duplicate identity, database, publishing or moderation ownership. Their pins are upgraded deliberately through contract changes and CI.
+
+## Action flow
+
+```mermaid
+flowchart TD
+  UI[React surfaces and Action Hub] --> API[Authoritative Worker APIs]
+  API --> AUTH[Identity, privacy and permission checks]
+  AUTH --> D1[(D1 social state and durable job records)]
+  D1 --> PUSH[Web Push dispatcher]
+  D1 --> FED[Federation delivery dispatcher]
+  D1 --> MEDIA[Blogger media reconciliation]
+  BLOGGER[Blogger public content] --> SYNC[Shared public content sync]
+  SYNC --> D1
+  CRON[Cloudflare one-minute scheduled trigger] --> PUSH
+  CRON --> FED
+  CRON --> MEDIA
+  CRON --> SYNC
+  FED --> LIB[Federation protocol library]
+  CI[GitHub Actions CI] --> RANK[Actions Rank contract]
+  CI --> LIB
+  EDIT[Human-approved editorial workflow] --> BLOGGER
+```
+
+## Reliability boundaries
+
+1. User-facing writes must be authenticated, permission-checked, validated and persisted before the UI reports success.
+2. External delivery and reconciliation must use durable D1 job/state records, stable idempotency keys, bounded retries and explicit terminal/dead-letter states where supported.
+3. Scheduled jobs are at-least-once in practice: every mutation must tolerate replay. A cron tick is a trigger, not a guarantee of exactly-once execution.
+4. Feed ranking remains request-time/personalized and respects blocks, mutes, privacy, and user feed preferences. CI or editorial jobs never impersonate a viewer.
+5. Remote federation content remains attributed and untrusted. The protocol library never owns local identity or authorization.
+6. Blogger remains canonical media storage. A preview is not a verified upload; a failed or ambiguous provider response must be reconciled before retrying.
+7. No VPS is simulated by keeping a GitHub Actions runner alive. If persistent WebSocket actors, queue fan-out or multi-step durable orchestration become necessary, introduce Cloudflare Durable Objects, Queues or Workflows as explicit bindings with plan/quota review, migrations and tests. Do not silently add them or assume they are configured today.
+
+## Frontend action model
+
+The Action Hub is globally available from every route and through `Ctrl/⌘ + K`. It links the unified product surfaces (Home, Explore, search, composer, videos, messages, notifications, Q&A, communities, custom feeds, people, trends, marketplace, federation, curation and settings) and provides refresh and appearance actions. It is a navigation/command layer; the Worker remains the authority for mutations and permissions.
+
+Internal post and profile shares are canonical Testagram hash deep links. Existing `#/post?key=`, `#/profile?userId=` and `#/profile?author=` links remain compatible. The PWA manifest makes the same app installable; offline support caches only the application shell, never private feeds, API responses or messages.
+
+## Operational follow-through
+
+- Keep the one-minute Worker schedule as a small dispatcher, not a place for unbounded synchronous work.
+- Observe scheduled failures, queue age, retry counts, dead-letter counts, sync lag and per-provider health.
+- Add a new background binding only when the owning workflow needs it and its idempotency/recovery behavior is tested.
+- Production deployment remains an explicit release action. DNS changes are never coupled to a routine frontend release.

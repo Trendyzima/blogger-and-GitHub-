@@ -48,6 +48,8 @@ jobs:
         run: npm run test:video-discovery
       - name: Run Blogger publishing and caption markup safety regressions
         run: npm run test:publishing-safety
+      - name: Test installable frontend, deep links and global action hub
+        run: npm run test:deep-links
       - name: Typecheck and build
         run: npm run build
         env:
