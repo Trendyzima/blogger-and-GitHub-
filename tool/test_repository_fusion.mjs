@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("916b185bcad4c6a39d986796c673733ef9cf47e6"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("4ecf86fb4e97858a838e3c7c8b59f623d6bbbaa0"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,8 +51,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 916b185bcad4c6a39d986796c673733ef9cf47e6"));
-  assert.equal(contract.contract_version, 36);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 4ecf86fb4e97858a838e3c7c8b59f623d6bbbaa0"));
+  assert.equal(contract.contract_version, 37);
+  assert.ok(contract.required_runtime_files.includes("src/app-navigation.ts"));
+  assert.ok(contract.required_runtime_files.includes("tool/test-unified-navigation.mjs"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("PRIMARY_NAV_ITEMS.map("));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("MOBILE_NAV_ITEMS.map("));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
   assert.equal(contract.federation_commit, federationCommit);
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
@@ -293,7 +298,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 36);
+  assert.equal(contract.contract_version, 37);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
