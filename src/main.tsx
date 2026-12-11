@@ -1,5 +1,5 @@
 import React from "react";
-import { APP_NAV_ITEMS, isAppPage, MOBILE_NAV_ITEMS, PRIMARY_NAV_ITEMS, type AppPage } from "./app-navigation";
+import { APP_NAV_ITEMS, MOBILE_NAV_ITEMS, PRIMARY_NAV_ITEMS, type AppPage } from "./app-navigation";
 import { buildTestagramDeepLink, buildTestagramHash, parseTestagramHash } from "./deep-links";
 import { ActionHub } from "./action-hub";
 
