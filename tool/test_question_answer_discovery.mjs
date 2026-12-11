@@ -7,6 +7,7 @@ assert.match(main,/answerSearch/);
 assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=q.user_id") && worker.includes("b.blocker_id=q.user_id AND b.blocked_id=?"),"question discovery must hide authors blocked by the viewer and viewers blocked by the author");
 assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=a.user_id") && worker.includes("b.blocker_id=a.user_id AND b.blocked_id=?"),"answer discovery must apply the same two-way block visibility policy");
 assert.ok(worker.includes("Membership required to view this community question"),"private community question access must remain membership-gated");
+assert.ok(worker.includes("b.blocker_id=q.user_id AND b.blocked_id=?") && worker.includes("ORDER BY answers DESC,q.created_at DESC LIMIT 10"),"related-question discovery must also respect two-way blocks");
 
 assert.match(main,/answerSort/);
 assert.match(main,/visibleAnswers/);
