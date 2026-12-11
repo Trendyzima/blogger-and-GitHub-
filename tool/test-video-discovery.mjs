@@ -21,4 +21,10 @@ const videoClient=client.slice(client.indexOf("export async function loadBlogger
 assert.ok(videoClient.includes("if(!apiBase)")&&videoClient.includes("loadBloggerFeedPage(safeSize,safeStart)")&&videoClient.includes("filter(post=>!!post.video"),"Reels must retain a public Blogger-feed fallback when the optional discovery API is not configured");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
 assert.ok(app.includes('page==="videos"?await loadBloggerVideoFeedBatch'),"Reels pagination must use the video-only cursor");
-console.log("PASS: authenticated public-creator sync, Blogger live-post enumeration, privacy gates, owner-safe indexing, video-only pagination and Reels integration");
+const highlightStart=app.indexOf('{page==="home"&&<section className="stories-panel"');
+const highlightEnd=app.indexOf('{page==="explore"&&<ExploreStudio',highlightStart);
+const highlights=app.slice(highlightStart,highlightEnd);
+assert.ok(highlights.includes("profileIdentity")&&highlights.includes("testagram:author:"),"hash-based Testagram profile URLs must group by author ID instead of their shared root pathname");
+assert.ok(highlights.includes(".slice(0,24)"),"Community highlights must cap rendered account tiles so a growing user base cannot create an unbounded DOM rail");
+assert.ok(worker.includes("async function syncPublicCreatorVideos")&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorVideos(e)"),"scheduled indexing must discover public creator videos without requiring each creator to open Reels");
+console.log("PASS: scheduled platform-wide public creator indexing, privacy-safe Blogger enumeration, account-keyed Community highlights, video-only pagination and Reels integration");
