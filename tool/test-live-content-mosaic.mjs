@@ -26,6 +26,9 @@ assert.ok(explore.includes('href={safeRemoteUrl(entry.post.url)}'), "Fediverse c
 assert.ok(explore.includes('data-source="blogger"') && explore.includes('data-source="federation"'), "Mosaic cards must identify their real source");
 assert.ok(homeDiscovery.includes("refreshKey?: number") && homeDiscovery.includes("[apiBase, signedIn, accountKey, refreshKey]"), "Home discovery modules must reload from the shared live window");
 assert.ok(app.includes("refreshKey={feedMixWindow}"), "Home discovery must consume the shared refresh window");
+assert.ok(app.includes("const videoPostsRef=React.useRef<SocialPost[]>([])"), "Video discovery must retain a live inventory reference");
+assert.ok(app.includes("Date.now()-lastRefresh<115000") && app.includes("refreshVideoInventory"), "The video feed must refresh its real inventory while visible");
+assert.ok(app.includes("setFeedCursor(current=>Math.max(current+fresh.length,r.nextStartIndex))"), "Prepending fresh content must preserve cursor pagination continuity");
 assert.ok(!explore.includes("visiblePosts"), "Explore must not retain the Blogger-only list rendering");
 
 for (const selector of [
