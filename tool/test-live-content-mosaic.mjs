@@ -41,7 +41,7 @@ for (const selector of [
   '.post-video video',
   '.explore-studio-post-grid',
   '@media(max-width:760px)',
-  '@media(max-width:420px)',
+  '@media(max-width:340px)',
   'prefers-reduced-motion:reduce',
 ]) assert.ok(mosaic.includes(selector), "Missing real mosaic behavior: " + selector);
 
