@@ -169,7 +169,7 @@ test("watch history is searchable, sortable, replay-aware, exportable and indivi
 });
 
 test("video discovery exposes creator-aware feed modes, topic filters, watch history and creation actions",()=>{
- for(const token of ['videoFeedMode','videoFeedMode==="following"','followingProfiles.includes(post.authorUrl)','videoFeedMode==="latest"','videoTopicFilter','videoTopicOptions','role="tablist" aria-label="Video feed selection"','For you','Following','Latest','Watch history','Discover creators','Create video']) assert.ok(main.includes(token),token);
+ for(const token of ['videoFeedMode','videoFeedMode==="following"','followedAuthors:followingProfiles','videoFeedMode==="latest"','videoTopicFilter','videoTopicOptions','role="tablist" aria-label="Video feed selection"','For you','Following','Latest','Watch history','Discover creators','Create video']) assert.ok(main.includes(token),token);
  const experience=readFileSync(new URL("../src/video-creator-experience.css",import.meta.url),"utf8");
  for(const token of [".video-experience-shell",".video-feed-intro",".video-feed-modebar",".video-topic-rail","env(safe-area-inset-bottom)","@media(max-width:720px)"]) assert.ok(experience.includes(token),token);
 });

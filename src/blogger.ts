@@ -78,20 +78,27 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
- const [bloggerResult,testagramResult]=await Promise.allSettled([
-  loadBloggerFeedPage(safeSize,safeStart,apiBase),
-  apiBase?loadTestagramPostsPage(safeSize,safeStart,apiBase):Promise.resolve({posts:[],total:0}),
- ]);
- if(bloggerResult.status==="rejected"&&testagramResult.status==="rejected")throw new Error("Both Testagram feed sources are temporarily unavailable.");
- const blogger=bloggerResult.status==="fulfilled"?bloggerResult.value:{posts:[],total:0};
- const testagram=testagramResult.status==="fulfilled"?testagramResult.value:{posts:[],total:0};
- const seen=new Set<string>();
- const posts=[...blogger.posts,...testagram.posts].filter(isGeneralAudiencePost).filter(post=>{
-  const plain=(post.html||"").replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim().toLowerCase();
-  const key=post.url||[post.authorUrl,post.title.toLowerCase(),plain].join("|");
-  if(seen.has(key))return false;seen.add(key);return true;
- }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
- return {posts,total:blogger.total+testagram.total,hasMore:safeStart<=Math.max(blogger.total,testagram.total),nextStartIndex:safeStart+safeSize};
+ // The shared index is the canonical public inventory across connected creators.
+ // Do not merge two independently paginated sources at the same offset: doing so
+ // creates gaps and repeats as their totals diverge.
+ if(apiBase){
+  try{
+   const shared=await loadTestagramPostsPage(safeSize,safeStart,apiBase);
+   const seen=new Set<string>();
+   const posts=shared.posts.filter(isGeneralAudiencePost).filter(post=>{
+    const key=post.url||[post.authorUrl,post.title,post.html].join("|");
+    if(seen.has(key))return false;seen.add(key);return true;
+   }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
+   return {posts,total:shared.total,hasMore:safeStart+posts.length<=shared.total,nextStartIndex:safeStart+safeSize};
+  }catch(error){
+   // Preserve availability if the shared index is temporarily unavailable.
+   // The Worker /api/public/feed endpoint is itself restricted to public content.
+   console.warn("Shared public feed unavailable; using the public Blogger fallback",error);
+  }
+ }
+ const fallback=await loadBloggerFeedPage(safeSize,safeStart,apiBase);
+ const posts=fallback.posts.filter(isGeneralAudiencePost);
+ return {posts,total:fallback.total,hasMore:safeStart+posts.length<=fallback.total,nextStartIndex:safeStart+safeSize};
 }
 
 export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{

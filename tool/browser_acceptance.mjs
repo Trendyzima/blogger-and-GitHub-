@@ -35,6 +35,10 @@ async function installFixtures(page) {
   ];
   await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/api/public/feed**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
+  // The app now reads the canonical shared all-format inventory from /api/public/posts.
+  // Keep the browser fixture aligned with that production contract instead of
+  // letting the generic /api/** empty response mask the feed during acceptance.
+  await page.route("**/api/public/posts**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
   await page.route(url => url.hostname === "hotladiesprettynyash.blogspot.com" && url.pathname.includes("/feeds/posts/default"), async route => {
     const requestUrl = new URL(route.request().url());
     const callback = requestUrl.searchParams.get("callback");

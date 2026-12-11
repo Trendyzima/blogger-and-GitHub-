@@ -120,6 +120,14 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_shared_public_ingestion_topics.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_post_last_seen.sql
+          fi
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_sync_crawl_marker.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0"
       - name: Apply universal Testagram identity migration
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
       - name: Apply permanent Testagram handle migration
@@ -636,6 +644,25 @@ jobs:
           if (publicTopics.headers.get("access-control-allow-origin") !== origin || !(publicTopics.headers.get("cache-control") || "").includes("public")) throw new Error("Global public topic discovery must use trusted CORS and a public cache policy.");
           for (const topic of publicTopicsData.topics) if (typeof topic.name !== "string" || !Number.isFinite(Number(topic.count)) || Number(topic.count) < 0 || !Number.isFinite(Number(topic.recent)) || !Number.isFinite(Number(topic.previous))) throw new Error("Global public topic discovery returned an invalid topic aggregate.");
           console.log("Global public topic discovery passed unauthenticated aggregation, safe topic metrics, CORS and cache policy. Topics: " + publicTopicsData.topics.length + ".");
+          const publicPosts = await request("/api/public/posts?maxResults=5&startIndex=1", { headers: { "Origin": origin, "Accept": "application/json" } });
+          const publicPostsData = await publicPosts.json();
+          if (publicPosts.status !== 200 || !publicPostsData.feed || (publicPostsData.feed.entry !== undefined && !Array.isArray(publicPostsData.feed.entry))) throw new Error("Shared public posts endpoint must exist without authentication and return a valid feed; got HTTP " + publicPosts.status);
+          const publicPostEntries = publicPostsData.feed.entry || [];
+          const publicPostTotal = Number(publicPostsData.feed["openSearch$totalResults"]?.$t ?? publicPostEntries.length);
+          if (!Number.isFinite(publicPostTotal) || publicPostTotal < publicPostEntries.length) throw new Error("Shared public posts endpoint returned an invalid total.");
+          if (publicPosts.headers.get("access-control-allow-origin") !== origin || !(publicPosts.headers.get("cache-control") || "").includes("public")) throw new Error("Shared public posts must use trusted CORS and a public cache policy.");
+          for (const entry of publicPostEntries) {
+            if (!entry.id?.$t || !entry.content?.$t || !entry.published?.$t || !entry.author?.[0]?.name?.$t) throw new Error("Every public post must include canonical ID, content, publication date and creator attribution.");
+            if (Object.hasOwn(entry, "owner_id") || Object.hasOwn(entry, "access_token")) throw new Error("Public posts must not expose internal ownership or credential fields.");
+          }
+          if (publicPostTotal > publicPostEntries.length) {
+            const nextPublicPosts = await request("/api/public/posts?maxResults=5&startIndex=6", { headers: { "Origin": origin, "Accept": "application/json" } });
+            const nextPublicPostsData = await nextPublicPosts.json();
+            if (nextPublicPosts.status !== 200 || !nextPublicPostsData.feed || (nextPublicPostsData.feed.entry !== undefined && !Array.isArray(nextPublicPostsData.feed.entry))) throw new Error("Shared public posts pagination must return a valid second page.");
+            const firstPublicIds = new Set(publicPostEntries.map(entry => entry.id.$t));
+            if ((nextPublicPostsData.feed.entry || []).some(entry => firstPublicIds.has(entry.id?.$t))) throw new Error("Shared public posts pagination must not repeat an item across adjacent pages.");
+          }
+          console.log("Shared all-format public posts API passed unauthenticated discovery, creator attribution, privacy-safe response shape and pagination. Page entries: " + publicPostEntries.length + "; public total: " + publicPostTotal + ".");
                     console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
           NODE
       - name: Verify public Blogger feed cache behavior
