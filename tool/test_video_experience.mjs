@@ -212,3 +212,15 @@ test("video captions are real WebVTT tracks parsed from Blogger markup and rende
  assert.ok(css.includes(".reel-caption-controls"));
  assert.ok(css.includes("video::cue"));
 });
+
+
+test("mobile Reels final cascade overrides legacy creator sizing and hides the discovery header",()=>{
+ const entry=readFileSync("src/main.tsx","utf8");
+ const finalCss=readFileSync("src/world-class-experience.css","utf8");
+ assert.ok(entry.indexOf('import "./world-class-experience.css"')>entry.indexOf('import "./video-creator-experience.css"'),"final Reels contract must load after legacy creator styles");
+ for(const token of [".app-shell .video-feed-intro", "display: none !important", "height: calc(100dvh - 126px) !important", "min-height: 0 !important", ".app-shell .video-feed-modebar", "position: absolute", "scroll-snap-type: y mandatory"]) assert.ok(finalCss.includes(token),token);
+});
+
+test("immersive Reels visibility and preload observers are rooted in the nested video scroller",()=>{
+ for(const token of ['frameRef.current?.closest<HTMLElement>(".short-video-feed")||null',"{root:scrollRoot,threshold:[0,0.5,1]}","{root:scrollRoot,threshold:[0,0.02],rootMargin:","(scrollRoot||window).addEventListener(\"scroll\",measure"]) assert.ok(main.includes(token),token);
+});
