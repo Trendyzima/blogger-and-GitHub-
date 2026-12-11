@@ -50,6 +50,8 @@ jobs:
         run: npm run test:publishing-safety
       - name: Test installable frontend, deep links and global action hub
         run: npm run test:deep-links
+      - name: Validate X.com-first Home timeline hierarchy
+        run: npm run test:x-home-timeline
       - name: Typecheck and build
         run: npm run build
         env:

@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+
+test("Home leads with the X-style timeline controls and composer", () => {
+  const toolbar = main.indexOf('<section className="feed-toolbar">');
+  const tabs = main.indexOf('<section className="feed-tabs"');
+  const composer = main.indexOf('<section className="composer">');
+  const firstRun = main.indexOf('<section className="first-run-card"');
+  const stories = main.indexOf('<section className="stories-panel">');
+  const posts = main.indexOf('className="posts-list"');
+  assert.ok(toolbar >= 0 && tabs > toolbar, "Home heading and For you/Following tabs should lead");
+  assert.ok(composer > tabs, "Composer should immediately follow the feed controls");
+  assert.ok(firstRun > composer, "First-run onboarding must not displace the composer");
+  assert.ok(stories > composer, "Community highlights must follow the composer");
+  assert.ok(posts > composer, "The public timeline must follow the composer");
+  assert.match(main, /page==="home"\?"HOME"/);
+  assert.match(main, /page==="home"&&!activeCustomFeed\?"Home"/);
+  assert.match(main, /view==="latest"&&!activeFeedId\?"selected"/);
+  assert.match(main, /view==="following"\?"selected"/);
+});
+
+test("large discovery modules are kept off the primary Home timeline", () => {
+  assert.doesNotMatch(main, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
+  assert.match(main, /page==="explore"&&<HomeDiscovery/);
+  assert.ok(main.indexOf("<ExploreStudio") < main.indexOf("<HomeDiscovery"), "Explore discovery should follow ExploreStudio");
+});
+
+test("composer remains wired to the existing authenticated publish flow", () => {
+  assert.match(main, /className="composer"[^]*?onClick=\{openComposer\}/);
+  assert.match(main, /const openComposer=\(\)=>/);
+});
