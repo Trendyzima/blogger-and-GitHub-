@@ -319,9 +319,9 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  },[query,labels,posts,visibleFederatedDiscoveryPosts]);
  const searchTopicMatches=Array.from(new Set([...posts.flatMap(post=>post.labels),...visibleFederatedDiscoveryPosts.flatMap(post=>post.labels||[])].filter(topic=>topic.toLocaleLowerCase().includes(query.toLocaleLowerCase().replace(/^#/,"")))));
  const searchScopeHasResults=!!searchResults&&(
-  searchScope==="all"?Object.values(searchResults).some((value:any)=>Array.isArray(value)&&value.length>0):
+  searchScope==="all"?["people","posts","federatedPosts","communities","questions","answers","pages","media"].some(key=>Array.isArray(searchResults[key])&&searchResults[key].length>0):
   searchScope==="people"?(searchResults.people||[]).length>0:
-  searchScope==="posts"?(searchResults.posts||[]).length>0||(searchResults.federatedPosts||[]).length>0||posts.some(post=>[post.title,excerpt(post.html),post.author,...post.labels].join(" ").toLocaleLowerCase().includes(query.toLocaleLowerCase())):
+  searchScope==="posts"?(searchResults.posts||[]).length>0||(searchResults.federatedPosts||[]).length>0||posts.some(post=>[post.title,excerpt(post.html),post.author,...post.labels].join(" ").toLocaleLowerCase().includes(query.toLocaleLowerCase())&&!((searchResults.privateProfiles||[]).some((profile:any)=>profile.profile_url===post.authorUrl&&(profile.is_blocked||(profile.is_private&&!profile.is_following))))):
   searchScope==="topics"?searchTopicMatches.length>0:
   searchScope==="communities"?(searchResults.communities||[]).length>0:
   searchScope==="questions"?(searchResults.questions||[]).length>0||(searchResults.answers||[]).length>0:
