@@ -2736,3 +2736,14 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
  .app-shell .member-profile-page .member-profile-tabs button{min-height:50px;padding-inline:13px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){.app-shell .home-category-tabs button,.app-shell .profile-content-tabs button,.app-shell .member-profile-tabs button{transition:none}}
+
+/* Profile activity: native replies and reposts, rendered as first-class timeline entries. */
+.app-shell .member-profile-page .member-activity-list{display:grid;gap:0}
+.app-shell .member-profile-page .member-activity-list>article{padding:20px clamp(15px,3vw,26px);border-bottom:1px solid var(--tg-line);background:var(--tg-panel)}
+.app-shell .member-profile-page .member-activity-context{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;color:var(--tg-muted);font-size:12px}
+.app-shell .member-profile-page .member-activity-context>span{font-weight:800;color:var(--tg-brand)}
+.app-shell .member-profile-page .member-activity-post{display:grid;gap:5px;width:100%;padding:0;border:0;background:transparent;color:var(--tg-text);text-align:left;cursor:pointer}
+.app-shell .member-profile-page .member-activity-post b{font-size:13px}
+.app-shell .member-profile-page .member-activity-post span{font-size:14px;font-weight:750}
+.app-shell .member-profile-page .member-activity-post img{width:100%;max-height:300px;margin-top:8px;border-radius:14px;object-fit:cover}
+.app-shell .member-profile-page .member-activity-reply{margin:12px 0 0;padding:12px 14px;border-left:3px solid var(--tg-brand);border-radius:0 12px 12px 0;background:var(--tg-surface);color:var(--tg-text);font-size:14px;line-height:1.65;white-space:pre-wrap}
