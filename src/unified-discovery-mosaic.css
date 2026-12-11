@@ -271,3 +271,21 @@
   .app-shell .trending-live-dot,.app-shell .hashtag-live-dot{animation:none}
   .app-shell .search-quick-topics button,.app-shell .search-result-groups>div{transition:none}
 }
+
+
+/* Topic pulse is derived from the visible discovery window, never invented totals. */
+.app-shell .hashtag-topic-signal{display:flex;align-items:center;gap:8px;padding:8px 0 0 37px;position:relative;z-index:1}
+.app-shell .hashtag-topic-signal>span{height:5px;flex:1;min-width:28px;overflow:hidden;border-radius:99px;background:var(--tg-line)}
+.app-shell .hashtag-topic-signal>span>i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#21b8a6,var(--tg-accent,#4d63e8))}
+.app-shell .hashtag-topic-signal>small{font-size:9px;color:var(--tg-muted);white-space:nowrap}
+.app-shell .hashtag-remote-post{display:flex;align-items:flex-start;gap:11px}
+.app-shell .hashtag-remote-post>img{width:88px;height:76px;flex:none;object-fit:cover;border-radius:11px;background:var(--tg-surface-2)}
+.app-shell .hashtag-remote-post>div{min-width:0}
+.app-shell .search-quick-topics{padding-top:4px}
+.app-shell .search-quick-topics>b{font-size:11px;letter-spacing:.01em}
+.app-shell .search-summary{padding-top:8px}
+@media(max-width:640px){
+ .app-shell .hashtag-topic-signal{padding-left:0;flex-wrap:wrap}
+ .app-shell .hashtag-topic-signal>span{flex-basis:100%}
+ .app-shell .hashtag-remote-post>img{width:76px;height:68px}
+}
