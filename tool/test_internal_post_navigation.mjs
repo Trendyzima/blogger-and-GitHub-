@@ -24,8 +24,8 @@ test('post details, quotes and media previews stay inside Testagram',()=>{
  assert.match(detail,/onOpenPostByKey\(quoteOf\.originalPostKey\)/);
  assert.doesNotMatch(detail,/href=\{post\.url\}/);
  assert.doesNotMatch(detail,/href=\{quoteOf\.originalPostKey\}/);
- assert.match(main,/#\/post\?key=/);
- assert.match(main,/const internalUrl=window\.location\.origin\+window\.location\.pathname\+"#\/post\?key="/);
+ assert.match(main,/buildTestagramHash\(\{page:"post",key:post.url\}/);
+ assert.match(main,/const internalUrl=buildTestagramDeepLink\(\{page:"post",key:p.url\},window\.location\.origin\)/);
  assert.match(main,/setMediaPreview\(\{/);
  assert.match(main,/Viewing inside Testagram/);
 });
