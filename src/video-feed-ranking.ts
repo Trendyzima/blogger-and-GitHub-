@@ -80,6 +80,5 @@ export function rankDiscoveryTopics<T extends Pick<VideoFeedItem, "labels" | "pu
     .map(item => item.label);
 }
 
-
 /** Backwards-compatible name for the Reels topic rail. */
 export const rankVideoTopics = rankDiscoveryTopics;
