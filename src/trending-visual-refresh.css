@@ -139,3 +139,58 @@
  .app-shell .trending-live-dot.is-refreshing{animation:none}
  .app-shell .trending-topic-card{transition:none}
 }
+/* Social timeline treatment: keep trend discovery scannable instead of dashboard-heavy. */
+.app-shell .trending-discovery{gap:13px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.app-shell .trending-discovery-hero{grid-template-columns:1fr;gap:8px;padding:17px 16px;border-radius:16px;box-shadow:none}
+.app-shell .trending-discovery-hero h2{max-width:24ch;font-size:clamp(22px,4vw,30px);line-height:1.08;letter-spacing:-.04em}
+.app-shell .trending-discovery-hero p{max-width:62ch;margin:0;font-size:12px;line-height:1.5}
+.app-shell .trending-hero-stats{display:none}
+.app-shell .trending-live-row{margin-top:3px}
+.app-shell .trending-live-row>small{font-size:10px}
+.app-shell .trending-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.app-shell .trending-search{min-height:43px;border-radius:999px}
+.app-shell .trending-period{display:flex;gap:2px;padding:3px;border-radius:999px}
+.app-shell .trending-period button{min-height:34px;padding:6px 10px;border-radius:999px;font-size:10px}
+.app-shell .trending-tabs{position:relative;display:flex;gap:0;overflow-x:auto;border-bottom:1px solid var(--trend-line);scrollbar-width:none}
+.app-shell .trending-tabs::-webkit-scrollbar{display:none}
+.app-shell .trending-tabs button{position:relative;flex:0 0 auto;min-height:44px;padding:0 15px;border:0;border-radius:0;background:transparent;font-size:12px}
+.app-shell .trending-tabs button.active{border:0;background:transparent;color:var(--trend-ink)}
+.app-shell .trending-tabs button.active:after{position:absolute;right:10px;bottom:0;left:10px;height:3px;border-radius:4px 4px 0 0;background:var(--trend-accent);content:""}
+.app-shell .trending-filter-row{align-items:center;gap:8px;padding:2px 0}
+.app-shell .trending-filter-row>span{font-size:10px}
+.app-shell .trending-filter-row>div{display:flex;gap:4px}
+.app-shell .trending-filter-row button{min-height:30px;padding:5px 9px;font-size:10px}
+.app-shell .trending-explainer{padding:12px 14px 12px 40px;border-radius:13px}
+.app-shell .trending-explainer:before{left:13px;top:11px}
+.app-shell .trending-topic-list{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid var(--trend-line)}
+.app-shell .trending-topic-card{display:grid;gap:0;min-height:0;padding:0;border:0;border-bottom:1px solid var(--trend-line);border-radius:0;background:transparent;box-shadow:none}
+.app-shell .trending-topic-card:after{display:none}
+.app-shell .trending-topic-open{display:grid;grid-template-columns:25px minmax(0,1fr) auto;align-items:start;gap:9px;padding:13px 2px 10px;text-align:left}
+.app-shell .trending-rank{display:grid;place-items:center;width:23px;height:23px;border-radius:7px;font-size:10px;font-weight:800}
+.app-shell .trending-topic-main{display:grid;gap:4px;min-width:0}
+.app-shell .trending-topic-main>small{font-size:10px;color:var(--trend-muted)}
+.app-shell .trending-topic-main>b{font-size:15px;line-height:1.25;letter-spacing:-.02em;overflow-wrap:anywhere}
+.app-shell .trending-topic-main>span{font-size:10px;color:var(--trend-muted)}
+.app-shell .trending-topic-momentum{display:grid;justify-items:end;align-content:center;padding:5px 7px;font-size:11px}
+.app-shell .trending-topic-momentum small{max-width:68px;text-align:right;font-size:8px}
+.app-shell .trending-topic-media{margin:0 0 9px 36px}
+.app-shell .trending-topic-media img{width:60px;height:46px;flex-basis:60px;border-radius:8px}
+.app-shell .trending-topic-actions{display:flex;gap:7px;padding:0 0 10px 36px}
+.app-shell .trending-topic-actions>span{flex:1;align-self:center;font-size:9px}
+.app-shell .trending-topic-actions button{min-height:30px;padding:5px 9px;border:1px solid var(--trend-line);border-radius:999px;font-size:10px}
+.app-shell .trending-topic-actions button:last-child{border-color:var(--trend-accent)}
+.app-shell .trending-people{gap:0;border-top:1px solid var(--trend-line)}
+.app-shell .trending-person-card{display:flex;gap:10px;padding:12px 2px;border:0;border-bottom:1px solid var(--trend-line);border-radius:0;box-shadow:none}
+.app-shell .trending-person-card .trending-rank{flex:0 0 23px}
+.app-shell .trending-person-copy{flex:1;min-width:0}
+.app-shell .trending-discovery-footer{padding:10px 0}
+@media(max-width:430px){
+ .app-shell .trending-discovery{gap:10px}
+ .app-shell .trending-discovery-hero{padding:14px;border-radius:13px}
+ .app-shell .trending-controls{grid-template-columns:1fr}
+ .app-shell .trending-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app-shell .trending-topic-open{grid-template-columns:22px minmax(0,1fr) auto;gap:7px;padding-block:12px}
+ .app-shell .trending-topic-momentum{display:none}
+ .app-shell .trending-topic-actions>span{display:none}
+ .app-shell .trending-topic-actions{padding-left:29px}
+}

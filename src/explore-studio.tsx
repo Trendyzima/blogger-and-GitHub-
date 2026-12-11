@@ -43,6 +43,13 @@ type Props = {
 };
 
 type Mode = "for-you" | "fresh" | "visual" | "conversations";
+type ExploreCategory = "explore" | "news" | "sports" | "entertainment";
+
+const categoryTerms: Record<Exclude<ExploreCategory, "explore">, RegExp> = {
+  news: /\b(news|breaking|politic|government|election|court|parliament|county|president|minister|report|update)\b/i,
+  sports: /\b(sport|football|soccer|premier league|arsenal|chelsea|manchester|liverpool|basketball|rugby|athletics|cricket|tournament|match|player)\b/i,
+  entertainment: /\b(entertainment|music|artist|celebrity|film|movie|series|gaming|game awards|concert|festival|actor|actress)\b/i,
+};
 
 const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -53,6 +60,7 @@ export function ExploreStudio({
   followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
 }: Props) {
   const [mode, setMode] = React.useState<Mode>("for-you");
+  const [category, setCategory] = React.useState<ExploreCategory>("explore");
   const [query, setQuery] = React.useState("");
   const [activeTopic, setActiveTopic] = React.useState("");
   const [showAllTopics, setShowAllTopics] = React.useState(false);
@@ -63,21 +71,23 @@ export function ExploreStudio({
   const visibleEntries = React.useMemo(() => {
     const needle = normalize(query);
     const filteredBlogger = posts.filter((post) => {
-      const text = normalize([post.title || "", post.author || "", ...(post.labels || [])].join(" "));
+      const text = normalize([post.title || "", post.author || "", post.html || "", ...(post.labels || [])].join(" "));
       const matchesQuery = !needle || text.includes(needle);
+      const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
       const hasVisual = Boolean(post.image || post.images?.length || post.video);
-      return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
+      return matchesQuery && matchesTopic && matchesCategory && (mode !== "visual" || hasVisual);
     });
     const filteredFederated = federatedPosts.filter((post) => {
       if (!safeRemoteUrl(post.url)) return false;
       const text = normalize([post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" "));
       const matchesQuery = !needle || text.includes(needle);
+      const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
       const hasVisual = remoteMedia(post).length > 0;
-      return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
+      return matchesQuery && matchesTopic && matchesCategory && (mode !== "visual" || hasVisual);
     });
     const mixed = mixCommunityFeed(filteredBlogger, filteredFederated, mixWindow);
     const ranked = rankSocialFeed(mixed.map((entry) => ({
@@ -101,7 +111,7 @@ export function ExploreStudio({
       return [...ranked].sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""));
     }
     return ranked;
-  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
+  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
 
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
@@ -140,7 +150,7 @@ export function ExploreStudio({
           <h2>Follow your curiosity.</h2>
           <p>Find fresh voices, visual stories and conversations across Testagram.</p>
         </div>
-        <button type="button" className="explore-studio-reset" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>
+        <button type="button" className="explore-studio-reset" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); setCategory("explore"); }}>
           Reset discovery
         </button>
       </div>
@@ -150,6 +160,14 @@ export function ExploreStudio({
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts and creators" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
+
+      <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
+        <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => setCategory("explore")}>Explore</button>
+        <button type="button" onClick={() => onNavigate("trending")}>↗ Trending</button>
+        <button type="button" role="tab" aria-selected={category === "news"} className={category === "news" ? "is-active" : ""} onClick={() => { setCategory("news"); setMode("fresh"); }}>News</button>
+        <button type="button" role="tab" aria-selected={category === "sports"} className={category === "sports" ? "is-active" : ""} onClick={() => { setCategory("sports"); setMode("fresh"); }}>Sports</button>
+        <button type="button" role="tab" aria-selected={category === "entertainment"} className={category === "entertainment" ? "is-active" : ""} onClick={() => { setCategory("entertainment"); setMode("fresh"); }}>Entertainment</button>
+      </nav>
 
       <div className="explore-studio-modes" role="tablist" aria-label="Discovery views">
         {modes.map((item) => (
@@ -215,7 +233,7 @@ export function ExploreStudio({
             <div><span className="eyebrow">{mode === "visual" ? "VISUAL STORIES" : mode === "fresh" ? "LATEST DISCOVERIES" : "COMMUNITY MIX"}</span><h3>{mode === "visual" ? "See what people are sharing" : mode === "fresh" ? "Fresh from the community" : "Worth a closer look"}</h3></div>
             <span>{visibleEntries.length} posts</span>
           </div>
-          {visibleEntries.length ? <div className="explore-studio-post-grid">
+          {visibleEntries.length ? <div className="explore-studio-post-grid" data-category={category}>
             {visibleEntries.map((entry) => entry.source === "blogger" ? <button type="button" className="explore-studio-post" data-source="blogger" data-media-kind={entry.post.video ? "video" : entry.post.image || entry.post.images?.length ? "image" : "text"} key={"blogger:" + entry.post.url} onClick={() => onOpenPost(entry.post)} aria-label={`Open ${entry.post.title || "community post"} by ${entry.post.author || "Testagram creator"}`}>
               {entry.post.image || entry.post.images?.[0] ? <img src={entry.post.image || entry.post.images?.[0]} alt="" loading="lazy" decoding="async" /> : <span className="explore-studio-post-placeholder">{entry.post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
               {entry.post.video && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
