@@ -103,6 +103,8 @@ jobs:
         run: npm run test:unified-search-routing
       - name: Test installable frontend, deep links and global action hub
         run: npm run test:deep-links
+      - name: Validate X.com-first Home timeline hierarchy
+        run: npm run test:x-home-timeline
       - name: Test world-class responsive Home mosaic and shared page experience
         run: npm run test:world-class-mosaic
       - name: Test premium custom discovery feed builder and live preview
