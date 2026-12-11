@@ -2652,3 +2652,87 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .story-account-items>span{display:block;min-width:0;padding:3px 5px;border-radius:5px;background:#ffffff20;color:#fff;font-size:8px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .story-account-tile:focus-visible,.create-story:focus-visible{outline:3px solid #8ba7ff;outline-offset:3px}
 @media(max-width:420px){.story-account-tile{height:150px;min-width:126px;max-width:126px}}
+
+/* X-inspired Testagram home: compact mobile timeline and interest rail. */
+.app-shell .home-category-tabs{align-items:stretch;gap:0;padding:0;margin:0 0 8px;border:0;border-bottom:1px solid var(--tg-line);border-radius:0;background:transparent;scrollbar-width:none}
+.app-shell .home-category-tabs::-webkit-scrollbar{display:none}
+.app-shell .home-category-tabs button{position:relative;flex:0 0 auto;min-width:94px;min-height:55px;padding:0 17px;border:0;border-radius:0;background:transparent;color:var(--tg-muted);font-size:14px;font-weight:750}
+.app-shell .home-category-tabs button.selected{border:0;background:transparent;color:var(--tg-text);box-shadow:none}
+.app-shell .home-category-tabs button.selected:after{position:absolute;right:15px;bottom:0;left:15px;height:3px;border-radius:5px 5px 0 0;background:var(--tg-brand);content:""}
+.app-shell .profile-page{overflow:visible;margin:0 0 18px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.app-shell .profile-cover{height:clamp(150px,28vw,245px);background-position:center;background-size:cover}
+.app-shell .profile-page-avatar{position:relative;z-index:2;width:clamp(90px,15vw,142px);height:clamp(90px,15vw,142px);margin-top:calc(clamp(90px,15vw,142px) / -2);margin-left:22px;border:5px solid var(--tg-panel);border-radius:28px;box-shadow:0 5px 18px rgba(15,25,45,.16)}
+.app-shell .profile-page-head{align-items:flex-start;gap:14px;padding:8px 22px 18px}
+.app-shell .profile-page-identity{padding-top:0}
+.app-shell .profile-page-identity h3{font-size:clamp(21px,3vw,27px);letter-spacing:-.04em}
+.app-shell .profile-page-identity>span{margin-top:4px;color:var(--tg-muted);font-size:14px;font-weight:500}
+.app-shell .profile-page-identity p{margin-top:12px;color:var(--tg-text);font-size:15px;line-height:1.55}
+.app-shell .profile-head-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:130px}
+.app-shell .profile-follow-button{min-height:42px;padding:0 18px;border:1px solid var(--tg-line);border-radius:999px;background:var(--tg-text);color:var(--tg-panel);font-size:13px;font-weight:850}
+.app-shell .profile-edit-trigger{background:var(--tg-panel);color:var(--tg-text)}
+.app-shell .profile-source-link{padding:0;background:transparent;color:var(--tg-muted);font-size:10px;font-weight:600;text-align:right}
+.app-shell .profile-stat-row{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--tg-line);border-bottom:1px solid var(--tg-line)}
+.app-shell .profile-stat-row>div{padding:15px 5px}
+.app-shell .profile-stat-row b{font-size:17px;color:var(--tg-text)}
+.app-shell .profile-stat-row span{font-size:12px;color:var(--tg-muted)}
+.app-shell .profile-content-tabs{position:sticky;top:0;z-index:6;display:flex;flex-wrap:nowrap;gap:0;overflow-x:auto;padding:0;border-bottom:1px solid var(--tg-line);background:color-mix(in srgb,var(--tg-panel) 92%,transparent);backdrop-filter:blur(16px);scrollbar-width:none}
+.app-shell .profile-content-tabs::-webkit-scrollbar{display:none}
+.app-shell .profile-content-tabs button{position:relative;flex:1 0 auto;min-height:54px;padding:0 16px;border:0;border-radius:0;background:transparent;color:var(--tg-muted);font-size:13px;font-weight:750;white-space:nowrap}
+.app-shell .profile-content-tabs button.selected{background:transparent;color:var(--tg-text);box-shadow:none}
+.app-shell .profile-content-tabs button.selected:after{position:absolute;right:14px;bottom:0;left:14px;height:3px;border-radius:5px 5px 0 0;background:var(--tg-brand);content:""}
+.app-shell .profile-content-tabs .profile-back{margin-left:0;background:transparent;color:var(--tg-muted)}
+.app-shell .member-profile-page{overflow:hidden;margin:0 0 18px;border:0;border-radius:0;background:var(--tg-panel);box-shadow:none}
+.app-shell .member-profile-page .member-cover{height:clamp(155px,28vw,245px)}
+.app-shell .member-profile-page .member-profile-main{position:relative;padding:0 22px 18px}
+.app-shell .member-profile-page .member-profile-main>.member-avatar.large{width:clamp(90px,15vw,142px);height:clamp(90px,15vw,142px);margin-top:calc(clamp(90px,15vw,142px) / -2);border:5px solid var(--tg-panel);border-radius:28px;box-shadow:0 5px 18px rgba(15,25,45,.16)}
+.app-shell .member-profile-page .member-profile-kicker{display:none}
+.app-shell .member-profile-page .member-profile-actions{top:16px;right:20px}
+.app-shell .member-profile-page .member-profile-actions button{min-height:42px;padding:0 17px;border-radius:999px;font-size:13px}
+.app-shell .member-profile-page .member-profile-main>h2{margin:13px 0 2px;color:var(--tg-text);font-size:25px;font-weight:950;letter-spacing:-.04em}
+.app-shell .member-profile-page .member-handle{color:var(--tg-muted);font-size:14px}
+.app-shell .member-profile-page .member-bio{max-width:720px;margin:13px 0;color:var(--tg-text);font-size:15px;line-height:1.55}
+.app-shell .member-profile-page .member-profile-details{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px}
+.app-shell .member-profile-page .member-profile-details>*{font-size:12px}
+.app-shell .member-profile-page .member-profile-social-proof{margin-top:9px}
+.app-shell .member-profile-page .member-stats{justify-content:flex-start;gap:22px;margin-top:13px;border:0}
+.app-shell .member-profile-page .member-stats button{display:flex;flex-direction:row;gap:5px;align-items:baseline;padding:0;border:0;background:transparent}
+.app-shell .member-profile-page .member-stats button b{color:var(--tg-text);font-size:14px;font-weight:950}
+.app-shell .member-profile-page .member-stats button span{color:var(--tg-muted);font-size:13px}
+.app-shell .member-profile-page .member-profile-tabs{position:sticky;top:0;z-index:7;display:flex;gap:0;overflow-x:auto;padding:0;border-top:0;border-bottom:1px solid var(--tg-line);background:color-mix(in srgb,var(--tg-panel) 92%,transparent);backdrop-filter:blur(16px);scrollbar-width:none}
+.app-shell .member-profile-page .member-profile-tabs::-webkit-scrollbar{display:none}
+.app-shell .member-profile-page .member-profile-tabs button{flex:1 0 auto;min-height:54px;padding:0 16px;border:0;border-radius:0;color:var(--tg-muted);font-size:13px;font-weight:750}
+.app-shell .member-profile-page .member-profile-tabs button.active{border:0;background:transparent;color:var(--tg-text)}
+.app-shell .member-profile-page .member-profile-tabs button.active:after{right:14px;left:14px;height:3px;border-radius:5px 5px 0 0;background:var(--tg-brand)}
+@media(max-width:760px){
+ .app-shell .feed-toolbar{display:none}
+ .app-shell .home-category-tabs{position:sticky;top:0;z-index:8;margin-inline:-11px;padding-inline:8px;background:color-mix(in srgb,var(--tg-panel) 94%,transparent);backdrop-filter:blur(18px)}
+ .app-shell .home-category-tabs button{min-width:90px;min-height:55px;padding-inline:13px;font-size:14px}
+ .app-shell .posts-list{gap:0}
+ .app-shell .posts-list>.post-card{padding:16px 15px;border:0;border-bottom:1px solid var(--tg-line);border-radius:0;background:transparent;box-shadow:none}
+ .app-shell .posts-list>.post-card:hover{transform:none;box-shadow:none}
+ .app-shell .posts-list>.post-card .post-card>h3{font-size:17px}
+ .app-shell .profile-cover{height:clamp(125px,31vw,190px)}
+ .app-shell .profile-page-avatar{width:94px;height:94px;margin-top:-48px;margin-left:15px;border-radius:24px}
+ .app-shell .profile-page-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 15px 15px}
+ .app-shell .profile-page-identity{grid-column:1/-1;grid-row:2}
+ .app-shell .profile-head-actions{grid-column:2;grid-row:1;min-width:0;align-items:flex-end}
+ .app-shell .profile-source-link{display:none}
+ .app-shell .profile-page-identity h3{font-size:21px}
+ .app-shell .profile-page-identity>span{font-size:13px}
+ .app-shell .profile-page-identity p{font-size:14px}
+ .app-shell .profile-stat-row b{font-size:15px}
+ .app-shell .profile-stat-row span{font-size:11px}
+ .app-shell .profile-content-tabs{top:0}
+ .app-shell .profile-content-tabs button{min-height:50px;padding-inline:13px;font-size:12px}
+ .app-shell .member-profile-page .member-cover{height:clamp(125px,31vw,190px)}
+ .app-shell .member-profile-page .member-profile-main{padding:0 15px 16px}
+ .app-shell .member-profile-page .member-profile-main>.member-avatar.large{width:94px;height:94px;margin-top:-48px;border-radius:24px}
+ .app-shell .member-profile-page .member-profile-actions{top:12px;right:14px;gap:7px}
+ .app-shell .member-profile-page .member-profile-actions button{min-height:39px;padding-inline:14px;font-size:12px}
+ .app-shell .member-profile-page .member-profile-main>h2{margin-top:12px;font-size:22px}
+ .app-shell .member-profile-page .member-bio{font-size:14px}
+ .app-shell .member-profile-page .member-stats{gap:17px}
+ .app-shell .member-profile-page .member-profile-tabs{top:0}
+ .app-shell .member-profile-page .member-profile-tabs button{min-height:50px;padding-inline:13px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.app-shell .home-category-tabs button,.app-shell .profile-content-tabs button,.app-shell .member-profile-tabs button{transition:none}}
