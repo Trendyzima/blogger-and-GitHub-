@@ -16,24 +16,29 @@ function fixtureEntry(id, title, body, published) {
     content: { $t: body },
     published: { $t: published },
     author: [{ name: { $t: "Testagram QA" }, uri: { $t: "https://www.blogger.com/profile/testagram-qa" } }],
-    category: [{ term: "acceptance" }],
+    category: [{ term: "acceptance" }, { term: "mosaic-qa" }],
     link: [{ rel: "alternate", type: "text/html", href: "https://qa-fixture.blogspot.com/2026/12/" + id + ".html" }],
   };
 }
 
 async function installFixtures(page) {
   const entries = [
-    fixtureEntry("profile-detail", "Profile and conversation fixture", "<p>This deterministic fixture exercises the public post detail and profile navigation without writing to Blogger.</p>", "2026-12-06T12:00:00.000Z"),
+    fixtureEntry("profile-detail", "Profile and conversation fixture", "<p>This deterministic fixture exercises the public post detail and profile navigation without writing to Blogger.</p>", new Date(Date.now() - 2 * 60_000).toISOString()),
     ...Array.from({ length: 5 }, (_, index) => fixtureEntry(
       "feed-" + index,
       "Feed layout fixture " + (index + 1),
       "<p>" + ("A responsive feed fixture with enough copy to exercise card rhythm, reading width, and vertical scrolling. ").repeat(7) + "</p>",
-      "2026-12-06T11:" + String(59 - index).padStart(2, "0") + ":00.000Z",
+      new Date(Date.now() - (3 + index) * 60_000).toISOString(),
     )),
-    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", "2026-12-06T11:50:00.000Z"),
-    fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", "2026-12-06T11:49:00.000Z"),
+    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
+    fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
   await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.route(url => url.pathname === "/api/search", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ people: [], posts: [], federatedPosts: [], communities: [], questions: [], answers: [], pages: [], media: [], privateProfiles: [] }),
+  }));
   await page.route("**/api/public/feed**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
   await page.route("**/api/public/posts**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
   await page.route(url => url.hostname === "hotladiesprettynyash.blogspot.com" && url.pathname.includes("/feeds/posts/default"), async route => {
@@ -54,6 +59,56 @@ async function installFixtures(page) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ communities: [], members: [], questions: [], posts: [], requests: [], bans: [] }) }));
   await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
+}
+
+async function exerciseDiscoveryMosaics(page, prefix) {
+  await page.evaluate(() => { location.hash = "#/trending"; window.scrollTo(0, 0); });
+  await page.locator(".trending-discovery").waitFor({ timeout: 10000 });
+  await page.locator(".trending-period button").filter({ hasText: "7 days" }).click();
+  await page.locator(".trending-topic-card").first().waitFor({ timeout: 10000 });
+  const trending = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+    columns: getComputedStyle(document.querySelector(".trending-topic-list")).gridTemplateColumns.split(" ").length,
+  }));
+  assert.ok(trending.width <= trending.viewport + 1, prefix + " Trending mosaic must not overflow");
+  assert.equal(trending.columns, trending.viewport <= 760 ? 6 : 12, prefix + " Trending must use the shared responsive mosaic grid");
+  await page.screenshot({ path: path.join(out, prefix + "-trending-mosaic.png"), fullPage: true });
+
+  await page.evaluate(() => { location.hash = "#/hashtags"; window.scrollTo(0, 0); });
+  await page.locator(".hashtag-studio").waitFor({ timeout: 10000 });
+  await page.locator(".hashtag-topic-card").first().waitFor({ timeout: 10000 });
+  const hashtags = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+    columns: getComputedStyle(document.querySelector(".hashtag-topic-grid")).gridTemplateColumns.split(" ").length,
+  }));
+  assert.ok(hashtags.width <= hashtags.viewport + 1, prefix + " Hashtag mosaic must not overflow");
+  assert.equal(hashtags.columns, hashtags.viewport <= 760 ? 6 : 12, prefix + " Hashtags must use the shared responsive mosaic grid");
+  await page.locator(".hashtag-topic-open").first().click();
+  await page.locator(".hashtag-topic-detail").waitFor({ timeout: 10000 });
+  assert.match(await page.evaluate(() => location.hash), /^#\/hashtags\?tag=/, prefix + " Hashtag tile must preserve its deep link");
+  await page.screenshot({ path: path.join(out, prefix + "-hashtag-detail.png"), fullPage: true });
+
+  await page.evaluate(() => { location.hash = "#/search"; window.scrollTo(0, 0); });
+  const search = page.locator("#testagram-unified-search");
+  await search.waitFor({ timeout: 10000 });
+  await search.fill("mosaic-qa");
+  await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
+  await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
+  const results = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+    columns: getComputedStyle(document.querySelector(".search-result-groups")).gridTemplateColumns.split(" ").length,
+    groups: document.querySelectorAll(".search-result-groups > div").length,
+  }));
+  assert.ok(results.width <= results.viewport + 1, prefix + " Unified Search mosaic must not overflow");
+  assert.equal(results.columns, results.viewport <= 760 ? 6 : 12, prefix + " Search must use the shared responsive mosaic grid");
+  assert.ok(results.groups >= 7, prefix + " Unified Search must retain all discovery categories");
+  await page.screenshot({ path: path.join(out, prefix + "-unified-search-mosaic.png"), fullPage: true });
+  await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).click();
+  await page.locator(".hashtag-topic-detail").waitFor({ timeout: 10000 });
+  assert.match(await page.evaluate(() => location.hash), /^#\/hashtags\?tag=mosaic-qa$/, prefix + " Search hashtag selection must resolve to the canonical hashtag deep link");
 }
 
 const capturePageErrors = page => page.on("pageerror", error => failures.push(error.message));
@@ -93,6 +148,7 @@ try {
   assert.equal(desktopMetrics.rightRailVisible, true, "Wide desktop should expose the right-hand discovery rail");
   assert.ok(desktopMetrics.postCards >= 7, "Deterministic Blogger feed fixtures should render");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
+  await exerciseDiscoveryMosaics(desktop, "desktop");
 
   await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
   await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });
@@ -213,6 +269,7 @@ try {
   assert.equal(mobileMetrics.rightRailVisible, false, "Mobile should use the native single-column social navigation instead of a desktop rail");
   assert.ok(mobileMetrics.documentWidth <= mobileMetrics.viewport + 1, "Mobile layout must not overflow horizontally");
   await mobile.screenshot({ path: path.join(out, "mobile-390x844.png"), fullPage: true });
+  await exerciseDiscoveryMosaics(mobile, "mobile");
   await mobile.locator(".menu-toggle").click();
   await mobile.locator(".sidebar-drawer.open").waitFor({ timeout: 5000 });
   await mobile.locator(".drawer-head button").click();
