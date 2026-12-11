@@ -77,6 +77,10 @@ console.log('Explore category navigation contract passed: Explore, Trending, New
 
 for (const token of [
   'COMMUNITY NEWS DESK',
+  'WHAT\'S HAPPENING',
+  'Today’s news',
+  'Trending in sports',
+  'Trending in entertainment',
   'The latest stories and public conversations',
   'not an independently verified newswire',
   'LEAD STORY',
@@ -86,14 +90,22 @@ for (const token of [
   'discoveryEntryHasVideo',
   'explore-studio-news-lead',
   'explore-studio-news-row',
+  'explore-studio-today-news',
+  'explore-studio-category-trends',
   'public posts in this loaded window',
 ]) assert.ok(component.includes(token), 'Explore category desk missing: ' + token);
 assert.ok(styles.includes('.explore-studio-post-grid[data-category=\"sports\"]') && styles.includes('.explore-studio-post-grid[data-category=\"entertainment\"]'), 'Sports and Entertainment must have distinct media layouts');
 assert.ok(styles.includes('.explore-studio-news-lead'), 'News lead must have a dedicated responsive editorial layout');
+assert.ok(styles.includes('.explore-studio-today-news') && styles.includes('.explore-studio-category-trends'), 'Explore home and category topic rails must have dedicated styles');
 assert.ok(styles.includes('.explore-studio-news-row'), 'News conversations must have compact source-attributed rows');
 assert.ok(styles.includes('@media(max-width:600px)'), 'News desk must have a narrow mobile layout');
 assert.ok(component.includes('FEDIVERSE · ORIGINAL SERVER'), 'Federated items must retain original-server attribution');
 assert.ok(component.includes('BLOGGER · TESTAGRAM'), 'Blogger items must retain canonical source attribution');
-assert.ok(component.includes('gridEntries = category === "news" ? visibleEntries.slice(5) : visibleEntries'), 'News hero and recent rows must not be duplicated in the remaining media grid');
+assert.ok(component.includes('gridEntries = categorySpotlight') && component.includes('visibleEntries.slice(4)'), 'Category lead and recent rows must not be duplicated in the remaining media grid');
+assert.ok(component.includes('todayNewsEntries') && component.includes('WHAT\'S HAPPENING'), 'Explore home must preview real public news conversations');
+assert.ok(component.includes('categoryTrends') && component.includes('Trending in sports') && component.includes('Trending in entertainment'), 'Sports and Entertainment must surface real matching topic momentum');
+assert.ok(component.includes('explore-studio-category-desk-'), 'News, Sports and Entertainment must share the source-attributed editorial desk pattern');
+assert.ok(component.includes('setCategory("explore"); setMode("for-you")'), 'Returning to Explore must restore the For you discovery mix');
+assert.ok(component.indexOf('todayNewsEntries.length') < component.indexOf('explore-studio-trend-strip'), 'Explore news preview must appear before trends and creator discovery');
 assert.ok(component.indexOf('categoryIntro && mode') < component.indexOf('explore-studio-trend-strip'), 'Editorial category desk must appear before trend and creator modules');
 console.log('Explore editorial category contract passed: attributed News lead, recent conversations, image/video previews, transparent sourcing and mobile layout.');
