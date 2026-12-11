@@ -17,6 +17,8 @@ assert.ok(feed.includes('lower(p.content_html) LIKE')&&feed.includes("LIKE '%.og
 assert.ok(feed.includes('thumbnail_url')&&feed.includes('media$thumbnail'),"video cards must receive their Blogger poster metadata");
 assert.ok(feed.includes('LIMIT ? OFFSET ?')&&feed.includes('openSearch$totalResults'),"video feed must paginate and report an accurate total");
 assert.ok(client.includes('/api/public/videos?maxResults=')&&client.includes('directVideoUrl')&&client.includes('directVideoLink')&&client.includes('filter(post=>!!post.video'),"client must consume a video-only endpoint and validate parsed video sources");
+const videoClient=client.slice(client.indexOf("export async function loadBloggerVideoFeedBatch"),client.indexOf("export async function loadBloggerFeedBatch"));
+assert.ok(videoClient.includes("if(!apiBase)")&&videoClient.includes("loadBloggerFeedPage(safeSize,safeStart)")&&videoClient.includes("filter(post=>!!post.video"),"Reels must retain a public Blogger-feed fallback when the optional discovery API is not configured");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
 assert.ok(app.includes('page==="videos"?await loadBloggerVideoFeedBatch'),"Reels pagination must use the video-only cursor");
 console.log("PASS: authenticated public-creator sync, Blogger live-post enumeration, privacy gates, owner-safe indexing, video-only pagination and Reels integration");
