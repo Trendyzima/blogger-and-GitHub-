@@ -19,5 +19,5 @@ assert.ok(source.includes('className="posts-list"'));
 assert.ok(source.includes('page==="explore"&&<ExploreStudio posts={explorePosts}'),'People and destination discovery belong in the unified Explore Studio');
 assert.ok(source.includes('creators={profiles} trends={trendingTags}'),'Explore Studio receives creator and live trend data');
 assert.doesNotMatch(source, /label="Loading community creators"/,'Legacy duplicate creator panel must stay removed');
-assert.ok(source.includes('navigatePage("monetization")'),'Creator Studio must be reachable');
+assert.ok(source.includes('page: "monetization", label: "Creator Studio"') && source.includes("APP_NAV_ITEMS.map("), "Creator Studio must be reachable through the shared feature directory");
 console.log('PASS: authenticated and guest Home is timeline-first; discovery surfaces live in Explore');
