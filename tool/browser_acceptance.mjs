@@ -106,6 +106,9 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   assert.equal(results.columns, results.viewport <= 760 ? 6 : 12, prefix + " Search must use the shared responsive mosaic grid");
   assert.ok(results.groups >= 7, prefix + " Unified Search must retain all discovery categories");
   await page.screenshot({ path: path.join(out, prefix + "-unified-search-mosaic.png"), fullPage: true });
+  await page.locator(".search-refresh-button").click();
+  await page.locator("#testagram-search-status").filter({ hasText: "Live results across Testagram" }).waitFor({ timeout: 10000 });
+
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).click();
   await page.locator(".hashtag-topic-detail").waitFor({ timeout: 10000 });
   assert.match(await page.evaluate(() => location.hash), /^#\/hashtags\?tag=mosaic-qa$/, prefix + " Search hashtag selection must resolve to the canonical hashtag deep link");
