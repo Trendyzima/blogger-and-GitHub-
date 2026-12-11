@@ -211,14 +211,14 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
 
     def test_home_discovery_studio_merges_sources_and_prioritizes_member_interests(self):
         home = (ROOT / "src" / "home-discovery.tsx").read_text(encoding="utf-8")
-        self.assertEqual(home.count('safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] })'), 1)
-        self.assertEqual(home.count('safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] })'), 1)
+        self.assertEqual(home.count('safeGet<{ pages?: Page[] }>("/api/pages")'), 1)
+        self.assertEqual(home.count('safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery")'), 1)
         self.assertIn("questionsNear", home)
         self.assertIn("offersNear", home)
         self.assertIn("publicationsNear", home)
         self.assertIn("const publicationJobs: Array<Promise<Publication[]>> = [", home)
         self.assertIn("Promise.allSettled(publicationJobs)", home)
-        self.assertIn("setPublications(allPublications)", home)
+        self.assertIn("setPublications(current => allPublications.length ? allPublications : current)", home)
         self.assertIn("orderedPages.map(async page", home)
         self.assertIn("orderedCommunities.map(async community", home)
         self.assertIn("result.status === \"fulfilled\"", home)
