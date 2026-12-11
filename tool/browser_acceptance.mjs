@@ -40,6 +40,10 @@ async function installFixtures(page) {
     const payload = { feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } };
     await route.fulfill({ status: 200, contentType: "application/javascript", body: callback + "(" + JSON.stringify(payload) + ");" });
   });
+  await page.route(url => url.pathname === "/api/public/videos", route => {
+    const videoEntries = entries.filter(entry => /Video scroll fixture|Second Reel fixture/.test(entry.title.$t));
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: videoEntries, "openSearch$totalResults": { $t: String(videoEntries.length) } } }) });
+  });
   await page.route(url => url.pathname === "/api/comments", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ comments: [] }) }));
   await page.route(url => url.pathname.startsWith("/api/communities"), route =>
