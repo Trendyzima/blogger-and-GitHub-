@@ -52,25 +52,31 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   React.useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    setLoaded(false); setLoadedAccountKey("");
-    setPeople([]); setPages([]); setCommunities([]); setQuestions([]); setOffers([]); setPublications([]);
+    const accountChanged = loadedAccountKey !== accountKey;
+    if (accountChanged) {
+      setLoaded(false); setLoadedAccountKey("");
+      setPeople([]); setPages([]); setCommunities([]); setQuestions([]); setOffers([]); setPublications([]);
+    }
+    // Refresh lazy modules in the background without blanking already visible cards.
     setQuestionsLoaded(false); setOffersLoaded(false); setPublicationsLoaded(false);
-    const safeGet = async <T,>(path: string, fallback: T): Promise<T> => {
-      try { return await get<T>(apiBase, path, signal); } catch { return fallback; }
+    const safeGet = async <T,>(path: string): Promise<T | null> => {
+      try { return await get<T>(apiBase, path, signal); } catch { return null; }
     };
     const loadCore = async () => {
       // These discovery sources are independent. Load them together so one slow
       // endpoint cannot serialize the entire Home discovery experience.
       const [peopleData, pagesData, communitiesData] = await Promise.all([
-        safeGet<{ suggestions?: Person[] }>("/api/members/suggested", { suggestions: [] }),
-        safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] }),
-        safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] })
+        safeGet<{ suggestions?: Person[] }>("/api/members/suggested"),
+        safeGet<{ pages?: Page[] }>("/api/pages"),
+        safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery")
       ]);
       if (signal.aborted) return;
-      setPeople(peopleData.suggestions || []);
-      setPages(pagesData.pages || []);
-      setCommunities(communitiesData.recommendedCommunities || []);
-      setQuestions(communitiesData.trendingQuestions || []);
+      if (peopleData) setPeople(peopleData.suggestions || []);
+      if (pagesData) setPages(pagesData.pages || []);
+      if (communitiesData) {
+        setCommunities(communitiesData.recommendedCommunities || []);
+        setQuestions(communitiesData.trendingQuestions || []);
+      }
       setLoadedAccountKey(accountKey); setLoaded(true);
     };
     void loadCore();
@@ -127,7 +133,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     void Promise.allSettled(publicationJobs).then(results => {
       if (controller.signal.aborted) return;
       const allPublications = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 15);
-      setPublications(allPublications);
+      setPublications(current => allPublications.length ? allPublications : current);
     }).catch(() => undefined).finally(() => {
       if (!controller.signal.aborted) setPublicationsLoaded(true);
     });
