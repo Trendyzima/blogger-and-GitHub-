@@ -4,8 +4,12 @@ import assert from "node:assert/strict";
 const component = readFileSync(new URL("../src/member-pages.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 
-assert.match(component, /"posts"\|"followers"\|"following"\|"media"\|"about"/);
+assert.match(component, /"posts"|"replies"|"reposts"|"followers"|"following"|"media"|"about"/);
 assert.match(component, /member-share-profile/);
+assert.match(component, /\/api\/members\/activity/);
+assert.match(component, /member-activity-list/);
+assert.match(component, /Open conversation/);
+assert.match(component, /\/api\/members\/activity/);
 assert.match(component, /navigator\.share/);
 assert.match(component, /navigator\.clipboard\?\.writeText/);
 assert.match(component, /Search profile posts/);
@@ -39,4 +43,14 @@ assert.match(component, /onClick=\{\(\)=>setTab\("followers"\)\}/, "follower sta
 assert.match(component, /onClick=\{\(\)=>setTab\("following"\)\}/, "following statistic must open the following directory");
 assert.match(css, /\.member-stats\s*\{[^}]*display:flex/s, "profile social statistics must remain visible in the profile layout");
 
-console.log("Member profile publication studio, real follower/following counts, connection navigation, archive controls, topic portfolio and responsive layout checks passed.");
+const activityRouteStart = worker.indexOf('if(p==="/api/members/activity"');
+const activityRouteEnd = worker.indexOf('if((p==="/api/followers"', activityRouteStart);
+assert.ok(activityRouteStart >= 0 && activityRouteEnd > activityRouteStart, "profile activity API route must be present");
+const activityRoute = worker.slice(activityRouteStart, activityRouteEnd);
+assert.match(activityRoute, /c.status='visible'/, "reply activity must exclude hidden comments");
+assert.match(activityRoute, /JOIN blogger_public_posts p ON p.post_key=c.post_key/, "replies must point only to indexed public posts");
+assert.match(activityRoute, /JOIN blogger_public_posts p ON p.post_key=r.post_key/, "reposts must point only to indexed public posts");
+assert.match(activityRoute, /This account is private/, "private profiles must enforce accepted-follow access");
+assert.ok(activityRoute.includes("NOT EXISTS(SELECT 1 FROM user_blocks"), "activity must honor block relationships");
+assert.match(css, /member-activity-list/);
+console.log("Member profile publication studio, replies/reposts activity, privacy, real follower/following counts, archive controls and responsive layout checks passed.");
