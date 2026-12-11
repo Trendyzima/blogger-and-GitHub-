@@ -15,3 +15,13 @@ assert.doesNotMatch(app, /Load more posts/, "The Home feed must not render the m
 assert.match(styles, /feed-infinite-sentinel/);
 assert.match(styles, /prefers-reduced-motion:reduce/);
 console.log("PASS: automatic cursor-based infinite feed, URL deduplication, retry, terminal state and reduced-motion loading UI");
+
+
+// Reels scroll inside their own viewport, so pagination must observe a sentinel inside that same scroll root.
+assert.match(app, /videoFeedScrollerRef=React\\.useRef/);
+assert.match(app, /videoFeedSentinelRef=React\\.useRef/);
+assert.match(app, /root,rootMargin:"1200px 0px"/);
+assert.match(app, /data-testid="video-feed-sentinel"/);
+assert.match(app, /Loading more videos/);
+assert.doesNotMatch(app, /activePages=\["home","posts","videos"/, "The document-level observer must not own the nested Reels scroller");
+assert.match(styles, /short-video-infinite-sentinel/);
