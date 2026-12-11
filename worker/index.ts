@@ -585,20 +585,17 @@ if(p==="/api/public/videos"&&r.method==="GET"){
  // their already-published Blogger content; private blogs and private profiles
  // are never copied into the public index.
  const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
- const pending=missing.results||[],publicBlogs=new Map<string,boolean>();
+ const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>();
  for(let offset=0;offset<pending.length;offset+=4){
   await Promise.all(pending.slice(offset,offset+4).map(async row=>{
    try{
-    let blogIsPublic=publicBlogs.get(row.blog_id);
-    if(blogIsPublic===undefined){
-     const token=await accessToken(row.owner_id,e);
-     const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
-     if(!blogResponse.ok)return;
-     const blogInfo=await blogResponse.json() as any;
-     blogIsPublic=blogInfo?.isPrivate!==true;publicBlogs.set(row.blog_id,blogIsPublic);
-    }
-    if(!blogIsPublic)return;
     const token=await accessToken(row.owner_id,e);
+    let blogCheck=publicBlogs.get(row.blog_id);
+    if(!blogCheck){
+     blogCheck=(async()=>{const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!blogResponse.ok)return false;const blogInfo=await blogResponse.json() as any;return blogInfo?.isPrivate!==true})();
+     publicBlogs.set(row.blog_id,blogCheck);
+    }
+    if(!(await blogCheck))return;
     const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
     if(!response.ok)return;
     const post=await response.json() as any;
