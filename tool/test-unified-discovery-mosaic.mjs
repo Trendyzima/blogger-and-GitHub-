@@ -25,7 +25,7 @@ assert.ok(hashtags.includes("onRefresh") && hashtags.includes("refreshing"), "Ha
 assert.ok(hashtags.includes("Find your next rabbit hole."), "Hashtag discovery should invite exploration");
 assert.ok(hashtags.includes("hashtag-topic-signal") && hashtags.includes("item.previous"), "Hashtag tiles should show an honest recent-activity pulse");
 assert.ok(hashtags.includes("hashtag-remote-post") && hashtags.includes("mediaType.startsWith(\"image/\")"), "Hashtag conversations should preview eligible public Fediverse media");
-assert.ok(app.includes("lastRefresh=Date.now()") && app.includes("75_000"), "Discovery pages should refresh periodically while active");
+assert.ok(app.includes('const livePages=["home","posts","saved","explore","hashtags","trending","search"]') && app.includes("Math.floor(Date.now()/120000)") && app.includes("syncVisibleMixWindow"), "Discovery pages should share the visible two-minute refresh clock");
 assert.ok(app.includes("refreshing={refreshing}"), "Discovery surfaces should share refresh state");
 assert.ok(app.includes("searchRefreshKey") && app.includes("setSearchRefreshKey"), "Unified Search must refresh its own API results, not only the shared feed");
 assert.ok(app.includes("search-refresh-button") && app.includes("↻ Refresh results"), "Search should offer a visible manual refresh action");

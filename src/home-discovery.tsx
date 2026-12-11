@@ -1,7 +1,7 @@
 import React from "react";
 import "./home-discovery.css";
 
-type Props = { apiBase: string; signedIn: boolean; accountKey: string; followedTopics?: string[]; onNavigate: (page: string, id?: string) => void };
+type Props = { apiBase: string; signedIn: boolean; accountKey: string; followedTopics?: string[]; refreshKey?: number; onNavigate: (page: string, id?: string) => void };
 type Person = { id: string; display_name: string; avatar_url?: string | null; username?: string | null; bio?: string | null; mutual_following?: number; shared_communities?: number; followers?: number; verified_at?: string };
 type Page = { id: string; name: string; slug: string; description?: string; category?: string; followers?: number; owner_name?: string; is_following?: number | boolean };
 type Community = { id: string; name: string; slug: string; description?: string; topic?: string; members?: number; posts?: number };
@@ -32,7 +32,7 @@ function useNearViewport<T extends HTMLElement>(enabled: boolean) {
   return [ref, near] as const;
 }
 
-export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
+export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], refreshKey = 0, onNavigate }: Props) {
   const [people, setPeople] = React.useState<Person[]>([]);
   const [pages, setPages] = React.useState<Page[]>([]);
   const [communities, setCommunities] = React.useState<Community[]>([]);
@@ -52,30 +52,36 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
   React.useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    setLoaded(false); setLoadedAccountKey("");
-    setPeople([]); setPages([]); setCommunities([]); setQuestions([]); setOffers([]); setPublications([]);
+    const accountChanged = loadedAccountKey !== accountKey;
+    if (accountChanged) {
+      setLoaded(false); setLoadedAccountKey("");
+      setPeople([]); setPages([]); setCommunities([]); setQuestions([]); setOffers([]); setPublications([]);
+    }
+    // Refresh lazy modules in the background without blanking already visible cards.
     setQuestionsLoaded(false); setOffersLoaded(false); setPublicationsLoaded(false);
-    const safeGet = async <T,>(path: string, fallback: T): Promise<T> => {
-      try { return await get<T>(apiBase, path, signal); } catch { return fallback; }
+    const safeGet = async <T,>(path: string): Promise<T | null> => {
+      try { return await get<T>(apiBase, path, signal); } catch { return null; }
     };
     const loadCore = async () => {
       // These discovery sources are independent. Load them together so one slow
       // endpoint cannot serialize the entire Home discovery experience.
       const [peopleData, pagesData, communitiesData] = await Promise.all([
-        safeGet<{ suggestions?: Person[] }>("/api/members/suggested", { suggestions: [] }),
-        safeGet<{ pages?: Page[] }>("/api/pages", { pages: [] }),
-        safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery", { recommendedCommunities: [], trendingQuestions: [] })
+        safeGet<{ suggestions?: Person[] }>("/api/members/suggested"),
+        safeGet<{ pages?: Page[] }>("/api/pages"),
+        safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery")
       ]);
       if (signal.aborted) return;
-      setPeople(peopleData.suggestions || []);
-      setPages(pagesData.pages || []);
-      setCommunities(communitiesData.recommendedCommunities || []);
-      setQuestions(communitiesData.trendingQuestions || []);
+      if (peopleData) setPeople(peopleData.suggestions || []);
+      if (pagesData) setPages(pagesData.pages || []);
+      if (communitiesData) {
+        setCommunities(communitiesData.recommendedCommunities || []);
+        setQuestions(communitiesData.trendingQuestions || []);
+      }
       setLoadedAccountKey(accountKey); setLoaded(true);
     };
     void loadCore();
     return () => controller.abort();
-  }, [apiBase, signedIn, accountKey]);
+  }, [apiBase, signedIn, accountKey, refreshKey]);
 
   React.useEffect(() => {
     if (!loaded || !questionsNear || questionsLoaded) return;
@@ -85,7 +91,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       .catch(() => undefined)
       .finally(() => { if (!controller.signal.aborted) setQuestionsLoaded(true); });
     return () => controller.abort();
-  }, [apiBase, loaded, questionsNear, questionsLoaded, accountKey]);
+  }, [apiBase, loaded, questionsNear, questionsLoaded, accountKey, refreshKey]);
 
   React.useEffect(() => {
     if (!loaded || !offersNear || offersLoaded) return;
@@ -95,7 +101,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       .catch(() => undefined)
       .finally(() => { if (!controller.signal.aborted) setOffersLoaded(true); });
     return () => controller.abort();
-  }, [apiBase, loaded, offersNear, offersLoaded, accountKey]);
+  }, [apiBase, loaded, offersNear, offersLoaded, accountKey, refreshKey]);
 
   React.useEffect(() => {
     if (!loaded || !publicationsNear || publicationsLoaded) return;
@@ -127,12 +133,12 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     void Promise.allSettled(publicationJobs).then(results => {
       if (controller.signal.aborted) return;
       const allPublications = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 15);
-      setPublications(allPublications);
+      setPublications(current => allPublications.length ? allPublications : current);
     }).catch(() => undefined).finally(() => {
       if (!controller.signal.aborted) setPublicationsLoaded(true);
     });
     return () => controller.abort();
-  }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey]);
+  }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey, refreshKey]);
 
 
   const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");

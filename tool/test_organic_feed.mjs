@@ -17,7 +17,7 @@ function fediverse(id, published = "2026-12-06T10:00:00Z", personalized = false,
   };
 }
 
-test("ten-minute bucket zero interleaves two Blogger posts for each Fediverse post", () => {
+test("two-minute live refresh window zero interleaves two Blogger posts for each Fediverse post", () => {
   const bloggers = Array.from({ length: 6 }, (_, i) => blogger(String(i)));
   const remote = Array.from({ length: 3 }, (_, i) => fediverse(String(i)));
   const result = mixCommunityFeed(bloggers, remote, 0);
@@ -27,7 +27,7 @@ test("ten-minute bucket zero interleaves two Blogger posts for each Fediverse po
   assert.equal(result.length, 9);
 });
 
-test("the source pattern rotates between ten-minute buckets and is stable within a bucket", () => {
+test("the source pattern rotates between two-minute live refresh windows and is stable within a bucket", () => {
   const bloggers = Array.from({ length: 3 }, (_, i) => blogger(String(i)));
   const remote = Array.from({ length: 3 }, (_, i) => fediverse(String(i)));
   const bucketOne = mixCommunityFeed(bloggers, remote, 1);

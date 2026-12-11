@@ -94,6 +94,7 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   const search = page.locator("#testagram-unified-search");
   await search.waitFor({ timeout: 10000 });
   await search.fill("mosaic-qa");
+  await page.locator("#testagram-search-results").scrollIntoViewIfNeeded();
   await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
   const results = await page.evaluate(() => ({
@@ -150,6 +151,14 @@ try {
   assert.ok(desktopMetrics.gridColumns >= 2, "Desktop should render a multi-column application layout");
   assert.equal(desktopMetrics.rightRailVisible, true, "Wide desktop should expose the right-hand discovery rail");
   assert.ok(desktopMetrics.postCards >= 7, "Deterministic Blogger feed fixtures should render");
+  const desktopMosaic = await desktop.evaluate(() => {
+    const grid=document.querySelector(".posts-list[data-layout='mosaic']");
+    const cards=grid?[...grid.querySelectorAll(":scope > article.post-card")]:[];
+    return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,width:grid?.getBoundingClientRect().width||0,first:cards[0]?.getBoundingClientRect().width||0,second:cards[1]?.getBoundingClientRect().width||0};
+  });
+  assert.equal(desktopMosaic.columns,12,"Desktop Home should render the live twelve-track mosaic");
+  assert.ok(desktopMosaic.first>desktopMosaic.second,"Desktop mosaic should vary real post tile widths");
+  assert.ok(desktopMosaic.width<=desktopMetrics.viewport,"Desktop live mosaic must stay inside the feed column");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
 
@@ -271,6 +280,13 @@ try {
   assert.equal(mobileMetrics.menuVisible, true, "Mobile navigation trigger should be visible");
   assert.equal(mobileMetrics.rightRailVisible, false, "Mobile should use the native single-column social navigation instead of a desktop rail");
   assert.ok(mobileMetrics.documentWidth <= mobileMetrics.viewport + 1, "Mobile layout must not overflow horizontally");
+  const mobileMosaic = await mobile.evaluate(() => {
+    const grid=document.querySelector(".posts-list[data-layout='mosaic']");
+    const second=grid?.querySelector(":scope > article.post-card:nth-of-type(2)");
+    return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,width:grid?.getBoundingClientRect().width||0,second:second?.getBoundingClientRect().width||0};
+  });
+  assert.equal(mobileMosaic.columns,6,"A 390px phone should keep the live mosaic in a two-column layout");
+  assert.ok(mobileMosaic.second>0&&mobileMosaic.second<mobileMosaic.width*.7,"Phone mosaic tiles should use real half-width cards rather than collapsing into a plain list");
   await mobile.screenshot({ path: path.join(out, "mobile-390x844.png"), fullPage: true });
   await exerciseDiscoveryMosaics(mobile, "mobile");
   await mobile.locator(".menu-toggle").click();
