@@ -66,3 +66,6 @@
  .trending-person-card{flex-wrap:wrap}
  .trending-person-card>button,.trending-person-card>a{margin-left:48px}
 }
+
+
+@import "./trending-visual-refresh.css";
