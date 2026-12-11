@@ -1,7 +1,7 @@
 import React from "react";
 import "./home-discovery.css";
 
-type Props = { apiBase: string; signedIn: boolean; accountKey: string; followedTopics?: string[]; onNavigate: (page: string, id?: string) => void };
+type Props = { apiBase: string; signedIn: boolean; accountKey: string; followedTopics?: string[]; refreshKey?: number; onNavigate: (page: string, id?: string) => void };
 type Person = { id: string; display_name: string; avatar_url?: string | null; username?: string | null; bio?: string | null; mutual_following?: number; shared_communities?: number; followers?: number; verified_at?: string };
 type Page = { id: string; name: string; slug: string; description?: string; category?: string; followers?: number; owner_name?: string; is_following?: number | boolean };
 type Community = { id: string; name: string; slug: string; description?: string; topic?: string; members?: number; posts?: number };
@@ -32,7 +32,7 @@ function useNearViewport<T extends HTMLElement>(enabled: boolean) {
   return [ref, near] as const;
 }
 
-export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], onNavigate }: Props) {
+export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = [], refreshKey = 0, onNavigate }: Props) {
   const [people, setPeople] = React.useState<Person[]>([]);
   const [pages, setPages] = React.useState<Page[]>([]);
   const [communities, setCommunities] = React.useState<Community[]>([]);
@@ -75,7 +75,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     };
     void loadCore();
     return () => controller.abort();
-  }, [apiBase, signedIn, accountKey]);
+  }, [apiBase, signedIn, accountKey, refreshKey]);
 
   React.useEffect(() => {
     if (!loaded || !questionsNear || questionsLoaded) return;
@@ -85,7 +85,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       .catch(() => undefined)
       .finally(() => { if (!controller.signal.aborted) setQuestionsLoaded(true); });
     return () => controller.abort();
-  }, [apiBase, loaded, questionsNear, questionsLoaded, accountKey]);
+  }, [apiBase, loaded, questionsNear, questionsLoaded, accountKey, refreshKey]);
 
   React.useEffect(() => {
     if (!loaded || !offersNear || offersLoaded) return;
@@ -95,7 +95,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       .catch(() => undefined)
       .finally(() => { if (!controller.signal.aborted) setOffersLoaded(true); });
     return () => controller.abort();
-  }, [apiBase, loaded, offersNear, offersLoaded, accountKey]);
+  }, [apiBase, loaded, offersNear, offersLoaded, accountKey, refreshKey]);
 
   React.useEffect(() => {
     if (!loaded || !publicationsNear || publicationsLoaded) return;
@@ -132,7 +132,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
       if (!controller.signal.aborted) setPublicationsLoaded(true);
     });
     return () => controller.abort();
-  }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey]);
+  }, [apiBase, loaded, publicationsNear, publicationsLoaded, pages, communities, accountKey, refreshKey]);
 
 
   const normalizeDiscoveryText = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
