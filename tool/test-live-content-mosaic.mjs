@@ -16,6 +16,8 @@ assert.ok(app.includes('federatedPosts={visibleFederatedDiscoveryPosts} mixWindo
 assert.ok(app.includes('Math.floor(Date.now()/120000)'), "The source-mix window must rotate every two minutes");
 assert.ok(app.includes('window.setInterval(syncVisibleMixWindow,15000)'), "The live refresh clock must be visibility-aware and checked while active");
 assert.ok(app.includes('document.addEventListener("visibilitychange",syncVisibleMixWindow)'), "Returning to a visible tab must reconcile the refresh window");
+assert.ok(app.includes('if(page==="search"&&query.trim().length>=2)setSearchRefreshKey(current=>current+1)'), "Search results must refresh on the shared live window");
+assert.ok(!app.includes("Date.now()-lastRefresh<75_000"), "Discovery routes must not run a second competing polling clock");
 assert.ok(!app.includes('feedSessionActiveRef.current=pageRef.current!=="home"'), "Non-home discovery pages must not permanently block feed refresh");
 assert.ok(!app.includes('feedSessionActiveRef.current=page!=="home"'), "Route changes must not hold feed refresh pending indefinitely");
 
