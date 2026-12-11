@@ -542,7 +542,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  if(await rateLimited(r,e,"blogger:video-sync",3,300,me.id))return json({error:"Video discovery is refreshing too quickly. Try again shortly."},429);
  const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number}>();
  if(privacy?.is_private)return json({error:"Make your Testagram profile public before contributing videos to community discovery."},403);
- const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY blog_id LIMIT 20").bind(me.id).all<{blog_id:string}>();
+ const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY COALESCE((SELECT last_synced_at FROM blogger_video_sync_state WHERE user_id=connected_blogs.user_id AND blog_id=connected_blogs.blog_id),'') ASC,blog_id LIMIT 1").bind(me.id).all<{blog_id:string}>();
  if(!(blogs.results||[]).length)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
  let scanned=0,indexed=0,failed=0;
  for(const blog of blogs.results||[]){
@@ -553,7 +553,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
    const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();continue}
    const syncState=await e.DB.prepare("SELECT page_token,completed FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(me.id,blog.blog_id).first<{page_token:string|null;completed:number}>();
    let pageToken=syncState?.completed?"":String(syncState?.page_token||"");
-   for(let page=0;page<4;page++){
+   for(let page=0;page<2;page++){
     const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",me.id);
     endpoint.searchParams.set("status","live");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
     const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
