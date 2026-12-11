@@ -94,6 +94,15 @@ jobs:
           fi
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Upgrade public video discovery schema when needed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_video_discovery.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state LIMIT 0"
       - name: Apply universal Testagram identity migration
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
       - name: Apply permanent Testagram handle migration
@@ -195,6 +204,7 @@ jobs:
             rate_limits
             blogger_post_owners
             blogger_public_posts
+            blogger_video_sync_state
             blogger_comment_sync_state
             federation_accounts
             federation_remote_actors
@@ -308,8 +318,7 @@ jobs:
             printf '%s' "$TESTAGRAM_MODERATOR_EMAILS" | npx wrangler secret put TESTAGRAM_MODERATOR_EMAILS
             echo "Configured Testagram moderator allowlist."
           elif jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
-            printf 'y\n' | npx wrangler secret delete TESTAGRAM_MODERATOR_EMAILS >/dev/null 2>&1 || true
-            echo "No moderator allowlist configured; removed the previous Worker allowlist."
+            echo "::warning::TESTAGRAM_MODERATOR_EMAILS is absent from GitHub secrets; preserving the existing Worker allowlist. Remove it through an explicit, reviewed secret-rotation operation if revocation is intended."
           else
             echo "No moderator allowlist configured; moderation console remains locked."
           fi
