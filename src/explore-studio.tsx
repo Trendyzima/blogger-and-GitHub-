@@ -21,6 +21,11 @@ type Props = {
   onOpenPost: (post: DiscoveryPost) => void;
   onOpenCreator: (url: string) => void;
   onNavigate: (page: string) => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadError: boolean;
+  initialLoading?: boolean;
+  onLoadMore: () => void;
 };
 
 type Mode = "for-you" | "fresh" | "visual" | "conversations";
@@ -30,11 +35,13 @@ const normalize = (value: string) =>
 
 export function ExploreStudio({
   posts, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onNavigate,
+  hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
 }: Props) {
   const [mode, setMode] = React.useState<Mode>("for-you");
   const [query, setQuery] = React.useState("");
   const [activeTopic, setActiveTopic] = React.useState("");
   const [showAllTopics, setShowAllTopics] = React.useState(false);
+  const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
 
   const visiblePosts = React.useMemo(() => {
     const needle = normalize(query);
@@ -56,6 +63,17 @@ export function ExploreStudio({
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
   const visibleTrends = trends.slice(0, 8);
+  React.useEffect(() => {
+    if (mode === "conversations" || !hasMore || loadingMore || loadError) return;
+    const node = loadMoreSentinelRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") { onLoadMore(); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) onLoadMore();
+    }, { rootMargin: "1000px 0px", threshold: 0.01 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [mode, hasMore, loadingMore, loadError, onLoadMore, visiblePosts.length]);
   const modes: Array<{ id: Mode; label: string; description: string }> = [
     { id: "for-you", label: "For you", description: "A mix from across Testagram" },
     { id: "fresh", label: "Fresh", description: "Newest public conversations" },
@@ -119,15 +137,15 @@ export function ExploreStudio({
       {mode === "conversations" ? (
         <div className="explore-studio-directory">
           <section><header><div><span className="eyebrow">COMMUNITY SPACES</span><h3>Find your people</h3></div><button type="button" onClick={() => onNavigate("communities")}>All communities →</button></header>
-            {communities.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("communities")}><b>{item.name}</b><small>{item.topic || "Community"} · {Number(item.members || 0).toLocaleString()} members · {Number(item.posts || 0).toLocaleString()} posts</small></button>)}
+            {communities.map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("communities")}><b>{item.name}</b><small>{item.topic || "Community"} · {Number(item.members || 0).toLocaleString()} members · {Number(item.posts || 0).toLocaleString()} posts</small></button>)}
             {!communities.length && <p className="explore-studio-empty">New public communities will appear here.</p>}
           </section>
           <section><header><div><span className="eyebrow">OPEN QUESTIONS</span><h3>Knowledge worth sharing</h3></div><button type="button" onClick={() => onNavigate("questions")}>All questions →</button></header>
-            {questions.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("questions")}><b>{item.title}</b><small>{Number(item.answers || 0).toLocaleString()} answers · {Number(item.upvotes || 0).toLocaleString()} helpful votes</small></button>)}
+            {questions.map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("questions")}><b>{item.title}</b><small>{Number(item.answers || 0).toLocaleString()} answers · {Number(item.upvotes || 0).toLocaleString()} helpful votes</small></button>)}
             {!questions.length && <p className="explore-studio-empty">Questions from the community will appear here.</p>}
           </section>
           <section><header><div><span className="eyebrow">PUBLICATIONS</span><h3>Independent voices</h3></div><button type="button" onClick={() => onNavigate("pages")}>All Pages →</button></header>
-            {pages.slice(0, 6).map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("pages")}><b>{item.name}</b><small>{item.category || "Public Page"} · {Number(item.followers || 0).toLocaleString()} followers</small></button>)}
+            {pages.map((item) => <button type="button" className="explore-studio-directory-row" key={item.id} onClick={() => onNavigate("pages")}><b>{item.name}</b><small>{item.category || "Public Page"} · {Number(item.followers || 0).toLocaleString()} followers</small></button>)}
             {!pages.length && <p className="explore-studio-empty">Publications will appear here as Pages become active.</p>}
           </section>
         </div>
@@ -138,11 +156,13 @@ export function ExploreStudio({
             <span>{visiblePosts.length} posts</span>
           </div>
           {visiblePosts.length ? <div className="explore-studio-post-grid">
-            {visiblePosts.slice(0, 12).map((post) => <button type="button" className="explore-studio-post" key={post.id} onClick={() => onOpenPost(post)}>
-              {post.image ? <img src={post.image} alt="" loading="lazy" /> : <span className="explore-studio-post-placeholder">{post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
-              <span className="explore-studio-post-copy"><b>{post.title || "Community post"}</b><small>{post.author || "Testagram creator"}{post.video ? " · Video" : post.image ? " · Photo" : ""}</small></span>
+            {visiblePosts.map((post) => <button type="button" className="explore-studio-post" data-media-kind={post.video ? "video" : post.image || post.images?.length ? "image" : "text"} key={post.url || post.id} onClick={() => onOpenPost(post)} aria-label={`Open ${post.title || "community post"} by ${post.author || "Testagram creator"}`}>
+              {post.image || post.images?.[0] ? <img src={post.image || post.images?.[0]} alt="" loading="lazy" decoding="async" /> : <span className="explore-studio-post-placeholder">{post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
+              {post.video && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
+              <span className="explore-studio-post-copy"><b>{post.title || "Community post"}</b><small>{post.author || "Testagram creator"}{post.video ? " · Video" : post.image || post.images?.length ? " · Photo" : " · Post"}</small></span>
             </button>)}
-          </div> : <p className="explore-studio-empty">No matching posts in the currently loaded discovery set. Try another topic or clear your search.</p>}
+          </div> : initialLoading ? <div className="explore-studio-skeleton-grid" aria-label="Loading discoveries">{Array.from({ length: 6 }, (_, index) => <div className="explore-studio-skeleton" key={index}><span/><i/><i/></div>)}</div> : <div className="explore-studio-empty-state"><b>No matching discoveries yet</b><p>Try another topic, switch discovery views or clear your search to see more of Testagram.</p><button type="button" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>Clear filters</button></div>}
+          <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={onLoadMore}>Retry loading discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visiblePosts.length ? <span>You’re all caught up</span> : null}</div>
         </div>
       )}
 
