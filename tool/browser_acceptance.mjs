@@ -33,6 +33,8 @@ async function installFixtures(page) {
     fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", "2026-12-06T11:50:00.000Z"),
     fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", "2026-12-06T11:49:00.000Z"),
   ];
+  await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.route("**/api/public/feed**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
   await page.route(url => url.hostname === "hotladiesprettynyash.blogspot.com" && url.pathname.includes("/feeds/posts/default"), async route => {
     const requestUrl = new URL(route.request().url());
     const callback = requestUrl.searchParams.get("callback");
