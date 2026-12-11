@@ -90,6 +90,12 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('nextCursor', route)
         self.assertIn("c.privacy='private'", route)
         self.assertIn("community_members m WHERE m.community_id=c.id AND m.user_id=?", route)
+        self.assertIn("b.blocker_id=? AND b.blocked_id=q.user_id", route)
+        self.assertIn("b.blocker_id=q.user_id AND b.blocked_id=?", route)
+        related = self.worker[self.worker.index('if(p==="/api/questions/related"&&r.method==="GET"){'):]
+        related = related[:related.index('if(p==="/api/answers/vote"')]
+        self.assertIn("b.blocker_id=? AND b.blocked_id=q.user_id", related)
+        self.assertIn("b.blocker_id=q.user_id AND b.blocked_id=?", related)
 
     def test_question_keyset_query_executes_and_excludes_private_nonmember_content(self):
         route = self.worker[self.worker.index('if(p==="/api/questions"&&r.method==="GET"){'):]
@@ -106,19 +112,25 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
           CREATE TABLE community_question_links(question_id TEXT,community_id TEXT);
           CREATE TABLE communities(id TEXT PRIMARY KEY,privacy TEXT);
           CREATE TABLE community_members(community_id TEXT,user_id TEXT);
-          INSERT INTO users VALUES('author','Author',NULL),('viewer','Viewer',NULL);
+          CREATE TABLE user_blocks(blocker_id TEXT,blocked_id TEXT);
+          INSERT INTO users VALUES
+            ('author','Author',NULL),('viewer','Viewer',NULL),
+            ('blocked-author','Blocked author',NULL),('blocking-author','Blocking author',NULL);
           INSERT INTO communities VALUES('private-room','private');
           INSERT INTO questions VALUES
             ('q1','author','Two answers','Body','topic','2026-12-08 08:00:00','open'),
             ('q2','author','One answer','Body','topic','2026-12-08 08:30:00','open'),
             ('q3','author','No answers A','Body','topic','2026-12-08 08:45:00','open'),
             ('q4','author','No answers B','Body','topic','2026-12-08 08:50:00','open'),
-            ('private-q','author','Private question','Body','topic','2026-12-08 08:59:00','open');
+            ('private-q','author','Private question','Body','topic','2026-12-08 08:59:00','open'),
+            ('q-blocked','blocked-author','Blocked author question','Body','topic','2026-12-07 08:00:00','open'),
+            ('q-blocking','blocking-author','Blocking author question','Body','topic','2026-12-07 07:00:00','open');
+          INSERT INTO user_blocks VALUES('viewer','blocked-author'),('blocking-author','viewer');
           INSERT INTO answers VALUES('a1','q1','visible'),('a2','q1','visible'),('a3','q2','visible');
           INSERT INTO answer_votes VALUES('a1','viewer',1),('a2','viewer',1),('a3','viewer',1);
           INSERT INTO community_question_links VALUES('private-q','private-room');
         """)
-        common = ("viewer","viewer","","%","%","%","viewer")
+        common = ("viewer","viewer","","%","%","%","viewer","viewer","viewer")
         first = db.execute(query, (*common, 3)).fetchall()
         self.assertEqual([row[0] for row in first], ["q1","q2","q4"])
         first_page, has_more = first[:2], len(first) > 2
@@ -132,6 +144,11 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         second = db.execute(cursor_query, (*common,*cursor_binds,3)).fetchall()
         self.assertEqual([row[0] for row in second], ["q4","q3"])
         self.assertNotIn("private-q", [row[0] for row in first+second])
+        complete = db.execute(query, (*common, 20)).fetchall()
+        visible_ids = [row[0] for row in complete]
+        self.assertNotIn("q-blocked", visible_ids)
+        self.assertNotIn("q-blocking", visible_ids)
+        self.assertNotIn("private-q", visible_ids)
 
     def test_community_sorted_offset_query_executes_with_bounded_pages(self):
         route = self.worker[self.worker.index('if(p==="/api/communities"&&r.method==="GET"){'):]
