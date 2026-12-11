@@ -34,3 +34,21 @@ assert.ok(styles.includes("@media(max-width:760px)"), "Explore Studio must have 
 assert.ok(styles.includes("grid-template-columns:repeat(4"), "Explore Studio should use a responsive visual grid");
 
 console.log("Explore Studio contract passed: search, topic filters, For You/Fresh/Visual/Communities views, directories and responsive layout.");
+
+for (const token of [
+  'hasMore: boolean;',
+  'loadingMore: boolean;',
+  'loadMoreSentinelRef',
+  'new IntersectionObserver',
+  'rootMargin: "1000px 0px"',
+  'visiblePosts.map((post)',
+  'post.images?.[0]',
+  'data-testid="explore-pagination"',
+  'Retry loading discoveries',
+  'explore-studio-skeleton-grid',
+]) assert.ok(component.includes(token), `Explore infinite discovery missing: ${token}`);
+assert.ok(app.includes('hasMore={feedHasMore} loadingMore={feedLoadingMore} loadError={feedLoadError}'));
+assert.ok(app.includes('onLoadMore={()=>{setFeedLoadError(false);void loadMoreFeed()}}'));
+assert.ok(styles.includes('.explore-studio-post-play'));
+assert.ok(styles.includes('@media(prefers-reduced-motion:reduce)'));
+console.log("Explore Studio upgrade contract passed: independent infinite pagination, media-first cards, loading/retry states and responsive accessibility.");
