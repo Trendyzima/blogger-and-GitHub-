@@ -11,12 +11,14 @@ for (const section of ["Creators to know", "Brands & publications", "Conversatio
 assert.match(discovery, /credentials: "include"/);
 assert.match(discovery, /const publicationJobs: Array<Promise<Publication\[\]>> = \[/);
 assert.match(discovery, /Promise\.allSettled\(publicationJobs\)/);
-assert.match(discovery, /setPublications\(allPublications\)/);
+assert.match(discovery, /setPublications\(current => allPublications\.length \? allPublications : current\)/);
 assert.match(styles, /var\(--tg-surface/);
 assert.match(styles, /@media\(max-width:640px\)/);
 assert.match(styles, /home-discovery-paths/);
 assert.match(discovery, /if \(!loaded \|\| loadedAccountKey !== accountKey\) return null;/);
-assert.match(discovery, /\[apiBase, signedIn, accountKey\]/);
+assert.match(discovery, /\[apiBase, signedIn, accountKey, refreshKey\]/);
+assert.match(discovery, /const accountChanged = loadedAccountKey !== accountKey/);
+assert.match(discovery, /if \(accountChanged\) \{/);
 assert.match(discovery, /orderedPages\.map\(async page/);
 assert.match(discovery, /orderedCommunities\.map\(async community/);
 assert.match(discovery, /results\.flatMap\(result => result\.status === "fulfilled"/);
