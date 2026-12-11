@@ -50,7 +50,8 @@
     "test:shared-public-ingestion": "node tool/test-shared-public-ingestion.mjs",
     "db:migrate-public-video-discovery": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_video_discovery.sql",
     "test:deep-links": "node --experimental-strip-types tool/test_deep_links.mjs && node --test tool/test_action_hub.mjs",
-    "test:x-home-timeline": "node --test tool/test_x_home_timeline.mjs"
+    "test:x-home-timeline": "node --test tool/test_x_home_timeline.mjs",
+    "test:unified-discovery-mosaic": "node tool/test-unified-discovery-mosaic.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/86e0a0e183042ebe530797fac5f345dbb044d3bc.tar.gz",

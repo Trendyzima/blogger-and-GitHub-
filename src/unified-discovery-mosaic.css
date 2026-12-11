@@ -1,0 +1,206 @@
+/* Unified Discovery Mosaic
+   Shared presentation contract for Trending, Hashtags and Unified Search.
+   Data, ranking, privacy and deep-link ownership remain in their existing modules. */
+.app-shell{
+  --discovery-gap:12px;
+  --discovery-radius:18px;
+}
+.app-shell :is(.trending-discovery,.hashtag-studio,.search-page-intro,.search-deep-results){
+  min-width:0;
+}
+.app-shell :is(.trending-discovery,.hashtag-studio) :is(button,a){
+  touch-action:manipulation;
+}
+.app-shell :is(.trending-discovery,.hashtag-studio) :is(button,a):focus-visible,
+.app-shell .search-deep-results :is(button,a):focus-visible{
+  outline:3px solid color-mix(in srgb,var(--tg-accent,#4d63e8) 55%,transparent);
+  outline-offset:3px;
+}
+/* TRENDING: editorial mosaic rather than a uniform ranked list. */
+.app-shell .trending-topic-list{
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  grid-auto-flow:dense;
+  gap:var(--discovery-gap);
+  align-items:stretch;
+}
+.app-shell .trending-topic-card{
+  grid-column:span 6;
+  min-height:148px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:clamp(13px,1.8vw,19px);
+  border-radius:var(--discovery-radius);
+  background:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--tg-accent,#4d63e8) 12%,transparent),transparent 58%),
+    var(--tg-surface,#fff);
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.app-shell .trending-topic-card:nth-child(5n+1){grid-column:span 7;min-height:178px}
+.app-shell .trending-topic-card:nth-child(5n+2){grid-column:span 5}
+.app-shell .trending-topic-card:nth-child(5n+3){grid-column:span 4}
+.app-shell .trending-topic-card:nth-child(5n+4){grid-column:span 4}
+.app-shell .trending-topic-card:nth-child(5n){grid-column:span 4}
+.app-shell .trending-topic-card:hover{
+  transform:translateY(-2px);
+  border-color:color-mix(in srgb,var(--tg-accent,#4d63e8) 42%,var(--tg-line));
+  box-shadow:var(--tg-shadow-md,0 10px 28px rgba(20,35,70,.09));
+}
+.app-shell .trending-topic-open{align-items:flex-start}
+.app-shell .trending-topic-main>b{font-size:clamp(16px,2vw,21px);letter-spacing:-.035em}
+.app-shell .trending-topic-actions{padding-left:0;margin-top:12px}
+.app-shell .trending-topic-actions>span{min-width:100px}
+/* HASHTAGS: one topic network with varied tile sizes and consistent controls. */
+.app-shell .hashtag-studio{gap:17px}
+.app-shell .hashtag-topic-grid{
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  grid-auto-flow:dense;
+  gap:var(--discovery-gap);
+}
+.app-shell .hashtag-topic-card{
+  grid-column:span 4;
+  min-height:118px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:13px;
+  border-radius:var(--discovery-radius);
+  background:
+    linear-gradient(145deg,color-mix(in srgb,var(--tg-accent,#4d63e8) 5%,var(--tg-surface-2,#f8f9fd)),var(--tg-surface,#fff));
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.app-shell .hashtag-topic-card:nth-child(7n+1),
+.app-shell .hashtag-topic-card:nth-child(7n+5){grid-column:span 6;min-height:138px}
+.app-shell .hashtag-topic-card:nth-child(7n+2),
+.app-shell .hashtag-topic-card:nth-child(7n+3),
+.app-shell .hashtag-topic-card:nth-child(7n+4),
+.app-shell .hashtag-topic-card:nth-child(7n+6),
+.app-shell .hashtag-topic-card:nth-child(7n){grid-column:span 3}
+.app-shell .hashtag-topic-card:hover{
+  transform:translateY(-2px);
+  border-color:color-mix(in srgb,var(--tg-accent,#4d63e8) 40%,var(--tg-line));
+  box-shadow:var(--tg-shadow-sm,0 6px 18px rgba(20,35,70,.06));
+}
+.app-shell .hashtag-topic-open{align-items:flex-start}
+.app-shell .hashtag-topic-copy b{font-size:clamp(13px,1.5vw,17px)}
+.app-shell .hashtag-topic-card-actions{padding-left:37px}
+.app-shell .hashtag-topic-detail{border-radius:var(--discovery-radius)}
+.app-shell .hashtag-topic-feed{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-shell .hashtag-post{min-width:0}
+/* SEARCH: category cards form the same responsive discovery canvas. */
+.app-shell .search-page-intro{
+  display:grid;
+  gap:12px;
+  padding:clamp(16px,2.2vw,24px);
+  border:1px solid var(--tg-line);
+  border-radius:var(--discovery-radius);
+  background:var(--tg-surface);
+  box-shadow:var(--tg-shadow-sm);
+}
+.app-shell .search-page-intro h3{margin:0;font-size:clamp(23px,2.5vw,31px);letter-spacing:-.045em}
+.app-shell .search-page-intro>p{margin:0;color:var(--tg-muted);font-size:13px;line-height:1.6}
+.app-shell .search-page-intro .search-field-wrap{
+  min-height:54px;
+  border:1px solid var(--tg-line);
+  border-radius:15px;
+  background:var(--tg-surface-2);
+}
+.app-shell .search-deep-results{display:grid;gap:13px;margin-top:14px}
+.app-shell .search-result-groups{
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  grid-auto-flow:dense;
+  gap:var(--discovery-gap);
+  align-items:start;
+}
+.app-shell .search-result-groups>div{
+  grid-column:span 4;
+  min-width:0;
+  min-height:150px;
+  padding:14px;
+  border:1px solid var(--tg-line);
+  border-radius:var(--discovery-radius);
+  background:var(--tg-surface);
+  box-shadow:var(--tg-shadow-sm);
+}
+.app-shell .search-result-groups>div:nth-child(1),
+.app-shell .search-result-groups>div:nth-child(2){grid-column:span 6}
+.app-shell .search-result-groups>div:nth-child(2){grid-row:span 2}
+.app-shell .search-result-groups>div>b{display:inline-block;margin:0 8px 10px 0;font-size:13px}
+.app-shell .search-result-groups>div>span{font-size:10px;color:var(--tg-muted)}
+.app-shell .search-result-groups>div>button,
+.app-shell .search-result-groups>div>.deep-search-item{
+  display:flex;
+  width:100%;
+  min-width:0;
+  align-items:center;
+  gap:9px;
+  padding:10px 2px;
+  border:0;
+  border-top:1px solid var(--tg-line);
+  border-radius:0;
+  background:transparent;
+  color:var(--tg-text);
+  text-align:left;
+  text-decoration:none;
+}
+.app-shell .search-result-groups>div>button:hover,
+.app-shell .search-result-groups>div>.deep-search-item:hover{color:var(--tg-accent)}
+.app-shell .search-result-groups>div>button>span{min-width:0;display:grid;gap:3px}
+.app-shell .search-result-groups>div>button small,
+.app-shell .search-result-groups>div>.deep-search-item small{display:block;color:var(--tg-muted);font-size:10px;line-height:1.45}
+.app-shell .search-media-results{
+  padding:14px;
+  border:1px solid var(--tg-line);
+  border-radius:var(--discovery-radius);
+  background:var(--tg-surface);
+}
+.app-shell .search-media-results>.media-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px;
+  margin-top:10px;
+}
+.app-shell .search-media-item{min-width:0;border-radius:13px;overflow:hidden}
+.app-shell .search-media-item img,
+.app-shell .search-media-item video,
+.app-shell .search-media-item iframe{width:100%;aspect-ratio:4/3;object-fit:cover}
+.app-shell .search-quick-topics{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.app-shell .search-quick-topics button{
+  min-height:34px;padding:6px 11px;border:1px solid var(--tg-line);
+  border-radius:999px;background:var(--tg-surface-2);color:var(--tg-text);
+  font-size:11px;font-weight:750;
+}
+.app-shell .search-summary{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--tg-muted);font-size:11px}
+@media(max-width:760px){
+  .app-shell .trending-topic-list,.app-shell .hashtag-topic-grid,.app-shell .search-result-groups{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .app-shell .trending-topic-card,
+  .app-shell .trending-topic-card:nth-child(n),
+  .app-shell .hashtag-topic-card,
+  .app-shell .hashtag-topic-card:nth-child(n){grid-column:span 3}
+  .app-shell .trending-topic-card:nth-child(4n+1),
+  .app-shell .hashtag-topic-card:nth-child(5n+1){grid-column:span 6}
+  .app-shell .search-result-groups>div,
+  .app-shell .search-result-groups>div:nth-child(n){grid-column:span 3;grid-row:auto}
+  .app-shell .search-result-groups>div:nth-child(1),
+  .app-shell .search-result-groups>div:nth-child(2){grid-column:span 6}
+  .app-shell .search-media-results>.media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell .hashtag-topic-feed{grid-template-columns:1fr}
+}
+@media(max-width:430px){
+  .app-shell .trending-topic-card,
+  .app-shell .trending-topic-card:nth-child(n),
+  .app-shell .hashtag-topic-card,
+  .app-shell .hashtag-topic-card:nth-child(n){grid-column:span 6;min-height:120px}
+  .app-shell .search-result-groups>div,
+  .app-shell .search-result-groups>div:nth-child(n){grid-column:span 6}
+  .app-shell .search-result-groups>div:nth-child(1),
+  .app-shell .search-result-groups>div:nth-child(2){grid-column:span 6}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .trending-topic-card,.app-shell .hashtag-topic-card{transition:none}
+}
+.app-shell[data-theme=dark] .trending-topic-card,
+.app-shell[data-theme=dark] .hashtag-topic-card{background:var(--tg-surface)}

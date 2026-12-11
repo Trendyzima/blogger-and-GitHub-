@@ -25,6 +25,8 @@ for (const token of [
 assert.ok(app.includes('import { TrendingDiscovery } from "./trending-discovery"'));
 assert.ok(app.includes("<TrendingDiscovery apiBase={API_BASE}"));
 assert.ok(styles.includes("@media(max-width:640px)"), "Trending discovery must be mobile responsive");
+assert.ok(component.includes("onTopicFollowChange(topic.name, !isFollowing)"), "Trending topic follows must update the shared discovery state");
+assert.ok(app.includes("onTopicFollowChange={"), "Trending route must wire topic follows into the shared app state");
 assert.ok(styles.includes("min-height:46px"), "Trend controls need comfortable touch targets");
 
 console.log("Trending discovery contract passed: time windows, trend filters, people discovery, persistent follows, public-source attribution and mobile controls.");

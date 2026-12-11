@@ -14,6 +14,7 @@ type Props = {
   trends: Trend[];
   onOpenCreator: (profileUrl: string) => void;
   onOpenHashtag: (topic: string) => void;
+  onTopicFollowChange: (topic: string, following: boolean) => void;
 };
 type Entry = {
   key: string;
@@ -42,7 +43,7 @@ const relative = (value: string) => {
   return Math.floor(age / 86_400_000) + "d ago";
 };
 
-export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federatedPosts, trends, onOpenCreator, onOpenHashtag }: Props) {
+export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federatedPosts, trends, onOpenCreator, onOpenHashtag, onTopicFollowChange }: Props) {
   const [tab, setTab] = React.useState<"for-you" | "hashtags" | "people">("for-you");
   const [period, setPeriod] = React.useState<"24h" | "7d">("24h");
   const [filter, setFilter] = React.useState<"all" | "rising" | "emerging">("all");
@@ -164,6 +165,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not update followed topic");
       setFollowed(current => isFollowing ? current.filter(name => normalize(name) !== key) : [...current.filter(name => normalize(name) !== key), topic.name]);
+      onTopicFollowChange(topic.name, !isFollowing);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not update followed topic");
     } finally { setBusyKey(""); }
