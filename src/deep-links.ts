@@ -1,10 +1,12 @@
 import type { AppPage } from "./app-navigation";
 
-export type TestagramDeepLinkTarget =
-  | { page: "post"; key: string }
-  | { page: "profile"; userId: string }
-  | { page: "profile"; author: string }
-  | { page: Exclude<AppPage, "post" | "profile">; params?: Record<string, string | number | boolean | null | undefined> };
+export type TestagramDeepLinkTarget = {
+  page: AppPage;
+  key?: string;
+  userId?: string;
+  author?: string;
+  params?: Record<string, string | number | boolean | null | undefined>;
+};
 
 export type ParsedTestagramRoute = { page: AppPage; params: URLSearchParams };
 
@@ -27,9 +29,9 @@ export function buildTestagramDeepLink(
   origin = "https://testagram.site",
 ): string {
   const params = new URLSearchParams();
-  if (target.page === "post") params.set("key", target.key);
-  else if (target.page === "profile" && "userId" in target) params.set("userId", target.userId);
-  else if (target.page === "profile" && "author" in target) params.set("author", target.author);
+  if (target.page === "post" && target.key) params.set("key", target.key);
+  else if (target.page === "profile" && target.userId) params.set("userId", target.userId);
+  else if (target.page === "profile" && target.author) params.set("author", target.author);
   else if ("params" in target && target.params) {
     for (const [key, value] of Object.entries(target.params)) {
       if (value !== null && value !== undefined && String(value).length) params.set(key, String(value));
