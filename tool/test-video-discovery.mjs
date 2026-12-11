@@ -61,5 +61,6 @@ assert.ok(sharedBatch.includes("loadTestagramPostsPage(safeSize,safeStart)")&&sh
 assert.ok(scheduled.includes("crawl_started_at")&&scheduled.includes("last_seen_at")&&scheduled.includes("datetime(last_seen_at)<datetime(?)"),"scheduled indexing must persist a full-crawl marker and reconcile removed/unpublished posts only after the final page");
 assert.ok(scheduled.includes("if(!nextToken)")&&scheduled.includes("DELETE FROM blogger_public_posts")&&scheduled.includes("NOT EXISTS(SELECT 1 FROM blogger_public_posts"),"full-crawl reconciliation must prune stale post and ownership rows only on successful completion");
 assert.ok(worker.includes("JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id"),"public post and video responses must exclude content from disconnected Blogger sources");
+assert.ok(deployWorker.includes("20261211_public_post_last_seen.sql")&&deployWorker.includes("20261211_public_sync_crawl_marker.sql"),"deployment must independently and idempotently apply both public content reconciliation columns");
 
 console.log("PASS: scheduled platform-wide public creator indexing, privacy-safe Blogger enumeration, account-keyed Community highlights, video-only pagination and Reels integration");
