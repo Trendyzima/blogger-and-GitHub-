@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const app = read("src/main.tsx");
 const explore = read("src/explore-studio.tsx");
+const homeDiscovery = read("src/home-discovery.tsx");
 const mosaic = read("src/live-content-mosaic.css");
 const packageJson = JSON.parse(read("package.json"));
 
@@ -23,6 +24,8 @@ assert.ok(explore.includes('const visibleEntries = React.useMemo'), "Explore mus
 assert.ok(explore.includes('source === "federation"'), "Explore must preserve source-aware Fediverse cards");
 assert.ok(explore.includes('href={safeRemoteUrl(entry.post.url)}'), "Fediverse cards must link to the originating post");
 assert.ok(explore.includes('data-source="blogger"') && explore.includes('data-source="federation"'), "Mosaic cards must identify their real source");
+assert.ok(homeDiscovery.includes("refreshKey?: number") && homeDiscovery.includes("[apiBase, signedIn, accountKey, refreshKey]"), "Home discovery modules must reload from the shared live window");
+assert.ok(app.includes("refreshKey={feedMixWindow}"), "Home discovery must consume the shared refresh window");
 assert.ok(!explore.includes("visiblePosts"), "Explore must not retain the Blogger-only list rendering");
 
 for (const selector of [
@@ -31,7 +34,6 @@ for (const selector of [
   '.post-image-grid img',
   '.post-video video',
   '.explore-studio-post-grid',
-  'data-source="federation"',
   '@media(max-width:760px)',
   '@media(max-width:420px)',
   'prefers-reduced-motion:reduce',
