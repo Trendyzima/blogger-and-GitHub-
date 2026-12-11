@@ -3,11 +3,15 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const component = readFileSync(new URL("../src/action-hub.tsx", import.meta.url), "utf8");
+const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../src/action-hub.css", import.meta.url), "utf8");
 test("global action hub exposes the unified product surfaces", () => {
   for (const label of ["Home timeline", "Explore", "Search everything", "Create a post", "Watch videos", "Messages", "Notifications", "Questions & answers", "Communities", "Custom feeds", "Marketplace", "Fediverse", "Lists & starter packs", "Settings", "All posts", "Your profile", "Saved posts", "Mentions", "Community Pages", "Photos & media", "Video history", "Creator Studio", "Moderation", "About Testagram"]) {
     assert.ok(component.includes(label), "Missing action: " + label);
   }
+});
+test("route changes reveal the mobile navigation after deep-link navigation", () => {
+  assert.match(main, /const sync=\(\)=>\{setMobileNavHidden\(false\);setPage\(pageFromHash\(\)\)/);
 });
 test("action hub is keyboard reachable, searchable and responsive", () => {
   assert.match(component, /metaKey\s*\|\|\s*event\.ctrlKey/);
