@@ -27,6 +27,10 @@ assert.ok(hashtags.includes("hashtag-topic-signal") && hashtags.includes("item.p
 assert.ok(hashtags.includes("hashtag-remote-post") && hashtags.includes("mediaType.startsWith(\"image/\")"), "Hashtag conversations should preview eligible public Fediverse media");
 assert.ok(app.includes("lastRefresh=Date.now()") && app.includes("75_000"), "Discovery pages should refresh periodically while active");
 assert.ok(app.includes("refreshing={refreshing}"), "Discovery surfaces should share refresh state");
+assert.ok(app.includes("searchRefreshKey") && app.includes("setSearchRefreshKey"), "Unified Search must refresh its own API results, not only the shared feed");
+assert.ok(app.includes("search-refresh-button") && app.includes("↻ Refresh results"), "Search should offer a visible manual refresh action");
+assert.ok(app.includes("[page,query,accountUser?.id,searchRefreshKey]"), "Search refreshes must rerun the active query");
+assert.ok(css.includes(".search-summary-actions"), "Search refresh controls should use the shared discovery styling");
 assert.ok(hashtags.includes('data-testid="hashtag-discovery-studio"'));
 assert.ok(app.includes('page==="search"&&<section className="search-page-intro"'));
 assert.ok(app.includes('className="search-result-groups"'));
