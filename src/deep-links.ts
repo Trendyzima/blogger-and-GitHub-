@@ -49,7 +49,8 @@ export function buildTestagramHash(target: TestagramDeepLinkTarget, origin = "ht
 export function isInternalTestagramDeepLink(value: string, origin = "https://testagram.site"): boolean {
   try {
     const url = new URL(value, origin);
-    return url.origin === new URL(origin).origin && (url.hash.startsWith("#/") || url.pathname === "/");
+    const base = new URL(origin);
+    return url.origin === base.origin && url.pathname === base.pathname && url.hash.startsWith("#/");
   } catch {
     return false;
   }
