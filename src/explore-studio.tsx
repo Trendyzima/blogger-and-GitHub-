@@ -192,9 +192,9 @@ export function ExploreStudio({
         <div className="explore-studio-results">
           <div className="explore-studio-subhead">
             <div><span className="eyebrow">{mode === "visual" ? "VISUAL STORIES" : mode === "fresh" ? "LATEST DISCOVERIES" : "COMMUNITY MIX"}</span><h3>{mode === "visual" ? "See what people are sharing" : mode === "fresh" ? "Fresh from the community" : "Worth a closer look"}</h3></div>
-            <span>{visiblePosts.length} posts</span>
+            <span>{visibleEntries.length} posts</span>
           </div>
-          {visiblePosts.length ? <div className="explore-studio-post-grid">
+          {visibleEntries.length ? <div className="explore-studio-post-grid">
             {visibleEntries.map((entry) => entry.source === "blogger" ? <button type="button" className="explore-studio-post" data-source="blogger" data-media-kind={entry.post.video ? "video" : entry.post.image || entry.post.images?.length ? "image" : "text"} key={"blogger:" + entry.post.url} onClick={() => onOpenPost(entry.post)} aria-label={`Open ${entry.post.title || "community post"} by ${entry.post.author || "Testagram creator"}`}>
               {entry.post.image || entry.post.images?.[0] ? <img src={entry.post.image || entry.post.images?.[0]} alt="" loading="lazy" decoding="async" /> : <span className="explore-studio-post-placeholder">{entry.post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
               {entry.post.video && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
@@ -205,7 +205,7 @@ export function ExploreStudio({
               <span className="explore-studio-post-copy"><b>{entry.post.title || "Community conversation"}</b><small>{entry.post.author || "Fediverse creator"} · {entry.post.handle || "Public server"}</small><small className="explore-studio-post-source">FEDIVERSE · ORIGINAL SERVER ↗</small></span>
             </a>)}
           </div> : initialLoading ? <div className="explore-studio-skeleton-grid" aria-label="Loading discoveries">{Array.from({ length: 6 }, (_, index) => <div className="explore-studio-skeleton" key={index}><span/><i/><i/></div>)}</div> : <div className="explore-studio-empty-state"><b>No matching discoveries yet</b><p>Try another topic, switch discovery views or clear your search to see more of Testagram.</p><button type="button" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>Clear filters</button></div>}
-          <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={onLoadMore}>Retry loading discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visiblePosts.length ? <span>You’re all caught up</span> : null}</div>
+          <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={onLoadMore}>Retry loading discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visibleEntries.length ? <span>You’re all caught up</span> : null}</div>
         </div>
       )}
 
