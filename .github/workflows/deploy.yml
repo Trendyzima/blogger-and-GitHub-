@@ -44,6 +44,8 @@ jobs:
         run: npm run test:profile-discovery
       - name: Run video and creator profile regressions
         run: npm run test:video-creator-experience
+      - name: Run public video discovery regressions
+        run: npm run test:video-discovery
       - name: Run Blogger publishing and caption markup safety regressions
         run: npm run test:publishing-safety
       - name: Typecheck and build
