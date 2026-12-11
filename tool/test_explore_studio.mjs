@@ -54,3 +54,6 @@ assert.ok(component.includes("communities.map((item)"), "Explore directory must 
 assert.ok(component.includes("questions.map((item)"), "Explore directory must show every supplied question");
 assert.ok(component.includes("pages.map((item)"), "Explore directory must show every supplied publication");
 assert.ok(!component.includes("visiblePosts.slice(0, 12)"), "Explore must not cap discovery at twelve posts");
+
+assert.ok(app.includes('{page!=="explore"&&<section className="feed-tabs"'), "Explore must not show unrelated Home feed tabs");
+assert.ok(app.includes('{page!=="post"&&page!=="explore"&&<> <div className="topic-chips">'), "Explore must not duplicate its own topic filter rail");
