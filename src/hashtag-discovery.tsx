@@ -22,6 +22,8 @@ type Props = {
   onTopicFollowChange: (topic: string, following: boolean) => void;
   onMuteTopic: (topic: string) => Promise<void>;
   onUnmuteTopic: (topic: string) => Promise<void>;
+  onRefresh: () => void;
+  refreshing: boolean;
 };
 
 type TopicItem = { name: string; key: string; count: number; latest: string; creators: number; media: number; rising: boolean; emerging: boolean; velocity: number; recent: number; related: string[] };
@@ -32,7 +34,7 @@ const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\p{L}\p
 const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; };
 const relative = (value: string) => { const age = Math.max(0, Date.now() - time(value)); if (!time(value)) return "Date unavailable"; const minutes = Math.floor(age / 60000); return minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 86400) + "d ago"; };
 
-export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, posts, federatedPosts, trends, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic }: Props) {
+export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, posts, federatedPosts, trends, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic, onRefresh, refreshing }: Props) {
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
   const [followed, setFollowed] = React.useState<string[]>([]);
@@ -103,7 +105,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const activeMuted = !!active && mutedKeys.has(active.key);
   return <section className="hashtag-studio" data-testid="hashtag-discovery-studio" aria-label="Hashtag discovery">
     <header className="hashtag-studio-hero">
-      <div><span className="hashtag-eyebrow">TESTAGRAM TOPIC NETWORK</span><h2>{active ? "#" + active.name : "Explore hashtags"}</h2><p>Discover conversations, follow the topics you care about and find the people shaping them.</p></div>
+      <div className="hashtag-hero-copy"><span className="hashtag-eyebrow">TESTAGRAM TOPIC NETWORK</span><h2>{active ? "#" + active.name : "Find your next rabbit hole."}</h2><p>Follow the ideas, creators and conversations you want more of. Every topic opens into the people and posts behind it.</p><div className="hashtag-live-row"><span className={"hashtag-live-dot"+(refreshing?" is-refreshing":"")}></span><b>{refreshing?"Refreshing conversations":"Topics from across your community"}</b><button type="button" onClick={onRefresh} disabled={refreshing}>{refreshing?"Updating…":"↻ Refresh"}</button></div></div>
       <div className="hashtag-hero-stats"><span><b>{topicItems.length}</b><small>topics found</small></span><span><b>{followed.length}</b><small>you follow</small></span></div>
     </header>
     <label className="hashtag-studio-search"><span aria-hidden="true">⌕</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search hashtags and topics" aria-label="Search hashtags and topics"/>{query&&<button type="button" onClick={()=>setQuery("")} aria-label="Clear search">×</button>}</label>
