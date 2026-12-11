@@ -92,8 +92,8 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("community_members m WHERE m.community_id=c.id AND m.user_id=?", route)
         self.assertIn("b.blocker_id=? AND b.blocked_id=q.user_id", route)
         self.assertIn("b.blocker_id=q.user_id AND b.blocked_id=?", route)
-        related = self.worker[self.worker.index('if(p==="\/api\/questions\/related"&&r.method==="GET"){'):]
-        related = related[:related.index('if(p==="\/api\/answers\/vote"')]
+        related = self.worker[self.worker.index('if(p==="/api/questions/related"&&r.method==="GET"){'):]
+        related = related[:related.index('if(p==="/api/answers/vote"')]
         self.assertIn("b.blocker_id=? AND b.blocked_id=q.user_id", related)
         self.assertIn("b.blocker_id=q.user_id AND b.blocked_id=?", related)
 
