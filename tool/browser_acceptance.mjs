@@ -65,6 +65,17 @@ try {
   await desktop.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
   await desktop.locator(".app-shell").waitFor({ timeout: 30000 });
   await desktop.locator("article.post-card[data-testagram-post]").nth(6).waitFor({ timeout: 15000 });
+  const desktopHomeHierarchy = await desktop.evaluate(() => {
+    const composer = document.querySelector(".composer");
+    const firstPost = document.querySelector("article.post-card[data-testagram-post]");
+    return {
+      composerTop: composer ? composer.getBoundingClientRect().top : Infinity,
+      firstPostTop: firstPost ? firstPost.getBoundingClientRect().top : -Infinity,
+      discoveryOnHome: !!document.querySelector(".home-discovery"),
+    };
+  });
+  assert.ok(desktopHomeHierarchy.composerTop < desktopHomeHierarchy.firstPostTop, "Desktop Home composer must precede the public timeline");
+  assert.equal(desktopHomeHierarchy.discoveryOnHome, false, "Large discovery panels must not interrupt the primary Home timeline");
   const desktopMetrics = await desktop.evaluate(() => {
     const grid = document.querySelector(".page-grid");
     return {
@@ -178,6 +189,18 @@ try {
   await mobile.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
   await mobile.locator(".app-shell").waitFor({ timeout: 30000 });
   await mobile.locator("article.post-card[data-testagram-post]").nth(6).waitFor({ timeout: 15000 });
+  const mobileHomeHierarchy = await mobile.evaluate(() => {
+    const composer = document.querySelector(".composer");
+    const firstPost = document.querySelector("article.post-card[data-testagram-post]");
+    return {
+      composerTop: composer ? composer.getBoundingClientRect().top : Infinity,
+      firstPostTop: firstPost ? firstPost.getBoundingClientRect().top : -Infinity,
+      discoveryOnHome: !!document.querySelector(".home-discovery"),
+    };
+  });
+  assert.ok(mobileHomeHierarchy.composerTop < 500, "Mobile Home composer should be immediately accessible without scrolling past discovery panels");
+  assert.ok(mobileHomeHierarchy.composerTop < mobileHomeHierarchy.firstPostTop, "Mobile Home composer must precede the public timeline");
+  assert.equal(mobileHomeHierarchy.discoveryOnHome, false, "Mobile Home must keep discovery panels off the primary timeline");
   const mobileMetrics = await mobile.evaluate(() => ({
     viewport: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
