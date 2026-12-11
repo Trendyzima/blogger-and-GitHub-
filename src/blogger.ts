@@ -68,8 +68,8 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
  return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
 export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
- if(!apiBase)throw new Error("The public video discovery service is not configured.");
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
+ if(!apiBase){const fallback=await loadBloggerFeedPage(safeSize,safeStart);return {posts:fallback.posts.filter(post=>!!post.video&&isGeneralAudiencePost(post)),total:fallback.total,hasMore:safeStart+safeSize<=fallback.total,nextStartIndex:safeStart+safeSize}}
  const base=apiBase.endsWith("/")?apiBase.slice(0,-1):apiBase;const response=await fetch(base+"/api/public/videos?maxResults="+safeSize+"&startIndex="+safeStart,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
