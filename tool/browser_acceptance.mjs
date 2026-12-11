@@ -94,6 +94,7 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   const search = page.locator("#testagram-unified-search");
   await search.waitFor({ timeout: 10000 });
   await search.fill("mosaic-qa");
+  await page.locator("#testagram-search-results").scrollIntoViewIfNeeded();
   await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
   const results = await page.evaluate(() => ({
