@@ -1,6 +1,7 @@
 import React from "react";
 import "./explore-studio.css";
 import type { SocialPost } from "./blogger";
+import { rankSocialFeed } from "./social-feed-ranking.ts";
 
 type DiscoveryPost = SocialPost;
 
@@ -13,6 +14,11 @@ type DiscoveryTrend = { tag: string; count: number; rising?: boolean; emerging?:
 type Props = {
   posts: DiscoveryPost[];
   labels: string[];
+  followedAuthors?: string[];
+  followedTopics?: string[];
+  mutedAuthors?: string[];
+  mutedTopics?: string[];
+  notInterestedIds?: string[];
   communities: DiscoveryCommunity[];
   questions: DiscoveryQuestion[];
   pages: DiscoveryPage[];
@@ -36,6 +42,7 @@ const normalize = (value: string) =>
 export function ExploreStudio({
   posts, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onNavigate,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
+  followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
 }: Props) {
   const [mode, setMode] = React.useState<Mode>("for-you");
   const [query, setQuery] = React.useState("");
@@ -53,12 +60,33 @@ export function ExploreStudio({
       const hasVisual = Boolean(post.image || post.video);
       return matchesQuery && matchesTopic && (mode !== "visual" || hasVisual);
     });
+    const ranked = rankSocialFeed(filtered.map((post) => ({
+      item: post,
+      id: post.id,
+      title: post.title,
+      sourceKey: "shared-public-posts",
+      canonicalUrl: post.url,
+      labels: post.labels || [],
+      published: post.published,
+      authorKey: post.authorUrl || post.author,
+      mediaType: post.video ? "video" as const : (post.image || post.images?.length) ? "image" as const : "text" as const,
+    })), {
+      followedAuthors,
+      followedTopics,
+      mutedAuthors,
+      mutedTopics,
+      notInterestedIds,
+      maxPerAuthor: 2,
+      maxPerTopic: 4,
+      maxPerSource: 10,
+      deduplicateNearDuplicates: true,
+    }).map((entry) => entry.item);
     if (mode === "fresh") {
-      return [...filtered].sort((a, b) =>
+      return [...ranked].sort((a, b) =>
         Date.parse(b.published || "") - Date.parse(a.published || ""));
     }
-    return filtered;
-  }, [posts, query, activeTopic, mode]);
+    return ranked;
+  }, [posts, query, activeTopic, mode, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
 
   const topicList = Array.from(new Set([...trends.map((trend) => trend.tag), ...labels.filter((label) => label && label !== "All")])).slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
