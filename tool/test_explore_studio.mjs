@@ -43,7 +43,7 @@ for (const token of [
   'loadMoreSentinelRef',
   'new IntersectionObserver',
   'rootMargin: "1000px 0px"',
-  'visibleEntries.map((entry)',
+  'gridEntries.map((entry)',
   'entry.post.images?.[0]',
   'data-testid="explore-pagination"',
   'Retry loading discoveries',
@@ -74,3 +74,26 @@ assert.match(exploreSource, /categoryTerms/);
 assert.match(exploreSource, /matchesCategory/);
 assert.match(exploreSource, /data-category=\{category\}/);
 console.log('Explore category navigation contract passed: Explore, Trending, News, Sports and Entertainment filters are present.');
+
+for (const token of [
+  'COMMUNITY NEWS DESK',
+  'The latest stories and public conversations',
+  'not an independently verified newswire',
+  'LEAD STORY',
+  'LATEST DISCUSSIONS',
+  'discoveryEntrySource',
+  'discoveryEntryImage',
+  'discoveryEntryHasVideo',
+  'explore-studio-news-lead',
+  'explore-studio-news-row',
+  'public posts in this loaded window',
+]) assert.ok(component.includes(token), 'Explore category desk missing: ' + token);
+assert.ok(styles.includes('.explore-studio-post-grid[data-category=\"sports\"]') && styles.includes('.explore-studio-post-grid[data-category=\"entertainment\"]'), 'Sports and Entertainment must have distinct media layouts');
+assert.ok(styles.includes('.explore-studio-news-lead'), 'News lead must have a dedicated responsive editorial layout');
+assert.ok(styles.includes('.explore-studio-news-row'), 'News conversations must have compact source-attributed rows');
+assert.ok(styles.includes('@media(max-width:600px)'), 'News desk must have a narrow mobile layout');
+assert.ok(component.includes('FEDIVERSE · ORIGINAL SERVER'), 'Federated items must retain original-server attribution');
+assert.ok(component.includes('BLOGGER · TESTAGRAM'), 'Blogger items must retain canonical source attribution');
+assert.ok(component.includes('gridEntries = category === "news" ? visibleEntries.slice(5) : visibleEntries'), 'News hero and recent rows must not be duplicated in the remaining media grid');
+assert.ok(component.indexOf('categoryIntro && mode') < component.indexOf('explore-studio-trend-strip'), 'Editorial category desk must appear before trend and creator modules');
+console.log('Explore editorial category contract passed: attributed News lead, recent conversations, image/video previews, transparent sourcing and mobile layout.');

@@ -54,6 +54,33 @@ const categoryTerms: Record<Exclude<ExploreCategory, "explore">, RegExp> = {
 const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+function discoveryEntryTitle(entry: DiscoveryEntry) {
+  return entry.post.title || (entry.source === "blogger" ? "Community post" : "Community conversation");
+}
+function discoveryEntryAuthor(entry: DiscoveryEntry) {
+  return entry.source === "blogger" ? entry.post.author || "Testagram creator" : entry.post.author || "Fediverse creator";
+}
+function discoveryEntryTime(entry: DiscoveryEntry) {
+  const value = Date.parse(entry.post.published || "");
+  if (!Number.isFinite(value)) return "Recently";
+  const minutes = Math.max(1, Math.floor((Date.now() - value) / 60000));
+  if (minutes < 60) return minutes + "m";
+  if (minutes < 1440) return Math.floor(minutes / 60) + "h";
+  if (minutes < 10080) return Math.floor(minutes / 1440) + "d";
+  return new Date(value).toLocaleDateString();
+}
+function discoveryEntryImage(entry: DiscoveryEntry) {
+  if (entry.source === "blogger") return entry.post.image || entry.post.images?.[0] || "";
+  return remoteMedia(entry.post).find(item => item.kind === "image")?.url || "";
+}
+function discoveryEntrySource(entry: DiscoveryEntry) {
+  return entry.source === "blogger" ? "BLOGGER · TESTAGRAM" : "FEDIVERSE · ORIGINAL SERVER";
+}
+function discoveryEntryHasVideo(entry: DiscoveryEntry) {
+  return entry.source === "blogger" ? Boolean(entry.post.video) : remoteMedia(entry.post).some(item => item.kind === "video");
+}
+
+
 export function ExploreStudio({
   posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onFollowCreator, onNavigate,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
@@ -116,6 +143,23 @@ export function ExploreStudio({
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
   const visibleTrends = trends.slice(0, 8);
+  const categoryIntro = category === "news"
+    ? { eyebrow: "COMMUNITY NEWS DESK", title: "The latest stories and public conversations", description: "Recent public updates from Testagram creators and federated communities. Every item keeps its original author and source attribution; this is a community discovery feed, not an independently verified newswire." }
+    : category === "sports"
+      ? { eyebrow: "SPORTS COMMUNITY", title: "Matches, teams and the people talking about them", description: "Discover public sports conversations, creator commentary and match-day media from across the community." }
+      : category === "entertainment"
+        ? { eyebrow: "CULTURE & ENTERTAINMENT", title: "What people are watching, making and sharing", description: "Find music, film, gaming and creator conversations with original publisher attribution." }
+        : null;
+  const newsLead = category === "news" ? visibleEntries[0] : undefined;
+  const newsRecent = category === "news" ? visibleEntries.slice(1, 5) : [];
+  const gridEntries = category === "news" ? visibleEntries.slice(5) : visibleEntries;
+  const openDiscoveryEntry = (entry: DiscoveryEntry) => {
+    if (entry.source === "blogger") onOpenPost(entry.post);
+    else {
+      const url = safeRemoteUrl(entry.post.url);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
   React.useEffect(() => {
     if (mode === "conversations" || !hasMore || loadingMore || loadError) return;
     const node = loadMoreSentinelRef.current;
@@ -190,6 +234,23 @@ export function ExploreStudio({
         </div>
       </div>
 
+      {categoryIntro && mode !== "conversations" && <section className={"explore-studio-category-intro explore-studio-category-" + category} aria-label={category + " discovery"}>
+        <div><span className="eyebrow">{categoryIntro.eyebrow}</span><h3>{categoryIntro.title}</h3><p>{categoryIntro.description}</p></div>
+        <span className="explore-studio-category-count">{visibleEntries.length.toLocaleString()} public posts in this loaded window</span>
+      </section>}
+      {category === "news" && mode !== "conversations" && newsLead && <section className="explore-studio-news-desk" aria-label="Featured public story and recent conversations">
+        <div className="explore-studio-news-heading"><div><span className="eyebrow">LEAD STORY</span><h3>In the conversation now</h3></div><span>Original sources preserved</span></div>
+        <button type="button" className="explore-studio-news-lead" onClick={() => openDiscoveryEntry(newsLead)}>
+          {discoveryEntryImage(newsLead) ? <img src={discoveryEntryImage(newsLead)} alt="" loading="lazy" decoding="async" referrerPolicy={newsLead.source === "federation" ? "no-referrer" : undefined}/> : <span className="explore-studio-news-placeholder">{discoveryEntryHasVideo(newsLead) ? "▶ VIDEO STORY" : "TESTAGRAM COMMUNITY"}</span>}
+          <span className="explore-studio-news-lead-copy"><small>{discoveryEntrySource(newsLead)} · {discoveryEntryTime(newsLead)}</small><b>{discoveryEntryTitle(newsLead)}</b><span>{discoveryEntryAuthor(newsLead)} · Open original conversation →</span></span>
+        </button>
+        {newsRecent.length > 0 && <div className="explore-studio-news-recent"><div className="explore-studio-news-heading"><div><span className="eyebrow">LATEST DISCUSSIONS</span><h3>More from the community</h3></div></div>
+          {newsRecent.map((entry) => <button type="button" className="explore-studio-news-row" key={entry.source + ":" + entry.post.url} onClick={() => openDiscoveryEntry(entry)}>
+            {discoveryEntryImage(entry) ? <img src={discoveryEntryImage(entry)} alt="" loading="lazy" decoding="async" referrerPolicy={entry.source === "federation" ? "no-referrer" : undefined}/> : <span className="explore-studio-news-row-placeholder">{discoveryEntryHasVideo(entry) ? "▶" : "T"}</span>}
+            <span><b>{discoveryEntryTitle(entry)}</b><small>{discoveryEntryAuthor(entry)} · {discoveryEntryTime(entry)}</small><small className="explore-studio-post-source">{discoveryEntrySource(entry)}</small></span><i aria-hidden="true">↗</i>
+          </button>)}
+        </div>}
+      </section>}
       {mode === "for-you" && <section className="explore-studio-trend-strip" aria-label="Trending conversations">
         <div className="explore-studio-subhead"><div><span className="eyebrow">LIVE COMMUNITY SIGNALS</span><h3>Conversations gaining momentum</h3></div><button type="button" onClick={() => onNavigate("trending")}>See all trends →</button></div>
         <div className="explore-studio-trend-list">{visibleTrends.map((trend) => <button type="button" key={trend.tag} onClick={() => setActiveTopic(trend.tag)}><b>#{trend.tag}</b><small>{Number(trend.count || 0).toLocaleString()} posts{trend.rising ? " · Rising" : trend.emerging ? " · Emerging" : ""}</small></button>)}</div>
@@ -233,8 +294,8 @@ export function ExploreStudio({
             <div><span className="eyebrow">{mode === "visual" ? "VISUAL STORIES" : mode === "fresh" ? "LATEST DISCOVERIES" : "COMMUNITY MIX"}</span><h3>{mode === "visual" ? "See what people are sharing" : mode === "fresh" ? "Fresh from the community" : "Worth a closer look"}</h3></div>
             <span>{visibleEntries.length} posts</span>
           </div>
-          {visibleEntries.length ? <div className="explore-studio-post-grid" data-category={category}>
-            {visibleEntries.map((entry) => entry.source === "blogger" ? <button type="button" className="explore-studio-post" data-source="blogger" data-media-kind={entry.post.video ? "video" : entry.post.image || entry.post.images?.length ? "image" : "text"} key={"blogger:" + entry.post.url} onClick={() => onOpenPost(entry.post)} aria-label={`Open ${entry.post.title || "community post"} by ${entry.post.author || "Testagram creator"}`}>
+          {gridEntries.length ? <div className="explore-studio-post-grid" data-category={category}>
+            {gridEntries.map((entry) => entry.source === "blogger" ? <button type="button" className="explore-studio-post" data-source="blogger" data-media-kind={entry.post.video ? "video" : entry.post.image || entry.post.images?.length ? "image" : "text"} key={"blogger:" + entry.post.url} onClick={() => onOpenPost(entry.post)} aria-label={`Open ${entry.post.title || "community post"} by ${entry.post.author || "Testagram creator"}`}>
               {entry.post.image || entry.post.images?.[0] ? <img src={entry.post.image || entry.post.images?.[0]} alt="" loading="lazy" decoding="async" /> : <span className="explore-studio-post-placeholder">{entry.post.video ? "▶ VIDEO" : "✦ TESTAGRAM"}</span>}
               {entry.post.video && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
               <span className="explore-studio-post-copy"><b>{entry.post.title || "Community post"}</b><small>{entry.post.author || "Testagram creator"}{entry.post.video ? " · Video" : entry.post.image || entry.post.images?.length ? " · Photo" : " · Post"}</small><small className="explore-studio-post-source">BLOGGER · TESTAGRAM</small></span>
@@ -243,7 +304,7 @@ export function ExploreStudio({
               {remoteMedia(entry.post).some(item => item.kind === "video") && <span className="explore-studio-post-play" aria-hidden="true">▶</span>}
               <span className="explore-studio-post-copy"><b>{entry.post.title || "Community conversation"}</b><small>{entry.post.author || "Fediverse creator"} · {entry.post.handle || "Public server"}</small><small className="explore-studio-post-source">FEDIVERSE · ORIGINAL SERVER ↗</small></span>
             </a>)}
-          </div> : initialLoading ? <div className="explore-studio-skeleton-grid" aria-label="Loading discoveries">{Array.from({ length: 6 }, (_, index) => <div className="explore-studio-skeleton" key={index}><span/><i/><i/></div>)}</div> : <div className="explore-studio-empty-state"><b>No matching discoveries yet</b><p>Try another topic, switch discovery views or clear your search to see more of Testagram.</p><button type="button" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>Clear filters</button></div>}
+          </div> : visibleEntries.length ? null : initialLoading ? <div className="explore-studio-skeleton-grid" aria-label="Loading discoveries">{Array.from({ length: 6 }, (_, index) => <div className="explore-studio-skeleton" key={index}><span/><i/><i/></div>)}</div> : <div className="explore-studio-empty-state"><b>No matching discoveries yet</b><p>Try another topic, switch discovery views or clear your search to see more of Testagram.</p><button type="button" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>Clear filters</button></div>}
           <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={onLoadMore}>Retry loading discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visibleEntries.length ? <span>You’re all caught up</span> : null}</div>
         </div>
       )}
