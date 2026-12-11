@@ -18,6 +18,13 @@ for (const selector of [
 ]) assert.ok(css.includes(selector), "Missing unified discovery treatment: " + selector);
 
 assert.ok(trending.includes('data-testid="trending-discovery"'));
+assert.ok(trending.includes("onRefresh") && trending.includes("refreshing"), "Trending should expose shared refresh state");
+assert.ok(trending.includes("mediaPreviews") && trending.includes("trending-topic-media"), "Trending topics should surface real post media previews");
+assert.ok(trending.includes("Catching up with the community"), "Trending should communicate active refresh state");
+assert.ok(hashtags.includes("onRefresh") && hashtags.includes("refreshing"), "Hashtag discovery should expose shared refresh state");
+assert.ok(hashtags.includes("Find your next rabbit hole."), "Hashtag discovery should invite exploration");
+assert.ok(app.includes("lastRefresh=Date.now()") && app.includes("75_000"), "Discovery pages should refresh periodically while active");
+assert.ok(app.includes("refreshing={refreshing}"), "Discovery surfaces should share refresh state");
 assert.ok(hashtags.includes('data-testid="hashtag-discovery-studio"'));
 assert.ok(app.includes('page==="search"&&<section className="search-page-intro"'));
 assert.ok(app.includes('className="search-result-groups"'));
