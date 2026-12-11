@@ -20,6 +20,14 @@ test("action hub is keyboard reachable, searchable and responsive", () => {
   assert.match(component, /event.key === "Enter"/);
   assert.match(component, /aria-selected=\{index === activeIndex\}/);
   assert.match(component, /aria-modal="true"/);
+  assert.match(component, /handleDialogKeyDown/);
+  assert.match(component, /event.key !== "Tab"/);
+  assert.match(component, /document.activeElement === first/);
+  assert.match(component, /document.activeElement === last/);
+  assert.match(component, /focusReturn.current.focus\(\)/);
+  assert.match(component, /aria-haspopup="dialog"/);
+  assert.match(component, /aria-expanded=\{open\}/);
+  assert.match(component, /document.body.style.overflow = "hidden"/);
   assert.match(component, /action.id !== "moderation" \|\| isModerator/);
   assert.match(stylesheet, /@media\(max-width:720px\)/);
   assert.match(stylesheet, /prefers-reduced-motion/);
