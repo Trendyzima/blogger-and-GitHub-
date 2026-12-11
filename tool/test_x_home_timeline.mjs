@@ -6,7 +6,7 @@ const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 test("Home leads with the X-style timeline controls and composer", () => {
   const toolbar = main.indexOf('<section className="feed-toolbar">');
-  const tabs = main.indexOf('<section className="feed-tabs"');
+  const tabs = main.indexOf('<section className="feed-tabs home-category-tabs"');
   const composer = main.indexOf('<section className="composer">');
   const firstRun = main.indexOf('<section className="first-run-card"');
   const stories = main.indexOf('<section className="stories-panel">');
@@ -18,8 +18,11 @@ test("Home leads with the X-style timeline controls and composer", () => {
   assert.ok(posts > composer, "The public timeline must follow the composer");
   assert.match(main, /page==="home"\?"HOME"/);
   assert.match(main, /page==="home"&&!activeCustomFeed\?"Home"/);
-  assert.match(main, /view==="latest"&&!activeFeedId\?"selected"/);
+  assert.match(main, /view===\"latest\"&&!activeFeedId&&homeCategory===\"All\"\?\"selected\"/);
   assert.match(main, /view==="following"\?"selected"/);
+  for (const category of ["News", "Fashion", "Sports", "Entertainment"]) assert.ok(main.includes(category), `Home should expose ${category}`);
+  assert.match(main, /visibleHomeFeed=React\.useMemo/);
+  assert.match(main, /No \{homeCategory\.toLowerCase\(\)\} posts in this feed window yet/);
 });
 
 test("large discovery modules are kept off the primary Home timeline", () => {
