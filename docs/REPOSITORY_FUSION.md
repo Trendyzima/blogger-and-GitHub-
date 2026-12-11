@@ -6,11 +6,11 @@
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `05a8ab4d4c134ad677dadfa8b775aad19b4686c1`, the reviewed outbound-signature and Follow helper commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `86e0a0e183042ebe530797fac5f345dbb044d3bc`, the reviewed outbound-signature and Follow helper commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `393a7dc28135acad4b0ac8dfbcc7b155795daea4` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `916b185bcad4c6a39d986796c673733ef9cf47e6` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
