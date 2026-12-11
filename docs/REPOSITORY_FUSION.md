@@ -32,7 +32,7 @@ No production deployment, DNS change, secret rotation, or broad federation activ
 
 ## Unified all-user feature directory (Actions Rank contract v39)
 
-The main Testagram frontend now renders the complete feature directory from one typed registry in both the desktop left rail and navigation drawer. The same route handler serves both surfaces; the compact mobile bar is a quick-access strip that opens the same directory. Public For You ranking is available to anonymous visitors, while follows, saved items, watch history and explicit preference feedback are optional account-level signals. The regression suite checks the shared navigation and public visitor ranking. Moderation remains role-gated and private content remains protected. Actions Rank v38 verifies these requirements as a read-only companion; the main Testagram repository remains the sole production runtime.
+The main Testagram frontend now renders the complete feature directory from one typed registry in both the desktop left rail and navigation drawer. The same route handler serves both surfaces; the compact mobile bar is a quick-access strip that opens the same directory. Public For You ranking is available to anonymous visitors, while follows, saved items, watch history and explicit preference feedback are optional account-level signals. The regression suite checks the shared navigation and public visitor ranking. Moderation remains role-gated and private content remains protected. Actions Rank v39 verifies these requirements as a read-only companion; the main Testagram repository remains the sole production runtime.
 
 ## X.com-first frontend and deep-link integration (Actions Rank v39)
 
