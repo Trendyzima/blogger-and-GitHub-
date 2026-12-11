@@ -7,7 +7,12 @@ test('feed story, post title, menu and media open in Testagram', () => {
  assert.match(main,/const openPostDetail=\(post:SocialPost\)=>\{[^}]*setPage\("post"\)/);
  assert.match(main,/className="post-title-link" onClick=\{\(\)=>openPostDetail\(p\)\}/);
  assert.match(main,/className="post-image-tile" key=\{imageUrl\+"-"\+index\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
- assert.match(main,/className="story-tile" key=\{p\.id\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
+ assert.match(main,/className="story-tile story-account-tile" key=\{key\} onClick=\{\(\)=>openPostDetail\(latest\)\}/);
+ assert.match(main,/posts\.reduce\(\(groups,p\)=>/);
+ assert.match(main,/groups\.get\(key\)\|\|\[\]/);
+ assert.match(main,/identity\.protocol===\"https:\"&&identityPath/);
+ assert.match(main,/p\.author\.trim\(\)\.normalize\(\"NFKC\"\)/);
+ assert.match(main,/accountPosts\.length\+\" recent posts\"/);
  assert.doesNotMatch(main,/href=\{p\.url\}/);
  assert.doesNotMatch(main,/href=\{item\.url\}/);
  assert.doesNotMatch(main,/href=\{activeProfile\.url\}/);
