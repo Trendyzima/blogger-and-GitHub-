@@ -97,6 +97,28 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("b.blocker_id=? AND b.blocked_id=q.user_id", related)
         self.assertIn("b.blocker_id=q.user_id AND b.blocked_id=?", related)
 
+    def test_q_and_a_mutations_enforce_two_way_blocks(self):
+        post_marker = self.worker.index("blockedQuestionAuthor")
+        vote_marker = self.worker.index("blockedAnswerAuthor")
+        answer_post = self.worker[max(0, post_marker - 450):post_marker + 450]
+        answer_vote = self.worker[max(0, vote_marker - 450):vote_marker + 450]
+        for route, marker in ((answer_post, "blockedQuestionAuthor"), (answer_vote, "blockedAnswerAuthor")):
+            self.assertIn(marker, route)
+            self.assertIn("SELECT 1 FROM user_blocks", route)
+            self.assertIn("blocker_id=? AND blocked_id=?", route)
+            self.assertIn("This discussion is unavailable", route)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE user_blocks(blocker_id TEXT,blocked_id TEXT)")
+        db.executemany("INSERT INTO user_blocks VALUES(?,?)", [
+            ("viewer", "question-author"), ("answer-author", "viewer")
+        ])
+        blocked = "SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)"
+        self.assertIsNotNone(db.execute(blocked, ("viewer", "question-author", "question-author", "viewer")).fetchone())
+        self.assertIsNotNone(db.execute(blocked, ("viewer", "answer-author", "answer-author", "viewer")).fetchone())
+        self.assertIsNone(db.execute(blocked, ("other", "question-author", "question-author", "other")).fetchone())
+        db.close()
+
     def test_question_keyset_query_executes_and_excludes_private_nonmember_content(self):
         route = self.worker[self.worker.index('if(p==="/api/questions"&&r.method==="GET"){'):]
         query_start = route.index('e.DB.prepare("WITH question_rows AS (') + len('e.DB.prepare("')
