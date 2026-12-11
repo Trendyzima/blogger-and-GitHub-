@@ -26,6 +26,9 @@ assert.ok(component.includes("trends.map((trend) => trend.tag)"), "Explore topic
 assert.ok(app.includes("maxPerAuthor:2,maxPerTopic:4,maxPerSource:10"), "Explore uses creator and topic diversity limits");
 assert.ok(app.includes("creators={profiles} trends={trendingTags}"));
 assert.ok(app.includes("onOpenCreator={openProfile}"));
+assert.ok(component.includes("rankSocialFeed") && component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4"), "Explore For You and Visual discovery must apply creator/topic diversity ranking");
+assert.ok(component.includes("followedAuthors") && component.includes("mutedAuthors") && component.includes("notInterestedIds"), "Explore ranking must respect follows, mutes and not-interested feedback");
+assert.ok(app.includes("followedAuthors={followingProfiles}") && app.includes("mutedTopics={mutedKeywords}") && app.includes("notInterestedIds={notInterestedIds}"), "Explore must receive the viewer's discovery preferences");
 assert.equal([...app.matchAll(/page===\"explore\"&&<ExploreStudio/g)].length, 1, "Explore must render one unified discovery studio");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
 assert.ok(!app.includes("page===\"explore\"&&<section className=\"stories-panel\""), "Explore must not duplicate the Home stories row");
