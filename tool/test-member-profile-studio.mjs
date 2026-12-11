@@ -27,7 +27,7 @@ assert.match(css, /@media\(max-width:760px\)/);
 
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
-const memberRouteStart = worker.indexOf('if(p==="/api/members"&&r.method==="GET")');
+const memberRouteStart = worker.indexOf('if(p==="/api/members"&&r.method==="GET"');
 const memberRouteEnd = worker.indexOf('if(p==="/api/members/suggested"', memberRouteStart);
 assert.ok(memberRouteStart >= 0 && memberRouteEnd > memberRouteStart, "member profile API route must be present");
 const memberRoute = worker.slice(memberRouteStart, memberRouteEnd);
