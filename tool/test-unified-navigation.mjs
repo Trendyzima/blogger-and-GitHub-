@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [routes, app] = await Promise.all([
+const [routes, app, deepLinks] = await Promise.all([
   readFile(new URL("../src/app-navigation.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../src/deep-links.ts", import.meta.url), "utf8"),
 ]);
 
 assert.match(routes, /"federation"/, "Fediverse must be a registered application route");
@@ -14,7 +15,8 @@ assert.match(routes, /APP_NAV_ITEMS/, "all feature navigation must come from one
 assert.equal((app.match(/APP_NAV_ITEMS\.map\(/g) || []).length, 2, "desktop rail and drawer must use the same complete feature registry");
 assert.match(app, /const navigateFeature=/, "shared navigation surfaces must use one route handler");
 assert.match(routes, /"moderation".*moderatorOnly: true/, "moderation remains explicitly moderator-only");
-assert.match(app, /return isAppPage\(value\)\?value:"home"/, "unknown hash routes must safely fall back to Home");
+// Hash parsing moved into the shared deep-link module; invalid destinations must resolve to Home there.
+assert.match(deepLinks, /VALID_PAGES\.has\(page\)\s*\?\s*page\s*:\s*"home"/, "unknown hash routes must safely fall back to Home");
 assert.match(app, /PRIMARY_NAV_ITEMS\.map\(/, "top navigation must render from the shared registry");
 assert.match(app, /page==="federation"&&[\s\S]*?<FederationPanel/, "Fediverse settings and sharing must have a first-class page");
 assert.match(routes, /page: "federation", label: "Fediverse"/, "Fediverse must be present in the shared feature directory");
