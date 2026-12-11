@@ -11,9 +11,6 @@
 .app-shell .composer-main b{font-size:15px}
 .app-shell .composer-main span{font-size:12px;color:#536471}
 .app-shell .composer-button{border-radius:999px;background:#168bd2;color:#fff}
-.app-shell .posts-list[data-layout="mosaic"]{display:block!important;padding:0!important;gap:0!important}
-.app-shell .posts-list[data-layout="mosaic"]>.post-card{display:block!important;grid-column:auto!important;min-height:0!important;margin:0!important;padding:14px 16px 10px!important;border:0!important;border-bottom:1px solid #eff1f3!important;border-radius:0!important;background:#fff!important;box-shadow:none!important}
-.app-shell .posts-list[data-layout="mosaic"]>.post-card:hover{transform:none!important;box-shadow:none!important}
 .app-shell .post-top{align-items:center;gap:10px}
 .app-shell .post-avatar{width:42px;height:42px;border-radius:50%}
 .app-shell .post-byline{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px}
@@ -69,6 +66,10 @@
 .app-shell .profile-content-tabs button.selected{border-bottom-color:#168bd2;color:#0f1419}
 @media(max-width:760px){
  .app-shell{background:#fff}
+ /* Keep the desktop live mosaic intact; use a readable chronological stack on phones. */
+ .app-shell .posts-list[data-layout="mosaic"]{display:block!important;padding:0!important;gap:0!important}
+ .app-shell .posts-list[data-layout="mosaic"]>.post-card{display:block!important;grid-column:auto!important;min-height:0!important;margin:0!important;padding:13px 14px 9px!important;border:0!important;border-bottom:1px solid #eff1f3!important;border-radius:0!important;background:#fff!important;box-shadow:none!important}
+ .app-shell .posts-list[data-layout="mosaic"]>.post-card:hover{transform:none!important;box-shadow:none!important}
  .app-shell .topbar{position:sticky;top:0;height:54px;min-height:54px;padding:0 14px;gap:10px;justify-content:space-between;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);border-bottom:1px solid #eff1f3}
  .app-shell .menu-toggle{display:none}
  .app-shell .brand{min-width:0;gap:0;font-size:0}
