@@ -150,6 +150,8 @@ jobs:
       - name: Typecheck frontend and Worker
         run: npm run typecheck
       - name: Build production frontend and Worker types
+        env:
+          VITE_FLIXNET_API_URL: http://127.0.0.1:4173
         run: npm run build
       - name: Validate D1 schema with SQLite
         shell: bash

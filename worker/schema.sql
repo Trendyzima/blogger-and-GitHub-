@@ -343,10 +343,23 @@ CREATE TABLE IF NOT EXISTS blogger_public_posts(
  content_html TEXT NOT NULL,
  labels_json TEXT NOT NULL DEFAULT '[]',
  published_at TEXT NOT NULL,
+ thumbnail_url TEXT,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_published ON blogger_public_posts(published_at DESC,post_key);
 CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_owner ON blogger_public_posts(owner_id,published_at DESC);
+
+-- Durable per-creator/per-blog cursor for bounded public video backfill.
+CREATE TABLE IF NOT EXISTS blogger_video_sync_state(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ page_token TEXT,
+ completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
+ last_synced_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,blog_id)
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_video_sync_due ON blogger_video_sync_state(completed,last_synced_at);
+
 
 
 -- Structured quote-post relationships. Blogger remains the canonical post; D1 records the edge.
