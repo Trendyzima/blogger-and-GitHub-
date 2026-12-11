@@ -1,0 +1,70 @@
+import React from "react";
+import type { AppPage } from "./app-navigation";
+
+type Action = { id: string; label: string; detail: string; page?: AppPage; keywords: string[]; run?: "create" | "refresh" | "theme" | "search" };
+const ACTIONS: Action[] = [
+  { id: "home", label: "Home timeline", detail: "Return to your unified timeline", page: "home", keywords: ["feed", "latest", "for you"] },
+  { id: "explore", label: "Explore", detail: "Discover creators, topics and conversations", page: "explore", keywords: ["discover", "topics"] },
+  { id: "search", label: "Search everything", detail: "Find people, posts, videos and communities", page: "search", keywords: ["find", "lookup"], run: "search" },
+  { id: "create", label: "Create a post", detail: "Publish a conversation or media post", keywords: ["write", "publish", "compose"], run: "create" },
+  { id: "videos", label: "Watch videos", detail: "Open the shared public video feed", page: "videos", keywords: ["reels", "media", "watch"] },
+  { id: "messages", label: "Messages", detail: "Continue private conversations", page: "messages", keywords: ["dm", "inbox", "chat"] },
+  { id: "notifications", label: "Notifications", detail: "See replies, follows and activity", page: "notifications", keywords: ["alerts", "activity"] },
+  { id: "questions", label: "Questions & answers", detail: "Ask, answer and explore knowledge", page: "questions", keywords: ["quora", "answers", "help"] },
+  { id: "communities", label: "Communities", detail: "Join topic-led discussions", page: "communities", keywords: ["groups", "spaces"] },
+  { id: "feeds", label: "Custom feeds", detail: "Choose and arrange your own timelines", page: "feeds", keywords: ["bluesky", "algorithms", "lists"] },
+  { id: "people", label: "People", detail: "Find and follow creators", page: "people", keywords: ["members", "creators"] },
+  { id: "trending", label: "Trending", detail: "See topics gaining momentum", page: "trending", keywords: ["trends", "popular"] },
+  { id: "marketplace", label: "Marketplace", detail: "Explore products and creator commerce", page: "marketplace", keywords: ["shop", "store"] },
+  { id: "federation", label: "Fediverse", detail: "Explore connected open social networks", page: "federation", keywords: ["activitypub", "bluesky", "open social"] },
+  { id: "curation", label: "Lists & starter packs", detail: "Organize people and discovery", page: "curation", keywords: ["curate", "lists"] },
+  { id: "settings", label: "Settings", detail: "Manage your account and preferences", page: "settings", keywords: ["preferences", "account"] },
+  { id: "refresh", label: "Refresh current feed", detail: "Fetch the latest eligible public content", keywords: ["reload", "sync"], run: "refresh" },
+  { id: "theme", label: "Switch appearance", detail: "Toggle light and dark mode", keywords: ["dark", "light", "theme"], run: "theme" },
+];
+
+export function ActionHub({ onNavigate, onCreate, onRefresh, onToggleTheme }: {
+  onNavigate: (page: AppPage) => void;
+  onCreate: () => void;
+  onRefresh: () => void;
+  onToggleTheme: () => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const input = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault(); setOpen(value => !value); setQuery("");
+      } else if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  React.useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  const visible = ACTIONS.filter(action => (action.label + " " + action.detail + " " + action.keywords.join(" ")).toLowerCase().includes(query.trim().toLowerCase()));
+  const run = (action: Action) => {
+    setOpen(false); setQuery("");
+    if (action.page) onNavigate(action.page);
+    else if (action.run === "create") onCreate();
+    else if (action.run === "refresh") onRefresh();
+    else if (action.run === "theme") onToggleTheme();
+    else if (action.run === "search") onNavigate("search");
+  };
+  return <>
+    <button type="button" className="testagram-action-launcher" onClick={() => { setOpen(true); setQuery(""); }} aria-label="Open Testagram action hub" title="Action hub · Ctrl/⌘ K"><span aria-hidden="true">✳</span><small>Actions</small></button>
+    {open && <div className="testagram-action-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <section className="testagram-action-dialog" role="dialog" aria-modal="true" aria-labelledby="testagram-action-title">
+        <header><div><span>TESTAGRAM COMMAND NETWORK</span><h2 id="testagram-action-title">What do you want to do?</h2></div><button type="button" onClick={() => setOpen(false)} aria-label="Close action hub">×</button></header>
+        <label className="testagram-action-search"><span aria-hidden="true">⌕</span><input ref={input} value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Search actions, features and destinations…" /><kbd>ESC</kbd></label>
+        <div className="testagram-action-results" role="listbox" aria-label="Available Testagram actions">
+          {visible.map((action, index) => <button type="button" role="option" aria-selected={false} className="testagram-action-item" key={action.id} onClick={() => run(action)}>
+            <span className="testagram-action-index">{String(index + 1).padStart(2, "0")}</span><span><b>{action.label}</b><small>{action.detail}</small></span><kbd>↵</kbd>
+          </button>)}
+          {!visible.length && <p className="testagram-action-empty">No matching actions. Try a feature name or keyword.</p>}
+        </div>
+        <footer><span>One action layer across your Testagram features</span><span><kbd>CTRL</kbd> + <kbd>K</kbd> to reopen</span></footer>
+      </section>
+    </div>}
+  </>;
+}
