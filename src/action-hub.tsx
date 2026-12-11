@@ -47,7 +47,7 @@ export function ActionHub({ onNavigate, onCreate, onRefresh, onToggleTheme, isMo
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault(); setOpen(value => !value); setQuery("");
+        event.preventDefault(); setOpen(value => !value); setQuery(""); setActiveIndex(0);
       } else if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -70,13 +70,13 @@ export function ActionHub({ onNavigate, onCreate, onRefresh, onToggleTheme, isMo
     else if (action.run === "search") onNavigate("search");
   };
   return <>
-    <button type="button" className="testagram-action-launcher" onClick={() => { setOpen(true); setQuery(""); }} aria-label="Open Testagram action hub" title="Action hub · Ctrl/⌘ K"><span aria-hidden="true">✳</span><small>Actions</small></button>
+    <button type="button" className="testagram-action-launcher" onClick={() => { setOpen(true); setQuery(""); setActiveIndex(0); }} aria-label="Open Testagram action hub" title="Action hub · Ctrl/⌘ K"><span aria-hidden="true">✳</span><small>Actions</small></button>
     {open && <div className="testagram-action-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
       <section className="testagram-action-dialog" role="dialog" aria-modal="true" aria-labelledby="testagram-action-title">
         <header><div><span>TESTAGRAM COMMAND NETWORK</span><h2 id="testagram-action-title">What do you want to do?</h2></div><button type="button" onClick={() => setOpen(false)} aria-label="Close action hub">×</button></header>
         <label className="testagram-action-search"><span aria-hidden="true">⌕</span><input ref={input} role="combobox" aria-autocomplete="list" aria-expanded={visible.length > 0} aria-controls="testagram-action-results" aria-activedescendant={visible[activeIndex] ? "testagram-action-" + visible[activeIndex].id : undefined} value={query} onChange={event => { setQuery(event.currentTarget.value); setActiveIndex(0); }} onKeyDown={handleSearchKeyDown} placeholder="Search actions, features and destinations…" /><kbd>↑↓</kbd><kbd>↵</kbd><kbd>ESC</kbd></label>
         <div id="testagram-action-results" className="testagram-action-results" role="listbox" aria-label="Available Testagram actions">
-          {visible.map((action, index) => <button type="button" role="option" aria-selected={false} className="testagram-action-item" id={"testagram-action-" + action.id} key={action.id} aria-selected={index === activeIndex} onMouseEnter={() => setActiveIndex(index)} onClick={() => run(action)}>
+          {visible.map((action, index) => <button type="button" role="option" className="testagram-action-item" id={"testagram-action-" + action.id} key={action.id} aria-selected={index === activeIndex} onMouseEnter={() => setActiveIndex(index)} onClick={() => run(action)}>
             <span className="testagram-action-index">{String(index + 1).padStart(2, "0")}</span><span><b>{action.label}</b><small>{action.detail}</small></span><kbd>↵</kbd>
           </button>)}
           {!visible.length && <p className="testagram-action-empty">No matching actions. Try a feature name or keyword.</p>}
