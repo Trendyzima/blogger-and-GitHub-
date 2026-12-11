@@ -103,8 +103,11 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state LIMIT 0"
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1 || ! npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_content_reconciliation.sql
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_post_last_seen.sql
+          fi
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_sync_crawl_marker.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0"
