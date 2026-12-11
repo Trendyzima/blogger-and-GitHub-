@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/x-social-experience.css", import.meta.url), "utf8");
+const videoStyles = readFileSync(new URL("../src/video-experience.css", import.meta.url), "utf8");
 assert.match(app, /feedSentinelRef=React\.useRef/);
 assert.match(app, /new IntersectionObserver/);
 assert.match(app, /rootMargin:"900px 0px"/);
@@ -15,3 +16,15 @@ assert.doesNotMatch(app, /Load more posts/, "The Home feed must not render the m
 assert.match(styles, /feed-infinite-sentinel/);
 assert.match(styles, /prefers-reduced-motion:reduce/);
 console.log("PASS: automatic cursor-based infinite feed, URL deduplication, retry, terminal state and reduced-motion loading UI");
+
+
+// Reels scroll inside their own viewport, so pagination must observe a sentinel inside that same scroll root.
+assert.match(app, /videoFeedScrollerRef=React\.useRef/);
+assert.match(app, /videoFeedSentinelRef=React\.useRef/);
+assert.match(app, /root,rootMargin:"1200px 0px"/);
+assert.match(app, /data-testid="video-feed-sentinel"/);
+assert.match(app, /Loading more videos/);
+assert.doesNotMatch(app, /activePages=\["home","posts","videos"/, "The document-level observer must not own the nested Reels scroller");
+assert.match(videoStyles, /short-video-infinite-sentinel/);
+
+assert.match(app, /scroller\.scrollHeight-scroller\.scrollTop-scroller\.clientHeight<Math\.max\(1200,scroller\.clientHeight\*2\)/, "Reels must prefetch even if nested IntersectionObserver is unavailable or delayed");
