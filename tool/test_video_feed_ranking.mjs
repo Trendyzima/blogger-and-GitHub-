@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rankVideoFeed, rankVideoTopics } from "../src/video-feed-ranking.ts";
+import { rankVideoFeed, rankVideoTopics, rankDiscoveryTopics } from "../src/video-feed-ranking.ts";
 const now = Date.parse("2026-12-11T12:00:00Z");
 const ago = h => new Date(now - h * 3600000).toISOString();
 const videos = [
@@ -19,5 +19,6 @@ assert.deepEqual(rankVideoFeed([],{mode:"for-you",now}),[]);
 const topics=rankVideoTopics(videos,now,12);
 assert.equal(topics[0],"Technology","topic ordering uses recent coverage and multiple creators");
 assert.ok(topics.includes("Travel"));
+assert.deepEqual(rankDiscoveryTopics(videos,now,12),topics,"the same creator-diverse topic ranking is reusable across public discovery surfaces");
 assert.deepEqual(rankVideoTopics([],now),[]);
 console.log("Shared public video ranking and topic ordering tests passed.");
