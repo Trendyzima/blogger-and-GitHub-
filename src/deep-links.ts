@@ -40,6 +40,10 @@ export function buildTestagramDeepLink(
   return base.origin + "/#/" + target.page + (query ? "?" + query : "");
 }
 
+export function buildTestagramHash(target: TestagramDeepLinkTarget, origin = "https://testagram.site"): string {
+  return new URL(buildTestagramDeepLink(target, origin)).hash;
+}
+
 export function isInternalTestagramDeepLink(value: string, origin = "https://testagram.site"): boolean {
   try {
     const url = new URL(value, origin);
