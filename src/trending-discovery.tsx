@@ -15,6 +15,8 @@ type Props = {
   onOpenCreator: (profileUrl: string) => void;
   onOpenHashtag: (topic: string) => void;
   onTopicFollowChange: (topic: string, following: boolean) => void;
+  onRefresh: () => void;
+  refreshing: boolean;
 };
 type Entry = {
   key: string;
@@ -25,9 +27,10 @@ type Entry = {
   published: string;
   source: "Blogger" | "Fediverse";
   media: boolean;
+  preview?: string;
 };
 type Person = { key: string; name: string; url: string; source: "Blogger" | "Fediverse"; posts: number; latest: string; media: number };
-type Topic = { name: string; count: number; rising: boolean; emerging: boolean; velocity: number; authors: number; score: number };
+type Topic = { name: string; count: number; rising: boolean; emerging: boolean; velocity: number; authors: number; score: number; mediaPreviews: string[] };
 
 const timestamp = (value: string) => {
   const parsed = Date.parse(value || "");
@@ -43,7 +46,7 @@ const relative = (value: string) => {
   return Math.floor(age / 86_400_000) + "d ago";
 };
 
-export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federatedPosts, trends, onOpenCreator, onOpenHashtag, onTopicFollowChange }: Props) {
+export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federatedPosts, trends, onOpenCreator, onOpenHashtag, onTopicFollowChange, onRefresh, refreshing }: Props) {
   const [tab, setTab] = React.useState<"for-you" | "hashtags" | "people">("for-you");
   const [period, setPeriod] = React.useState<"24h" | "7d">("24h");
   const [filter, setFilter] = React.useState<"all" | "rising" | "emerging">("all");
@@ -76,6 +79,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       published: post.published,
       source: "Blogger" as const,
       media: !!(post.image || post.video || post.images?.length),
+      preview: post.image || post.images?.[0] || undefined,
     })),
     ...federatedPosts.map(post => ({
       key: post.url,
@@ -85,7 +89,8 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       profileUrl: post.actorUrl || "",
       published: post.published,
       source: "Fediverse" as const,
-      media: false,
+      media: !!post.attachments?.length,
+      preview: post.attachments?.find(item => item.mediaType.startsWith("image/"))?.url,
     })),
   ].filter(entry => entry.key), [posts, federatedPosts]);
 
@@ -101,9 +106,24 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       minimumAuthors: 1,
       limit: 40,
     });
+    const mediaByName = new Map<string, string[]>();
+    const collectMedia = (labels: string[], urls: string[]) => {
+      for (const label of labels) {
+        const key = normalize(label);
+        if (!key) continue;
+        const current = mediaByName.get(key) || [];
+        for (const url of urls) {
+          if (url.startsWith("https://") && !current.includes(url) && current.length < 3) current.push(url);
+        }
+        mediaByName.set(key, current);
+      }
+    };
+    for (const post of posts) collectMedia(post.labels || [], [post.image || "", ...(post.images || [])].filter(Boolean));
+    for (const post of federatedPosts) collectMedia(post.labels || [], (post.attachments || []).filter(item => item.mediaType.startsWith("image/")).map(item => item.url));
+    const media = (name: string) => mediaByName.get(normalize(name)) || [];
     if (period === "7d") return computed.map(item => ({
       name: item.display, count: item.currentPosts, rising: item.rising, emerging: item.emerging,
-      velocity: item.velocityPerHour, authors: item.uniqueAuthors, score: item.score,
+      velocity: item.velocityPerHour, authors: item.uniqueAuthors, score: item.score, mediaPreviews: media(item.display),
     }));
     const computedByName = new Map(computed.map(item => [normalize(item.display), item]));
     return trends.map(item => {
@@ -116,6 +136,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
         velocity: Number(item.velocityPerHour ?? measured?.velocityPerHour ?? 0),
         authors: measured?.uniqueAuthors ?? 0,
         score: measured?.score ?? item.count,
+        mediaPreviews: media(item.tag),
       };
     });
   }, [period, trends, posts, federatedPosts]);
@@ -176,7 +197,7 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
 
   return <section className="trending-discovery" data-testid="trending-discovery" aria-label="Testagram trends and discovery">
     <header className="trending-discovery-hero">
-      <div><span className="trending-eyebrow">WHAT’S HAPPENING · PUBLIC CONVERSATIONS</span><h2>Trends for you</h2><p>Find conversations picking up momentum, meet the creators behind them and follow the topics you want to keep up with.</p></div>
+      <div className="trending-hero-copy"><span className="trending-eyebrow">WHAT’S HAPPENING · PUBLIC CONVERSATIONS</span><h2>What’s moving right now?</h2><p>Catch the conversations people are joining, see the creators shaping them and jump into something worth talking about.</p><div className="trending-live-row"><span className={"trending-live-dot"+(refreshing?" is-refreshing":"")}></span><b>{refreshing?"Catching up with the community":"Discovery is ready"}</b><small>{entries.length.toLocaleString()} public posts in view</small><button type="button" onClick={onRefresh} disabled={refreshing}>{refreshing?"Refreshing…":"↻ Refresh"}</button></div></div>
       <div className="trending-hero-stats"><span><b>{compact(totalPosts)}</b><small>posts in this window</small></span><span><b>{topics.length}</b><small>topics detected</small></span><span><b>{risingCount}</b><small>rising topics</small></span></div>
     </header>
 
@@ -204,7 +225,8 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
             <span className="trending-rank">{index + 1}</span><span className="trending-topic-main"><small>{item.emerging ? "✦ Emerging conversation" : item.rising ? "↗ Gaining momentum" : "Trending in Testagram"}</small><b>#{item.name}</b><span>{compact(item.count)} {period === "24h" ? "posts in 24h" : "posts in 7d"} · {item.authors} contributors</span></span>
             <span className="trending-topic-momentum">{item.velocity.toFixed(2)}<small>posts / hour</small></span>
           </button>
-          <div className="trending-topic-actions"><span>{item.rising ? "Activity is increasing" : "Active public conversation"}</span><button type="button" disabled={busyKey === normalize(item.name)} onClick={() => void toggleFollow(item)}>{busyKey === normalize(item.name) ? "Saving…" : followedKeys.has(normalize(item.name)) ? "✓ Following" : "＋ Follow"}</button><button type="button" onClick={() => onOpenHashtag(item.name)}>View posts →</button></div>
+          {item.mediaPreviews.length>0&&<div className="trending-topic-media" aria-label="Recent public media in this topic">{item.mediaPreviews.map((url,mediaIndex)=><img key={url} src={url} alt="" loading="lazy" decoding="async"/>)}</div>}
+          <div className="trending-topic-actions"><span>{item.rising ? "People are joining this conversation" : "A conversation worth exploring"}</span><button type="button" disabled={busyKey === normalize(item.name)} onClick={() => void toggleFollow(item)}>{busyKey === normalize(item.name) ? "Saving…" : followedKeys.has(normalize(item.name)) ? "✓ Following" : "＋ Follow"}</button><button type="button" onClick={() => onOpenHashtag(item.name)}>View posts →</button></div>
         </article>)}
       </div>
       {!visibleTopics.length && <p className="trending-empty">No topics match this view yet. Try another time range or filter, or explore all hashtags.</p>}
