@@ -1,0 +1,143 @@
+/* Testagram route experience layer: one coherent visual language across discovery,
+   conversations, creator tools and commerce. Behaviour remains owned by each route. */
+.app-shell :is(.explore-studio,.trending-discovery,.hashtag-studio,.dm-layout,.marketplace,.monetization-page,.page-experience,.member-directory,.member-profile-page){
+  min-width:0;
+  color:var(--tg-text,#0f1419);
+}
+.app-shell :is(.explore-studio-head,.trending-discovery-hero,.hashtag-studio-hero,.market-hero,.monetization-hero){
+  border-radius:20px;
+}
+.app-shell :is(.explore-studio-search,.trending-search,.hashtag-studio-search,.dm-search,.market-search,.notification-discovery-tools){
+  min-width:0;
+}
+.app-shell :is(.explore-studio-search input,.trending-search input,.hashtag-studio-search input,.dm-search input,.market-search input,.notification-discovery-tools input){
+  min-height:44px;
+  border:1px solid var(--tg-line,#e7e9ec);
+  border-radius:999px;
+  background:var(--tg-surface,#fff);
+  color:var(--tg-text,#0f1419);
+  font:inherit;
+}
+.app-shell :is(.explore-studio-search input,.trending-search input,.hashtag-studio-search input,.dm-search input,.market-search input,.notification-discovery-tools input):focus{
+  outline:0;
+  border-color:var(--tg-accent,#168bd2);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--tg-accent,#168bd2) 14%,transparent);
+}
+.app-shell :is(.explore-studio-topic-list,.explore-studio-creator-grid,.explore-studio-post-grid,.trending-topic-list,.trending-people,.hashtag-topic-grid,.hashtag-creators,.market-grid,.monetization-analytics-grid){
+  min-width:0;
+}
+.app-shell :is(.explore-studio-topic-list,.explore-studio-creator,.explore-studio-post,.trending-topic-card,.trending-person-card,.hashtag-topic-card,.hashtag-post,.dm-conversation,.dm-thread,.market-product,.monetization-card,.page-experience-panel,.member-card){
+  border-color:var(--tg-line,#e7e9ec);
+  border-radius:16px;
+  box-shadow:0 2px 10px rgba(15,20,25,.035);
+}
+.app-shell :is(.explore-studio-topic-list,.explore-studio-creator,.explore-studio-post,.trending-topic-card,.trending-person-card,.hashtag-topic-card,.hashtag-post,.dm-conversation,.dm-thread,.market-product,.monetization-card,.page-experience-panel,.member-card){
+  background:var(--tg-surface,#fff);
+}
+.app-shell :is(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.trending-period,.hashtag-studio-tabs,.market-tabs,.member-profile-tabs,.profile-content-tabs){
+  scrollbar-width:none;
+  overscroll-behavior-inline:contain;
+}
+.app-shell :is(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs,.market-tabs) button{
+  min-height:40px;
+  border-radius:999px;
+}
+.app-shell :is(.explore-studio-topic-list,.trending-topic-list,.hashtag-topic-grid) button:focus-visible,
+.app-shell :is(.dm-layout,.marketplace,.monetization-page) button:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--tg-accent,#168bd2) 45%,transparent);
+  outline-offset:2px;
+}
+.app-shell .dm-layout{
+  gap:14px;
+  min-height:min(720px,calc(100dvh - 170px));
+}
+.app-shell .dm-inbox,.app-shell .dm-thread{
+  min-width:0;
+  overflow:hidden;
+  border:1px solid var(--tg-line,#e7e9ec);
+  border-radius:18px;
+  background:var(--tg-surface,#fff);
+}
+.app-shell .dm-conversation{
+  width:100%;
+  border-width:0 0 1px;
+  border-radius:0;
+  box-shadow:none;
+  text-align:left;
+}
+.app-shell .dm-conversation.selected{
+  background:var(--tg-accent-soft,rgba(22,139,210,.09));
+}
+.app-shell .dm-compose{
+  border-top:1px solid var(--tg-line,#e7e9ec);
+  background:var(--tg-surface,#fff);
+}
+.app-shell .marketplace,.app-shell .monetization-page{
+  border-radius:18px;
+}
+.app-shell .market-product{
+  overflow:hidden;
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.app-shell .market-product:hover{
+  transform:translateY(-2px);
+  border-color:color-mix(in srgb,var(--tg-accent,#168bd2) 38%,var(--tg-line,#e7e9ec));
+  box-shadow:0 10px 26px rgba(15,20,25,.08);
+}
+.app-shell :is(.market-product-body>button,.market-primary,.market-form-actions>button:not(.market-secondary),.monetization-hero-actions>button:not(.monetization-secondary-action)){
+  min-height:42px;
+  border-radius:999px;
+}
+.app-shell .page-experience-nav{
+  position:sticky;
+  top:72px;
+  z-index:10;
+  border-radius:0 0 14px 14px;
+  background:color-mix(in srgb,var(--tg-surface,#fff) 96%,transparent);
+  backdrop-filter:blur(14px);
+}
+.app-shell .page-experience-nav button{
+  min-height:46px;
+  border-radius:10px;
+}
+.app-shell .notification-center{
+  border:1px solid var(--tg-line,#e7e9ec);
+  border-radius:18px;
+  background:var(--tg-surface,#fff);
+}
+.app-shell :is(.notification-center,.dm-layout,.marketplace,.monetization-page,.page-experience,.explore-studio,.trending-discovery,.hashtag-studio) :is(h1,h2,h3){
+  letter-spacing:-.025em;
+}
+@media(max-width:760px){
+  .app-shell :is(.explore-studio,.trending-discovery,.hashtag-studio,.marketplace,.monetization-page,.page-experience,.member-directory,.member-profile-page){
+    margin-top:10px;
+  }
+  .app-shell :is(.explore-studio-head,.trending-discovery-hero,.hashtag-studio-hero,.market-hero,.monetization-hero){
+    border-radius:16px;
+  }
+  .app-shell .dm-layout{min-height:0}
+  .app-shell .dm-inbox,.app-shell .dm-thread{
+    width:100%;
+    max-width:100%;
+  }
+  .app-shell .page-experience-nav{
+    top:54px;
+    margin-inline:-12px;
+    border-radius:0;
+  }
+  .app-shell :is(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs,.market-tabs){
+    max-width:100%;
+    overflow-x:auto;
+    flex-wrap:nowrap;
+  }
+  .app-shell :is(.explore-studio-topic-list,.trending-topic-list,.hashtag-topic-grid){
+    min-width:0;
+  }
+  .app-shell .market-grid{
+    gap:9px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .market-product{transition:none}
+  .app-shell .market-product:hover{transform:none}
+}
