@@ -46,7 +46,7 @@
     "test:blogger-media-bridge": "node --experimental-strip-types --test tool/test_blogger_media_bridge.mjs tool/test_blogger_content_policy.mjs",
     "db:migrate-google-login-blogger-onboarding": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql",
     "test:blogger-media-streaming": "node --experimental-strip-types --test tool/test_blogger_media_streaming.mjs",
-    "test:video-discovery": "node tool/test-video-discovery.mjs",
+    "test:video-discovery": "node tool/test-video-discovery.mjs && node tool/test_video_feed_ranking.mjs",
     "db:migrate-public-video-discovery": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_video_discovery.sql"
   },
   "dependencies": {
