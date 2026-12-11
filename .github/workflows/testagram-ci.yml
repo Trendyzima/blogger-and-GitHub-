@@ -95,6 +95,8 @@ jobs:
         run: npm run test:hashtag-discovery
       - name: Test interactive trends and creator discovery
         run: npm run test:trending-discovery
+      - name: Test unified Trending, Hashtags and Search mosaic
+        run: npm run test:unified-discovery-mosaic
       - name: Test clickable hashtags and local/Fediverse mentions
         run: npm run test:social-rich-text
       - name: Test Explore discovery studio search, topic filters and responsive views
