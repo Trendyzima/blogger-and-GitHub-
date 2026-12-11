@@ -50,3 +50,12 @@
 @media(max-width:760px){.explore-studio{margin:12px 0;padding:13px;border-radius:18px}.explore-studio-head{align-items:flex-start}.explore-studio-modes button{min-height:72px}.explore-studio-post-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.explore-studio-post{border-radius:14px}.explore-studio-post-copy{padding:10px}.explore-studio-creator img,.explore-studio-creator-avatar{width:52px;height:52px}.explore-studio-skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.explore-studio-post-grid{gap:7px}.explore-studio-post-copy b{font-size:12px}.explore-studio-modes{gap:6px}.explore-studio-modes button{padding:10px}}
 @media(prefers-reduced-motion:reduce){.explore-studio *, .explore-studio *::before,.explore-studio *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* Creator follow actions are first-class controls, separate from profile navigation. */
+.explore-studio-creator{align-content:start;gap:9px}
+.explore-studio-creator-open{display:grid;justify-items:center;gap:6px;width:100%;min-width:0;padding:4px 3px;border:0;background:transparent;color:inherit;text-align:center}
+.explore-studio-creator-open b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.explore-studio-creator-open small{font-size:10px;color:var(--muted,#687386)}
+.explore-studio-creator-follow{width:100%;min-height:34px;padding:6px 10px;border:1px solid var(--accent,#635bdb);border-radius:999px;background:var(--accent,#635bdb);color:#fff;font-size:11px;font-weight:800}
+.explore-studio-creator-follow[aria-pressed="true"]{background:transparent;color:var(--text,#172033);border-color:var(--line,#dfe5ee)}
+.explore-studio-creator-follow:disabled{opacity:.65;cursor:wait}
+.explore-studio-follow-error{margin:0;color:var(--danger,#b42318);font-size:12px}
