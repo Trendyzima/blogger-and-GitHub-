@@ -15,6 +15,9 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
+  const fusionDocs = read("docs/REPOSITORY_FUSION.md");
+  assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
+  assert.ok(fusionDocs.includes("916b185bcad4c6a39d986796c673733ef9cf47e6"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
