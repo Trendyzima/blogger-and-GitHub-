@@ -1,3 +1,4 @@
+@import "./trending-visual-refresh.css";
 
 /* Testagram Trends & Discovery — responsive, data-honest trend exploration. */
 .trending-discovery{display:grid;gap:15px;margin:0;padding:clamp(14px,2.5vw,22px);color:var(--text,#172033)}
@@ -68,4 +69,5 @@
 }
 
 
-@import "./trending-visual-refresh.css";
+
+
