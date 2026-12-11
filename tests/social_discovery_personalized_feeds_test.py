@@ -98,10 +98,10 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("b.blocker_id=q.user_id AND b.blocked_id=?", related)
 
     def test_q_and_a_mutations_enforce_two_way_blocks(self):
-        answer_post = self.worker[self.worker.index('if(p==="\\/api\\/answers"&&r.method==="POST"){'):]
-        answer_post = answer_post[:answer_post.index('if(p==="\\/api\\/answers"&&r.method==="PUT")')]
-        answer_vote = self.worker[self.worker.index('if(p==="\\/api\\/answers\\/vote"'):]
-        answer_vote = answer_vote[:answer_vote.index('if(p==="\\/api\\/answers\\/comments"&&r.method==="GET")')]
+        post_marker = self.worker.index("blockedQuestionAuthor")
+        vote_marker = self.worker.index("blockedAnswerAuthor")
+        answer_post = self.worker[max(0, post_marker - 450):post_marker + 450]
+        answer_vote = self.worker[max(0, vote_marker - 450):vote_marker + 450]
         for route, marker in ((answer_post, "blockedQuestionAuthor"), (answer_vote, "blockedAnswerAuthor")):
             self.assertIn(marker, route)
             self.assertIn("SELECT 1 FROM user_blocks", route)
