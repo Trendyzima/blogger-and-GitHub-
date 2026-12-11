@@ -25,5 +25,6 @@ const highlightStart=main.indexOf('{page==="home"&&<section className="stories-p
 const highlightEnd=main.indexOf('{page==="explore"&&<ExploreStudio',highlightStart);
 const highlights=main.slice(highlightStart,highlightEnd);
 assert.ok(highlights.includes("profileIdentity")&&highlights.includes("testagram:author:"),"hash-based Testagram profile URLs must group by author ID instead of their shared root pathname");
+assert.ok(highlights.includes(".slice(0,24)"),"Community highlights must cap rendered account tiles so a growing user base cannot create an unbounded DOM rail");
 assert.ok(worker.includes("async function syncPublicCreatorVideos")&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorVideos(e)"),"scheduled indexing must discover public creator videos without requiring each creator to open Reels");
 console.log("PASS: scheduled platform-wide public creator indexing, privacy-safe Blogger enumeration, account-keyed Community highlights, video-only pagination and Reels integration");
