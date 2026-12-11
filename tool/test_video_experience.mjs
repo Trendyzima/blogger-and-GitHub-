@@ -222,5 +222,5 @@ test("mobile Reels final cascade overrides legacy creator sizing and hides the d
 });
 
 test("immersive Reels visibility and preload observers are rooted in the nested video scroller",()=>{
- for(const token of ['frameRef.current?.closest<HTMLElement>(".short-video-feed")||null',"{root:scrollRoot,threshold:[0,0.5,1]}","{root:scrollRoot,threshold:[0,0.02],rootMargin:","(scrollRoot||window).addEventListener(\"scroll\",measure"]) assert.ok(main.includes(token),token);
+ for(const token of ['target.closest<HTMLElement>(".short-video-feed")',"{root:scrollRoot,threshold:[0,0.5,1]}","{root:scrollRoot,threshold:[0,0.02],rootMargin:","(scrollRoot||window).addEventListener(\"scroll\",measure"]) assert.ok(main.includes(token),token);
 });
