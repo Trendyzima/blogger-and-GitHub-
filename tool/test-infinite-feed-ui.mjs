@@ -26,3 +26,5 @@ assert.match(app, /data-testid="video-feed-sentinel"/);
 assert.match(app, /Loading more videos/);
 assert.doesNotMatch(app, /activePages=\["home","posts","videos"/, "The document-level observer must not own the nested Reels scroller");
 assert.match(videoStyles, /short-video-infinite-sentinel/);
+
+assert.match(app, /scroller\.scrollHeight-scroller\.scrollTop-scroller\.clientHeight<Math\.max\(1200,scroller\.clientHeight\*2\)/, "Reels must prefetch even if nested IntersectionObserver is unavailable or delayed");
