@@ -25,4 +25,18 @@ assert.match(css, /member-profile-topic-cloud/);
 assert.match(css, /member-profile-featured/);
 assert.match(css, /@media\(max-width:760px\)/);
 
-console.log("Member profile publication studio, archive controls, topic portfolio, audience search and share checks passed.");
+
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const memberRouteStart = worker.indexOf('if(p==="/api/members"&&r.method==="GET"');
+const memberRouteEnd = worker.indexOf('if((p==="/api/followers"', memberRouteStart);
+assert.ok(memberRouteStart >= 0 && memberRouteEnd > memberRouteStart, "member profile API route must be present");
+const memberRoute = worker.slice(memberRouteStart, memberRouteEnd);
+assert.match(memberRoute, /\(SELECT COUNT\(\*\) FROM follows f WHERE f\.followed_id=u\.id\) AS followers/, "profile API must count real follower relationships");
+assert.match(memberRoute, /\(SELECT COUNT\(\*\) FROM follows f WHERE f\.follower_id=u\.id\) AS following/, "profile API must count real following relationships");
+assert.match(component, /numberLabel\(member\.followers\|\|0\)/, "profile must visibly render the follower count, including zero");
+assert.match(component, /numberLabel\(member\.following\|\|0\)/, "profile must visibly render the following count, including zero");
+assert.match(component, /onClick=\{\(\)=>setTab\("followers"\)\}/, "follower statistic must open the followers directory");
+assert.match(component, /onClick=\{\(\)=>setTab\("following"\)\}/, "following statistic must open the following directory");
+assert.match(css, /\.member-stats\s*\{[^}]*display:flex/s, "profile social statistics must remain visible in the profile layout");
+
+console.log("Member profile publication studio, real follower/following counts, connection navigation, archive controls, topic portfolio and responsive layout checks passed.");
