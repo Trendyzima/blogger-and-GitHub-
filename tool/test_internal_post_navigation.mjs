@@ -10,7 +10,9 @@ test('feed story, post title, menu and media open in Testagram', () => {
  assert.match(main,/className="story-tile story-account-tile" key=\{key\} onClick=\{\(\)=>openPostDetail\(latest\)\}/);
  assert.match(main,/posts\.reduce\(\(groups,p\)=>/);
  assert.match(main,/groups\.get\(key\)\|\|\[\]/);
- assert.match(main,/identity\.protocol===\"https:\"&&identityPath/);
+ assert.match(main,/profileIdentity/);
+ assert.match(main,/testagram:author/);
+ assert.match(main,/slice\(0,24\)/);
  assert.match(main,/p\.author\.trim\(\)\.normalize\(\"NFKC\"\)/);
  assert.match(main,/accountPosts\.length\+\" recent posts\"/);
  assert.doesNotMatch(main,/href=\{p\.url\}/);
