@@ -2640,3 +2640,15 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
  .compose-autosave-note{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){.compose-modal *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Community highlights are grouped by canonical Blogger author identity: one card per account. */
+.stories-row{align-items:stretch}
+.story-account-tile{height:156px;min-width:132px;max-width:132px;gap:0;padding:10px;text-align:left;justify-content:flex-end}
+.story-account-tile .story-ring{width:34px;height:34px;overflow:hidden}
+.story-account-tile .story-ring img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.story-account-tile>b{font-size:10px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;padding-top:3px}
+.story-account-tile>small{font-size:8px;margin-top:3px;color:#e0e8ff}
+.story-account-items{display:grid;gap:3px;margin-top:6px;min-width:0}
+.story-account-items>span{display:block;min-width:0;padding:3px 5px;border-radius:5px;background:#ffffff20;color:#fff;font-size:8px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story-account-tile:focus-visible,.create-story:focus-visible{outline:3px solid #8ba7ff;outline-offset:3px}
+@media(max-width:420px){.story-account-tile{height:150px;min-width:126px;max-width:126px}}
