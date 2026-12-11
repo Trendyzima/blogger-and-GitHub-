@@ -54,6 +54,8 @@ jobs:
         run: npm run test:marketplace-discovery
       - name: Test personalized social feed ranking
         run: node --experimental-strip-types tool/test_social_feed_ranking.mjs
+      - name: Test shared public ingestion, cursor recovery and global topic ranking
+        run: npm run test:shared-public-ingestion
       - name: Validate editorial queue and publishing ledger
         run: python3 scripts/testagram_automation_health.py
       - name: Test progressive Home discovery loading boundary

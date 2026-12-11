@@ -343,6 +343,7 @@ CREATE TABLE IF NOT EXISTS blogger_public_posts(
  content_html TEXT NOT NULL,
  labels_json TEXT NOT NULL DEFAULT '[]',
  published_at TEXT NOT NULL,
+ source_updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  thumbnail_url TEXT,
  has_video INTEGER NOT NULL DEFAULT 0 CHECK(has_video IN (0,1)),
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
