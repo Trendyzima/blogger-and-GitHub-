@@ -25,6 +25,7 @@ jobs:
           npm run test:profile-discovery
           npm run test:blogger-media-bridge
           npm run test:media-upload-orchestrator
+          npm run test:blogger-media-picker
           npm run test:profile-avatar-upload
           npm run typecheck
           npm run build
