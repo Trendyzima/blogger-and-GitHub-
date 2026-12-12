@@ -241,6 +241,19 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(ui.includes("The file has not been sent by Testagram."));
 });
 
+test("Blogger media attachment batches are bounded to the composer’s ten photos plus one video", () => {
+  const start=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media"&&r.method==="GET"){',start+1);
+  assert.ok(start>=0&&end>start,"Blogger media batch route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('rateLimited(r,e,"blogger:media-batch",12,60,me.id)'));
+  assert.ok(route.includes("items.length>11"));
+  assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(route.includes("verifyBloggerMediaReference"));
+  assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
+  assert.ok(route.includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE"));
+});
+
 test("Blogger upload-session rate limit accommodates the composer’s ten-photo selection", () => {
   const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
