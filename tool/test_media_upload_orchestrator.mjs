@@ -1,4 +1,4 @@
-import { getBloggerMediaIdempotencyKey } from "../src/media-upload-orchestrator.ts";
+import { getBloggerMediaIdempotencyKey, rotateBloggerMediaIdempotencyKey } from "../src/media-upload-orchestrator.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -43,3 +43,7 @@ assert.notEqual(getBloggerMediaIdempotencyKey(retryFile, "123456789", "reply"), 
 assert.notEqual(getBloggerMediaIdempotencyKey({}, "123456789", "avatar"), firstRetryKey);
 assert.match(main, /replyUploadAttempt/);
 assert.match(main, /Retry same file safely/);
+
+const rotatedRetryKey = rotateBloggerMediaIdempotencyKey(retryFile, "123456789", "avatar");
+assert.notEqual(rotatedRetryKey, firstRetryKey);
+assert.equal(getBloggerMediaIdempotencyKey(retryFile, "123456789", "avatar"), rotatedRetryKey);
