@@ -379,3 +379,5 @@ img, video, iframe { max-width: 100%; }
 .app-shell .thread-reply-reaction-picker button{display:grid;place-items:center;width:38px;height:38px;border:1px solid transparent;border-radius:11px;background:var(--tg-surface-2,#f5f7fa);font-size:20px;cursor:pointer}
 .app-shell .thread-reply-reaction-chip:focus-visible,.app-shell .thread-reply-react-trigger:focus-visible,.app-shell .thread-reply-reaction-picker button:focus-visible{outline:2px solid var(--tg-accent,#315ee7);outline-offset:2px}
 @media(max-width:640px){.app-shell .comment-row>div>p,.app-shell .conversation-thread-content>p,.app-shell .thread-compose textarea{font-size:16px!important}.app-shell .conversation-thread-meta,.app-shell .comment-row>div>small{font-size:13px!important}}
+
+.app-shell .conversation-thread-controls button,.app-shell .conversation-thread-meta button,.app-shell .thread-compose button,.app-shell .comment-row button,.app-shell .comment-compose button{font-family:inherit}
