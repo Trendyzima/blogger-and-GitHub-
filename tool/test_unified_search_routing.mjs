@@ -46,6 +46,10 @@ assert.ok(worker.includes('slug=(u.searchParams.get("slug")||"")'), "Pages API m
 assert.ok(app.includes('fetch(API_BASE+"/api/pages?slug="+encodeURIComponent(slug)'), "Page deep links must resolve by canonical slug even when the Page is outside the first directory page");
 assert.ok(app.includes('API_BASE+"/api/topics?q="+encodeURIComponent(query.trim().replace(/^#/,""))'), "Topic search must query the full topic directory instead of only loaded feed labels");
 assert.ok(worker.includes('needle=(u.searchParams.get("q")||"").trim().replace(/^#/,"")'), "Topic directory must support query-filtered lookup");
+assert.ok(worker.includes("SELECT p.labels_json FROM blogger_public_posts"), "Topic search must index public Blogger labels");
+assert.ok(worker.includes("FROM federation_objects o JOIN federation_remote_actors a"), "Topic search must include eligible federated public posts");
+assert.ok(worker.includes("const withinOneEdit="), "Topic search must tolerate a one-character typo in sufficiently long topic terms");
+assert.ok(app.includes("searchApiTopics.some((item:any)=>item.name.toLocaleLowerCase()===topic.toLocaleLowerCase())"), "The client must retain server-ranked typo-tolerant topic matches");
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /buildTestagramHash\(\{page:"pages",params:\{slug:p\.slug,tab:"overview"\}\}/, "Selecting a Page search result must deep-link to that Page by canonical slug");
 assert.match(app, /if\(page!=="pages"\)return;const params=new URLSearchParams\(location\.hash\.split\("\?"\)\[1\]\|\|""\);const slug=params\.get\("slug"\)/, "Page deep links must resolve from the route slug");
