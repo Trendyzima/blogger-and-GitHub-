@@ -40,7 +40,7 @@ assert.match(directory, /placeholder="Search feeds"/, "The directory must expose
 assert.match(directory, /label: "Popular"/, "The directory must expose popular feeds");
 assert.match(directory, /label: "Following"/, "The directory must expose followed feeds");
 assert.match(directory, /label: "Created by you"/, "The directory must expose creator-owned feeds");
-assert.match(directory, /Liked by .* users/, "Feed cards must expose their popularity count");
+assert.match(directory, /Liked by \{Number\(feed\.followers/, "Feed cards must expose their popularity count");
 assert.match(directory, /owner_avatar_url/, "Feed cards must use creator identity imagery when available");
 assert.match(css, /\.feed-directory-search/, "The feed directory must have responsive search styling");
 assert.match(directoryCss, /@media\(max-width:620px\)/, "The directory must have a mobile-specific layout");
