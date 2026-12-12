@@ -411,6 +411,6 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /The legacy `POST \/api\/media\/upload` route remains disabled \(HTTP 410\)/);
-  assert.match(mediaContract, /Blogger's editor is the only binary-ingestion surface/);
+  assert.match(mediaContract, /Blogger's supported interfaces perform binary ingestion/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
