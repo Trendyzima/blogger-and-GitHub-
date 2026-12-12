@@ -174,6 +174,10 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0"
       - name: Verify Mail2Blogger upload ledger schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
+      - name: Verify encrypted Mail2Blogger credential and address columns
+        run: |
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT encrypted_refresh_token,granted_scopes FROM blogger_mail_credentials LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
         shell: bash
         run: |
