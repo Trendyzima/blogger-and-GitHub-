@@ -88,7 +88,7 @@ The integration follows these rules:
 1. **Ordinary media:** do not impose a special adult-content restriction on ordinary images or videos. Continue to validate the actual media reference, MIME/signature, URL host, retrieval behavior and ownership as described below.
 2. **Adult content Blogger permits:** Blogger's policy permits some adult themes, nudity and sexual activity when the blog is marked as adult in Blogger settings and the required warning interstitial is shown. Testagram must not automatically reject such media solely because a classifier or keyword heuristic labels it as nudity/adult. Blogger's adult-content setting is a blog-level setting; do not describe it as a per-file or per-post warning.
 3. **Content Blogger prohibits:** do not design a bypass around Blogger's policy. Blogger prohibits non-consensual private nude, sexually explicit or intimate/sexual imagery, child sexual abuse and exploitation, and other prohibited categories in its policy. Blogger is the native upload and enforcement authority for this path. Testagram must not intentionally republish or promote material known to violate those requirements.
-4. **No false claim of pre-upload moderation:** when a member uploads through Blogger's own editor, Blogger receives the file before Testagram's draft-sync endpoint can inspect the saved post. Draft-sync is post-upload import/registration; it is not a pre-upload scanner, and Testagram cannot truthfully claim that it blocked a file before Blogger received it.
+4. **No false claim of pre-upload moderation:** when a member sends an image through Mail2Blogger or uploads a video through Blogger's editor, Blogger receives the file before Testagram's reconciliation endpoint can inspect the resulting draft. Media verification is post-ingestion import/registration; it is not a pre-upload scanner, and Testagram cannot truthfully claim that it blocked a file before Blogger received it.
 5. **No invented API setting:** the documented Blogger API v3 Blog resource does not expose a documented adult-content setting or a supported API operation to toggle it. Do not infer the setting from post HTML or silently mutate blog settings. The blog owner must configure and verify the Adult content option in Blogger Settings when applicable.
 6. **Shared-blog consequence:** because the warning is blog-level, enabling it on a shared Blogger blog can affect visitors to the entire blog, not just the individual Testagram post or asset. The connected blog owner must understand this before using that blog for content Blogger classifies as adult.
 7. **Policy changes:** re-check the live Blogger Content Policy when updating this integration. As of this implementation review, Blogger's current policy and its announced December 16, 2026 update both allow qualifying adult content subject to the adult-blog warning and prohibit NCEI and child sexual exploitation. Do not hard-code a permanent copy of Google's policy or treat a future policy change as already effective.
@@ -116,30 +116,44 @@ The current native-editor bridge does **not** perform visual sexual-content dete
 
 ## Current Testagram behavior
 
-1. The Testagram local file picker creates a local preview only. It does not upload the selected file.
-2. `POST /api/media/upload-session` creates an idempotent Blogger draft using documented JSON `posts.insert`; the selected file bytes are not sent to Testagram or Blogger by this route. The job records a unique marker and can be reconciled after an ambiguous network response.
-3. `POST /api/media/upload` remains blocked with HTTP 410; plaintext uploads are not accepted.
-4. The legacy `POST /api/upload` route returns HTTP 501 and explains that the documented API does not establish binary ingestion.
-5. A signed-in member completes the actual image/video upload using Blogger's own editor and saves the marked draft.
-6. `POST /api/media/draft-sync` accepts the connected `blogId` and saved Blogger `postId`, checks blog ownership, reads the post through Blogger API v3, discovers Blogger-hosted image/video references, verifies direct image/video URLs, recognizes Blogger-native video embeds, registers verified references in Testagram's media library, and completes matching upload jobs by post ID or marker. It does not copy media bytes.
-7. A direct video reference is registered only if its Blogger URL passes the current video MIME/signature and byte-range checks. A Blogger-native video player reference is recorded as `video/x-blogger-embed`; it must be rendered as a native embed, not passed to the direct MP4 proxy.
-8. Normal post publication uses the documented Blogger post resource and references media already ingested by Blogger.
-9. Draft-sync does not reject adult content based on a Testagram-specific classifier. Blogger policy applies at the native upload/publishing boundary. The Testagram importer still rejects untrusted or invalid media URLs and malformed references; those are technical integrity checks, not a sexual-content classifier.
+1. The profile avatar, post composer and threaded-reply image paths send local images through \`POST /api/media/upload\`, which delivers them through the member's configured Blogger Mail2Blogger address using the Gmail API.
+2. The Mail2Blogger Worker validates the connected blog, encrypted address configuration, Gmail send grant, MIME type, binary signature, request size, and idempotency fingerprint before sending.
+3. A successful Gmail send receipt is **not** a verified Blogger media asset. The job remains pending until Testagram discovers exactly one matching Blogger draft, labels the draft with the unique marker, fetches that exact post, and verifies one Blogger-hosted image URL.
+4. \`POST /api/media/upload-status\` performs bounded reconciliation. Ambiguous email sends are not blindly replayed; ambiguous draft markers and multiple matching drafts are not accepted. If Blogger unexpectedly publishes the email instead of saving a draft, Testagram marks the job failed and informs the member; it cannot guarantee that the live post was not visible before detection.
+5. The video path still uses \`POST /api/media/upload-session\` to create an idempotent Blogger draft without sending the selected video bytes. The member uploads the video in Blogger's editor, then synchronizes the saved post.
+6. The legacy \`POST /api/upload\` route remains disabled. No undocumented multipart \`posts.insert\` protocol, private editor endpoint, browser-cookie replay or Cloudflare binary storage is used.
+7. \`POST /api/media/draft-sync\` remains available for importing media from an existing owned Blogger draft, published post or scheduled post. It reads the selected post through Blogger API v3, discovers Blogger-hosted media references, verifies them and registers metadata only.
+8. The shared orchestrator is used by profile avatars, post composition and threaded replies. A feature may attach only an owned, verified Blogger media asset. A local preview URL or accepted email receipt is never treated as stored media.
 
 ## Important limits
 
-- Draft synchronization is an import/registration step, not an upload operation. `binaryCopied:false` is intentional.
-- A successful registration proves the URL passed the current retrieval checks; it does not prove long-term durability, universal playback across browsers, or end-to-end encryption.
+- Direct in-app Mail2Blogger ingestion supports JPEG, PNG, GIF, WebP and AVIF images up to 8 MB each.
+- Direct in-app video ingestion is not enabled. Videos use Blogger's native editor.
+- The 8 MB limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
+- Gmail API sending requires the Gmail API to be enabled in the Google Cloud project and the OAuth client to be authorized for \`gmail.send\`. Google OAuth consent and verification requirements apply before broad external use.
+- The Mail2Blogger address is a posting secret. The app encrypts it and does not return it to clients, but the member must protect and rotate it if exposed.
+- Testagram cannot read Blogger's Post using email draft/publication preference through Blogger API. The member must confirm **Save emails as draft posts**. If Blogger publishes unexpectedly, the app detects the live post but cannot promise it was never public.
+- Gmail send success proves only that Gmail accepted the email. A verified Blogger-hosted asset is created only after the unique draft and image URL are found and pass the full verification pipeline.
+- A successful media verification proves the URL passed current retrieval checks; it does not prove permanent availability forever or universal playback on every browser.
 - Blogger image optimization can change image bytes. Do not use native image ingestion as a ciphertext transport.
 - Native video embeds are not direct video files and cannot be decrypted by Testagram's E2EE client.
-- Existing Blogger media is legacy plaintext media. The current encryption gate must prevent attaching it to a feature that promises E2EE.
-- The guided Blogger draft-creation and reconciliation path is implemented, but the complete member journey still needs browser acceptance: prepare a draft, upload in Blogger's editor, synchronize, select the verified image/video in Testagram, publish the referencing Testagram post, and render/play it in the published Testagram feed. Do not represent that end-to-end UX as complete until desktop and Android browser acceptance proves it.
-- The API does not provide a documented way for this integration to read or set Blogger's adult-content setting. This bridge therefore cannot automatically confirm that the blog-level warning is enabled.
+- Existing Blogger media is legacy plaintext media. Do not attach it to a feature that promises E2EE.
+- Cloudflare remains routing/proxy/cache only. D1 stores metadata, ownership and upload state; Blogger remains the media host.
 
 ## Acceptance boundary
 
-A public-media feature is complete only when a member can prepare or open a Blogger draft, upload through Blogger's supported editor, synchronize the saved draft, select the verified image/video in Testagram, publish the referencing Testagram post, and then retrieve/render/play it from the published Testagram feed on supported desktop and Android browsers.
+The code-level acceptance gate requires:
+- Gmail OAuth callback verifies the exact signed-in Google identity and the \`gmail.send\` scope.
+- Mail2Blogger address and Gmail refresh token are encrypted at rest, never returned in API responses, and can be removed from Testagram.
+- Direct image ingestion is bounded, idempotent, signature-checked, connected-blog scoped and sent only to the saved Blogger address.
+- A Gmail receipt never marks media verified.
+- Exact marker reconciliation rejects ambiguous drafts, detects unexpected immediate publication, and verifies the exact Blogger-hosted image reference before registration.
+- Desktop and Android browser acceptance covers avatar upload, post composer and threaded replies, including failure, retry, status polling and verified media attachment.
+- Video editor handoff remains clearly labelled and separate from direct image ingestion.
 
-Policy acceptance must additionally verify in Blogger settings that the connected blog's adult-content warning is configured whenever Blogger's policy requires it; verify that the warning is blog-wide; and confirm that Testagram does not add an unsupported blanket ban on adult material Blogger permits. Never use real non-consensual intimate imagery or sexual content involving minors as test fixtures. Use benign test media and Blogger's policy documentation for policy tests.
+Production acceptance additionally requires an actual Google OAuth consent with the \`gmail.send\` scope, Gmail API enabled for the production Google Cloud project, a real Blogger blog configured to save email posts as drafts, a real local image sent through Testagram, and verification of the resulting Blogger-hosted image in the published Testagram profile/post/reply experience. Do not call production media complete until those live checks pass.
 
-Encrypted media is a separate, unapproved storage capability. Before any encrypted attachment implementation uses Blogger as its binary store, Google behavior must be proven with an isolated non-production compatibility test, including exact readback bytes, digest, delayed retrieval, and video playback behavior. A passing experiment would still be evidence of observed compatibility, not a documented Google API guarantee.
+Never use real non-consensual intimate imagery or sexual content involving minors as test fixtures. Use benign test media and Blogger's policy documentation for policy tests.
+
+Encrypted media is a separate, unapproved storage capability. A successful Mail2Blogger image test does not prove encrypted-object storage or encrypted video playback through Blogger.
+
