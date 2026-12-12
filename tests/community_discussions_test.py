@@ -73,6 +73,9 @@ class CommunityDiscussionTests(unittest.TestCase):
         self.assertIn("mediaUnavailable:true", WORKER)
         self.assertIn("mediaUnavailable", WORKER)
         self.assertIn("p.mediaUnavailable", FRONTEND)
+        membership_guard = 'if(!member)return json({error:"Join this community before posting"},403)'
+        private_media_guard = 'if(c.privacy==="private"&&mediaAssetIds.length)'
+        self.assertLess(WORKER.index(membership_guard), WORKER.index(private_media_guard))
 
     def test_private_responses_are_not_cacheable_and_thread_ui_is_responsive(self):
         self.assertIn('"cache-control":"no-store"', WORKER)
