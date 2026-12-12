@@ -157,3 +157,8 @@ Never use real non-consensual intimate imagery or sexual content involving minor
 
 Encrypted media is a separate, unapproved storage capability. A successful Mail2Blogger image test does not prove encrypted-object storage or encrypted video playback through Blogger.
 
+
+
+## Connected-blog ownership boundary
+
+A media asset is selectable only while its Blogger blog remains connected to the authenticated Testagram owner. The Worker rechecks the relationship when listing the media library and when resolving profile, Page and Marketplace image references. A stale media ID from a disconnected blog is not accepted as a current verified asset.
