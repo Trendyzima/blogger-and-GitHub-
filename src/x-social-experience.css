@@ -966,3 +966,39 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 @media(prefers-reduced-motion:reduce){
  .app-shell .post-card .post-actions>button{transition:none!important}
 }
+
+
+/* Finish parity across feed cards, post detail and vertical video surfaces. */
+.app-shell .post-card .post-actions .post-action-label{
+ position:static!important;width:auto!important;height:auto!important;padding:0!important;margin:0!important;
+ overflow:visible!important;clip:auto!important;white-space:nowrap!important;border:0!important;
+ font-size:12px!important;font-weight:550!important;color:inherit!important;
+}
+.app-shell .post-card .post-actions>button{justify-content:center!important}
+.app-shell .post-detail-actions{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ flex-wrap:nowrap!important;gap:clamp(5px,1.6vw,18px)!important;margin:14px 0 0!important;
+ padding:9px 0 0!important;border-top:1px solid #eff1f3!important;
+}
+.app-shell .post-detail-actions>button{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;
+ flex:1 1 0!important;min-width:0!important;min-height:42px!important;padding:7px 5px!important;
+ border:0!important;border-radius:999px!important;background:transparent!important;
+ color:#536471!important;font-size:12px!important;font-weight:550!important;
+}
+.app-shell .post-detail-actions>button:hover{background:#e8f5fd!important;color:#168bd2!important}
+.app-shell .post-detail-actions .post-action-icon{display:block!important;width:19px!important;height:19px!important;flex:0 0 19px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+.app-shell .post-detail-actions .post-action-like.action-on{color:#e0245e!important}
+.app-shell .post-detail-actions .post-action-like.action-on .post-action-icon{fill:#e0245e!important;stroke:#e0245e!important}
+.app-shell .post-detail-actions .post-action-repost.action-on,.app-shell .post-detail-actions .post-action-bookmark.action-on{color:#168bd2!important}
+.app-shell .short-video-actions .post-action-icon{display:block!important;width:25px!important;height:25px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.9!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+.app-shell .short-video-actions button.action-on .post-action-icon{fill:currentColor!important}
+.app-shell .short-video-actions button{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important}
+.app-shell .short-video-actions button small{font-variant-numeric:tabular-nums!important}
+@media(max-width:560px){
+ .app-shell .post-card .post-actions .post-action-label{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important}
+ .app-shell .post-detail-actions{gap:2px!important}
+ .app-shell .post-detail-actions>button{gap:4px!important;padding:6px 2px!important;font-size:10px!important}
+ .app-shell .post-detail-actions .post-action-icon{width:18px!important;height:18px!important;flex-basis:18px!important}
+}
+@media(prefers-reduced-motion:reduce){.app-shell .post-detail-actions>button{transition:none!important}}
