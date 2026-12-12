@@ -57,6 +57,18 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
   assert.equal(contract.contract_version, 52);
+  assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
+  assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
+  assert.equal(contract.universal_media_orchestration_policy.delivered_image_limit_bytes, 3145728);
+  assert.equal(contract.universal_media_orchestration_policy.source_image_limit_bytes, 12582912);
+  for (const required of ["src/BloggerMail2BloggerSettings.tsx","worker/blogger-mail2blogger.ts","worker/migrations/20261212_blogger_mail2blogger.sql","worker/migrations/20261212_blogger_mail2blogger_job_columns.sql","tool/test_blogger_mail2blogger.mjs","tool/test-blogger-media-picker.mjs"]) {
+    assert.ok(contract.required_runtime_files.includes(required), required);
+  }
+  for (const required of ["npm run test:mail2blogger","npm run test:blogger-media-picker","npm run test:composer-media-studio","npm run test:blogger-media-security"]) {
+    assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+  assert.ok(contract.required_runtime_features["src/media-upload-orchestrator.ts"].includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
   assert.equal(contract.shared_media_picker_policy.component, "src/BloggerMediaPicker.tsx");
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("marketplace_product_photos"));
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("page_branding"));
