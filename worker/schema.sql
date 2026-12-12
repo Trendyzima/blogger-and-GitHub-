@@ -299,7 +299,6 @@ CREATE TABLE IF NOT EXISTS direct_message_media(
  FOREIGN KEY(owner_id,blog_id,media_asset_id) REFERENCES media_assets(owner_id,blog_id,id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_direct_message_media_asset ON direct_message_media(media_asset_id,message_id);
-CREATE INDEX IF NOT EXISTS idx_direct_message_media_message ON direct_message_media(message_id,position);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_direct_message_media_message_position ON direct_message_media(message_id,position);
 CREATE TRIGGER IF NOT EXISTS trg_direct_message_media_sender_ownership
 BEFORE INSERT ON direct_message_media
