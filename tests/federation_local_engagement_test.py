@@ -106,6 +106,13 @@ class LocalFederatedEngagementTests(unittest.TestCase):
         self.assertIn("DELETE FROM federation_remote_local_announces", self.federation)
         self.assertIn("invalidateFeedEngagementCounts?.([localObject.post_key])", self.federation)
         self.assertIn("invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys)", self.worker)
+        self.assertEqual(self.worker.count("invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys)"), 2)
+        like_invalidate = self.federation.index("if(localObject.local_post)await services.invalidateFeedEngagementCounts?.([localObject.post_key]);")
+        like_notify = self.federation.index('await services.notify(localObject.user_id,null,"like",localObject.object_id);')
+        announce_invalidate = self.federation.index('await services.invalidateFeedEngagementCounts?.([localObject.post_key]);', like_notify)
+        announce_notify = self.federation.index('await services.notify(localObject.user_id,null,"repost",localObject.object_id);')
+        self.assertLess(like_invalidate, like_notify)
+        self.assertLess(announce_invalidate, announce_notify)
 
     def test_local_boost_storage_is_part_of_schema_and_release_validation(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS federation_remote_local_announces", self.schema)
