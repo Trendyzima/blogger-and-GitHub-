@@ -156,6 +156,8 @@ test("Mail2Blogger image ingestion and Blogger editor video use the shared picke
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));
   assert.ok(worker.includes("Direct Blogger URL registration is disabled"));
   assert.ok(worker.includes("Public Blogger media cannot be attached to private community discussions"));
-  assert.ok(worker.includes('media:c.privacy==="private"?[]:storedMedia'));
+  assert.ok(worker.includes('const mediaUnavailable=c.privacy==="private"&&parsed.length>0;'));
+  assert.ok(worker.includes("mediaUnavailable:mediaUnavailable?true:undefined"));
+  assert.ok(worker.includes("media:mediaUnavailable?[]:parsed"));
   assert.ok(composer.includes("p.mediaUnavailable"));
 });
