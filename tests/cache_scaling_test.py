@@ -59,6 +59,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("pending.length>=20", self.frontend)
         self.assertIn("url.length>7000", self.frontend)
         self.assertIn("revisionSnapshot", self.frontend)
+        self.assertIn("refreshEngagementForPost", self.frontend)
         self.assertIn("keepUnchanged(data.reactions)", self.frontend)
         self.assertIn("keepUnchanged(data.reposts)", self.frontend)
         self.assertIn("keepUnchanged(data.polls)", self.frontend)
