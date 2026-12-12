@@ -212,3 +212,30 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_mail2blogger_migrations_extend_existing_jobs_and_encrypt_credentials(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.execute("PRAGMA foreign_keys=ON")
+        legacy.executescript("""
+            CREATE TABLE users(id TEXT PRIMARY KEY);
+            CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id));
+        """)
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8"))
+        job_columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"ingestion_method", "provider_message_id"}.issubset(job_columns))
+        settings_columns = {row[1] for row in legacy.execute("PRAGMA table_info(blogger_mail2blogger_settings)")}
+        self.assertIn("encrypted_email_address", settings_columns)
+        self.assertNotIn("email_address", settings_columns)
+        credential_columns = {row[1] for row in legacy.execute("PRAGMA table_info(blogger_mail_credentials)")}
+        self.assertIn("encrypted_refresh_token", credential_columns)
+        self.assertNotIn("refresh_token", credential_columns)
+        legacy.execute("INSERT INTO users(id) VALUES('qa-user')")
+        legacy.execute("INSERT INTO connected_blogs(blog_id,user_id) VALUES('12345678901','qa-user')")
+        legacy.execute("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?)", ("qa-user","ciphertext","https://www.googleapis.com/auth/gmail.send"))
+        legacy.execute("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP)", ("qa-user","12345678901","ciphertext"))
+        self.assertEqual(legacy.execute("SELECT count(*) FROM blogger_mail2blogger_settings").fetchone()[0], 1)
+        legacy.close()
+
