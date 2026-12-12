@@ -112,9 +112,9 @@ export function discoverBloggerUploadCandidates(
   }
   if (kind === "image") {
     const urls = new Set<string>();
-    const tags = content.match(/<img\\b[^>]*>/gi) || [];
+    const tags = content.match(/<img\b[^>]*>/gi) || [];
     for (const tag of tags) {
-      const match = /\\bsrc\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(tag);
+      const match = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
       const raw = match?.[1] ?? match?.[2] ?? match?.[3];
       if (!raw) continue;
       try {
