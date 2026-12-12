@@ -157,13 +157,14 @@ async function exerciseModerationCenter(browser, prefix) {
   await moderator.goto(base + "#/moderation", { waitUntil: "domcontentloaded", timeout: 60000 });
   const workspace = moderator.locator(".moderation-center");
   await workspace.waitFor({ timeout: 10000 });
-  await workspace.getByText("Test Shop").waitFor({ timeout: 10000 });
+  await workspace.getByText("Reporter QA").waitFor({ timeout: 10000 });
   assert.match(await workspace.innerText(), /Reporter QA/, prefix + " moderator report queue should render the reporter");
-  assert.match(await workspace.innerText(), /Test Shop/, prefix + " moderator seller queue should render the business");
   await workspace.getByRole("button", { name: "Mark reviewed" }).click();
   await workspace.locator(".status-reviewed").waitFor({ timeout: 10000 });
   assert.equal(reportStatus, "reviewed", prefix + " report review should call the protected review endpoint");
   await workspace.getByRole("tab", { name: /Seller verification/ }).click();
+  await workspace.getByText("Test Shop").waitFor({ timeout: 10000 });
+  assert.match(await workspace.innerText(), /Test Shop/, prefix + " moderator seller queue should render the business");
   await workspace.getByRole("button", { name: "Approve" }).click();
   await workspace.locator(".status-approved").waitFor({ timeout: 10000 });
   assert.equal(sellerStatus, "approved", prefix + " seller approval should call the protected review endpoint");
