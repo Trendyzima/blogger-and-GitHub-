@@ -259,7 +259,7 @@ async function mail2bloggerAccessToken(userId:string,e:Env){
  const inFlight=mailTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
   const row=await e.DB.prepare("SELECT encrypted_refresh_token,granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string;granted_scopes:string}>();
-  if(!row||!String(row.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send"))throw Error("Authorize Gmail sending for Blogger image uploads in Settings first");
+  if(!row||!String(row.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))throw Error("Authorize Gmail sending for Blogger image uploads in Settings first");
   const refresh=await decrypt(row.encrypted_refresh_token,e);
   const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
   const data=await response.json() as {access_token?:string;expires_in?:number;error?:string};
@@ -325,7 +325,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
 }
 async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,job:any){
  const blogId=String(job.blog_id||""),marker=String(job.provider_marker||"");
- if(!/^\\d{5,30}$/.test(blogId)||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker))return {uploadStatus:"unknown",reason:"mail2blogger_reconciliation_metadata_missing"};
+ if(!/^\d{5,30}$/.test(blogId)||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker))return {uploadStatus:"unknown",reason:"mail2blogger_reconciliation_metadata_missing"};
  const findByStatus=async(status:"draft"|"live")=>{
   const matches:any[]=[];let pageToken="";
   for(let page=0;page<5;page++){
@@ -353,7 +353,7 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
   return {uploadStatus:"unknown",reason:"mail2blogger_draft_not_visible_yet"};
  }
  const post=drafts[0],postId=String(post.id||"");
- if(!/^\\d{5,30}$/.test(postId)||String(post.blog?.id||"")!==blogId||!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"mail2blogger_draft_identity_mismatch"};
+ if(!/^\d{5,30}$/.test(postId)||String(post.blog?.id||"")!==blogId||!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"mail2blogger_draft_identity_mismatch"};
  const labels=Array.isArray(post.labels)?post.labels.map((label:any)=>String(label)):[],nextLabels=labels.includes(marker)?labels:[...labels,marker];
  const cleanTitle=("Testagram media · "+String(job.filename||"image")).slice(0,300);
  const patchUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),userId);
@@ -539,7 +539,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokens.access_token),{signal:AbortSignal.timeout(8000)});
    const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
    const grantedScopes=String(accessInfo?.scope||tokens.scope||"");
-   if(!grantedScopes.split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return redirect("scope_missing");
+   if(!grantedScopes.split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return redirect("scope_missing");
    let refreshToken=tokens.refresh_token;
    if(!refreshToken){
     const existing=await e.DB.prepare("SELECT encrypted_refresh_token FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
@@ -2723,29 +2723,29 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(await rateLimited(r,e,"blogger:mail2blogger-settings",12,60,me.id))return json({error:"Mail2Blogger settings are temporarily rate limited"},429);
   if(r.method==="GET"){
    const blogId=u.searchParams.get("blogId")||"";
-   if(!/^\\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
+   if(!/^\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
    if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
    const [grant,settings]=await Promise.all([
     e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>(),
     e.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).first<{draft_mode_confirmed_at:string}>()
    ]);
-   const gmailAuthorized=!!grant&&String(grant.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send");
+   const gmailAuthorized=!!grant&&String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send");
    return json({blogId,gmailAuthorized,configured:!!settings,draftModeConfirmed:!!settings?.draft_mode_confirmed_at,provider:"blogger-mail2blogger",supportedMedia:["image/jpeg","image/png","image/gif","image/webp","image/avif"],maxImageBytes:MAIL2BLOGGER_IMAGE_MAX_BYTES,videoInAppSupported:false});
   }
   const blogId=(r.method==="DELETE"?u.searchParams.get("blogId"):null)||"";
   if(r.method==="PUT"){
    let body:any;try{const bytes=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Mail2Blogger settings request"},400)}
    const requestedBlog=typeof body?.blogId==="string"?body.blogId.trim():"",address=normalizeMail2BloggerAddress(body?.emailAddress);
-   if(!/^\\d{5,30}$/.test(requestedBlog)||!address||body?.saveAsDraftConfirmed!==true)return json({error:"Choose a connected blog, enter its Blogger Post using email address, and confirm Blogger is set to Save emails as draft posts."},400);
+   if(!/^\d{5,30}$/.test(requestedBlog)||!address||body?.saveAsDraftConfirmed!==true)return json({error:"Choose a connected blog, enter its Blogger Post using email address, and confirm Blogger is set to Save emails as draft posts."},400);
    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(requestedBlog,me.id).first();
    if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
    const grant=await e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>();
-   if(!grant||!String(grant.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Authorize Gmail sending before saving the Mail2Blogger address."},412);
+   if(!grant||!String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Authorize Gmail sending before saving the Mail2Blogger address."},412);
    await e.DB.prepare("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET encrypted_email_address=excluded.encrypted_email_address,draft_mode_confirmed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(me.id,requestedBlog,await encrypt(address,e)).run();
    return json({blogId:requestedBlog,configured:true,draftModeConfirmed:true,gmailAuthorized:true});
   }
-  if(!/^\\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
+  if(!/^\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   await e.DB.prepare("DELETE FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).run();
@@ -2810,8 +2810,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    form=await new Request("https://testagram-upload.invalid/",{method:"POST",headers:{"content-type":contentType},body:bodyBytes}).formData();
   }catch{return json({error:"Image upload body is invalid or exceeds the 15 MB limit."},413)}
   const file=form.get("file"),blogId=String(form.get("blogId")||"").trim(),idempotencyKey=String(form.get("idempotencyKey")||""),altText=String(form.get("altText")||"").trim().slice(0,300);
-  if(!(file instanceof File)||!/^\\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey))return json({error:"Choose an image, a connected Blogger blog and a valid upload idempotency key."},400);
-  const mimeType=String(file.type||"").toLowerCase(),filename=String(file.name||"image").replace(/[\\\\/\\x00-\\x1f\\x7f]/g,"_").slice(0,180);
+  if(!(file instanceof File)||!/^\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey))return json({error:"Choose an image, a connected Blogger blog and a valid upload idempotency key."},400);
+  const mimeType=String(file.type||"").toLowerCase(),filename=String(file.name||"image").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g,"_").slice(0,180);
   if(!["image/jpeg","image/png","image/gif","image/webp","image/avif"].includes(mimeType))return json({error:"Direct in-app Blogger delivery currently supports JPEG, PNG, GIF, WebP and AVIF images. Use the Blogger editor for videos."},415);
   if(file.size<1||file.size>MAIL2BLOGGER_IMAGE_MAX_BYTES)return json({error:"Images must be between 1 byte and 15 MB."},413);
   try{fileBytes=new Uint8Array(await file.arrayBuffer())}catch{return json({error:"The selected image could not be read from this device."},400)}
