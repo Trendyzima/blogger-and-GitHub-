@@ -62,6 +62,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("Promise.allSettled", self.frontend)
         self.assertIn("fillMissing(data.comments,0)", self.frontend)
         self.assertIn("revisionSnapshot", self.frontend)
+        self.assertIn("engagementAccountRevision", self.frontend)
         self.assertIn("refreshEngagementForPost", self.frontend)
         self.assertIn("keepUnchanged(data.reactions)", self.frontend)
         self.assertIn("keepUnchanged(data.reposts)", self.frontend)
