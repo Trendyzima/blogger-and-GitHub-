@@ -24,6 +24,13 @@ const bloggerTokenRefreshes=new Map<string,Promise<string>>();
 const mailTokenCache=new Map<string,CachedBloggerToken>();
 const mailTokenRefreshes=new Map<string,Promise<string>>();
 const publicFeedRefreshes=new Map<string,Promise<Response>>();
+async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:string,legacyUrl?:string){
+ const base="SELECT a.id,a.media_url,a.blog_id,a.mime_type,a.filename,a.bytes,a.alt_text,a.width,a.height,a.duration_seconds FROM media_assets a WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%' AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id)";
+ if(assetId)return db.prepare(base+" AND a.id=?").bind(ownerId,assetId).first();
+ if(legacyUrl)return db.prepare(base+" AND a.media_url=?").bind(ownerId,legacyUrl).first();
+ return null;
+}
+
 async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,upstreamUrl:string):Promise<Response>{
  const key=freshKey.url,existing=publicFeedRefreshes.get(key);if(existing)return existing;
  const task=(async()=>{
@@ -222,14 +229,6 @@ async function ensureTestagramProfile(e:Env,userId:string){
  if(!profile)throw Error("Could not provision a permanent Testagram handle");
  return profile;
 }
-async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:string,legacyUrl?:string):Promise<string|null>{
- const url=(legacyUrl||"").trim();if(!assetId&&!url)return null;
- const base="SELECT a.media_url FROM media_assets a JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%'";
- const row=assetId
-  ?await db.prepare(base+" AND a.id=? AND (?='' OR a.media_url=?) LIMIT 1").bind(ownerId,assetId,url,url).first()
-  :await db.prepare(base+" AND a.media_url=? LIMIT 1").bind(ownerId,url).first();
- return (row as {media_url:string}|null)?.media_url||null;
-}
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
@@ -303,7 +302,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   post=matches[0];
  }
  if(!post||String(post.id||"")==="")return {uploadStatus:"unknown",reason:"provider_draft_identity_missing"};
- if((post.blog?.id&&String(post.blog.id)!==blogId))return {uploadStatus:"unknown",reason:"provider_blog_identity_mismatch"};
+ if(String(post.blog?.id||"")!==blogId)return {uploadStatus:"unknown",reason:"provider_blog_identity_mismatch"};
  if(job.provider_post_id&&String(post.id)!==String(job.provider_post_id))return {uploadStatus:"unknown",reason:"provider_post_identity_mismatch"};
  if(!Array.isArray(post.labels)||!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  if(!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"provider_post_is_not_an_unpublished_draft"};
@@ -363,7 +362,7 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
   return {uploadStatus:"unknown",reason:"mail2blogger_draft_not_visible_yet"};
  }
  const post=drafts[0],postId=String(post.id||"");
- if(!/^\d{5,30}$/.test(postId)||(post.blog?.id&&String(post.blog.id)!==blogId)||!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"mail2blogger_draft_identity_mismatch"};
+ if(!/^\d{5,30}$/.test(postId)||String(post.blog?.id||"")!==blogId||!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"mail2blogger_draft_identity_mismatch"};
  const labels=Array.isArray(post.labels)?post.labels.map((label:any)=>String(label)):[],nextLabels=labels.includes(marker)?labels:[...labels,marker];
  const cleanTitle=("Testagram media · "+String(job.filename||"image")).slice(0,300);
  const patchUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),userId);
@@ -933,7 +932,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
  }
 if(p==="/api/profiles/link"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string;coverMediaAssetId?:string;avatarMediaAssetId?:string};
+  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string};
   const currentProfile=await ensureTestagramProfile(e,me.id);
   const username=(b.username||currentProfile.handle).trim().replace(/^@/,"").toLowerCase();
   if(!/^[a-z0-9_]{3,24}$/.test(username))return json({error:"Your Testagram handle must contain 3–24 letters, numbers or underscores."},400);
@@ -950,20 +949,17 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    const profileOwner=await e.DB.prepare("SELECT 1 FROM social_profiles WHERE blogger_profile_url=? AND user_id<>?").bind(effectiveProfileUrl,me.id).first();
    if(profileOwner)return json({error:"That Blogger profile is already linked to another Testagram member."},409);
   }
-  const bio=(b.bio||"").trim().slice(0,280),requestedAvatar=(b.avatarUrl||"").trim(),requestedCover=(b.coverUrl||"").trim();
-  const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)=>legacyUrl&&previousUrl&&legacyUrl===previousUrl?legacyUrl:resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);
   const existingBranding=await e.DB.prepare("SELECT avatar_url FROM member_profile_branding WHERE user_id=?").bind(me.id).first<{avatar_url:string}>();
   const existingDetails=await e.DB.prepare("SELECT cover_url FROM member_profile_details WHERE user_id=?").bind(me.id).first<{cover_url:string}>();
-  const avatarUrl=requestedAvatar?(requestedAvatar===existingBranding?.avatar_url?requestedAvatar:await resolveOwnedProfileImage(b.avatarMediaAssetId,requestedAvatar,existingBranding?.avatar_url)||""):"";
-  if(requestedAvatar&&!avatarUrl)return json({error:"Choose a verified image from your own connected Blogger media library."},403);
+  const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)=>{
+   return await resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl||previousUrl||undefined);
+  };
+  const avatarAsset=await resolveOwnedProfileImage(b.avatarMediaAssetId,b.avatarUrl,existingBranding?.avatar_url),coverAsset=await resolveOwnedProfileImage(b.coverMediaAssetId,b.coverUrl,existingDetails?.cover_url);
+  if((b.avatarMediaAssetId&&!avatarAsset)||(b.coverMediaAssetId&&!coverAsset)||(b.avatarUrl&&!avatarAsset)||(b.coverUrl&&!coverAsset))return json({error:"Profile photos and covers must be selected from your verified Blogger image library."},403);
+  const avatarUrl=avatarAsset?.media_url||"",bio=(b.bio||"").trim().slice(0,280);
   let website="";
   if(b.website?.trim()){try{const x=new URL(b.website.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password||x.port)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}
-  const location=(b.location||"").trim().slice(0,80);
-  let coverUrl="";
-  if(requestedCover){
-   coverUrl=requestedCover===existingDetails?.cover_url?requestedCover:(await resolveOwnedProfileImage(b.coverMediaAssetId,requestedCover,existingDetails?.cover_url)||"");
-   if(!coverUrl)return json({error:"Choose a cover image from your own verified connected Blogger media library."},403);
-  }
+  const location=(b.location||"").trim().slice(0,80),coverUrl=coverAsset?.media_url||"";
   const statements:D1PreparedStatement[]=[
    e.DB.prepare("INSERT INTO testagram_profiles(user_id,handle,bio) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,username,bio),
    e.DB.prepare("INSERT INTO member_profile_details(user_id,website,location,cover_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET website=excluded.website,location=excluded.location,cover_url=excluded.cover_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,website,location,coverUrl)
@@ -1386,20 +1382,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/blocks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {userId?:string};if(!b.userId||b.userId===me.id)return json({error:"Valid userId required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO user_blocks(blocker_id,blocked_id) VALUES(?,?)").bind(me.id,b.userId).run();else await e.DB.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?").bind(me.id,b.userId).run();return json({blocked:r.method==="POST"})}
  if(p==="/api/pages/follow"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT page_id FROM page_follows WHERE user_id=?").bind(me.id).all<{page_id:string}>();return json({following:(rows.results||[]).map(x=>x.page_id)})}
  if(p==="/api/pages"&&r.method==="GET"){const me=await current(r,e),slug=(u.searchParams.get("slug")||"").trim().slice(0,80);const rows=await e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.slug,p.description,p.category,p.avatar_url,p.cover_url,p.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM page_follows f WHERE f.page_id=p.id) AS followers,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM page_follows f WHERE f.page_id=p.id AND f.user_id=?) THEN 1 ELSE 0 END AS is_following,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM page_members m WHERE m.page_id=p.id AND m.user_id=? AND m.role IN ('owner','admin','editor')) THEN 1 ELSE 0 END AS can_post FROM social_pages p JOIN users u ON u.id=p.owner_id WHERE p.status='active' AND (?='' OR p.slug=?) ORDER BY is_following DESC,followers DESC,p.created_at DESC LIMIT 100").bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null,slug,slug).all();return json({pages:rows.results||[]})}
- if(p==="/api/pages"&&r.method==="POST"){
-  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {name?:string;description?:string;category?:string;avatarUrl?:string;coverUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string};
-  const name=(b.name||"").trim();if(name.length<2||name.length>80)return json({error:"Page name must be 2–80 characters"},400);
-  const resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)=>resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);
-  const avatarRequested=!!(b.avatarMediaAssetId||b.avatarUrl?.trim()),coverRequested=!!(b.coverMediaAssetId||b.coverUrl?.trim());
-  const avatarUrl=avatarRequested?await resolveOwnedPageImage(b.avatarMediaAssetId,b.avatarUrl):null;
-  const coverUrl=coverRequested?await resolveOwnedPageImage(b.coverMediaAssetId,b.coverUrl):null;
-  if((avatarRequested&&!avatarUrl)||(coverRequested&&!coverUrl))return json({error:"Page branding images must be selected from your own verified Blogger media library."},403);
-  const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+"-"+rnd(4).toLowerCase(),id=rnd(16);
-  await e.DB.prepare("INSERT INTO social_pages(id,owner_id,name,slug,description,category,avatar_url,cover_url) VALUES(?,?,?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,500),(b.category||"Community").slice(0,40),avatarUrl,coverUrl).run();
-  await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();
-  return json({page:{id,name,slug,description:b.description||"",category:b.category||"Community",owner_id:me.id,owner_name:me.display_name,followers:0,is_following:0,can_post:1,avatar_url:avatarUrl,cover_url:coverUrl},created:true},201);
- }
+ if(p==="/api/pages"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {name?:string;description?:string;category?:string;avatarUrl?:string;coverUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string};const name=(b.name||"").trim();if(name.length<2||name.length>80)return json({error:"Page name must be 2–80 characters"},400);const resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)=>{const asset=await resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);return asset?.media_url||null};const avatarUrl=await resolveOwnedPageImage(b.avatarMediaAssetId,b.avatarUrl),coverUrl=await resolveOwnedPageImage(b.coverMediaAssetId,b.coverUrl);if((b.avatarMediaAssetId&&!avatarUrl)||(b.coverMediaAssetId&&!coverUrl)||(b.avatarUrl&&!avatarUrl)||(b.coverUrl&&!coverUrl))return json({error:"Page branding images must be selected from your own verified Blogger media library."},403);const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+"-"+rnd(4).toLowerCase();const id=rnd(16);await e.DB.prepare("INSERT INTO social_pages(id,owner_id,name,slug,description,category,avatar_url,cover_url) VALUES(?,?,?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,500), (b.category||"Community").slice(0,40),avatarUrl,coverUrl).run();await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();return json({page:{id,name,slug,description:b.description||"",category:b.category||"Community",owner_id:me.id,owner_name:me.display_name,followers:0,is_following:0,can_post:1,avatar_url:avatarUrl,cover_url:coverUrl},created:true},201)}
  if(p==="/api/pages/team"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const pageId=(u.searchParams.get("pageId")||"").trim();if(!pageId)return json({error:"pageId required"},400);
@@ -1569,7 +1552,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const title=(b.title||"").trim(),body=(b.body||"").trim(),topics=(b.topics||"").split(",").map(x=>x.trim().replace(/^#/,"")).filter(Boolean).slice(0,8).join(",");
   if(!b.communityId||title.length<12||title.length>240||body.length>5000)return json({error:"Community, question title (12–240 characters) and optional details (up to 5,000) are required"},400);
   if(!generalAudienceTextAllowed(title+" "+body))return json({error:"This question is not allowed on Testagram’s general-audience platform"},400);
-  const c=await e.DB.prepare("SELECT id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
+  const c=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
   const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();if(!member)return json({error:"Join this community before asking a question"},403);
   const settings=await e.DB.prepare("SELECT allow_questions FROM community_settings WHERE community_id=?").bind(b.communityId).first<any>();if(settings?.allow_questions===0)return json({error:"Questions are currently disabled by this community"},403);
   const id=rnd(16);await e.DB.prepare("INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)").bind(id,me.id,title,body,topics).run();
@@ -2042,7 +2025,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first():null;
   if(c.privacy==="private"&&!member)return json({error:"Join this private community to view its discussions"},403);
   const rows=await e.DB.prepare("SELECT p.id,p.body,p.created_at,u.id AS user_id,u.display_name,u.avatar_url,ps.pinned_at,(SELECT json_group_array(json_object('id',a.id,'media_url',CASE WHEN a.mime_type='video/x-blogger-embed' THEN a.media_url ELSE '/media/'||a.id END,'filename',a.filename,'mime_type',a.mime_type,'alt_text',a.alt_text,'width',a.width,'height',a.height,'duration_seconds',a.duration_seconds)) FROM community_post_media pm JOIN media_assets a ON a.id=pm.media_asset_id WHERE pm.post_id=p.id ORDER BY pm.position) AS media_json FROM community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=? AND COALESCE(ps.status,'visible')='visible' AND (?='' OR p.id=?) ORDER BY CASE WHEN ps.pinned_at IS NULL THEN 1 ELSE 0 END,ps.pinned_at DESC,p.created_at DESC LIMIT 100").bind(id,postId,postId).all();
-  const posts=(rows.results||[]).map((row:any)=>({...row,media:typeof row.media_json==='string'?JSON.parse(row.media_json):[]}));
+  const posts=(rows.results||[]).map((row:any)=>{const parsed=typeof row.media_json==="string"?JSON.parse(row.media_json):[];const mediaUnavailable=c.privacy==="private"&&parsed.length>0;/* mediaUnavailable:true suppresses public Blogger URLs in private communities. */return {...row,mediaUnavailable:mediaUnavailable?true:undefined,media:mediaUnavailable?[]:parsed};});
   return json({posts});
  }
  if(p==="/api/communities/posts"&&r.method==="POST"){
@@ -2050,7 +2033,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const b=await r.json() as {communityId?:string;body?:string;mediaAssetIds?:string[]};const body=(b.body||"").trim();const mediaAssetIds=Array.isArray(b.mediaAssetIds)?[...new Set(b.mediaAssetIds.filter((id):id is string=>typeof id==="string"&&/^med_[A-Za-z0-9_-]{12,80}$/.test(id)))]:[];if(mediaAssetIds.length>4||mediaAssetIds.length!==(b.mediaAssetIds||[]).length)return json({error:"Choose up to four valid media assets"},400);
   if(!b.communityId||(!body&&!mediaAssetIds.length)||body.length>5000)return json({error:"Add text or up to four media attachments to your community post"},400);
   if(!generalAudienceTextAllowed(body))return json({error:"This community post is not allowed on Testagram’s general-audience platform"},400);
-  const c=await e.DB.prepare("SELECT id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
+  const c=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);if(c.privacy==="private"&&mediaAssetIds.length)return json({error:"Public Blogger media cannot be attached to private community discussions. Use text-only posts until private media storage is supported."},403);
   const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();if(!member)return json({error:"Join this community before posting"},403);
   const settings=await e.DB.prepare("SELECT allow_member_posts FROM community_settings WHERE community_id=?").bind(b.communityId).first<any>();const canPublishDirectly=["owner","admin","moderator"].includes(member.role)||(member.role==="contributor"&&settings?.allow_member_posts!==0);if(!canPublishDirectly)return json({error:"Become a community contributor or submit this discussion for moderator review"},403);
   const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(b.communityId,me.id).first();if(banned)return json({error:"You are banned from this community"},403);
@@ -2640,15 +2623,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const b=await r.json() as {title?:string;description?:string;category?:string;priceKes?:number;stock?:number;imageUrl?:string;imageAssetId?:string};
   const title=(b.title||"").trim(),description=(b.description||"").trim(),category=(b.category||"General").trim().slice(0,60)||"General",price=Number(b.priceKes),stock=Number(b.stock??1);
   if(title.length<3||title.length>120||description.length>4000||!Number.isSafeInteger(price)||price<1||price>100000000||!Number.isSafeInteger(stock)||stock<0||stock>100000)return json({error:"Enter a product title, valid KSh price and stock quantity."},400);
-  const resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)=>resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);
-  const imageRequested=!!(b.imageAssetId||b.imageUrl?.trim());
-  const imageUrl=imageRequested?await resolveOwnedPageImage(b.imageAssetId,b.imageUrl):null;
-  if(imageRequested&&!imageUrl)return json({error:"Select a verified Blogger-hosted product photo from your media library."},403);
+  let imageUrl:string|null=null;if(b.imageAssetId||b.imageUrl?.trim()){const asset=await resolveOwnedBloggerImageAsset(e.DB,me.id,b.imageAssetId||undefined,b.imageUrl?.trim()||undefined);if(!asset)return json({error:"Select a verified Blogger-hosted product photo from your media library."},403);imageUrl=asset.media_url}
   if(!generalAudienceTextAllowed([title,description,category].join(" ")))return json({error:"This listing does not meet Testagram's general-audience rules."},400);
   const id="prd_"+rnd(16);await e.DB.prepare("INSERT INTO market_products(id,seller_id,title,description,category,price_kes,stock,image_url,status) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,me.id,title,description,category,price,stock,imageUrl,stock>0?"active":"sold_out").run();
   return json({product:{id,seller_id:me.id,title,description,category,price_kes:price,stock,image_url:imageUrl,status:stock>0?"active":"sold_out",seller_name:me.display_name}},201);
  }
- if(p.startsWith("/api/market/products/")&&r.method==="PUT"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const id=decodeURIComponent(p.slice("/api/market/products/".length)),b=await r.json() as any,old=await e.DB.prepare("SELECT * FROM market_products WHERE id=? AND seller_id=?").bind(id,me.id).first<any>();if(!old)return json({error:"Listing not found"},404);const title=(b.title??old.title).trim(),description=(b.description??old.description).trim(),category=(b.category??old.category).trim().slice(0,60),price=Number(b.priceKes??old.price_kes),stock=Number(b.stock??old.stock),status=b.status??old.status;if(title.length<3||title.length>120||description.length>4000||!Number.isSafeInteger(price)||price<1||price>100000000||!Number.isSafeInteger(stock)||stock<0||stock>100000||!["active","paused","removed"].includes(status))return json({error:"Invalid listing details or status"},400);if(!generalAudienceTextAllowed([title,description,category].join(" ")))return json({error:"Listing does not meet Testagram's general-audience rules."},400);let image=old.image_url;if(b.imageAssetId!==undefined||b.imageUrl!==undefined){const requestedId=typeof b.imageAssetId==="string"?b.imageAssetId.trim():"",requestedUrl=typeof b.imageUrl==="string"?b.imageUrl.trim():"";if(!requestedId&&!requestedUrl)image=null;else{const resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)=>resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);const verified=await resolveOwnedPageImage(requestedId||undefined,requestedUrl||undefined);if(!verified)return json({error:"Select a product photo from your own verified Blogger media library."},403);image=verified}}const finalStatus=stock===0?"sold_out":status;await e.DB.prepare("UPDATE market_products SET title=?,description=?,category=?,price_kes=?,stock=?,image_url=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND seller_id=?").bind(title,description,category,price,stock,image,finalStatus,id,me.id).run();return json({updated:true,product:{id,title,description,category,price_kes:price,stock,image_url:image,status:finalStatus}})}
+ if(p.startsWith("/api/market/products/")&&r.method==="PUT"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const id=decodeURIComponent(p.slice("/api/market/products/".length)),b=await r.json() as any,old=await e.DB.prepare("SELECT * FROM market_products WHERE id=? AND seller_id=?").bind(id,me.id).first<any>();if(!old)return json({error:"Listing not found"},404);const title=(b.title??old.title).trim(),description=(b.description??old.description).trim(),category=(b.category??old.category).trim().slice(0,60),price=Number(b.priceKes??old.price_kes),stock=Number(b.stock??old.stock),status=b.status??old.status;if(title.length<3||title.length>120||description.length>4000||!Number.isSafeInteger(price)||price<1||price>100000000||!Number.isSafeInteger(stock)||stock<0||stock>100000||!["active","paused","removed"].includes(status))return json({error:"Invalid listing details or status"},400);if(!generalAudienceTextAllowed([title,description,category].join(" ")))return json({error:"Listing does not meet Testagram's general-audience rules."},400);let image=old.image_url;if(b.imageAssetId!==undefined||b.imageUrl!==undefined){image=null;if(b.imageAssetId||String(b.imageUrl||"").trim()){const asset=await resolveOwnedBloggerImageAsset(e.DB,me.id,String(b.imageAssetId||"")||undefined,String(b.imageUrl||"").trim()||undefined);if(!asset)return json({error:"Select a verified Blogger-hosted product photo from your media library."},403);image=asset.media_url}}const finalStatus=stock===0?"sold_out":status;await e.DB.prepare("UPDATE market_products SET title=?,description=?,category=?,price_kes=?,stock=?,image_url=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND seller_id=?").bind(title,description,category,price,stock,image,finalStatus,id,me.id).run();return json({updated:true,product:{id,title,description,category,price_kes:price,stock,image_url:image,status:finalStatus}})}
  if(p==="/api/market/seller/verification"&&(r.method==="GET"||r.method==="POST")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);if(r.method==="GET"){const v=await e.DB.prepare("SELECT id,legal_name,phone,business_name,status,review_note,created_at FROM seller_verifications WHERE user_id=?").bind(me.id).first();return json({verification:v||null})}const b=await r.json() as any,legal=(b.legalName||"").trim().slice(0,120),phone=(b.phone||"").trim().slice(0,30),business=(b.businessName||"").trim().slice(0,120);if(legal.length<3||!/^\+?[0-9 ()-]{9,20}$/.test(phone))return json({error:"Enter your legal name and valid phone number."},400);const old=await e.DB.prepare("SELECT status FROM seller_verifications WHERE user_id=?").bind(me.id).first<any>();if(old?.status==="approved")return json({error:"Seller is already verified."},409);const id="sv_"+rnd(16);await e.DB.prepare("INSERT INTO seller_verifications(id,user_id,legal_name,phone,business_name,status) VALUES(?,?,?,?,?,'pending') ON CONFLICT(user_id) DO UPDATE SET legal_name=excluded.legal_name,phone=excluded.phone,business_name=excluded.business_name,status='pending',reviewer_id=NULL,review_note=NULL,updated_at=CURRENT_TIMESTAMP").bind(id,me.id,legal,phone,business).run();return json({submitted:true,status:"pending"},201)}
  if(p==="/api/moderation/sellers"&&r.method==="GET"){const me=await current(r,e);if(!me||!isModerator(me,e))return json({error:"Moderator access required"},403);const rows=await e.DB.prepare("SELECT v.id,v.user_id,v.legal_name,v.phone,v.business_name,v.status,v.created_at,u.display_name,u.email FROM seller_verifications v JOIN users u ON u.id=v.user_id ORDER BY CASE v.status WHEN 'pending' THEN 0 ELSE 1 END,v.created_at DESC LIMIT 200").all();return json({verifications:rows.results||[]})}
  if(p==="/api/moderation/sellers/review"&&r.method==="POST"){const me=await current(r,e);if(!me||!isModerator(me,e))return json({error:"Moderator access required"},403);const b=await r.json() as any;if(!b.verificationId||!["approved","rejected"].includes(b.status||""))return json({error:"Valid verification and decision required"},400);const v=await e.DB.prepare("SELECT user_id FROM seller_verifications WHERE id=?").bind(b.verificationId).first<any>();if(!v)return json({error:"Verification not found"},404);await e.DB.prepare("UPDATE seller_verifications SET status=?,reviewer_id=?,review_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(b.status,me.id,(b.note||"").slice(0,1000),b.verificationId).run();await notifyUser(e,v.user_id,me.id,"seller_verification_"+b.status,b.verificationId);return json({reviewed:true,status:b.status})}
@@ -2800,7 +2780,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const mediaKind=body?.mediaType==="video"?"video":body?.mediaType==="image"?"image":"",mimeType=typeof body?.mimeType==="string"?body.mimeType.trim().toLowerCase():"";
   const filename=typeof body?.filename==="string"?body.filename.trim().replace(/[\\/\x00-\x1f\x7f]/g,"_").slice(0,180):"",bytes=Number(body?.bytes),altText=typeof body?.altText==="string"?body.altText.trim().slice(0,300):"";
   const allowedMime=mediaKind==="image"?/^image\/(jpeg|png|gif|webp|avif)$/.test(mimeType):mediaKind==="video"?/^video\/(mp4|webm|ogg)$/.test(mimeType):false;
-  const maxBytes=mediaKind==="image"?15*1024*1024:25*1024*1024;
+  const maxBytes=mediaKind==="image"?15*1024*1024:Number.MAX_SAFE_INTEGER;
   if(!/^\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey)||!mediaKind||!allowedMime||!filename||!Number.isSafeInteger(bytes)||bytes<1||bytes>maxBytes)return json({error:"Provide a connected Blogger blog, idempotency key, supported image/video, filename and file size within Testagram's local preview limit."},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const fingerprint=await digest(JSON.stringify([me.id,blogId,idempotencyKey,mediaKind,mimeType,filename,bytes,altText]));
@@ -2828,7 +2808,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const contentType=upstream.headers.get("content-type")||"";if(!/^application\/json(?:;|$)/i.test(contentType))throw new Error("Blogger draft response was not JSON");
    const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,1024*1024));
    const post=JSON.parse(raw);
-   if(!post||!/^\d{5,30}$/.test(String(post.id||""))||(post.blog?.id&&String(post.blog.id)!==blogId)){
+   if(!post||!/^\d{5,30}$/.test(String(post.id||""))||String(post.blog?.id||"")!==blogId){
     await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_draft_identity_unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
     return json({uploadId,uploadStatus:"reconciling",error:"Blogger may have created the draft, but its identity could not yet be confirmed. Reload status before retrying.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},202);
    }
@@ -2971,7 +2951,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let upstream:Response;try{upstream=await fetch(postUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post could not be reached. Retry synchronization."},502)}
   if(!upstream.ok)return json({error:upstream.status===404?"Blogger post was not found in the selected blog":"Blogger could not return this draft"},upstream.status===404?404:502);
   let post:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,1024*1024));post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized post response"},502)}
-  if(!post||String(post.id)!==postId||(post.blog?.id&&String(post.blog.id)!==blogId)||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);
+  if(!post||String(post.id)!==postId||String(post.blog?.id||"")!==blogId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);
   // Re-check the authoritative single-post resource: the post may have changed status after selection.
    const returnedStatus=String(post.status||"").toUpperCase();
    const returnedDraft=isUnpublishedBloggerDraft(post);
@@ -3041,22 +3021,25 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(await rateLimited(r,e,"blogger:media-batch",12,60,me.id))return json({error:"Blogger media verification is temporarily rate limited"},429);
   let payload:any;try{const bytes=await readBoundedRequestBody(r,64*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Media batch exceeds the 64 KB limit":"Invalid media batch request"},error instanceof RangeError?413:400)}
   const blogId=typeof payload?.blogId==="string"?payload.blogId.trim():"",items=payload?.items;
-  if(!/^\d{5,30}$/.test(blogId)||!Array.isArray(items)||items.length<1||items.length>11)return json({error:"A valid Blogger blog and 1–11 verified media asset IDs are required"},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own before attaching media"},403);
+  if(!/^\d{5,30}$/.test(blogId)||!Array.isArray(items)||items.length<1||items.length>11)return json({error:"A valid Blogger blog and 1–11 verified media assets are required"},400);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const assetIds:string[]=[];
-  for(const item of items){if(!item||typeof item!=="object"||Array.isArray(item))return json({error:"Each media item must be an object"},400);const assetId=typeof item.assetId==="string"?item.assetId.trim():"";if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(assetId)||assetIds.includes(assetId))return json({error:"Each media item needs a distinct verified Blogger asset ID"},400);if(item.mediaType!=="image"&&item.mediaType!=="video")return json({error:"Each media item needs an image or video type"},400);assetIds.push(assetId)}
-  const rows=await e.DB.prepare("SELECT a.id,a.blog_id,a.media_url,a.mime_type,a.filename,a.alt_text,a.bytes FROM media_assets a JOIN json_each(?) requested ON requested.value=a.id WHERE a.owner_id=? AND a.blog_id=? AND a.storage_provider='blogger' ORDER BY CAST(requested.key AS INTEGER)").bind(JSON.stringify(assetIds),me.id,blogId).all<any>();
-  const assets=rows.results||[];
-  if(assets.length!==assetIds.length)return json({error:"A selected media asset is not owned by this account or Blogger blog"},403);
-  for(let index=0;index<items.length;index++){const asset=assets[index],expected=items[index].mediaType;if(expected==="image"&&!String(asset.mime_type).startsWith("image/")||expected==="video"&&!String(asset.mime_type).startsWith("video/"))return json({error:"Selected media type does not match the verified Blogger asset"},415)}
+  for(const item of items){
+   if(!item||typeof item!=="object"||Array.isArray(item))return json({error:"Each media item must be an object"},400);
+   const assetId=typeof item.assetId==="string"?item.assetId.trim():"",mediaType=item.mediaType;
+   if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(assetId)||(mediaType!=="image"&&mediaType!=="video"))return json({error:"Each item must reference a registered Blogger media asset and image/video type"},400);
+   const asset=await e.DB.prepare("SELECT id,media_url,mime_type,bytes FROM media_assets WHERE id=? AND owner_id=? AND blog_id=? AND storage_provider='blogger'").bind(assetId,me.id,blogId).first<{id:string;media_url:string;mime_type:string;bytes:number|null}>();
+   if(!asset)return json({error:"A selected media asset is not owned by this account or Blogger blog"},403);
+   const isImage=asset.mime_type.startsWith("image/"),isVideo=asset.mime_type.startsWith("video/")||asset.mime_type===BLOGGER_NATIVE_VIDEO_MIME;
+   if((mediaType==="image"&&!isImage)||(mediaType==="video"&&!isVideo))return json({error:"Selected media type does not match the registered Blogger asset"},415);
+   try{if(asset.mime_type===BLOGGER_NATIVE_VIDEO_MIME)await verifyBloggerNativeVideoEmbed(asset.media_url);else await verifyBloggerMediaReference(asset.media_url,mediaType,asset.mime_type,asset.bytes)}catch(error){return json({error:error instanceof Error?error.message:"Blogger media could not be reverified"},422)}
+   assetIds.push(asset.id);
+  }
   return json({registered:assetIds.length,assetIds},200);
  }
- if(p==="/api/media"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const blogId=u.searchParams.get("blogId");const rows=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds,created_at FROM media_assets WHERE owner_id=? AND (? IS NULL OR blog_id=?) ORDER BY created_at DESC LIMIT 200").bind(me.id,blogId,blogId).all();return json({media:rows.results||[]})}
- if(p==="/api/media"&&r.method==="POST"){
-  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  return json({error:"Direct Blogger URL registration is disabled. Upload a local image through Mail2Blogger or synchronize an existing Blogger post to verify its media."},410);
- }
- if(p==="/media/proxy"&&r.method==="GET"){const target=u.searchParams.get("url")||"";if(!target)return new Response("Video URL required",{status:400});return proxyBloggerVideo(r,target)}
+ if(p==="/api/media"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const blogId=u.searchParams.get("blogId");const rows=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds,created_at FROM media_assets WHERE owner_id=? AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=media_assets.owner_id AND cb.blog_id=media_assets.blog_id) AND (? IS NULL OR blog_id=?) ORDER BY created_at DESC LIMIT 200").bind(me.id,blogId,blogId).all();return json({media:rows.results||[]})}
+ if(p==="/api/media"&&r.method==="POST")return json({error:"Direct Blogger URL registration is disabled. Select a local file with Testagram's Blogger media picker, complete ingestion in Blogger, then synchronize and verify the saved post."},410);
+if(p==="/media/proxy"&&r.method==="GET"){const target=u.searchParams.get("url")||"";if(!target)return new Response("Video URL required",{status:400});return proxyBloggerVideo(r,target)}
 if(p.startsWith("/media/")&&r.method==="GET"){const id=decodeURIComponent(p.slice(7));if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))return new Response("Not found",{status:404});const asset=await e.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE id=? AND storage_provider='blogger'").bind(id).first<{media_url:string;mime_type:string}>();if(!asset)return new Response("Not found",{status:404});if(asset.mime_type===BLOGGER_NATIVE_VIDEO_MIME)return new Response("Blogger native video embeds must be rendered in an iframe",{status:415,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});if(asset.mime_type.startsWith("video/"))return proxyBloggerVideo(r,asset.media_url,asset.mime_type);const upstream=await fetch(asset.media_url,{headers:{accept:"image/avif,image/webp,image/*"},redirect:"error",cf:{cacheTtl:0}});if(!upstream.ok)return new Response("Blogger media unavailable",{status:upstream.status===404?404:502});const upstreamLength=Number(upstream.headers.get("content-length")||0);if(upstreamLength>50*1024*1024){await upstream.body?.cancel();return new Response("Blogger image exceeds the 50 MB delivery limit",{status:413})}const type=(upstream.headers.get("content-type")||asset.mime_type).split(";")[0].trim().toLowerCase();if(!["image/jpeg","image/png","image/gif","image/webp","image/avif"].includes(type))return new Response("Unsupported media type",{status:415});const imageHeaders=new Headers({"content-type":type,"cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","cdn-cache-control":"no-store","x-content-type-options":"nosniff"});return new Response(upstream.body,{status:200,headers:imageHeaders})}
 if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does not document a supported binary media-upload operation for posts.insert. The candidate multipart protocol must first pass the isolated image and video probes on a dedicated non-production Blogger blog, followed by delayed durability and playback checks. Until then, upload through Blogger’s native editor and register the Blogger-hosted URL in Testagram.",storage:"blogger",supported:false,uploadMode:"native-blogger-editor",probeRequired:true},501);
 

@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: e4130a9607d012109e57defe72d7e88cd4174fa6
+          ref: c0a57f0776d714147534d350059b625f1a215143
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -133,6 +133,8 @@ jobs:
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
         run: npm run test:composer-media-studio
+      - name: Test shared Blogger media picker and cross-feature upload recovery
+        run: npm run test:blogger-media-picker
       - name: Test Blogger media URL, binary signature and range verification
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
