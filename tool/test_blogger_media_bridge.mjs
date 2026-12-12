@@ -370,7 +370,7 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
   assert.ok(route.includes("binaryUploaded:false"));
   assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos"));
-  assert.ok(ui.includes("15 MB each"));
+  assert.ok(ui.includes("12 MB source each; large JPEGs optimized"));
   assert.ok(ui.includes("Save to Blogger drafts"));
   assert.ok(ui.includes("Publish to Testagram"));
 });
