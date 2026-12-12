@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url),"utf8");
 const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
+const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
 const css=readFileSync(new URL("../src/marketplace.css",import.meta.url),"utf8");
 test("Marketplace receives the connected Blogger blog and loads the shared verified media library",()=>{
  assert.ok(main.includes('blogId={draftBlogId||validConnectedBlogs[0]?.blog_id||""}'));
@@ -13,7 +14,7 @@ test("product photo selection submits verified media IDs and rejects unregistere
  for(const token of ['Product photo from your Blogger library','apiBase+"/media/"+encodeURIComponent(asset.id)','imageUrl===asset.media_url','onClick={()=>{setImageUrl(asset.media_url);setImageAssetId(asset.id)}}','imageAssetId:imageAssetId||undefined','/api/market/products','Or paste a URL from your verified Blogger media library'])assert.ok(marketplace.includes(token),"missing "+token);
 });
 test("Marketplace Worker enforces seller-owned Blogger media for create and update",()=>{
- const start=main.indexOf('if(p==="/api/market/products"&&r.method==="POST"){');
+ const start=worker.indexOf('if(p==="/api/market/products"&&r.method==="POST"){');
  assert.ok(start>=0);
  assert.ok(worker.includes("imageAssetId?:string"));
  assert.ok(worker.includes("resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)"));
