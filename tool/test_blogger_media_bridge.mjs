@@ -230,13 +230,14 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(route.includes("readBoundedResponseBytes(upstream,1024*1024)"));
   assert.ok(route.includes("contentType=upstream.headers.get"));
   assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425"));
-  assert.ok(ui.includes("!!mediaUploadBusyId"));
+  assert.ok(picker.includes("aria-busy={busy}"));
+  assert.ok(ui.includes("disabled={publishBusy"));
   assert.ok(orchestrator.includes('/api/media/upload-session'));
   assert.ok(picker.includes("Upload image to Blogger"));
-  assert.ok(ui.includes("prepareBloggerMediaUpload"));
+  assert.ok(picker.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("the member uploads"));
   assert.ok(!orchestrator.includes("xhr.send"));
-  assert.ok(!orchestrator.includes("arrayBuffer()"));
+  assert.ok(orchestrator.includes("crypto.subtle.digest"));
 });
 
 test("Blogger media attachment batches are bounded to the composer’s ten photos plus one video", () => {
@@ -300,18 +301,20 @@ test("public Blogger-hosted media is not incorrectly gated on unfinished E2EE", 
   assert.ok(!ui.includes("Media publishing remains gated until end-to-end encryption and feed decryption are integrated."));
 });
 
-test("prepared Blogger media automatically reconciles when the member returns from Blogger", () => {
-  assert.ok(ui.includes("api/media/upload-status?key="));
-  assert.ok(ui.includes('window.addEventListener("focus",reconcile)'));
-  assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
-  assert.ok(ui.includes("Blogger media file(s) verified automatically and selected for your post."));
-  assert.ok(ui.includes("entry.blogId===draftBlogId"), "auto reconciliation must remain scoped to the selected Blogger blog");
-  assert.ok(ui.includes('localStorage.getItem("testagram:blogger-upload-keys")'), "pending upload sessions must survive a page reload");
-  assert.ok(ui.includes('localStorage.setItem("testagram:blogger-upload-keys",JSON.stringify(bloggerUploadKeys))'), "pending upload sessions must be persisted after changes");
-  assert.ok(ui.includes("entry.userId===accountUser.id"), "a different signed-in account must never reconcile another account's upload keys");
-  assert.ok(ui.includes("userId:accountUser.id"), "new upload sessions must retain their owner scope across reloads");
+test("pending Mail2Blogger images and video drafts recover across reload without duplicate sends",()=>{
+ assert.ok(orchestrator.includes("/api/media/upload-status?key="));
+ assert.ok(picker.includes("testagram:blogger-media-pending:v1:"));
+ assert.ok(picker.includes("localStorage.getItem"));
+ assert.ok(picker.includes("localStorage.setItem"));
+ assert.ok(picker.includes("localStorage.removeItem"));
+ assert.ok(picker.includes("ownerId"));
+ assert.ok(picker.includes("readPending(ownerId,blogId,purpose,mediaType)"));
+ assert.ok(picker.includes("writePending(result,purpose,ownerId)"));
+ assert.ok(picker.includes("autoVerifyKey.current"));
+ assert.ok(orchestrator.includes("request_fingerprint"));
+ assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
+ assert.ok(!picker.includes("JSON.stringify(pending)"),"pending metadata is persisted without local file bytes");
 });
-
 test("interrupted Blogger draft creation is reconciled after a bounded stale-upload lease", () => {
   const start=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){');
   const end=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){',start+1);
