@@ -23,6 +23,9 @@ jobs:
           npm run test:video-discovery
           npm run test:explore-studio
           npm run test:profile-discovery
+          npm run test:blogger-media-bridge
+          npm run test:media-upload-orchestrator
+          npm run test:profile-avatar-upload
           npm run typecheck
           npm run build
       - name: Validate credentials and resolve Cloudflare account from domain zone
@@ -104,6 +107,8 @@ jobs:
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
       - name: Apply D1 schema
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Apply encrypted Mail2Blogger credential and address tables
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
       - name: Upgrade public video discovery schema when needed
         shell: bash
         run: |
@@ -159,6 +164,16 @@ jobs:
             echo "Media upload ledger is not ready; refusing to apply its fingerprint guard."; exit 1
           fi
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
+      - name: Apply Mail2Blogger media upload reconciliation columns
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0"
+      - name: Verify Mail2Blogger upload ledger schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
         shell: bash
         run: |
@@ -228,6 +243,8 @@ jobs:
             testagram_media_identities
             testagram_media_storage_destinations
             blogger_onboarding
+            blogger_mail_credentials
+            blogger_mail2blogger_settings
             rate_limits
             blogger_post_owners
             blogger_public_posts

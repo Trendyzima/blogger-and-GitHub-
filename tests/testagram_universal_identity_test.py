@@ -78,10 +78,11 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("INSERT OR IGNORE INTO testagram_media_identities", account_route)
         self.assertIn("SELECT id,identity_key,status,created_at FROM testagram_media_identities", account_route)
         upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        self.assertIn("Plaintext media uploads are disabled", upload_route)
-        self.assertIn("},410);", upload_route)
+        self.assertIn("mail2bloggerAccessToken", upload_route)
+        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", upload_route)
+        self.assertIn("INSERT INTO media_upload_jobs", upload_route)
         self.assertNotIn("INSERT INTO testagram_media_storage_destinations", upload_route)
-        self.assertNotIn("media_upload_jobs", upload_route)
+        self.assertNotIn("blogger.googleapis.com/upload", upload_route)
         self.assertIn("/api/media/upload-status", worker)
 
     def test_blogger_onboarding_migration_backfills_existing_grants_without_fabricating_blogs(self):

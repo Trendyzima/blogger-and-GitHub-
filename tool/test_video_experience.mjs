@@ -108,23 +108,27 @@ test("video composer explains the supported Blogger-native publishing path witho
  assert.ok(main.includes("It remains publicly served by Blogger"));
  assert.ok(!main.includes("legacy Blogger media cannot be attached to new secure posts"));
 });
-test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
+test("public media uses supported Blogger image email ingestion while video remains editor-only",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
  assert.ok(uploadStart>=0,"legacy media upload route must remain explicit");
  assert.ok(uploadEnd>uploadStart,"media upload route must end before status handling");
  const uploadRoute=worker.slice(uploadStart,uploadEnd);
- assert.ok(uploadRoute.includes("Plaintext media uploads are disabled. Encrypted media publishing is not available yet."));
- assert.ok(uploadRoute.includes("},410);"));
- assert.ok(!uploadRoute.includes("fetch("),"disabled plaintext route must not contact Blogger");
- assert.ok(!uploadRoute.includes("accessToken("),"disabled plaintext route must not obtain a Blogger token");
- assert.ok(!uploadRoute.includes("verifyBloggerMediaReference("),"disabled plaintext route must not verify or register plaintext uploads");
+ assert.ok(uploadRoute.includes("buildMail2BloggerMimeMessage"));
+ assert.ok(uploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+ assert.ok(uploadRoute.includes("ingestion_method"));
+ assert.ok(uploadRoute.includes("MAIL2BLOGGER_IMAGE_MAX_BYTES"));
+ assert.ok(uploadRoute.includes("mail2bloggerAccessToken"));
+ assert.ok(!uploadRoute.includes("blogger.googleapis.com/upload"),"no undocumented Blogger binary-upload endpoint may be used");
+ assert.ok(!uploadRoute.includes("posts.insert?uploadType=") && !uploadRoute.includes("posts/insert?uploadType="),"Blogger REST multipart upload must not be invented");
+ assert.ok(worker.includes("if(p===\"/api/upload\""),"legacy plaintext upload route remains explicitly disabled");
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
  assert.ok(worker.includes('},501)'));
- assert.ok(main.includes("Local preview only — not uploaded"));
- assert.ok(main.includes("This file is only a local preview and has not been uploaded."));
+ assert.ok(main.includes("Selected from your device — upload when ready"));
+ assert.ok(main.includes("Upload image to Blogger"));
+ assert.ok(main.includes("Videos still use Blogger’s editor"));
  assert.ok(main.includes("Import media from Blogger"));
  assert.ok(main.includes("/api/media/blogger-drafts?blogId="));
  assert.ok(main.includes("/api/media/draft-sync"));

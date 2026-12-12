@@ -34,3 +34,8 @@ test("profile avatar can only select a verified, owned Blogger image", () => {
   assert.ok(component.indexOf("const asset=await verifyBloggerMediaUpload") < component.indexOf("onSelect(asset.media_url)"));
   assert.ok(!component.includes("onSelect(previewUrl)"));
 });
+
+assert.ok(component.includes('deliveryMode==="mail2blogger"'));
+assert.ok(component.includes("Post using email"));
+assert.ok(component.includes("Blogger-hosted image"));
+assert.ok(component.includes("pendingFailed"));

@@ -135,19 +135,22 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn('url.searchParams.set("status","draft")', worker)
         self.assertIn('if(row.status==="unknown"||row.status==="verifying"||', worker)
         upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        self.assertIn("Plaintext media uploads are disabled", upload_route)
-        self.assertIn("},410);", upload_route)
+        self.assertIn("buildMail2BloggerMimeMessage", upload_route)
+        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", upload_route)
+        self.assertIn("ingestion_method", upload_route)
+        self.assertIn("mail2bloggerAccessToken", upload_route)
+        self.assertNotIn("blogger.googleapis.com/upload", upload_route)
         self.assertNotIn("createBloggerMultipartStream", upload_route)
-        self.assertNotIn("uploadType", upload_route)
         self.assertIn("status='verified'", worker)
         ui = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
         self.assertNotIn("const reconcileUpload=async(fingerprint:string)", ui)
         self.assertNotIn("stableUploadIdentity", ui)
         self.assertNotIn("/api/media/upload-status?fingerprint=", ui)
         self.assertNotIn("uploadLocalMediaToBlogger", ui)
-        self.assertIn("Local preview only — not uploaded", ui)
-        self.assertIn("Blogger’s editor performs the actual file upload.", ui)
-        self.assertIn("Prepare Blogger upload draft", ui)
+        self.assertIn("Selected from your device — upload when ready", ui)
+        self.assertIn("Upload image to Blogger", ui)
+        self.assertIn("Videos still use Blogger’s editor", ui)
+        self.assertIn("Prepare Blogger video draft", ui)
         orchestrator = (ROOT / "src" / "media-upload-orchestrator.ts").read_text(encoding="utf-8")
         self.assertIn("/api/media/upload-session", orchestrator)
         self.assertIn("prepareBloggerMediaUpload", orchestrator)
@@ -155,15 +158,19 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("Import media from Blogger", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
         self.assertIn("/api/media/draft-sync", ui)
-        self.assertIn("This file is only a local preview and has not been uploaded.", ui)
+        self.assertIn("Import media from Blogger", ui)
 
-    def test_worker_does_not_retain_an_active_plaintext_upload_or_provider_multipart_path(self):
+    def test_worker_keeps_legacy_upload_disabled_and_uses_documented_gmail_media_transport(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        self.assertIn("Plaintext media uploads are disabled", route)
-        self.assertIn("},410);", route)
+        legacy = worker.split('if(p==="/api/upload"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
+        self.assertIn("does not document a supported binary media-upload operation", legacy)
+        self.assertIn('uploadMode:"native-blogger-editor"', legacy)
+        self.assertIn("},501)", legacy)
+        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", route)
+        self.assertIn('"content-type":"message/rfc822"', route)
+        self.assertNotIn("blogger.googleapis.com/upload", route)
         self.assertNotIn('r.headers.get("idempotency-key")', route)
-        self.assertNotIn("INSERT OR IGNORE INTO media_upload_jobs", route)
         self.assertNotIn("createBloggerMultipartStream", route)
         self.assertNotIn("Content-Transfer-Encoding: binary", route)
         self.assertIn('if(p==="/api/media/upload-status"&&r.method==="GET")', worker)
@@ -205,3 +212,30 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_mail2blogger_migrations_extend_existing_jobs_and_encrypt_credentials(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.execute("PRAGMA foreign_keys=ON")
+        legacy.executescript("""
+            CREATE TABLE users(id TEXT PRIMARY KEY);
+            CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id));
+        """)
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
+        legacy.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8"))
+        job_columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"ingestion_method", "provider_message_id"}.issubset(job_columns))
+        settings_columns = {row[1] for row in legacy.execute("PRAGMA table_info(blogger_mail2blogger_settings)")}
+        self.assertIn("encrypted_email_address", settings_columns)
+        self.assertNotIn("email_address", settings_columns)
+        credential_columns = {row[1] for row in legacy.execute("PRAGMA table_info(blogger_mail_credentials)")}
+        self.assertIn("encrypted_refresh_token", credential_columns)
+        self.assertNotIn("refresh_token", credential_columns)
+        legacy.execute("INSERT INTO users(id) VALUES('qa-user')")
+        legacy.execute("INSERT INTO connected_blogs(blog_id,user_id) VALUES('12345678901','qa-user')")
+        legacy.execute("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?)", ("qa-user","ciphertext","https://www.googleapis.com/auth/gmail.send"))
+        legacy.execute("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP)", ("qa-user","12345678901","ciphertext"))
+        self.assertEqual(legacy.execute("SELECT count(*) FROM blogger_mail2blogger_settings").fetchone()[0], 1)
+        legacy.close()
+
