@@ -43,7 +43,7 @@ Blogger may optimize or compress uploaded images; Testagram verifies the resulti
 2. In Settings → Direct Blogger image uploads, authorize Gmail sending. This is a separate Google permission from Blogger publishing.
 3. In Blogger Settings → Email → Post using email, choose **Save emails as draft posts** and create the secret address.
 4. Paste the address into Testagram for the selected connected blog and confirm draft mode.
-5. Choose a local image in the profile avatar uploader, post composer or threaded reply composer. Testagram sends it directly through the Mail2Blogger workflow; the member does not need to open Blogger's editor.
+5. Choose a local image in the shared media picker used by profile avatars and covers, post composer, threaded replies, media library, Page logos/covers or Marketplace product photos. Testagram sends it through Mail2Blogger; the member does not need to open Blogger's editor.
 6. Testagram reconciles the email-created Blogger draft, verifies the unique marker and exact Blogger-hosted image, and adds the verified asset to the feature's media selection.
 7. A profile avatar remains unchanged until the member saves profile changes. Posts and replies can attach only the verified media asset.
 
@@ -74,7 +74,7 @@ Blogger may optimize or compress uploaded images; Testagram verifies the resulti
 - Gmail API sending requires the Gmail API to be enabled for the Google Cloud project and the OAuth client to be authorized for the \`gmail.send\` scope. Google OAuth consent and verification requirements apply before the feature can be used broadly by external members.
 - Testagram cannot verify Blogger's draft-mode setting via Blogger API. It requires the member's explicit attestation and detects, but cannot prevent, an incorrectly configured immediate-publication setting.
 - Blogger's editor remains the supported video ingestion surface; do not use undocumented Blogger editor endpoints, replay browser cookies, or claim a generic multipart Blogger REST upload.
-- A successful media verification proves that the URL passed current retrieval checks. It does not prove universal playback on every browser or permanent availability forever.
+- A successful media verification proves that the URL passed current retrieval checks. It does not prove universal playback on every browser or permanent availability forever. Private community discussions must remain text-only until private media storage exists.
 - Blogger image optimization can change image bytes. Do not use native image ingestion as a ciphertext transport.
 - Native video embeds are not direct video files and cannot be decrypted by Testagram's E2EE client.
 - Existing Blogger media is legacy plaintext media. Do not attach it to a feature that promises E2EE.
@@ -112,7 +112,7 @@ Testagram must not behave as a crawler or administrator for the Blogger platform
 
 ### Important moderation boundary
 
-The current native-editor bridge does **not** perform visual sexual-content detection, age estimation, consent verification, or automated CSAM detection. Those are not safe to approximate with filename, MIME, HTML, keyword or simplistic image heuristics. Do not add a weak local classifier and describe it as enforcement. Blogger's own policy enforcement remains authoritative for uploads made in Blogger. Testagram can separately provide reporting, moderation and account-level safety controls, but those require their own reviewed implementation and must not be represented as a pre-upload Blogger gate.
+The current Mail2Blogger image/editor video bridge does **not** perform visual sexual-content detection, age estimation, consent verification, or automated CSAM detection. Those are not safe to approximate with filename, MIME, HTML, keyword or simplistic image heuristics. Do not add a weak local classifier and describe it as enforcement. Blogger's own policy enforcement remains authoritative for uploads made in Blogger. Testagram can separately provide reporting, moderation and account-level safety controls, but those require their own reviewed implementation and must not be represented as a pre-upload Blogger gate.
 
 ## Current Testagram behavior
 
@@ -123,7 +123,7 @@ The current native-editor bridge does **not** perform visual sexual-content dete
 5. The video path still uses \`POST /api/media/upload-session\` to create an idempotent Blogger draft without sending the selected video bytes. The member uploads the video in Blogger's editor, then synchronizes the saved post.
 6. The legacy \`POST /api/upload\` route remains disabled. No undocumented multipart \`posts.insert\` protocol, private editor endpoint, browser-cookie replay or Cloudflare binary storage is used.
 7. \`POST /api/media/draft-sync\` remains available for importing media from an existing owned Blogger draft, published post or scheduled post. It reads the selected post through Blogger API v3, discovers Blogger-hosted media references, verifies them and registers metadata only.
-8. The shared orchestrator is used by profile avatars, post composition and threaded replies. A feature may attach only an owned, verified Blogger media asset. A local preview URL or accepted email receipt is never treated as stored media.
+8. The shared orchestrator and `BloggerMediaPicker` are used by profile avatars/covers, post composition, threaded replies, media library, Page branding and Marketplace product photos. A feature may attach only an owned, verified Blogger media asset. Public Blogger media is rejected for private community discussions. A local preview URL or accepted email receipt is never treated as stored media.
 
 ## Important limits
 
