@@ -71,7 +71,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<ModerationCenter'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
   assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
-  assert.ok(contract.required_runtime_features["tool/browser_acceptance.mjs"].includes("exerciseModerationCenter"));
+  assert.ok(contract.required_runtime_features["tool/browser_acceptance.mjs"].includes("async function exerciseModerationCenter(browser, prefix)"));
 
 
   assert.ok(contract.required_runtime_files.includes("src/app-navigation.ts"));
