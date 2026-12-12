@@ -715,7 +715,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(mediaReferences.length){
    const mediaUrls=mediaReferences.map(item=>item.url),marks=mediaUrls.map(()=>"?").join(",");
    const registered=await e.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+marks+")").bind(me.id,b.blogId,...mediaUrls).all<{media_url:string;mime_type:string}>();
-   const assets=new Map((registered.results||[]).map(item=>[item.media_url,item.mime_type]));
+   const assets=new Map<string,string>((registered.results||[]).map(item=>[item.media_url,item.mime_type] as const));
    if(assets.size!==mediaReferences.length)return json({error:"Every attached image or video must first be imported and verified from this connected Blogger blog"},422);
    for(const reference of mediaReferences){
     const mime=assets.get(reference.url)||"";
