@@ -195,6 +195,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   }
 
   const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+  // Video handoff is metadata only: binary bytes are selected and uploaded in Blogger's native editor.
   const response = await fetch(base + "/api/media/upload-session", {
     method: "POST", credentials: "include",
     headers: { "content-type": "application/json" },
