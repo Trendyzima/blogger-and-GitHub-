@@ -30,10 +30,14 @@ test("composer uses the shared Blogger picker and never calls a local preview an
  assert.ok(mediaOrchestrator.includes("/api/media/upload-status?key="));
 });
 
-test("shared picker enforces media MIME, byte limits and local preview cleanup",()=>{
+test("shared picker validates media MIME and defers byte limits to Blogger",()=>{
  for(const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"])assert.ok(picker.includes(mime),mime);
- assert.ok(picker.includes("15*1024*1024"));
- assert.ok(picker.includes("25*1024*1024"));
+ assert.ok(!picker.includes("15*1024*1024"));
+ assert.ok(!picker.includes("25*1024*1024"));
+ assert.ok(!mediaOrchestrator.includes("IMAGE_LIMIT"));
+ assert.ok(!mediaOrchestrator.includes("VIDEO_LIMIT"));
+ assert.ok(mediaOrchestrator.includes("file.size < 1"));
+ assert.ok(picker.includes("Blogger applies its own current upload limits"));
  assert.ok(picker.includes("URL.createObjectURL"));
  assert.ok(picker.includes("URL.revokeObjectURL"));
  assert.ok(picker.includes("Number.isSafeInteger(next.size)"));
