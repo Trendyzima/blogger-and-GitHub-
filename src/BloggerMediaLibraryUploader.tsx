@@ -45,9 +45,10 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
     onAssets(Array.isArray(data.media) ? data.media : []);
   };
 
-  const verify = async (prepared = pending) => {
-    if (!prepared || busy) return;
-    setBusy(true); setMessage("Checking Blogger for the saved image…");
+  const verify = async (prepared = pending, busyAlready = false) => {
+    if (!prepared || (busy && !busyAlready)) return;
+    if (!busyAlready) setBusy(true);
+    setMessage("Checking Blogger for the saved image…");
     try {
       const asset = await verifyBloggerMediaUpload(apiBase, prepared, setProgress);
       await refreshLibrary();
@@ -57,7 +58,7 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
       const text = error instanceof Error ? error.message : "Blogger image verification is still pending.";
       setMessage(text);
       if (text.startsWith("Blogger published this email") || text.startsWith("Blogger did not accept this image upload")) setPendingFailed(true);
-    } finally { setBusy(false); }
+    } finally { if (!busyAlready) setBusy(false); }
   };
 
   const upload = async () => {
@@ -70,7 +71,7 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
       });
       setPending(prepared);
       setMessage("Image sent to Blogger. Waiting for Blogger to create and verify its draft…");
-      await verify(prepared);
+      await verify(prepared, true);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Blogger image upload could not be started.");
     } finally {
