@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const start = app.indexOf('{page==="settings"&&<section');
 const end = app.indexOf('{page==="video-history"&&<section', start);
 const settings = app.slice(start, end);
@@ -24,5 +25,21 @@ assert.ok(app.includes("if(active){setMutedUsers(Array.isArray(data.users)?data.
 for (const endpoint of ["/api/profile/settings", "/api/mutes", "/api/mutes/keywords", "/api/notifications/preferences", "/api/push/subscriptions"]) {
   assert.ok(app.includes(endpoint), `Existing settings backend integration must be preserved: ${endpoint}`);
 }
+const profileRoute = worker.slice(worker.indexOf('if(p==="/api/profile/settings"&&r.method==="GET")'), worker.indexOf('if(p==="/api/follow-requests"&&r.method==="GET")'));
+assert.ok(profileRoute.includes('const me=await current(r,e)'), "Profile settings reads and writes must require the authenticated member");
+assert.ok(profileRoute.includes('WHERE post_key=? AND owner_id=?'), "Only a member’s own Blogger post may be pinned");
+assert.ok(profileRoute.includes('invalidateBloggerPublicPostsCache(r)'), "Profile privacy changes must invalidate the public Blogger feed cache");
+
+const muteRoute = worker.slice(worker.indexOf('if(p==="/api/mutes"&&r.method==="GET")'), worker.indexOf('if(p==="/api/polls"&&r.method==="GET")'));
+assert.ok(muteRoute.includes('mu.user_id=?'), "Muted accounts must be isolated by owner");
+assert.ok(muteRoute.includes('muted_keywords WHERE user_id=?'), "Muted keywords must be isolated by owner");
+assert.ok(muteRoute.includes('Number(count?.n||0)>=100'), "Keyword filters must enforce the 100-item server limit");
+
+const pushDeleteRoute = worker.slice(worker.indexOf('if(p==="/api/push/subscriptions"&&r.method==="DELETE")'), worker.indexOf('if(p==="/api/comments"&&r.method==="DELETE")'));
+assert.ok(pushDeleteRoute.includes('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?'), "A member may remove only their own device subscription");
+
+const notificationRoute = worker.slice(worker.indexOf('if(p==="/api/notifications/preferences"'), worker.indexOf('async function mpesaToken'));
+assert.ok(notificationRoute.includes('const me=await current(r,e)'), "Notification preferences must require authentication");
+assert.ok(notificationRoute.includes('ON CONFLICT(user_id) DO UPDATE'), "Notification preferences must persist per member");
 assert.ok(packageJson.scripts["test:settings-hub"], "A dedicated Settings regression command must be available");
 console.log("Testagram Settings hub contract passed.");
