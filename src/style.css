@@ -2856,3 +2856,20 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .history-post-list article>button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .history-post-list article>button small{color:var(--muted,#667085)}
 @media(max-width:720px){.history-tabs{gap:15px}.history-post-list article{padding:11px}.history-post-kind{font-size:8px}}
+
+
+/* Community discovery now opens with topic navigation; creation is available on demand. */
+.community-discovery-intro{padding:4px 0 12px}
+.community-discovery-intro .eyebrow{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--muted,#667085)}
+.community-discovery-intro h2{margin:4px 0;font-size:25px}
+.community-discovery-intro p{margin:0;color:var(--muted,#667085);line-height:1.5}
+.community-topic-chips{margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line,#e4e7ec)}
+.community-topic-chips button{min-height:36px}
+.community-discovery-feed{display:grid;gap:12px;margin:8px 0 18px}
+.community-create-disclosure{margin:22px 0 10px;border:1px solid var(--line,#e4e7ec);border-radius:16px;background:var(--card,#fff);overflow:hidden}
+.community-create-disclosure>summary{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 16px;cursor:pointer;list-style:none;font-weight:750;color:var(--text,#101828)}
+.community-create-disclosure>summary::-webkit-details-marker{display:none}
+.community-create-disclosure[open]>summary{border-bottom:1px solid var(--line,#e4e7ec)}
+.community-create-disclosure .community-create-form{margin:0;border:0;border-radius:0;box-shadow:none}
+.community-directory:empty:after{content:"No communities match these filters yet. Try another topic or create the first community.";display:block;padding:24px 14px;text-align:center;color:var(--muted,#667085);border:1px dashed var(--line,#e4e7ec);border-radius:14px}
+@media(max-width:720px){.community-discovery-intro h2{font-size:22px}.community-topic-chips{margin-left:-2px;margin-right:-2px}.community-discovery-feed{margin-top:6px}.community-create-disclosure{margin-top:18px}}
