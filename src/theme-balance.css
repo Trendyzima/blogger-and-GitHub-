@@ -53,3 +53,14 @@ html[data-theme="light"],body[data-theme="light"],body:has(.app-shell[data-theme
 .app-shell :is(img,video,iframe){max-width:100%}
 @media(max-width:760px){.app-shell{width:100%;min-width:0;overflow-x:clip}.app-shell .topbar{min-height:56px;height:56px;padding-inline:12px;gap:10px}.app-shell .page-grid,.app-shell .main-feed{min-width:0}.app-shell .mobile-nav{background:color-mix(in srgb,var(--tg-surface) 96%,transparent)}.app-shell :is(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.member-card){border-radius:16px}}
 @media(prefers-reduced-motion:reduce){.app-shell,.app-shell *{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+/* Keep touch composer inputs readable and prevent iOS/Android focus zoom. */
+@media(max-width:760px){
+  .app-shell :is([role=dialog],.compose-modal,.composer-modal) :is(input:not([type=checkbox]),textarea,select){
+    font-size:16px;
+    line-height:1.45;
+  }
+  .app-shell :is([role=dialog],.compose-modal,.composer-modal) :is(.compose-footer button,.modal-close){
+    min-height:40px;
+  }
+}
