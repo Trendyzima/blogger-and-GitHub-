@@ -32,13 +32,13 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
    const [s,r,f,p]=await Promise.all([
     api<FederationSettings>("/api/federation/settings"),
     api<{requests:FollowRequest[]}>("/api/federation/follow-requests"),
-    api<{posts:RemotePost[]}>("/api/federation/feed?limit=30"),
+    api<{posts:RemotePost[]}>("/api/federation/feed?"+(focusObjectId?"objectId="+encodeURIComponent(focusObjectId):"limit=30")),
     api<{posts:PublishedPost[]}>("/api/federation/published")
    ]);
    setSettings(s);setRequests(r.requests||[]);setPosts(f.posts||[]);setPublishedPosts(p.posts||[]);
   }catch(e){setError(e instanceof Error?e.message:"Could not load Fediverse settings")}
   finally{setLoading(false)}
- },[signedIn]);
+ },[signedIn,focusObjectId]);
  React.useEffect(()=>{void refresh()},[refresh]);
  React.useEffect(()=>{if(!focusObjectId||loading)return;const frame=window.requestAnimationFrame(()=>{const target=document.querySelector(`[data-federation-object="${CSS.escape(focusObjectId)}"]`);target?.scrollIntoView({behavior:"smooth",block:"center"})});return()=>window.cancelAnimationFrame(frame)},[focusObjectId,loading,posts]);
  async function save(next:Partial<FederationSettings>){
