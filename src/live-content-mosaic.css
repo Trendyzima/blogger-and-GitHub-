@@ -313,3 +313,27 @@
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{flex:1 1 0;white-space:normal}
 }
+
+
+/* The social refresh stylesheet adds a legacy 52px author-column indent to
+   action rows. In the unified full-width timeline the row already starts at
+   the card content edge; retaining that indent makes a 100%-wide row overflow. */
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  box-sizing:border-box!important;
+  display:flex!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  margin:12px 0 0!important;
+  padding:8px 0 0!important;
+  flex-wrap:nowrap!important;
+  gap:clamp(4px,1.2vw,12px)!important;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{
+  box-sizing:border-box!important;
+  flex:1 1 0!important;
+  min-width:0!important;
+  max-width:100%!important;
+  padding-inline:2px!important;
+}
