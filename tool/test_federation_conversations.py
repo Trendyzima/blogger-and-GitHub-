@@ -77,7 +77,8 @@ search_runtime = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
 assert "federatedPosts:federatedPosts.results||[]" in search_runtime
 assert "domain_rank<=20" in search_runtime
 frontend_discovery = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
-assert '/api/federation/discovery?limit=100' in frontend_discovery
+assert 'api/federation/discovery?limit=50&offset=' in frontend_discovery
+assert 'federatedFeedHasMore' in frontend_discovery and 'nextOffset' in frontend_discovery
 assert 'searchResults.federatedPosts' in frontend_discovery
 assert 'posts={discoveryPosts}' in frontend_discovery
 discovery_module = (ROOT / "src/discovery-signals.ts").read_text(encoding="utf-8")
