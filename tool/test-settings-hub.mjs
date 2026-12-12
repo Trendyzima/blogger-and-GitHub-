@@ -18,6 +18,10 @@ assert.ok(settings.includes('aria-pressed={theme==="light"}') && settings.includ
 assert.ok(app.includes('localStorage.setItem("testagram:theme",theme)'), "Theme choice must persist locally");
 assert.ok(app.includes("Promise.allSettled([read(\"/api/profile/settings\"),read(\"/api/follow-requests\"),read(\"/api/creator/analytics\")])"), "A failed optional profile request must not block the other settings sections");
 assert.ok(app.includes("notificationPreferencesLoading"), "Notification controls must wait for account-scoped preferences to load");
+assert.ok(app.includes("notificationPreferencesOwnerId===accountUser?.id&&notificationPreferences[key]"), "A new account must never briefly see another account’s notification choices");
+assert.ok(app.includes("profileSettingsOwnerId===accountUser?.id&&profilePrivate"), "A new account must never briefly see another account’s profile privacy state");
+assert.ok(app.includes("mutedPreferencesOwnerId===accountUser?.id?mutedUsers:[]"), "Muted account lists must be scoped to the active account");
+assert.ok(app.includes("mutedPreferencesOwnerId===accountUser?.id?mutedKeywords:[]"), "Muted keyword lists must be scoped to the active account");
 assert.ok(app.includes("cache:\"no-store\""), "Account settings reads must not reuse cached private preferences");
 assert.ok(app.includes("if(active)setNotificationPreferencesLoading(false)"), "Stale account responses must not update notification loading state");
 assert.ok(app.includes('fetch(API_BASE+"/api/mutes",{credentials:"include",cache:"no-store"})'), "Muted account and keyword preferences must be fetched without cache");
