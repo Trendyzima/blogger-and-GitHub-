@@ -34,7 +34,10 @@ class ProfileLinksSchemaTest(unittest.TestCase):
     def test_profile_avatar_write_is_limited_to_owned_uploaded_images(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         self.assertIn("Choose a profile photo from your own uploaded image library", worker)
-        self.assertIn("FROM media_assets WHERE owner_id=? AND media_url=? AND mime_type LIKE 'image/%'", worker)
+        self.assertIn("async function resolveOwnedBloggerImageAsset", worker)
+        self.assertIn("JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id", worker)
+        self.assertIn("a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%'", worker)
+        self.assertIn("AND a.id=? AND (?='' OR a.media_url=?)", worker)
         self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", worker)
 
     def test_effective_avatar_flows_into_authenticated_actions_and_federated_actor(self):
