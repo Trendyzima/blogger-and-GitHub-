@@ -34,13 +34,13 @@ function base64(bytes: Uint8Array): string {
 }
 
 function base64Url(bytes: Uint8Array): string {
-  return base64(bytes).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+  return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function wrapBase64(value: string): string {
   const lines: string[] = [];
   for (let index = 0; index < value.length; index += 76) lines.push(value.slice(index, index + 76));
-  return lines.join("\\r\\n");
+  return lines.join("\r\n");
 }
 
 export function buildMail2BloggerRawMessage(input: {
@@ -87,6 +87,6 @@ export function buildMail2BloggerRawMessage(input: {
     attachment,
     "--" + boundary + "--",
     ""
-  ].join("\\r\\n");
+  ].join("\r\n");
   return base64Url(new TextEncoder().encode(message));
 }
