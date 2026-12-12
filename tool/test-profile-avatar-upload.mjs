@@ -42,8 +42,8 @@ assert.ok(component.includes("Blogger-hosted image"));
 assert.ok(component.includes("pendingFailed"));
 
 test("profile avatar and cover writes require a connected owner-verified Blogger image",()=>{
- assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string)"));
- assert.ok(worker.includes("resolveOwnedBloggerImage(e,me.id,assetId,legacyUrl)"));
+ assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)"));
+ assert.ok(worker.includes("resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl)"));
  assert.ok(worker.includes("requestedCover===existingDetails?.cover_url"));
  assert.ok(worker.includes("Choose a cover image from your own verified connected Blogger media library."));
 });
