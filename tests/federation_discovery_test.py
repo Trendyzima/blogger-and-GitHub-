@@ -13,7 +13,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         match = re.search(
-            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \?)`\)\.bind\(user\.id,user\.id,limit\)\.all<any>\(\)",
+            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \? OFFSET \?)`\)\.bind\(user\.id,user\.id,limit\+1,offset\)\.all<any>\(\)",
             source,
             re.DOTALL,
         )
@@ -71,8 +71,9 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
             (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to),
         )
 
-    def run_query(self, limit=100):
-        return self.db.execute(self.query_sql_text, ("member-1", "member-1", limit)).fetchall()
+    def run_query(self, limit=100, offset=0):
+        rows = self.db.execute(self.query_sql_text, ("member-1", "member-1", limit + 1, offset)).fetchall()
+        return rows[:limit]
 
     def test_only_public_recent_root_posts_from_trusted_enabled_actors_are_returned(self):
         good = self.add_actor("good", "good.example", personalized=True)
@@ -159,6 +160,21 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
                 published=(self.now - timedelta(minutes=index)).isoformat(),
             )
         self.assertEqual(len(self.run_query(limit=2)), 2)
+
+    def test_offset_pages_are_disjoint_and_preserve_order(self):
+        actor = self.add_actor("paged", "paged.example")
+        for index in range(5):
+            self.add_post(
+                f"paged-{index}", actor,
+                published=(self.now - timedelta(minutes=index)).isoformat(),
+            )
+        first = self.run_query(limit=2, offset=0)
+        second = self.run_query(limit=2, offset=2)
+        self.assertEqual(len(first), 2)
+        self.assertEqual(len(second), 2)
+        self.assertTrue({row["id"] for row in first}.isdisjoint({row["id"] for row in second}))
+        self.assertEqual(first[0]["id"], "paged-0")
+        self.assertEqual(second[0]["id"], "paged-2")
 
 
 if __name__ == "__main__":
