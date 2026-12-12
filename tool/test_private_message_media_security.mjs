@@ -21,7 +21,7 @@ function directMessageRoute() {
 }
 
 test("direct-message UI remains text-only until private attachment delivery is implemented", () => {
-  assert.match(dmUi, /type ThreadMessage\\s*=\\s*\\{[^}]*body:string/s);
+  assert.match(dmUi, /type ThreadMessage\s*=\s*\{[^}]*body:string/s);
   assert.doesNotMatch(dmUi, /mediaAssetId|media_asset_id|media_url|attachmentUrl|attachmentId/);
   assert.doesNotMatch(dmUi, /type=["']file["']/i);
   assert.match(dmUi, /New messages are encrypted at rest/);
@@ -29,9 +29,9 @@ test("direct-message UI remains text-only until private attachment delivery is i
 
 test("direct-message Worker accepts and stores text only, with server-side encryption at rest", () => {
   const route = directMessageRoute();
-  assert.match(route, /const b=await r\\.json\\(\\) as \\{toUserId\\?:string;body\\?:string\\}/);
-  assert.match(route, /const id=rnd\\(16\\),encrypted=await encryptMessage\\(body,e\\)/);
-  assert.match(route, /INSERT INTO direct_messages\\(id,sender_id,recipient_id,body\\)/);
+  assert.match(route, /const b=await r\.json\(\) as \{toUserId\?:string;body\?:string\}/);
+  assert.match(route, /const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/);
+  assert.match(route, /INSERT INTO direct_messages\(id,sender_id,recipient_id,body\)/);
   assert.doesNotMatch(route, /media_assets|media_url|mediaAssetId|attachment|upload-session|key_envelope/i);
 });
 
@@ -40,15 +40,15 @@ test("public Blogger upload is owner-scoped and never a private-message attachme
   const end = worker.indexOf('if(p==="/api/media/upload-status"', start + 1);
   assert.ok(start >= 0 && end > start, "public Mail2Blogger upload route must exist");
   const route = worker.slice(start, end);
-  assert.match(route, /const me=await current\\(r,e\\)/);
-  assert.match(route, /connected_blogs WHERE blog_id=\\? AND user_id=\\?/);
+  assert.match(route, /const me=await current\(r,e\)/);
+  assert.match(route, /connected_blogs WHERE blog_id=\? AND user_id=\?/);
   assert.match(route, /blogger:mail2blogger-image-upload/);
-  assert.match(route, /gmail\\.send/);
+  assert.match(route, /gmail\.send/);
   assert.doesNotMatch(route, /conversationId|messageId|recipientId|direct_messages|key_envelope/i);
   const legacyStart = worker.indexOf('if(p==="/api/media"&&r.method==="POST")');
   const legacyEnd = worker.indexOf('if(p==="/media/proxy"', legacyStart + 1);
   assert.ok(legacyStart >= 0 && legacyEnd > legacyStart);
-  assert.match(worker.slice(legacyStart, legacyEnd), /},410\\)/);
+  assert.match(worker.slice(legacyStart, legacyEnd), /},410\)/);
 });
 
 test("device and encryption primitives are not mistaken for a complete DM attachment protocol", () => {
@@ -57,15 +57,15 @@ test("device and encryption primitives are not mistaken for a complete DM attach
   assert.ok(keyEnvelope.includes("ECDH-P256/HKDF-SHA256/AES-256-GCM"));
   assert.ok(keyEnvelope.includes('assetId + ":" + deviceId'));
   assert.ok(deviceVault.includes("existing.privateKey.extractable === false"));
-  assert.match(worker, /SELECT device_id,public_key_jwk,key_fingerprint,created_at,updated_at FROM testagram_media_devices WHERE user_id=\\? AND status='active'/);
+  assert.match(worker, /SELECT device_id,public_key_jwk,key_fingerprint,created_at,updated_at FROM testagram_media_devices WHERE user_id=\? AND status='active'/);
   assert.doesNotMatch(directMessageRoute(), /testagram_media_devices|media_key_envelopes/i);
 });
 
 test("schema does not expose a partial private-message attachment table without the required protocol", () => {
   assert.match(schema, /CREATE TABLE IF NOT EXISTS direct_messages/);
   assert.match(deviceMigration, /CREATE TABLE IF NOT EXISTS testagram_media_devices/);
-  assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media(?:\\s|\\()/i);
-  assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media_key_envelopes(?:\\s|\\()/i);
+  assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media(?:\s|\()/i);
+  assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media_key_envelopes(?:\s|\()/i);
 });
 
 test("security design documents the storage, key-binding and release blockers", () => {
