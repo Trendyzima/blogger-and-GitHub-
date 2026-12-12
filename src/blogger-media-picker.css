@@ -19,3 +19,5 @@
 .blogger-media-picker-status{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .blogger-media-picker-footnote{display:block}
 @media(max-width:520px){.blogger-media-picker{padding:11px}.blogger-media-picker-head{align-items:flex-start}.blogger-media-picker-head button{width:100%}.blogger-media-picker-preview img,.blogger-media-picker-preview video{width:64px;height:64px}}
+
+@media(prefers-reduced-motion:reduce){.blogger-media-picker *,.blogger-media-picker *::before,.blogger-media-picker *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
