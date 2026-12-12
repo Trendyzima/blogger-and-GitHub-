@@ -201,7 +201,7 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  assert.match(app, /Prepare Blogger draft for file/);
  assert.match(app, /Verify & attach Blogger media/);
  assert.match(app, /file selected here is not transferred to Blogger/);
- assert.match(app, /select the same file again with Blogger/);
+ assert.match(app, /select the same file in Blogger/);
  assert.match(app, /onMediaAssetsRefresh/);
  assert.match(worker, /binaryUploaded:false/);
  assert.match(worker, /binaryTransfer:"native-editor",binaryCopied:false/);
