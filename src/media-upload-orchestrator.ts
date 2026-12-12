@@ -167,7 +167,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     });
     let data = await readJson(response);
     if (response.status === 409 && (data as any).retryable === true) {
-      key = rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+      key = rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
       form.set("idempotencyKey", key);
       response = await fetch(base + "/api/media/upload", { method: "POST", credentials: "include", body: form });
       data = await readJson(response);
@@ -185,6 +185,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     };
   }
 
+  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const response = await fetch(base + "/api/media/upload-session", {
     method: "POST", credentials: "include",
     headers: { "content-type": "application/json" },
