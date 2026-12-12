@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "845a0148a90252cfb4e792d5593f121640371142";
+const federationCommit = "270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -56,7 +56,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 52);
+  assert.equal(contract.contract_version, 53);
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
   assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
   assert.equal(contract.universal_media_orchestration_policy.delivered_image_limit_bytes, 3145728);
@@ -470,9 +470,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 52/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 53/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 52 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 53 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
@@ -480,4 +480,15 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.match(mediaContract, /videos on the Blogger-editor path/);
   assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
+});
+
+test("media ownership is bound to a currently connected Blogger blog across shared surfaces",()=>{
+ const worker=read("worker/index.ts");
+ assert.ok(worker.includes("async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:string,legacyUrl?:string)"));
+ assert.ok(worker.includes("JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id"));
+ assert.ok(worker.includes("EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id)"));
+ assert.ok(worker.includes("resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)"));
+ assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)"));
+ assert.ok(read("src/main.tsx").includes("BloggerMediaLibraryUploader"));
+ assert.ok(read("src/BloggerMediaLibraryUploader.tsx").includes("prepareBloggerMediaUpload"));
 });
