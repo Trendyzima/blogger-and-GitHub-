@@ -179,3 +179,12 @@
 @media(prefers-reduced-motion:reduce){
  .app-shell .post-card .post-actions>button{transition:none!important}
 }
+
+/* Balanced homepage cards: short social notes stay compact, while media and longer Blogger stories retain room to breathe in the mixed timeline. */
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--short{padding-bottom:10px}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--short .post-copy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--long .post-copy{-webkit-line-clamp:7}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--media .post-image-grid img{max-height:420px;object-fit:cover}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--video .post-video{max-height:460px}
+.app-shell .post-card .post-action-count{display:inline-flex!important;align-items:center;min-width:1ch;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--short .post-copy{-webkit-line-clamp:5}.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--media .post-image-grid img{max-height:300px}}
