@@ -121,6 +121,8 @@ jobs:
         run: npm run test:marketplace-discovery
       - name: Test unified theme and cross-feature dark surfaces
         run: npm run test:theme-ui
+      - name: Test balanced world-class light and dark theme
+        run: npm run test:theme-balance
       - name: Test profile editing, trends, hashtags, mentions and suggested people
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
