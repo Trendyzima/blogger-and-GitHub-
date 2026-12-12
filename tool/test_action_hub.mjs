@@ -5,10 +5,21 @@ import test from "node:test";
 const component = readFileSync(new URL("../src/action-hub.tsx", import.meta.url), "utf8");
 const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../src/action-hub.css", import.meta.url), "utf8");
-test("global action hub exposes the unified product surfaces", () => {
-  for (const label of ["Home timeline", "Explore", "Search everything", "Create a post", "Watch videos", "Messages", "Notifications", "Questions & answers", "Communities", "Custom feeds", "Marketplace", "Fediverse", "Lists & starter packs", "Settings", "All posts", "Your profile", "Saved posts", "Mentions", "Community Pages", "Photos & media", "Video history", "Creator Studio", "Moderation", "About Testagram"]) {
-    assert.ok(component.includes(label), "Missing action: " + label);
+const mosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
+const mosaicStyles = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.url), "utf8");
+test("navigation destinations are organized in the Home feature mosaic, not the floating action hub", () => {
+  for (const label of ["Explore", "Search everything", "Trending", "All posts", "Watch videos", "Topics & hashtags", "Photos & media", "Communities", "Community Pages", "People", "Questions & answers", "Custom feeds", "Fediverse", "Lists & starter packs", "Home timeline", "Your profile", "Messages", "Notifications", "Saved posts", "Mentions", "Video history", "Marketplace", "Creator Studio", "Moderation", "Settings", "About Testagram"]) {
+    assert.ok(mosaic.includes(label), "Missing Home mosaic destination: " + label);
   }
+  for (const label of ["Explore", "Search everything", "Watch videos", "Messages", "Notifications", "Communities", "Community Pages", "Settings", "All posts", "Your profile", "Saved posts", "Mentions", "Video history", "Creator Studio", "About Testagram"]) {
+    assert.ok(!component.includes(label), "Navigation destination must not remain in floating actions: " + label);
+  }
+  for (const label of ["Create a post", "Refresh current feed", "Switch appearance"]) assert.ok(component.includes(label), "Missing quick action: " + label);
+  assert.match(main, /page==="home"&&<HomeFeatureMosaic/);
+  assert.match(mosaic, /onNavigate\(feature\.page\)/);
+  assert.match(mosaic, /feature\.page !== "moderation" \|\| isModerator/);
+  assert.match(mosaicStyles, /home-feature-mosaic-groups/);
+  assert.match(mosaicStyles, /@media\(max-width:760px\)/);
 });
 test("route changes reveal the mobile navigation after deep-link navigation", () => {
   assert.match(main, /const sync=\(\)=>\{setMobileNavHidden\(false\);setPage\(pageFromHash\(\)\)/);
@@ -32,7 +43,6 @@ test("action hub is keyboard reachable, searchable and responsive", () => {
   assert.match(component, /aria-haspopup="dialog"/);
   assert.match(component, /aria-expanded=\{open\}/);
   assert.match(component, /document.body.style.overflow = "hidden"/);
-  assert.match(component, /action.id !== "moderation" \|\| isModerator/);
   assert.match(stylesheet, /@media\(max-width:720px\)/);
   assert.match(stylesheet, /bottom:146px/);
   assert.match(stylesheet, /prefers-reduced-motion/);
