@@ -71,6 +71,8 @@ for (const token of ["privateProfiles", "federatedPosts", "communities", "questi
 }
 assert.match(search, /p\.status='active'/, "Search must only return active Pages");
 
+assert.ok(worker.includes("JOIN blogger_public_posts bp ON bp.post_key=b.post_key"), "Blogger search must resolve through the public published-post index, not ownership metadata alone");
+assert.ok(worker.includes("bp.content_html LIKE ?"), "Blogger story search must match published story content as well as titles");
 assert.ok(worker.includes("COALESCE(ps.status,'visible')='visible'"), "Community search must exclude hidden or removed discussions");
 assert.ok(worker.includes('mediaId=(u.searchParams.get("mediaId")||"")'), "Search must accept exact media IDs for stable media deep links");
 assert.ok(worker.includes("blogger_media_sources bms JOIN blogger_public_posts bp"), "Media search must only expose Blogger assets attached to indexed public posts");
