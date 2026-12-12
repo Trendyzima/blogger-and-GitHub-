@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 47bdd1fe2b0830846c510d74f72dd3040693aeef
+          ref: c0a57f0776d714147534d350059b625f1a215143
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
