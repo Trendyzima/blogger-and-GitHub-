@@ -121,6 +121,9 @@ class LocalFederatedEngagementTests(unittest.TestCase):
         self.assertIn("REFERENCES federation_local_objects(object_id) ON DELETE CASCADE", self.schema)
         self.assertIn("UNIQUE(actor_url,object_id)", self.schema)
         self.assertIn("federation_remote_local_announces", self.deploy)
+        self.assertIn("DELETE FROM federation_remote_likes WHERE object_id IN (SELECT object_id FROM federation_local_objects WHERE user_id=?)", self.federation)
+        self.assertIn("invalidateFeedEngagementCounts?.((localPostKeys.results||[]).map(row=>row.post_key))", self.federation)
+        self.assertIn("reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys))", self.worker)
 
 
 if __name__ == "__main__":
