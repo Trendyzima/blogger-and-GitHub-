@@ -37,6 +37,7 @@ test("homepage engagement hydration uses URL-safe small batches and preserves su
   assert.match(app, /revisionSnapshot/);
   assert.match(app, /keepUnchanged\(data\.reactions\)/);
   assert.match(app, /markEngagementMutation\(p\.url\)/);
+  assert.match(app, /refreshEngagementForPost/);
   assert.match(app, /entry\.source==="federation"\?Number\(entry\.post\.likes\|\|0\)/);
   assert.match(app, /Could not refresh a feed engagement batch/);
   assert.match(worker, /slice\(0,100\)/);
