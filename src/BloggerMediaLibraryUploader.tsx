@@ -5,13 +5,14 @@ type ConnectedBlog = { blog_id: string; name: string; url?: string; role?: strin
 export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
   apiBase: string;
   blogs: ConnectedBlog[];
-  onAssets: (assets: BloggerMediaAsset[]) => void;
+  onAssets: (assets: any[]) => void;
 }) {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const validBlogs = blogs.filter(blog => /^\d{5,30}$/.test(String(blog.blog_id || "")));
   const [blogId, setBlogId] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);
   const [pending, setPending] = React.useState<PreparedBloggerMediaUpload | null>(null);
+  const [pendingFailed, setPendingFailed] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState<BloggerMediaUploadProgress | null>(null);
