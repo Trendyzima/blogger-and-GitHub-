@@ -102,7 +102,8 @@ test("Blogger-native media remains Blogger-hosted and direct binary upload is di
  assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
  assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
  assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
- assert.ok(mediaDocs.includes("Cloudflare Workers"));
+ assert.ok(mediaDocs.includes("Cloudflare R2"));
+ assert.ok(!mediaDocs.includes("stores image or video bytes in Cloudflare"));
 });
 
 test("X-inspired social presentation is applied without changing Testagram identity or navigation",()=>{
