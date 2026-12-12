@@ -31,3 +31,16 @@ assert.match(css, /\.feed-live-preview\{position:sticky/, "Desktop preview must 
 assert.match(app, /feed-builder-active/, "The feed builder must identify its mobile navigation state");
 assert.match(css, /\.mobile-nav\.feed-builder-active \.mobile-create\{display:none!important\}/, "The duplicate floating composer action must be hidden on the feed builder");
 console.log("PASS: custom feed route/API, live preview, builder, responsive layout and touch target contracts verified");
+
+const directory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
+const directoryCss = readFileSync(new URL("../src/feed-directory.css", import.meta.url), "utf8");
+assert.match(app, /<FeedDirectory feeds=\{customFeeds\}/, "The feeds route must render the searchable community directory");
+assert.match(app, /onTogglePin=\{togglePinnedFeed\}/, "Directory pinning must reuse persisted feed preferences");
+assert.match(directory, /placeholder="Search feeds"/, "The directory must expose feed search");
+assert.match(directory, /label: "Popular"/, "The directory must expose popular feeds");
+assert.match(directory, /label: "Following"/, "The directory must expose followed feeds");
+assert.match(directory, /label: "Created by you"/, "The directory must expose creator-owned feeds");
+assert.match(directory, /Liked by .* users/, "Feed cards must expose their popularity count");
+assert.match(directory, /owner_avatar_url/, "Feed cards must use creator identity imagery when available");
+assert.match(css, /\.feed-directory-search/, "The feed directory must have responsive search styling");
+assert.match(directoryCss, /@media\(max-width:620px\)/, "The directory must have a mobile-specific layout");
