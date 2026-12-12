@@ -66,3 +66,5 @@ jobs:
         run: npm run test:notification-center-discovery
       - name: Test lazy direct-message inbox and conversation thread
         run: npm run test:direct-message-center
+      - name: Test searchable community feed directory and custom feed builder
+        run: npm run test:custom-feeds-ui

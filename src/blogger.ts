@@ -71,6 +71,28 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
  if(!apiBase){const fallback=await loadBloggerFeedPage(safeSize,safeStart);return {posts:fallback.posts.filter(post=>!!post.video&&isGeneralAudiencePost(post)),total:fallback.total,hasMore:safeStart+safeSize<=fallback.total,nextStartIndex:safeStart+safeSize}}
  const base=apiBase.endsWith("/")?apiBase.slice(0,-1):apiBase;const response=await fetch(base+"/api/public/videos?maxResults="+safeSize+"&startIndex="+safeStart,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+ if(response.status===404){
+  // Older production Worker revisions may not yet expose the dedicated indexed
+  // Reels route. Keep the all-creator index authoritative, while supplementing
+  // it with the canonical public Blogger feed so native video embeds are not lost
+  // when older shared-index rows contain only quoted-post text.
+  const fallbackPageSize=100;
+  const [sharedResult,bloggerResult]=await Promise.allSettled([
+   loadTestagramPostsPage(fallbackPageSize,safeStart,base),
+   loadBloggerFeedPage(fallbackPageSize,safeStart,base)
+  ]);
+  if(sharedResult.status==="rejected")throw sharedResult.reason;
+  const shared=sharedResult.value,blogger=bloggerResult.status==="fulfilled"?bloggerResult.value:{posts:[],total:0};
+  if(bloggerResult.status==="rejected")console.warn("Canonical Blogger video supplement unavailable",bloggerResult.reason);
+  const seen=new Set<string>();
+  const posts=[...shared.posts,...blogger.posts].filter(post=>{
+   const key=post.url||post.id;
+   if(!post.video||!isGeneralAudiencePost(post)||seen.has(key))return false;
+   seen.add(key);return true;
+  });
+  const sourceTotal=Math.max(shared.total,blogger.total);
+  return {posts,total:posts.length,hasMore:safeStart+fallbackPageSize<=sourceTotal,nextStartIndex:safeStart+fallbackPageSize};
+ }
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
  const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));

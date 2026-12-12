@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const directory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
+const directoryCss = readFileSync(new URL("../src/feed-directory.css", import.meta.url), "utf8");
 
 assert.match(app, /page==="feeds"&&<section className="directory-panel feed-hub"/, "Custom feeds must remain on the existing feeds route");
 assert.doesNotMatch(app, /className="searchbox"/, "The duplicate header search input must not be rendered");
@@ -18,7 +20,8 @@ assert.match(app, /setCustomFeeds\(v=>\[d\.feed,...v\]\)/, "Successful creation 
 assert.match(app, /pinnedFeedIds/, "The page must retain pinned timeline management");
 assert.match(app, /feed-builder-form/, "The page must provide a structured feed-builder workspace");
 assert.match(app, /method:editing\?"PUT":"POST"/, "Owned custom feeds must support updating through the existing API");
-assert.match(app, /onClick=\{\(\)=>editCustomFeed\(feed\)\}/, "Owners must be able to load an existing feed into the editor");
+assert.match(directory, /onEdit\(feed\)/, "Owners must be able to load an existing feed into the editor");
+assert.match(app, /onEdit=\{editCustomFeed\}/, "The directory must reuse the existing feed editor");
 assert.match(app, /cancelFeedEdit/, "Feed editing must be cancellable without saving");
 assert.match(app, /feed-live-preview/, "The page must provide a live preview");
 assert.match(app, /feedName\.trim\(\)\|\|"Your next favourite feed"/, "The live preview must be backed by existing form state");
@@ -31,3 +34,14 @@ assert.match(css, /\.feed-live-preview\{position:sticky/, "Desktop preview must 
 assert.match(app, /feed-builder-active/, "The feed builder must identify its mobile navigation state");
 assert.match(css, /\.mobile-nav\.feed-builder-active \.mobile-create\{display:none!important\}/, "The duplicate floating composer action must be hidden on the feed builder");
 console.log("PASS: custom feed route/API, live preview, builder, responsive layout and touch target contracts verified");
+
+assert.match(app, /<FeedDirectory feeds=\{customFeeds\}/, "The feeds route must render the searchable community directory");
+assert.match(app, /onTogglePin=\{togglePinnedFeed\}/, "Directory pinning must reuse persisted feed preferences");
+assert.match(directory, /placeholder="Search feeds"/, "The directory must expose feed search");
+assert.match(directory, /label: "Popular"/, "The directory must expose popular feeds");
+assert.match(directory, /label: "Following"/, "The directory must expose followed feeds");
+assert.match(directory, /label: "Created by you"/, "The directory must expose creator-owned feeds");
+assert.match(directory, /Followed by \{Number\(feed\.followers/, "Feed cards must expose their popularity count");
+assert.match(directory, /owner_avatar_url/, "Feed cards must use creator identity imagery when available");
+assert.match(directoryCss, /\.feed-directory-search/, "The feed directory must have responsive search styling");
+assert.match(directoryCss, /@media\(max-width:620px\)/, "The directory must have a mobile-specific layout");

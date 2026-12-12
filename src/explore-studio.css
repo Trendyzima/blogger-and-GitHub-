@@ -141,3 +141,24 @@
   .explore-studio-news-row{grid-template-columns:64px minmax(0,1fr) auto;gap:9px}
   .explore-studio-news-row>img,.explore-studio-news-row-placeholder{width:64px;height:56px}
 }
+
+/* X-style Explore home: a compact real-news preview before live trends and creator discovery. */
+.explore-studio-today-news{display:grid;gap:7px;padding:13px 0;border-top:1px solid var(--line,#e5e7eb);border-bottom:1px solid var(--line,#e5e7eb)}
+.explore-studio-today-news .explore-studio-news-heading{padding:0 0 3px}
+.explore-studio-today-news .explore-studio-news-heading h3{font-size:18px}
+.explore-studio-today-news .explore-studio-news-heading>button{border:0;background:transparent;color:var(--accent,#2864dc);font-size:12px;font-weight:750}
+.explore-studio-today-news-list{display:grid;gap:0}
+.explore-studio-today-news .explore-studio-news-row{grid-template-columns:64px minmax(0,1fr) auto;padding:8px 0;border-bottom:0}
+.explore-studio-today-news .explore-studio-news-row>img,.explore-studio-today-news .explore-studio-news-row-placeholder{width:64px;height:54px}
+.explore-studio-today-news .explore-studio-news-row b{font-size:13px}
+.explore-studio-today-news .explore-studio-news-row small{font-size:10px}
+.explore-studio-category-trends{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line,#e5e7eb)}
+.explore-studio-category-trends .explore-studio-trend-list{padding-bottom:3px}
+.explore-studio-category-desk-sports .explore-studio-news-lead>img{aspect-ratio:16/9}
+.explore-studio-category-desk-entertainment .explore-studio-news-lead>img{aspect-ratio:4/3}
+@media(max-width:600px){
+  .explore-studio-today-news{padding:11px 0}
+  .explore-studio-today-news .explore-studio-news-row{grid-template-columns:58px minmax(0,1fr) auto;gap:9px}
+  .explore-studio-today-news .explore-studio-news-row>img,.explore-studio-today-news .explore-studio-news-row-placeholder{width:58px;height:50px}
+  .explore-studio-category-trends{padding:11px 0}
+}

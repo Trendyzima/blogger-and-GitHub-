@@ -10,7 +10,6 @@ assert.match(app, /search-scope-tabs/, "Unified Search must expose category filt
 assert.ok(app.includes('data-scope={searchScope}'), "Search result filtering must be reflected in the result surface");
 assert.match(app, /searchScopeHasResults/, "Empty states must respect the active search category");
 
-
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /window\.location\.hash="#\/pages\?slug="\+encodeURIComponent\(p\.slug\)\+"&tab=overview"/, "Selecting a Page search result must deep-link to that Page");
 assert.match(app, /if\(page!=="pages"\)return;const params=new URLSearchParams\(location\.hash\.split\("\?"\)\[1\]\|\|""\);const slug=params\.get\("slug"\)/, "Page deep links must resolve from the route slug");

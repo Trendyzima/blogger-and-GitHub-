@@ -13,7 +13,7 @@ assert.doesNotMatch(app, /className="searchbox"/, "The header must not render a 
 assert.match(app, /aria-label="Open unified search"/, "Header search navigation must lead to the unified Search page");
 assert.match(app, /document\.documentElement\.dataset\.theme=theme;document\.body\.dataset\.theme=theme/, "Theme state must synchronize across the app and document surfaces");
 assert.match(app, /id="testagram-search-status" role="status" aria-live="polite"/, "Search status must be announced accessibly");
-assert.match(app, /id=\"testagram-search-results\" className=\"search-deep-results\" data-scope=\{searchScope\} aria-busy=\{searchLoading\}/, "Search results must expose their loading state and active scope");
+assert.match(app, /id=\\"testagram-search-results\\" className=\\"search-deep-results\\" data-scope=\{searchScope\} aria-busy=\{searchLoading\}/, "Search results must expose their loading state and active scope");
 
 assert.match(theme, /--tg-bg:/, "The design system must define shared surface tokens");
 assert.match(theme, /\.app-shell\[data-theme=dark\]/, "Dark mode must use the shared app theme scope");

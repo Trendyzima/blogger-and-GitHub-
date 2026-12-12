@@ -34,8 +34,10 @@ const sharedBatch=client.slice(client.indexOf("export async function loadBlogger
 assert.ok(sharedBatch.includes("loadTestagramPostsPage(safeSize,safeStart,apiBase)")&&sharedBatch.includes("canonical public inventory")&&sharedBatch.includes("throw error")&&!sharedBatch.includes("using the public Blogger fallback"),"Home and Posts must use the shared all-creator inventory and fail visibly rather than silently hiding creators during shared-index outages");
 const videoClient=client.slice(client.indexOf("export async function loadBloggerVideoFeedBatch"),client.indexOf("export async function loadBloggerFeedBatch"));
 assert.ok(videoClient.includes("if(!apiBase)")&&videoClient.includes("loadBloggerFeedPage(safeSize,safeStart)")&&videoClient.includes("filter(post=>!!post.video"),"Reels must retain a public Blogger-feed fallback when the optional discovery API is not configured");
+assert.ok(videoClient.includes("response.status===404")&&videoClient.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base)")&&videoClient.includes("loadBloggerFeedPage(fallbackPageSize,safeStart,base)")&&videoClient.includes("Promise.allSettled")&&videoClient.includes("const sourceTotal=Math.max(shared.total,blogger.total)"),"Reels must preserve the shared all-creator index while supplementing missing native video embeds from the canonical public Blogger feed");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes('loadBloggerVideoFeedBatch(30,1,API_BASE)'),"opening Reels must sync the signed-in creator and load the dedicated feed");
 assert.ok(app.includes('page==="videos"?await loadBloggerVideoFeedBatch'),"Reels pagination must use the video-only cursor");
+assert.ok(app.includes("Load more videos")&&app.includes("feedHasMore&&<button type=\"button\" onClick={()=>void loadMoreFeed()}>Load more videos</button>"),"An empty first video batch must still let people advance through the shared public inventory");
 const highlightStart=app.indexOf('{page==="home"&&<section className="stories-panel"');
 const highlightEnd=app.indexOf('{page==="explore"&&<ExploreStudio',highlightStart);
 const highlights=app.slice(highlightStart,highlightEnd);
