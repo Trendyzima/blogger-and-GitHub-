@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("7f75dc2daea2ac7f6eb2af86acd79030f501329c"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("e925ab9b4a92aa33077ca327668c78ecabb8e9e9"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,8 +51,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 7f75dc2daea2ac7f6eb2af86acd79030f501329c"));
-  assert.equal(contract.contract_version, 39);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: e925ab9b4a92aa33077ca327668c78ecabb8e9e9"));
+  assert.equal(contract.contract_version, 47);
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
   assert.equal(contract.frontend_product_direction.brand_identity, "Testagram");
@@ -62,6 +62,17 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("<ActionHub"));
   assert.ok(contract.required_runtime_features["src/action-hub.css"].includes("bottom:146px"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:deep-links"));
+  for (const required of ["src/moderation-center.tsx", "src/moderation-center.css", "tool/test-moderation-center.mjs", "tool/test-infinite-feed-ui.mjs"]) {
+    assert.ok(contract.required_runtime_files.includes(required), required);
+  }
+  for (const required of ["npm run test:moderation-center", "node tool/test-infinite-feed-ui.mjs"]) {
+    assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<ModerationCenter'));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
+  assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
+  assert.ok(contract.required_runtime_features["tool/browser_acceptance.mjs"].includes("async function exerciseModerationCenter(browser, prefix)"));
+
 
   assert.ok(contract.required_runtime_files.includes("src/app-navigation.ts"));
   assert.ok(contract.required_runtime_files.includes("tool/test-unified-navigation.mjs"));
@@ -311,7 +322,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 39);
+  assert.equal(contract.contract_version, 47);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
