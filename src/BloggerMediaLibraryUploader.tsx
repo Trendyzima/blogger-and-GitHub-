@@ -22,7 +22,7 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
   }, [blogs, blogId]);
 
   const choose = (next: File | null) => {
-    setMessage(""); setProgress(null); setPending(null);
+    setMessage(""); setProgress(null); setPending(null); setPendingFailed(false);
     if (!next) { setFile(null); return; }
     if (!["image/jpeg", "image/png", "image/gif"].includes(next.type)) {
       setFile(null); if (inputRef.current) inputRef.current.value = "";
@@ -50,10 +50,12 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
     try {
       const asset = await verifyBloggerMediaUpload(apiBase, prepared, setProgress);
       await refreshLibrary();
-      setPending(null); setFile(null); setProgress(null);
+      setPending(null); setPendingFailed(false); setFile(null); setProgress(null);
       setMessage("Verified Blogger-hosted image added to your media library: " + asset.filename);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Blogger image verification is still pending.");
+      const text = error instanceof Error ? error.message : "Blogger image verification is still pending.";
+      setMessage(text);
+      if (text.startsWith("Blogger published this email") || text.startsWith("Blogger did not accept this image upload")) setPendingFailed(true);
     } finally { setBusy(false); }
   };
 
@@ -93,7 +95,7 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
     </div>
     {pending && <div className="blogger-media-pending" role="status">
       <span>{pending.filename} · waiting for Blogger draft verification</span>
-      <button type="button" className="settings-action" onClick={() => void verify(pending)} disabled={busy}>{busy ? "Checking…" : "Check upload status"}</button>
+      {pendingFailed ? <button type="button" className="settings-action" onClick={() => { setPending(null); setPendingFailed(false); setFile(null); setMessage("Failed upload cleared. Check Blogger drafts and correct Mail2Blogger settings before retrying."); }} disabled={busy}>Clear failed upload and choose again</button> : <button type="button" className="settings-action" onClick={() => void verify(pending)} disabled={busy}>{busy ? "Checking…" : "Check upload status"}</button>}
     </div>}
     {busy && progress && <p className="blogger-media-progress" role="status">{progress.message}</p>}
     {message && <p className="blogger-media-message" role="status">{message}</p>}
