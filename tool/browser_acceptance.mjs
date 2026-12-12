@@ -38,6 +38,10 @@ async function installFixtures(page) {
     fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
   await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  const pageFixture = { id: "qa-page-community", owner_id: "qa-owner", name: "TestagramNews", slug: "testagram-news", description: "Trending 🤒", category: "Community", avatar_url: null, cover_url: null, followers: 2, owner_name: "Africana", can_post: 0 };
+  await page.route(url => url.pathname === "/api/pages", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ pages: [pageFixture] }) }));
+  await page.route(url => url.pathname === "/api/pages/posts", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ posts: [{ id: "qa-page-post", body: "Amazing 😍 to be here 💖\n..who else", created_at: "2026-12-08T12:38:00.000Z", user_id: "qa-owner", display_name: "Africana", avatar_url: null }] }) }));
+  await page.route(url => url.pathname === "/api/pages/follow", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ following: [] }) }));
   await page.route(url => url.pathname === "/api/search", route => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -63,6 +67,37 @@ async function installFixtures(page) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ communities: [], members: [], questions: [], posts: [], requests: [], bans: [] }) }));
   await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
+}
+
+async function exercisePageExperience(page, prefix) {
+  await page.evaluate(() => { location.hash = "#/pages"; window.scrollTo(0, 0); });
+  await page.locator(".pages-discovery-heading").waitFor({ timeout: 10000 });
+  const filters = page.locator(".pages-filter-row");
+  await filters.getByRole("button", { name: "Community" }).click();
+  assert.equal(await filters.locator("button[aria-pressed='true']").innerText(), "Community", prefix + " Page category filter should be interactive");
+  assert.equal(await filters.locator("small").innerText(), "1 results", prefix + " Page result count should follow the selected category");
+  await filters.getByRole("button", { name: "Creators" }).click();
+  assert.equal(await filters.locator("small").innerText(), "0 results", prefix + " unmatched categories should show an honest empty result");
+  await filters.getByRole("button", { name: "Community" }).click();
+  await page.getByRole("button", { name: "Explore Page" }).click();
+  const profile = page.locator(".page-experience");
+  await profile.waitFor({ timeout: 10000 });
+  assert.match(await profile.innerText(), /TESTAGRAM PUBLICATION · COMMUNITY/, prefix + " Page header should expose its publication category");
+  assert.match(await profile.innerText(), /TestagramNews/, prefix + " Page profile should render the requested identity");
+  assert.match(await profile.innerText(), /Managed by Africana/, prefix + " Page should attribute its manager");
+  assert.match(await profile.innerText(), /2\s+Followers/, prefix + " Page should render its real follower total");
+  await profile.getByText(/Amazing 😍 to be here 💖/).waitFor({ timeout: 10000 });
+  assert.match(await profile.innerText(), /Amazing 😍 to be here 💖/, prefix + " Page overview should render its latest update");
+  const tabs = profile.getByRole("tablist", { name: "Page sections" });
+  for (const label of ["Overview", "Posts", "Highlights", "Resources", "About", "Followers", "Team", "Insights"]) {
+    assert.equal(await tabs.getByRole("tab", { name: new RegExp(label) }).count(), 1, prefix + " Page should expose " + label);
+  }
+  await tabs.getByRole("tab", { name: "About" }).click();
+  assert.equal(await tabs.getByRole("tab", { name: "About" }).getAttribute("aria-selected"), "true", prefix + " Page tabs should expose their active state");
+  await profile.getByRole("button", { name: "← All Pages" }).click();
+  await page.locator(".pages-discovery-heading").waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".page-experience").count(), 0, prefix + " Page breadcrumb should return to discovery");
+  await page.screenshot({ path: path.join(out, prefix + "-community-pages.png"), fullPage: true });
 }
 
 async function exerciseExploreCategories(page, prefix) {
@@ -201,6 +236,7 @@ try {
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
   await exerciseExploreCategories(desktop, "desktop");
+  await exercisePageExperience(desktop, "desktop");
 
   await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
   await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });
