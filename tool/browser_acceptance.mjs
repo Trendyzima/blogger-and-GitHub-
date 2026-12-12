@@ -501,10 +501,34 @@ try {
   await mobile.locator(".community-create-form").waitFor({ timeout: 10000 });
   const communityMobileWidth = await mobile.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
   assert.ok(communityMobileWidth.width <= communityMobileWidth.viewport + 1, "Community creation must not overflow on mobile");
+  await mobile.route(url => url.pathname === "/api/me", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "qa-settings-user", email: "settings-qa@example.test", emailVerified: true, displayName: "Settings QA", avatarUrl: null, isModerator: false, profileUrl: null, handle: "settings-qa", username: "settings-qa", bio: "", website: "", location: "", coverUrl: "", isPrivate: false, pinnedPostKey: "", verifiedAt: "" },
+      blogs: [],
+      bloggerOnboarding: { status: "authorization_required", last_error_code: null, updated_at: null },
+      preferredBlogId: "",
+    }),
+  }));
   await mobile.evaluate(() => { location.hash = "#/settings"; window.scrollTo(0, 0); });
+  await mobile.reload();
   await mobile.locator(".settings-hub").waitFor({ timeout: 10000 });
+  await mobile.locator("#settings-privacy input[type=checkbox]:not(:disabled)").waitFor({ timeout: 10000 });
   await mobile.getByRole("searchbox", { name: "Search settings" }).fill("privacy");
   assert.equal(await mobile.locator(".settings-hub-categories button").count(), 1, "Mobile settings search should filter categories");
+  const profilePrivacy = mobile.locator(".settings-hub-categories button", { hasText: "Profile privacy" });
+  await profilePrivacy.click();
+  await mobile.locator("#settings-privacy").waitFor({ state: "visible" });
+  assert.equal(await mobile.locator("#settings-privacy input[type=checkbox]").count(), 1, "Profile privacy navigation must reach the real privacy control");
+  const darkTheme = mobile.locator(".settings-theme-options").getByRole("button", { name: /Dark/ });
+  await darkTheme.click();
+  assert.equal(await darkTheme.getAttribute("aria-pressed"), "true", "Dark appearance must expose its selected state");
+  await mobile.waitForFunction(() => localStorage.getItem("testagram:theme") === "dark");
+  assert.equal(await mobile.evaluate(() => localStorage.getItem("testagram:theme")), "dark", "Appearance selection must persist on this device");
+  const lightTheme = mobile.locator(".settings-theme-options").getByRole("button", { name: /Light/ });
+  await lightTheme.click();
+  assert.equal(await lightTheme.getAttribute("aria-pressed"), "true", "Light appearance must expose its selected state");
   await mobile.getByRole("searchbox", { name: "Search settings" }).fill("");
   await mobile.screenshot({ path: path.join(out, "mobile-settings-hub.png"), fullPage: true });
   await mobile.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });

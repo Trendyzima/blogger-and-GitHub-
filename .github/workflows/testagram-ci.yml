@@ -123,6 +123,8 @@ jobs:
         run: npm run test:theme-ui
       - name: Test balanced world-class light and dark theme
         run: npm run test:theme-balance
+      - name: Test production Settings navigation and preference integrations
+        run: npm run test:settings-hub
       - name: Test profile editing, trends, hashtags, mentions and suggested people
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
