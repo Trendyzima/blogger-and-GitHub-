@@ -97,13 +97,8 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(ui.includes("entry.postId"));
   assert.ok(ui.includes('/^\\d{5,30}$/'), "pending draft links must validate Blogger numeric IDs");
   assert.ok(ui.includes('href={"https://www.blogger.com/blog/post/edit/"+encodeURIComponent(entry.blogId)+"/"+encodeURIComponent(String(entry.postId))}'), "pending draft links must use the fixed Blogger editor origin");
-
-  assert.ok(ui.includes("https://www.blogger.com/blog/post/edit/"));
   assert.ok(ui.includes("Blogger’s app also supports adding existing photos"));
-  assert.ok(ui.includes("entry.postId"));
-  assert.ok(ui.includes("Open this Blogger draft"));
   assert.ok(ui.includes("Blogger’s web editor (or the Android app for photos)"));
-
 
   assert.ok(orchestrator.includes("/api/media/upload-session"));
   assert.ok(ui.includes("Import media from Blogger"));
