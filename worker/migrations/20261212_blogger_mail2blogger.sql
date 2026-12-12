@@ -16,3 +16,6 @@ CREATE TABLE IF NOT EXISTS blogger_mail2blogger_settings(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  PRIMARY KEY(user_id,blog_id)
 );
+-- Track the ingestion path and Gmail delivery receipt without storing message bytes.
+ALTER TABLE media_upload_jobs ADD COLUMN ingestion_method TEXT NOT NULL DEFAULT 'blogger_editor' CHECK(ingestion_method IN ('blogger_editor','mail2blogger'));
+ALTER TABLE media_upload_jobs ADD COLUMN provider_message_id TEXT;
