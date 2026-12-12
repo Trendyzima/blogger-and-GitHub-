@@ -18,7 +18,8 @@ assert.match(app, /setCustomFeeds\(v=>\[d\.feed,...v\]\)/, "Successful creation 
 assert.match(app, /pinnedFeedIds/, "The page must retain pinned timeline management");
 assert.match(app, /feed-builder-form/, "The page must provide a structured feed-builder workspace");
 assert.match(app, /method:editing\?"PUT":"POST"/, "Owned custom feeds must support updating through the existing API");
-assert.match(app, /onClick=\{\(\)=>editCustomFeed\(feed\)\}/, "Owners must be able to load an existing feed into the editor");
+assert.match(directory, /onEdit\(feed\)/, "Owners must be able to load an existing feed into the editor");
+assert.match(app, /onEdit=\{editCustomFeed\}/, "The directory must reuse the existing feed editor");
 assert.match(app, /cancelFeedEdit/, "Feed editing must be cancellable without saving");
 assert.match(app, /feed-live-preview/, "The page must provide a live preview");
 assert.match(app, /feedName\.trim\(\)\|\|"Your next favourite feed"/, "The live preview must be backed by existing form state");
