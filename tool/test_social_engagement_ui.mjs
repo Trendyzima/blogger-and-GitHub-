@@ -29,10 +29,13 @@ test("like, repost and bookmark mutations are optimistic, serialized and rolled 
   assert.match(app, /setNotice\(e instanceof Error\?e\.message/);
 });
 
-test("feed engagement state is hydrated in bounded batches for every loaded post", () => {
+test("homepage engagement hydration uses URL-safe small batches and preserves successful partial results", () => {
   assert.match(app, /\/api\/feed\/engagement\?postKeys=/);
-  assert.match(app, /index\+=100/);
-  assert.match(app, /Promise\.allSettled\(tasks\)/);
+  assert.match(app, /posts\.map\(p=>p\.url\)/);
+  assert.match(app, /pending\.length>=20/);
+  assert.match(app, /url\.length>7000/);
+  assert.match(app, /setReactionState\(current=>\(\{\.\.\.current,\.\.\.\(data\.reactions\|\|\{\}\)\}\)\)/);
+  assert.match(app, /Could not refresh a feed engagement batch/);
   assert.match(worker, /slice\(0,100\)/);
   assert.match(worker, /FROM reactions WHERE reaction='like'/);
   assert.match(worker, /FROM reposts WHERE post_key IN/);
