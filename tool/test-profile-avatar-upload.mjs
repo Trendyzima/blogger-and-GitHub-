@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const component = readFileSync(new URL("../src/ProfileAvatarUpload.tsx", import.meta.url), "utf8");
 const orchestrator = readFileSync(new URL("../src/media-upload-orchestrator.ts", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 
 test("profile avatar delegates to the shared Blogger media orchestrator", () => {
   for (const value of [
@@ -39,3 +40,10 @@ assert.ok(component.includes('deliveryMode==="mail2blogger"'));
 assert.ok(component.includes("Post using email"));
 assert.ok(component.includes("Blogger-hosted image"));
 assert.ok(component.includes("pendingFailed"));
+
+test("profile avatar and cover writes require a connected owner-verified Blogger image",()=>{
+ assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string)"));
+ assert.ok(worker.includes("resolveOwnedBloggerImage(e,me.id,assetId,legacyUrl)"));
+ assert.ok(worker.includes("requestedCover===existingDetails?.cover_url"));
+ assert.ok(worker.includes("Choose a cover image from your own verified connected Blogger media library."));
+});
