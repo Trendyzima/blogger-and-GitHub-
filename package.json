@@ -52,7 +52,8 @@
     "test:deep-links": "node --experimental-strip-types tool/test_deep_links.mjs && node --test tool/test_action_hub.mjs",
     "test:x-home-timeline": "node --test tool/test_x_home_timeline.mjs",
     "test:unified-discovery-mosaic": "node tool/test-unified-discovery-mosaic.mjs",
-    "test:theme-balance": "node tool/test-theme-balance.mjs"
+    "test:theme-balance": "node tool/test-theme-balance.mjs",
+    "test:settings-hub": "node tool/test-settings-hub.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/86e0a0e183042ebe530797fac5f345dbb044d3bc.tar.gz",
