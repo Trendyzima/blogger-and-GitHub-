@@ -21,7 +21,7 @@ assert.ok(app.includes("questionId:q.id,title:q.title"), "Question results must 
 assert.ok(app.includes("answerId:a.id"), "Answer results must link to their exact answer within its question");
 assert.ok(app.includes("mediaId:m.id"), "Media results must be addressable and restore their preview from the search URL");
 assert.ok(app.includes('setMediaPreview(null);target.focus()'), "Keyboard category changes must close a media preview when leaving Media");
-assert.ok(app.includes('setMediaPreview(null);};window.addEventListener("hashchange",sync)'), "Route changes must close stale media previews unless the exact media deep link remains active");
+assert.ok(app.includes('route.params.get("scope")!=="media")setMediaPreview(null)'), "Route changes must close stale media previews unless the exact media deep link remains active");
 assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must expose stable anchors for answer deep links");
 assert.ok(app.includes("data-community-post-id={p.id}"), "Community discussion results must scroll to the exact discussion");
 assert.ok(pageExperience.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
