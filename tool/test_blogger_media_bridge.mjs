@@ -237,7 +237,8 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(orchestrator.includes("metadata only"));
   assert.ok(orchestrator.includes("Blogger's native editor"));
   assert.ok(!orchestrator.includes("xhr.send"));
-  assert.ok(orchestrator.includes("crypto.subtle.digest"));
+ assert.ok(orchestrator.includes("getBloggerMediaIdempotencyKey"));
+ assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });
 
 test("Blogger media attachment batches are bounded to the composer’s ten photos plus one video", () => {
@@ -311,7 +312,8 @@ test("pending Mail2Blogger images and video drafts recover across reload without
  assert.ok(picker.includes("readPending(ownerId,blogId,purpose,mediaType)"));
  assert.ok(picker.includes("writePending(result,purpose,ownerId)"));
  assert.ok(picker.includes("autoVerifyKey.current"));
- assert.ok(orchestrator.includes("request_fingerprint"));
+ assert.ok(worker.includes("request_fingerprint"),"the server, not the browser, owns the request fingerprint");
+ assert.ok(orchestrator.includes("getBloggerMediaIdempotencyKey"),"the browser persists a scoped idempotency key without hashing or transferring file bytes");
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
  assert.ok(!picker.includes("JSON.stringify(pending)"),"pending metadata is persisted without local file bytes");
 });
