@@ -369,23 +369,27 @@ test("scheduled Blogger posts are selectable without weakening exact-page synchr
 });
 
 
-test("upload-session backend validation matches the unchanged Media Studio file picker", () => {
+test("upload-session metadata validates supported types without imposing arbitrary Blogger byte ceilings", () => {
   const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"upload-session route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes("jpeg|png|gif|webp|avif"));
   assert.ok(route.includes("mp4|webm|ogg"));
-  assert.ok(route.includes("15*1024*1024"));
-  assert.ok(route.includes("25*1024*1024"));
+  assert.ok(route.includes("Number.isSafeInteger(bytes)"));
+  assert.ok(route.includes("bytes<1"));
+  assert.ok(!route.includes("maxBytes"));
+  assert.ok(!route.includes("15*1024*1024"));
+  assert.ok(!route.includes("25*1024*1024"));
   assert.ok(route.includes("Number.isSafeInteger(bytes)"));
   assert.ok(route.includes("request_fingerprint"));
   assert.ok(route.includes("idempotencyKey"));
   assert.ok(route.includes("different media metadata"));
   assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
   assert.ok(route.includes("binaryUploaded:false"));
-  assert.ok(ui.includes("Up to 10 JPEG, PNG, GIF, WebP or AVIF photos"));
-  assert.ok(ui.includes("15 MB each"));
+  assert.ok(ui.includes("Testagram post photo"));
+  assert.ok(ui.includes("Testagram post video"));
+  assert.ok(ui.includes("Only verified Blogger assets can be published."));
   assert.ok(ui.includes("Save to Blogger drafts"));
   assert.ok(ui.includes("Publish to Testagram"));
 });
