@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
+const federationPanel = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 assert.match(app, /searchSuggestions/, "Search should derive instant suggestions from loaded public topics, creators and posts");
 assert.ok(app.includes('role="listbox"'), "Instant search suggestions must expose a listbox to assistive technology");
 assert.ok(app.includes('aria-autocomplete="list"'), "Unified Search input must announce list autocomplete");
@@ -20,6 +22,10 @@ assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must exp
 assert.ok(app.includes("data-community-post-id={p.id}"), "Community discussion results must scroll to the exact discussion");
 assert.ok(app.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
 assert.ok(app.includes('p.source==="Fediverse"&&p.objectId'), "Federated results must route to their exact remote object, not the Blogger post loader");
+assert.ok(worker.includes("trust.local_user_id=? AND trust.remote_actor_url=o.actor_url"), "Federated search must only expose remote actors accepted by the signed-in member");
+assert.ok(federationRuntime.includes('const objectId = (url.searchParams.get("objectId") || "").trim().slice(0,2048)'), "Federation feed must accept a bounded exact object ID");
+assert.ok(federationRuntime.includes("AND (?='' OR o.object_id=?)"), "Federation feed must resolve the requested remote object without depending on the first timeline page");
+assert.ok(federationPanel.includes('"objectId="+encodeURIComponent(focusObjectId)'), "Federation detail navigation must request the exact remote object");
 assert.ok(app.includes('p.source==="community"&&p.communityId'), "Community discussions must route to their owning community");
 assert.ok(app.includes('p.source==="page"&&p.pageSlug'), "Page updates must route to their owning Page");
 
