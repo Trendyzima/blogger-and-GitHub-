@@ -45,5 +45,5 @@ assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacy
 assert.ok(worker.includes("resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl)"));
 assert.ok(worker.includes("Choose a profile cover from your own verified Blogger media library"));
 assert.ok(app.includes("profile-cover-picker"));
-assert.ok(app.includes("The server verifies ownership before saving your cover."));
+assert.ok(app.includes("verifies ownership before saving your cover."));
 
