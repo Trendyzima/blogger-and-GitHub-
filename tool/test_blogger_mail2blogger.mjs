@@ -108,11 +108,11 @@ test("Mail2Blogger reconciliation requires one exact draft marker and detects ac
   const start = worker.indexOf("async function reconcileMail2BloggerUploadJob");
   const end = worker.indexOf("function bloggerCommentText", start);
   const helper = worker.slice(start, end);
-  assert.match(helper, /Testagram upload \"\+marker/);
+  assert.match(helper, /includes\(marker\)/);
   assert.match(helper, /drafts\.length>1/);
   assert.match(helper, /published\.length===1/);
   assert.match(helper, /mail2blogger_published_immediately/);
   assert.match(helper, /reconcileMediaUploadJob/);
-  assert.match(helper, /job\\.provider_post_id/);
+  assert.match(helper, /job\.provider_post_id/);
   assert.match(helper, /status='unknown'/);
 });
