@@ -962,7 +962,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   let coverUrl="";
   if(requestedCover){
    coverUrl=requestedCover===existingDetails?.cover_url?requestedCover:(await resolveOwnedProfileImage(b.coverMediaAssetId,requestedCover,existingDetails?.cover_url)||"");
-   if(!coverUrl)return json({error:"Page branding images must be selected from your own verified Blogger media library."},403);
+   if(!coverUrl)return json({error:"Choose a cover image from your own verified connected Blogger media library."},403);
   }
   const statements:D1PreparedStatement[]=[
    e.DB.prepare("INSERT INTO testagram_profiles(user_id,handle,bio) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,username,bio),
@@ -1394,7 +1394,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const avatarRequested=!!(b.avatarMediaAssetId||b.avatarUrl?.trim()),coverRequested=!!(b.coverMediaAssetId||b.coverUrl?.trim());
   const avatarUrl=avatarRequested?await resolveOwnedPageImage(b.avatarMediaAssetId,b.avatarUrl):null;
   const coverUrl=coverRequested?await resolveOwnedPageImage(b.coverMediaAssetId,b.coverUrl):null;
-  if((avatarRequested&&!avatarUrl)||(coverRequested&&!coverUrl))return json({error:"Page logos and covers must be selected from your own verified connected Blogger media library."},403);
+  if((avatarRequested&&!avatarUrl)||(coverRequested&&!coverUrl))return json({error:"Page branding images must be selected from your own verified Blogger media library."},403);
   const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+"-"+rnd(4).toLowerCase(),id=rnd(16);
   await e.DB.prepare("INSERT INTO social_pages(id,owner_id,name,slug,description,category,avatar_url,cover_url) VALUES(?,?,?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,500),(b.category||"Community").slice(0,40),avatarUrl,coverUrl).run();
   await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();
