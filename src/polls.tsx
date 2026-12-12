@@ -15,8 +15,10 @@ export function PollCard({poll,signedIn,onSignIn,onVote,busy}:Props){
  React.useEffect(()=>setSelected(poll.myVote||""),[poll.myVote]);
  React.useEffect(()=>{
   if(poll.ended||poll.endsAt*1000<=Date.now())return;
+  const remaining=Math.max(0,poll.endsAt*1000-Date.now());
+  const expiryTimer=window.setTimeout(()=>setNow(Date.now()),Math.min(remaining,2147483647));
   const timer=window.setInterval(()=>setNow(Date.now()),15000);
-  return()=>window.clearInterval(timer);
+  return()=>{window.clearTimeout(expiryTimer);window.clearInterval(timer)};
  },[poll.id,poll.endsAt,poll.ended]);
  const ended=poll.ended||poll.endsAt*1000<=now;
  const resultsVisible=!!poll.myVote||ended;
