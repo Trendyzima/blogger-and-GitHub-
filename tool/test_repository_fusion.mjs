@@ -303,7 +303,7 @@ test("federated discovery is authenticated, bounded and moderation-aware", () =>
 });
 
 
-test("Blogger remains the binary media store for registered images and videos", () => {
+test("Blogger remains the binary media store with Mail2Blogger images and editor videos", () => {
   const worker = read("worker/index.ts");
   for (const required of [
     "video/webm",
@@ -323,6 +323,16 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.ok(picker.includes("verifyBloggerMediaUpload"));
   assert.ok(picker.includes("video/mp4"));
   assert.ok(picker.includes("image/jpeg"));
+  assert.ok(picker.includes("Upload image to Blogger"));
+  assert.ok(picker.includes("writePending(result,purpose,ownerId)"));
+  assert.ok(picker.includes("Open Blogger separately"));
+  const orchestrator = read("src/media-upload-orchestrator.ts");
+  assert.ok(orchestrator.includes('/api/media/upload'));
+  assert.ok(orchestrator.includes('deliveryMode: "mail2blogger"'));
+  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
+  assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
+  assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+  assert.ok(worker.includes("encrypted_email_address"));
   const main = read("src/main.tsx");
   const publish = main.slice(main.indexOf("const publishPost="), main.indexOf("const votePoll="));
   assert.match(publish, /mediaType:"video"/);
