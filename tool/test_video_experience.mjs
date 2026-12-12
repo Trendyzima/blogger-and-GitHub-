@@ -239,3 +239,20 @@ test("mobile Reels final cascade overrides legacy creator sizing and hides the d
 test("immersive Reels visibility and preload observers are rooted in the nested video scroller",()=>{
  for(const token of ['target.closest<HTMLElement>(".short-video-feed")',"{root:scrollRoot,threshold:[0,0.5,1]}","{root:scrollRoot,threshold:[0,0.02],rootMargin:","(scrollRoot||window).addEventListener(\"scroll\",measure"]) assert.ok(main.includes(token),token);
 });
+
+
+test("native video surfaces play only the most focused video and respect explicit pause",()=>{
+ for(const token of [
+  "const visibleRatios=new Map<HTMLVideoElement,number>()",
+  "const userPaused=new WeakSet<HTMLVideoElement>()",
+  "const managerPauses=new WeakSet<HTMLVideoElement>()",
+  "let focused:HTMLVideoElement|null=null,bestRatio=0",
+  "const canAutoplay=document.visibilityState===\"visible\"&&!reducedMotion()&&bestRatio>=0.5",
+  "if(video===focused&&canAutoplay&&!userPaused.has(video))",
+  "document.addEventListener(\"play\",onNativeVideoPlay,true)",
+  "document.addEventListener(\"pause\",onNativeVideoPause,true)",
+  "if(managerPauses.has(video)){managerPauses.delete(video);return}",
+  "if(ratio>=0.5&&document.visibilityState===\"visible\")userPaused.add(video)",
+  "if(!video.isConnected){observer?.unobserve(video);visibleRatios.delete(video);managed.delete(video);continue}",
+ ]) assert.ok(main.includes(token),token);
+});
