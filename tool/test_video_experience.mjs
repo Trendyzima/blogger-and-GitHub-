@@ -54,6 +54,21 @@ test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip 
   'prefers-reduced-motion: reduce',
  ]) assert.ok(main.includes(token),token);
 });
+test("native video elements across every feature surface autoplay muted only while visible",()=>{
+ for(const token of [
+  'document.querySelectorAll("video")',
+  'video.closest(".autoplay-video-shell")',
+  'video.muted=true;video.defaultMuted=true;video.setAttribute("muted","")',
+  'video.autoplay=true;video.setAttribute("autoplay","")',
+  'video.playsInline=true;video.setAttribute("playsinline","")',
+  'entry.intersectionRatio>=0.5',
+  'void video.play().catch(()=>{})',
+  'video.pause()',
+  'document.visibilityState==="visible"',
+  'prefers-reduced-motion: reduce',
+  'new MutationObserver',
+ ]) assert.ok(main.includes(token),token);
+});
 test("immersive Reels use custom tap-to-pause and resume controls instead of browser chrome",()=>{
  assert.ok(main.includes('controls={!immersive}'));
  assert.ok(main.includes('className={"autoplay-video-shell"+(immersive?" immersive-video-player":"")}'));
