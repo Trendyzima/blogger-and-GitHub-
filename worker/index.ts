@@ -2295,6 +2295,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const days=b.durationDays===undefined?7:b.durationDays;if(!Number.isInteger(days)||days<1||days>30)return json({error:"Poll duration must be a whole number of days from 1 to 30."},400);const clock=await e.DB.prepare("SELECT CAST(strftime('%s','now') AS INTEGER) AS now").first<{now:number}>(),endsAt=Number(clock?.now||Math.floor(Date.now()/1000))+days*86400,id="poll_"+rnd(16);
   const writes=[e.DB.prepare("INSERT INTO polls(id,post_key,owner_id,question,ends_at) VALUES(?,?,?,?,?)").bind(id,postKey,me.id,question,endsAt),...options.map((option,index)=>e.DB.prepare("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)").bind("po_"+rnd(16),id,option,index))];
   await e.DB.batch(writes);
+  await invalidateFeedEngagementCounts(e,[postKey]);
   return json({created:true,poll:{id,postKey,question,endsAt,ended:false,totalVotes:0,myVote:null,options:options.map((text,index)=>({id:"",text,votes:0,position:index}))}},201);
  }
  if(p.startsWith("/api/polls/")&&p.endsWith("/vote")&&r.method==="POST"){
