@@ -91,6 +91,13 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(orchestrator.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("verifyBloggerMediaUpload"));
   assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes("Continue in Blogger"));
+  assert.ok(ui.includes("Open this Blogger draft"));
+  assert.ok(ui.includes("prepared.postId"));
+  assert.ok(ui.includes("entry.postId"));
+  assert.ok(ui.includes("https://www.blogger.com/blog/post/edit/"));
+  assert.ok(ui.includes("Blogger’s app also supports adding existing photos"));
+
   assert.ok(orchestrator.includes("/api/media/upload-session"));
   assert.ok(ui.includes("Import media from Blogger"));
   assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
