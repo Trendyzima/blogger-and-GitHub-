@@ -385,13 +385,13 @@ test("media batch verifies every Blogger reference before one metadata transacti
 test("publishing extracts only Blogger image, direct-video and native-video references", () => {
   const content = [
     '<p>Caption</p>',
-    '<img src="https://blogger.googleusercontent.com/img/a/photo.jpg" alt="photo"/>',
+    '<img src="https://blogger.googleusercontent.com/img/a/photo.jpg?token=one&amp;size=large" alt="photo"/>',
     '<video controls playsinline src="https://blogger.googleusercontent.com/video/a/clip.mp4"><track kind="captions" src="https://captions.example/en.vtt" srclang="en" label="English"/></video>',
     '<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen=""></iframe>',
     '<a href="https://blogger.googleusercontent.com/img/a/not-media.jpg">link</a>'
   ].join("");
   assert.deepEqual(extractBloggerMediaReferences(content), [
-    {url:"https://blogger.googleusercontent.com/img/a/photo.jpg",mediaType:"image",nativeEmbed:false},
+    {url:"https://blogger.googleusercontent.com/img/a/photo.jpg?token=one&size=large",mediaType:"image",nativeEmbed:false},
     {url:"https://blogger.googleusercontent.com/video/a/clip.mp4",mediaType:"video",nativeEmbed:false},
     {url:"https://www.blogger.com/video.g?token=abcdef1234567890",mediaType:"video",nativeEmbed:true}
   ]);
