@@ -57,7 +57,7 @@ assert.ok(app.includes("searchApiTopics.some((item:any)=>item.name.toLocaleLower
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /buildTestagramHash\(\{page:"pages",params:\{slug:p\.slug,tab:"overview"\}\}/, "Selecting a Page search result must deep-link to that Page by canonical slug");
 assert.match(app, /if\(page!=="pages"\)return;const params=new URLSearchParams\(location\.hash\.split\("\?"\)\[1\]\|\|""\);const slug=params\.get\("slug"\)/, "Page deep links must resolve from the route slug");
-assert.match(app, /profile\\.is_blocked\\|\\|\\(profile\\.is_private\\&\\&!profile\\.is_following\\)/, "Locally loaded search results must exclude blocked and unauthorized private authors");
+assert.ok(!app.includes("searchResults?.privateProfiles"), "Client search must not receive or depend on a private-profile inventory");
 
 const searchStart = worker.indexOf('if(p==="/api/search"&&r.method==="GET"){');
 assert.notEqual(searchStart, -1, "Unified search endpoint must exist");
@@ -73,6 +73,7 @@ for (const token of ["federatedPosts", "communities", "questions", "answers", "p
   assert.ok(search.includes(token), `Unified search must preserve visibility-aware ${token} coverage`);
 }
 assert.ok(!search.includes("privateProfiles"), "Search must not return a directory of private or blocked profile identifiers to the browser");
+assert.ok(search.includes("pc.is_private=1") && search.includes("NOT EXISTS(SELECT 1 FROM user_blocks"), "Private-profile and block visibility must be enforced by the server-side search queries");
 assert.match(search, /p\.status='active'/, "Search must only return active Pages");
 
 assert.ok(worker.includes("JOIN blogger_public_posts bp ON bp.post_key=b.post_key"), "Blogger search must resolve through the public published-post index, not ownership metadata alone");
