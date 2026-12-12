@@ -2763,6 +2763,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
   if(p==="/api/media/batch"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:media-batch",12,60,me.id))return json({error:"Blogger media verification is temporarily rate limited"},429);
   let payload:any;try{const bytes=await readBoundedRequestBody(r,64*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Media batch exceeds the 64 KB limit":"Invalid media batch request"},error instanceof RangeError?413:400)}
   const blogId=typeof payload?.blogId==="string"?payload.blogId.trim():"",items=payload?.items;
   if(!/^\d{5,30}$/.test(blogId)||!Array.isArray(items)||items.length<1||items.length>11)return json({error:"A valid Blogger blog and 1–11 media items are required"},400);
