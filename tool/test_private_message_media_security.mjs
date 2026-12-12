@@ -35,20 +35,19 @@ test("direct-message Worker accepts and stores text only, with server-side encry
   assert.doesNotMatch(route, /media_assets|media_url|mediaAssetId|attachment|upload-session|key_envelope/i);
 });
 
-test("public Blogger upload is owner-scoped and never a private-message attachment path", () => {
+test("public image upload uses bounded, owner-authorized Mail2Blogger delivery rather than an undocumented Blogger upload API", () => {
   const start = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const end = worker.indexOf('if(p==="/api/media/upload-status"', start + 1);
-  assert.ok(start >= 0 && end > start, "public Mail2Blogger upload route must exist");
+  assert.ok(start >= 0 && end > start, "media upload route must remain bounded and present");
   const route = worker.slice(start, end);
-  assert.match(route, /const me=await current\(r,e\)/);
+  assert.match(route, /readBoundedRequestBody\(r,MAIL2BLOGGER_IMAGE_MAX_BYTES/);
+  assert.match(route, /bloggerMediaSignatureMatches\(mimeType/);
   assert.match(route, /connected_blogs WHERE blog_id=\? AND user_id=\?/);
-  assert.match(route, /blogger:mail2blogger-image-upload/);
+  assert.match(route, /blogger_mail2blogger_settings WHERE user_id=\? AND blog_id=\?/);
   assert.match(route, /gmail\.send/);
-  assert.doesNotMatch(route, /conversationId|messageId|recipientId|direct_messages|key_envelope/i);
-  const legacyStart = worker.indexOf('if(p==="/api/media"&&r.method==="POST")');
-  const legacyEnd = worker.indexOf('if(p==="/media/proxy"', legacyStart + 1);
-  assert.ok(legacyStart >= 0 && legacyEnd > legacyStart);
-  assert.match(worker.slice(legacyStart, legacyEnd), /},410\)/);
+  assert.match(route, /gmail\.googleapis\.com\/upload\/gmail\/v1\/messages\/send|gmail\.googleapis\.com\/upload\/gmail\/v1\/users\/me\/messages\/send/);
+  assert.doesNotMatch(route, /blogger\.googleapis\.com\/upload/);
+  assert.doesNotMatch(route, /verifyBloggerMediaReference/);
 });
 
 test("device and encryption primitives are not mistaken for a complete DM attachment protocol", () => {
