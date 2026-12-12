@@ -105,7 +105,7 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(ui.includes("Blogger’s web editor (or the Android app for photos)") || ui.includes("On Android, open the Blogger app"));
   assert.ok(ui.includes("Prepare Blogger upload draft"));
   assert.ok(orchestrator.includes("/api/media/upload-session"));
-  assert.ok(ui.includes("Import media from Blogger"));
+  assert.ok(ui.includes("Synchronize Blogger media"));
   assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
   assert.ok(orchestrator.includes("/api/media/draft-sync"));
   assert.ok(ui.includes("Select this Blogger-hosted public image"));
