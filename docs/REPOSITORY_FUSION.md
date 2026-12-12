@@ -57,3 +57,8 @@ The federation package remains pinned at `ad2fa04d94897084be670b368a9fe9d1d58b61
 ## Shared Blogger media orchestration (Actions Rank contract v49)
 
 The authoritative runtime uses one shared client orchestrator for profile avatars, post composition and threaded replies. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private or encrypted media is never pushed through public Blogger storage or federation.
+
+
+## Blogger media upload acceptance boundary
+
+The shared orchestrator centralizes metadata-only upload-session preparation and owner-verified media registration. It does not transfer the selected local file bytes to Blogger. Blogger API v3 `posts.insert` documents JSON post creation and does not document binary media ingestion. The current editor handoff is therefore not an in-app upload and conflicts with the backend-only navigation requirement. It is an unresolved acceptance gap, not a production-ready upload experience. Do not use undocumented multipart calls, private Blogger editor endpoints, another permanent media store or Cloudflare binary storage. Direct local-file-to-Blogger ingestion remains blocked until Google documents a supported in-app path or the product requirement changes.
