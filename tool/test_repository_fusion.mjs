@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("5f8407c636f2f218664a2bb456ea013823019d81"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("6557c737243b8d2bd6d5dd0c58055dcce954d3b0"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,7 +51,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5f8407c636f2f218664a2bb456ea013823019d81"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 6557c737243b8d2bd6d5dd0c58055dcce954d3b0"));
   assert.equal(contract.contract_version, 50);
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
