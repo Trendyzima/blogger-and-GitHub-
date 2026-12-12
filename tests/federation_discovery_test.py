@@ -127,7 +127,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         )
         self.db.executemany(
             "INSERT INTO federation_remote_announces VALUES (?,?,?)",
-            [("announce-1", actor, "counts-post")],
+            [("announce-1", actor, "counts-post"), ("announce-duplicate", actor, "counts-post")],
         )
         self.db.executemany(
             "INSERT INTO federation_local_interactions VALUES (?,?,?,?,?)",
@@ -143,6 +143,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertEqual(row["likes"], 3)
         self.assertEqual(row["replies"], 2)
         self.assertEqual(row["reposts"], 2)
+        self.assertIn("COUNT(DISTINCT announce.actor_url)", self.query_sql_text)
         self.assertEqual(row["liked"], 1)
         self.assertEqual(row["boosted"], 1)
         self.assertEqual(row["avatar_url"], "https://counts.example/avatar.png")

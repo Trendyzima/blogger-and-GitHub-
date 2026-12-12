@@ -29,6 +29,7 @@ interface FederationServices {
   notify: (userId: string, actorId: string | null, kind: string, entityKey: string) => Promise<void>;
   rateLimit?: () => Promise<boolean>;
   rateLimitScoped?: (scope:string,limit:number,windowSeconds:number) => Promise<boolean>;
+  invalidateFeedEngagementCounts?: (postKeys:string[]) => Promise<void>;
 }
 interface LocalProfile {
   user_id: string; username: string; display_name: string; bio: string; avatar_url: string | null;
@@ -397,7 +398,7 @@ async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   ];
   return actor;
 }
-async function revokeFederationAccount(env: FederationEnv, userId: string, account: any) {
+async function revokeFederationAccount(env: FederationEnv, userId: string, account: any, invalidateFeedEngagementCounts?: (postKeys:string[])=>Promise<void>) {
   const interactions = await env.DB.prepare("SELECT i.activity_json,a.inbox_url FROM federation_local_interactions i JOIN federation_objects o ON o.object_id=i.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE i.local_user_id=?").bind(userId).all<any>();
   for (const interaction of interactions.results || []) {
     const undo = { "@context":"https://www.w3.org/ns/activitystreams",id:origin(env)+"/ap/activities/undo-"+id(),type:"Undo",actor:account.actor_url,object:JSON.parse(interaction.activity_json),to:[PUBLIC] };
@@ -419,18 +420,21 @@ async function revokeFederationAccount(env: FederationEnv, userId: string, accou
       await enqueue(env,userId,undo,follow.inbox_url);
     } catch { /* malformed legacy follow state is retained for audit; no unsafe activity is emitted */ }
   }
+  const localPostKeys=await env.DB.prepare("SELECT post_key FROM federation_local_objects WHERE user_id=?").bind(userId).all<{post_key:string}>();
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM federation_remote_likes WHERE object_id IN (SELECT object_id FROM federation_local_objects WHERE user_id=? UNION SELECT object_id FROM federation_local_replies WHERE user_id=?)").bind(userId,userId),
     env.DB.prepare("DELETE FROM federation_local_objects WHERE user_id=?").bind(userId),
     env.DB.prepare("DELETE FROM federation_local_replies WHERE user_id=?").bind(userId),
     env.DB.prepare("UPDATE federation_follows SET status=? ,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=?").bind("undone",userId),
     env.DB.prepare("UPDATE federation_accounts SET enabled=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId)
   ]);
+  await invalidateFeedEngagementCounts?.((localPostKeys.results||[]).map(row=>row.post_key));
 }
-export async function reconcilePrivateFederationAccounts(env: FederationEnv) {
+export async function reconcilePrivateFederationAccounts(env: FederationEnv, invalidateFeedEngagementCounts?: (postKeys:string[])=>Promise<void>) {
   const rows = await env.DB.prepare("SELECT f.user_id FROM federation_accounts f JOIN member_profile_controls c ON c.user_id=f.user_id WHERE f.enabled=1 AND c.is_private=1").all<{user_id:string}>();
   for (const row of rows.results||[]) {
     const account = await localAccount(env,row.user_id);
-    if (account) await revokeFederationAccount(env,row.user_id,account);
+    if (account) await revokeFederationAccount(env,row.user_id,account,invalidateFeedEngagementCounts);
   }
 }
 
@@ -449,7 +453,7 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
       VALUES(?,1,?,?,?,?)`).bind(userId, actor, publicKeyPem, await services.encrypt(privateKeyPem), actor + "#main-key").run();
   } else if (existing) {
     if (enabled) await env.DB.prepare("UPDATE federation_accounts SET enabled=1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId).run();
-    else await revokeFederationAccount(env,userId,existing);
+    else await revokeFederationAccount(env,userId,existing,services.invalidateFeedEngagementCounts);
   }
   return localAccount(env, userId);
 }
@@ -553,9 +557,17 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
         const local = await env.DB.prepare("SELECT user_id FROM federation_accounts WHERE actor_url=?").bind(target).first<{user_id:string}>();
         if (local) await env.DB.prepare("UPDATE federation_follows SET status='undone',updated_at=CURRENT_TIMESTAMP WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'").bind(local.user_id, verified.actor.id).run();
       } else if (object?.type === "Like") {
-        await env.DB.prepare("DELETE FROM federation_remote_likes WHERE actor_url=? AND object_id=?").bind(verified.actor.id, object.object).run();
+        const target=typeof object.object==="string"?object.object:object.object?.id;
+        const localObject=target?await env.DB.prepare("SELECT object_id,post_key,1 AS local_post FROM federation_local_objects WHERE object_id=? OR canonical_url=? UNION SELECT object_id,post_key,0 AS local_post FROM federation_local_replies WHERE object_id=? LIMIT 1").bind(target,target,target).first<{object_id:string;post_key:string;local_post:number}>():null;
+        const removed=await env.DB.prepare("DELETE FROM federation_remote_likes WHERE actor_url=? AND object_id=?").bind(verified.actor.id,localObject?.object_id||target).run();
+        if(Number(removed.meta?.changes||0)>0&&localObject?.local_post)await services.invalidateFeedEngagementCounts?.([localObject.post_key]);
       } else if (object?.type === "Announce") {
-        await env.DB.prepare("DELETE FROM federation_remote_announces WHERE actor_url=? AND object_id=?").bind(verified.actor.id, object.object).run();
+        const target=typeof object.object==="string"?object.object:object.object?.id;
+        const localObject=target?await env.DB.prepare("SELECT object_id,post_key FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(target,target).first<{object_id:string;post_key:string}>():null;
+        if(localObject){
+          const removed=await env.DB.prepare("DELETE FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?").bind(verified.actor.id,localObject.object_id).run();
+          if(Number(removed.meta?.changes||0)>0)await services.invalidateFeedEngagementCounts?.([localObject.post_key]);
+        }else if(target)await env.DB.prepare("DELETE FROM federation_remote_announces WHERE actor_url=? AND object_id=?").bind(verified.actor.id,target).run();
       }
     } else if (activity.type === "Create") {
       const note = activity.object;
@@ -625,19 +637,34 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
       }
     } else if (activity.type === "Like") {
       const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-      const localObject = objectId ? await env.DB.prepare("SELECT object_id,user_id FROM federation_local_objects WHERE object_id=? OR canonical_url=? UNION SELECT object_id,user_id FROM federation_local_replies WHERE object_id=? LIMIT 1").bind(objectId,objectId,objectId).first<{object_id:string;user_id:string}>() : null;
+      const localObject = objectId ? await env.DB.prepare("SELECT object_id,user_id,post_key,1 AS local_post FROM federation_local_objects WHERE object_id=? OR canonical_url=? UNION SELECT object_id,user_id,post_key,0 AS local_post FROM federation_local_replies WHERE object_id=? LIMIT 1").bind(objectId,objectId,objectId).first<{object_id:string;user_id:string;post_key:string;local_post:number}>() : null;
       if (localObject) {
         const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localObject.user_id,verified.actor.id).first();
         if (!blocked) {
           const savedLike = await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
-          if (Number(savedLike.meta?.changes || 0) === 1) await services.notify(localObject.user_id,null,"like",localObject.object_id);
+          if (Number(savedLike.meta?.changes || 0) === 1) {
+            if(localObject.local_post)await services.invalidateFeedEngagementCounts?.([localObject.post_key]);
+            await services.notify(localObject.user_id,null,"like",localObject.object_id);
+          }
         }
       }
     } else if (activity.type === "Announce") {
       const objectId = typeof activity.object === "string" ? activity.object : activity.object?.id;
-      const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1").bind(verified.actor.id).first();
-      const object = objectId ? await env.DB.prepare("SELECT object_id FROM federation_objects WHERE object_id=? AND deleted=0 AND visibility='public'").bind(objectId).first() : null;
-      if (followed && object) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_announces(activity_id,actor_url,object_id) VALUES(?,?,?)").bind(activity.id,verified.actor.id,objectId).run();
+      const localObject = objectId ? await env.DB.prepare("SELECT object_id,user_id,post_key FROM federation_local_objects WHERE object_id=? OR canonical_url=? LIMIT 1").bind(objectId,objectId).first<{object_id:string;user_id:string;post_key:string}>() : null;
+      if(localObject){
+        const blocked=await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(localObject.user_id,verified.actor.id).first();
+        if(!blocked){
+          const saved=await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_local_announces(activity_id,actor_url,object_id) VALUES(?,?,?)").bind(activity.id,verified.actor.id,localObject.object_id).run();
+          if(Number(saved.meta?.changes||0)===1){
+            await services.invalidateFeedEngagementCounts?.([localObject.post_key]);
+            await services.notify(localObject.user_id,null,"repost",localObject.object_id);
+          }
+        }
+      }else{
+        const followed = await env.DB.prepare("SELECT 1 FROM federation_follows WHERE remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1").bind(verified.actor.id).first();
+        const object = objectId ? await env.DB.prepare("SELECT object_id FROM federation_objects WHERE object_id=? AND deleted=0 AND visibility='public'").bind(objectId).first() : null;
+        if (followed && object) await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_announces(activity_id,actor_url,object_id) VALUES(?,?,?)").bind(activity.id,verified.actor.id,objectId).run();
+      }
     }
     } catch (error) {
     // Do not permanently poison ActivityPub deduplication when a transient DB or notification failure interrupts processing.
@@ -813,7 +840,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
           +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
         (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public')
           +(SELECT COUNT(*) FROM federation_local_replies local_reply WHERE local_reply.post_key IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id))) AS replies,
-        (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)
+        (SELECT COUNT(DISTINCT announce.actor_url) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)
           +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
         EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
         EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,

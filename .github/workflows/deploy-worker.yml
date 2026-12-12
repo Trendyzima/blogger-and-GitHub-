@@ -245,6 +245,7 @@ jobs:
             federation_local_replies
             federation_local_interactions
             federation_remote_announces
+            federation_remote_local_announces
             federation_moderation
             page_posts
             page_team_audit
