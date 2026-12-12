@@ -793,6 +793,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     const requestedLimit = Number(url.searchParams.get("limit") || 24);
     const limit = Number.isFinite(requestedLimit) ? Math.min(100,Math.max(1,Math.floor(requestedLimit))) : 24;
+    const requestedOffset = Number(url.searchParams.get("offset") || 0);
+    const offset = Number.isFinite(requestedOffset) ? Math.min(50000,Math.max(0,Math.floor(requestedOffset))) : 0;
     const rows = await env.DB.prepare(`WITH candidates AS (
       SELECT o.object_id AS id,
         COALESCE(NULLIF(o.canonical_url,''),o.object_id) AS url,
@@ -828,8 +830,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
     SELECT * FROM candidates
     WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1
     ORDER BY published DESC,id DESC
-    LIMIT ?`).bind(user.id,user.id,limit).all<any>();
-    const posts = (rows.results || []).flatMap((row) => {
+    LIMIT ? OFFSET ?`).bind(user.id,user.id,limit+1,offset).all<any>();
+    const pageRows = rows.results || [];
+    const hasMore = pageRows.length > limit;
+    const posts = pageRows.slice(0,limit).flatMap((row) => {
       try {
         let remoteUrl = "";
         for (const candidate of [row.url,row.id]) {
@@ -860,7 +864,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         return [];
       }
     });
-    const response = json({ posts, count:posts.length, limit });
+    const response = json({ posts, count:posts.length, limit, offset, hasMore, nextOffset:hasMore?offset+limit:null });
     response.headers.set("cache-control","private, no-store");
     return response;
   }
