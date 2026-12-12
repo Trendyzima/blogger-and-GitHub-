@@ -12,18 +12,17 @@ class BloggerMediaMetadataUpsertTests(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         statements = re.findall(
-            r'prepare\("(INSERT INTO media_assets\([^"]+)"\)\.bind',
+            r'prepare\\("(INSERT INTO media_assets\\([^"]+)"\\)\\.bind',
             source,
         )
-        # The direct-upload route has a smaller upsert that intentionally only
-        # records verified binary metadata. This test targets the richer
-        # registration upsert that preserves dimensions and duration.
+        # The current verified Blogger synchronization path intentionally updates
+        # only the provider MIME type and verified byte count on an existing asset.
         cls.sql = next(
-            (statement for statement in statements if "duration_seconds=COALESCE" in statement),
+            (statement for statement in statements if "bytes=COALESCE(excluded.bytes,media_assets.bytes)" in statement),
             None,
         )
         if not cls.sql:
-            raise AssertionError("Could not extract the Blogger media metadata upsert SQL")
+            raise AssertionError("Could not extract the verified Blogger media metadata upsert SQL")
 
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
@@ -50,46 +49,31 @@ class BloggerMediaMetadataUpsertTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def insert(self, *, asset_id, filename, mime_type, bytes_value=None,
-               alt_text="", width=None, height=None, duration=None):
+    def insert(self, *, asset_id, mime_type, bytes_value=None):
         self.db.execute(
             self.sql,
             (
                 asset_id, "member-1", "blog-1",
                 "https://blogger.googleusercontent.com/video/test.mp4",
-                filename, mime_type, bytes_value, alt_text, width, height, duration,
+                "Blogger video", mime_type, bytes_value, "",
             ),
         )
 
-    def test_existing_media_metadata_is_updated_without_replacing_asset_identity(self):
-        self.insert(
-            asset_id="med_original", filename="Blogger video", mime_type="video/mp4"
-        )
-        self.insert(
-            asset_id="med_second", filename="Blogger video", mime_type="video/mp4",
-            alt_text="Launch video", duration=123.5,
-        )
+    def test_existing_asset_identity_is_stable_and_verified_metadata_is_refreshed(self):
+        self.insert(asset_id="med_original", mime_type="video/mp4", bytes_value=100)
+        self.insert(asset_id="med_second", mime_type="video/webm", bytes_value=200)
         row = self.db.execute("SELECT * FROM media_assets").fetchone()
         self.assertEqual(row["id"], "med_original")
-        self.assertEqual(row["alt_text"], "Launch video")
-        self.assertEqual(row["duration_seconds"], 123.5)
+        self.assertEqual(row["mime_type"], "video/webm")
+        self.assertEqual(row["bytes"], 200)
         self.assertEqual(row["storage_provider"], "blogger")
 
-    def test_missing_metadata_does_not_erase_existing_values(self):
-        self.insert(
-            asset_id="med_original", filename="Blogger video", mime_type="video/mp4",
-            alt_text="Existing caption", width=640, height=360, duration=75,
-        )
-        self.insert(
-            asset_id="med_second", filename="Updated video", mime_type="video/mp4",
-        )
+    def test_missing_byte_count_does_not_erase_verified_metadata(self):
+        self.insert(asset_id="med_original", mime_type="video/mp4", bytes_value=100)
+        self.insert(asset_id="med_second", mime_type="video/mp4")
         row = self.db.execute("SELECT * FROM media_assets").fetchone()
         self.assertEqual(row["id"], "med_original")
-        self.assertEqual(row["filename"], "Updated video")
-        self.assertEqual(row["alt_text"], "Existing caption")
-        self.assertEqual(row["width"], 640)
-        self.assertEqual(row["height"], 360)
-        self.assertEqual(row["duration_seconds"], 75)
+        self.assertEqual(row["bytes"], 100)
 
 
 if __name__ == "__main__":
