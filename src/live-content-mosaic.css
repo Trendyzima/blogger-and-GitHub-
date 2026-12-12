@@ -287,3 +287,29 @@
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
  .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{padding-inline:3px}
 }
+
+
+/* The unified card must constrain its own intrinsic content, not just its grid track. */
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card *{
+  box-sizing:border-box;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-top,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-byline,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  min-width:0;max-width:100%;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  flex-wrap:wrap;justify-content:space-between;align-items:center;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{
+  flex:1 1 112px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-avatar-button{
+  flex:0 0 44px;min-width:0;max-width:44px;overflow:hidden;
+}
+@media(max-width:760px){
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{flex:1 1 0;white-space:normal}
+}
