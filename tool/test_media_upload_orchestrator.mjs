@@ -15,7 +15,19 @@ assert.match(orchestrator,/\/api\/media\/draft-sync/);
 assert.match(orchestrator,/\/api\/media\/upload-status\?key=/);
 assert.match(orchestrator,/deliveryMode: "mail2blogger"/);
 assert.match(orchestrator,/deliveryMode: "blogger_editor"/);
-assert.match(orchestrator,/metadata only/);
+// Images intentionally transfer bytes to the authenticated Worker as multipart FormData.
+const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
+const videoUploadStart=orchestrator.indexOf('const response = await fetch(base + "/api/media/upload-session"');
+assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
+const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
+assert.match(imageUploadPath,/form\.set\("file",uploadFile,uploadFile\.name\)/);
+assert.match(imageUploadPath,/body:form/);
+// Videos use a metadata-only draft/session handoff to Blogger's native editor.
+const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("const data = await readJson(response)",videoUploadStart));
+assert.match(videoUploadPath,/body:JSON\.stringify/);
+assert.match(videoUploadPath,/filename:options\.file\.name/);
+assert.match(videoUploadPath,/bytes:options\.file\.size/);
+assert.doesNotMatch(videoUploadPath,/form\.set\("file"/);
 assert.match(orchestrator,/owned, verified Blogger-hosted asset/);
 assert.match(orchestrator,/rotateBloggerMediaIdempotencyKeyFromMetadata/);
 assert.doesNotMatch(orchestrator,/xhr\.send|arrayBuffer\(\)|readAsDataURL|btoa\(/);
