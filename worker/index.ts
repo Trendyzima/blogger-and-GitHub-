@@ -2868,14 +2868,14 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-upload-status",60,60,me.id))return json({error:"Upload status checks are temporarily rate limited"},429);
   const key=u.searchParams.get("key")||"",fingerprint=u.searchParams.get("fingerprint")||"";if(key&&!/^[A-Za-z0-9_-]{16,128}$/.test(key))return json({error:"A valid upload key is required"},400);if(!key&&!/^[A-Za-z0-9_-]{43}$/.test(fingerprint))return json({error:"A valid upload key or content fingerprint is required"},400);
-  const selectUpload="SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.provider_marker,j.media_kind,j.mime_type,j.filename,j.bytes,j.alt_text,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id ";
+  const selectUpload="SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.provider_marker,j.ingestion_method,j.provider_message_id,j.media_kind,j.mime_type,j.filename,j.bytes,j.alt_text,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id ";
   let row=key?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>() :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
   if(!row)return json({uploadStatus:"not_found"},404);
   const uploadAge=Date.parse(String(row.updated_at||""));
   if(row.status==="unknown"||row.status==="verifying"||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
    try{
     const token=await accessToken(me.id,e);
-    const reconciled=await reconcileMediaUploadJob(e,me.id,token,row);
+    const reconciled=row.ingestion_method==="mail2blogger"?await reconcileMail2BloggerUploadJob(e,me.id,token,row):await reconcileMediaUploadJob(e,me.id,token,row);
     if(reconciled.uploadStatus==="verified")return json({uploadId:row.id,...reconciled});
     row=key
      ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>()
@@ -2884,7 +2884,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   }
   if(!row)return json({uploadStatus:"not_found"},404);
   const media=row.asset_id?{id:row.asset_id,blog_id:row.asset_blog_id,media_url:row.media_url,filename:row.asset_filename,mime_type:row.asset_mime_type,bytes:row.asset_bytes,alt_text:row.asset_alt_text,created_at:row.created_at}:null;
-  return json({uploadId:row.id,uploadStatus:row.status==="unknown"&&row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload":row.status,postId:row.provider_post_id||null,errorCode:row.error_code||null,updatedAt:row.updated_at,media});
+  return json({uploadId:row.id,uploadStatus:row.status==="unknown"&&row.ingestion_method==="mail2blogger"?"processing_blogger_email":row.status==="unknown"&&row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload":row.status,postId:row.provider_post_id||null,errorCode:row.error_code||null,updatedAt:row.updated_at,media});
  }
   if(p==="/api/media/blogger-drafts"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
