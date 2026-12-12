@@ -141,6 +141,10 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
   }
   assert.ok(contract.required_runtime_features["src/BloggerMediaPicker.tsx"].includes("prepareBloggerMediaUpload"));
+  assert.ok(contract.required_runtime_features["src/BloggerMediaPicker.tsx"].includes("Blogger applies its own current upload limits in the native editor."));
+  assert.ok(contract.required_runtime_features["src/media-upload-orchestrator.ts"].includes("file.size < 1"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("bytes<1"));
+
   for (const required of ["purpose=\"Community discussion photo\"","purpose=\"Community discussion video\"","selectCommunityMediaAsset","Only verified Blogger assets can be published."]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
