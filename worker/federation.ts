@@ -422,7 +422,7 @@ async function revokeFederationAccount(env: FederationEnv, userId: string, accou
   }
   const localPostKeys=await env.DB.prepare("SELECT post_key FROM federation_local_objects WHERE user_id=?").bind(userId).all<{post_key:string}>();
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM federation_remote_likes WHERE object_id IN (SELECT object_id FROM federation_local_objects WHERE user_id=?)").bind(userId),
+    env.DB.prepare("DELETE FROM federation_remote_likes WHERE object_id IN (SELECT object_id FROM federation_local_objects WHERE user_id=? UNION SELECT object_id FROM federation_local_replies WHERE user_id=?)").bind(userId,userId),
     env.DB.prepare("DELETE FROM federation_local_objects WHERE user_id=?").bind(userId),
     env.DB.prepare("DELETE FROM federation_local_replies WHERE user_id=?").bind(userId),
     env.DB.prepare("UPDATE federation_follows SET status=? ,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=?").bind("undone",userId),
