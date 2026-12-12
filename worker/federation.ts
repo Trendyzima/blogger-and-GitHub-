@@ -640,8 +640,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
         if (!blocked) {
           const savedLike = await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_likes(object_id,actor_url,activity_id) VALUES(?,?,?)").bind(localObject.object_id, verified.actor.id, activity.id).run();
           if (Number(savedLike.meta?.changes || 0) === 1) {
-            await services.notify(localObject.user_id,null,"like",localObject.object_id);
             if(localObject.local_post)await services.invalidateFeedEngagementCounts?.([localObject.post_key]);
+            await services.notify(localObject.user_id,null,"like",localObject.object_id);
           }
         }
       }
@@ -653,8 +653,8 @@ async function processInbound(env: FederationEnv, request: Request, services: Fe
         if(!blocked){
           const saved=await env.DB.prepare("INSERT OR IGNORE INTO federation_remote_local_announces(activity_id,actor_url,object_id) VALUES(?,?,?)").bind(activity.id,verified.actor.id,localObject.object_id).run();
           if(Number(saved.meta?.changes||0)===1){
-            await services.notify(localObject.user_id,null,"repost",localObject.object_id);
             await services.invalidateFeedEngagementCounts?.([localObject.post_key]);
+            await services.notify(localObject.user_id,null,"repost",localObject.object_id);
           }
         }
       }else{
