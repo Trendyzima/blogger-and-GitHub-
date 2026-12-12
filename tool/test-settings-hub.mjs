@@ -15,6 +15,10 @@ assert.ok(settings.includes('label:"Appearance"') && settings.includes('detail:"
 assert.ok(settings.includes('role="group" aria-label="Choose appearance theme"'), "Theme choices must be grouped accessibly");
 assert.ok(settings.includes('aria-pressed={theme==="light"}') && settings.includes('aria-pressed={theme==="dark"}'), "Theme choices must expose their selected state");
 assert.ok(app.includes('localStorage.setItem("testagram:theme",theme)'), "Theme choice must persist locally");
+assert.ok(app.includes("Promise.allSettled([read(\"/api/profile/settings\"),read(\"/api/follow-requests\"),read(\"/api/creator/analytics\")])"), "A failed optional profile request must not block the other settings sections");
+assert.ok(app.includes("notificationPreferencesLoading"), "Notification controls must wait for account-scoped preferences to load");
+assert.ok(app.includes("cache:\"no-store\""), "Account settings reads must not reuse cached private preferences");
+assert.ok(app.includes("if(active)setNotificationPreferencesLoading(false)"), "Stale account responses must not update notification loading state");
 for (const endpoint of ["/api/profile/settings", "/api/mutes", "/api/mutes/keywords", "/api/notifications/preferences", "/api/push/subscriptions"]) {
   assert.ok(app.includes(endpoint), `Existing settings backend integration must be preserved: ${endpoint}`);
 }
