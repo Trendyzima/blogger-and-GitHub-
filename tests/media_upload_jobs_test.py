@@ -28,6 +28,10 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL")
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
+        upload_columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
+        if "ingestion_method" not in upload_columns:
+            self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
         self.db.close()
@@ -43,7 +47,9 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         fresh.execute("PRAGMA foreign_keys=ON")
         fresh.executescript((ROOT / "worker" / "schema.sql").read_text(encoding="utf-8"))
         columns = {row[1] for row in fresh.execute("PRAGMA table_info(media_upload_jobs)")}
-        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
+        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text", "ingestion_method", "provider_message_id", "request_fingerprint"}.issubset(columns))
+        tables = {row[0] for row in fresh.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertTrue({"blogger_mail_credentials", "blogger_mail2blogger_settings"}.issubset(tables))
         fresh.close()
 
     def test_db_init_and_deploy_apply_upload_unique_guards_after_schema(self):
@@ -51,8 +57,13 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", package)
         self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", package)
+        self.assertIn("20261212_blogger_mail2blogger.sql", package)
+        self.assertIn("20261212_blogger_mail2blogger_job_columns.sql", package)
         self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", workflow)
         self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
+        self.assertIn("20261212_blogger_mail2blogger.sql", workflow)
+        self.assertIn("20261212_blogger_mail2blogger_job_columns.sql", workflow)
+        self.assertIn("SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0", workflow)
 
     def test_same_member_cannot_create_two_jobs_for_one_idempotency_key(self):
         self.insert_job()
@@ -128,47 +139,55 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             legacy.execute("INSERT INTO media_upload_jobs(id,status,provider_marker) VALUES('mup_reconcile_duplicate','unknown','tgup_stable_marker')")
         legacy.close()
 
-    def test_worker_reconciles_legacy_uploads_and_routes_new_media_through_blogger_editor(self):
+    def test_worker_reconciles_mail2blogger_images_and_editor_video_drafts(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         self.assertIn("async function reconcileMediaUploadJob", worker)
-        self.assertIn('url.searchParams.set("labels",marker)', worker)
-        self.assertIn('url.searchParams.set("status","draft")', worker)
-        self.assertIn('if(row.status==="unknown"||row.status==="verifying"||', worker)
-        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        self.assertIn("Plaintext media uploads are disabled", upload_route)
-        self.assertIn("},410);", upload_route)
-        self.assertNotIn("createBloggerMultipartStream", upload_route)
-        self.assertNotIn("uploadType", upload_route)
+        self.assertIn("async function reconcileMail2BloggerUploadJob", worker)
+        self.assertIn('if(p==="/api/media/upload"&&r.method==="POST"){', worker)
+        self.assertIn("buildMail2BloggerMimeMessage", worker)
+        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", worker)
+        self.assertIn("emailAccepted:true", worker)
+        self.assertIn("encrypted_email_address", worker)
+        self.assertIn("encrypted_refresh_token", worker)
+        self.assertIn('if(p==="/api/media/upload-session"&&r.method==="POST"){', worker)
+        self.assertIn("binaryUploaded:false", worker)
         self.assertIn("status='verified'", worker)
         ui = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
-        self.assertNotIn("const reconcileUpload=async(fingerprint:string)", ui)
-        self.assertNotIn("stableUploadIdentity", ui)
-        self.assertNotIn("/api/media/upload-status?fingerprint=", ui)
         self.assertNotIn("uploadLocalMediaToBlogger", ui)
         self.assertIn("Testagram post video", ui)
         self.assertIn("Testagram post photo", ui)
         self.assertIn("BloggerMediaPicker", ui)
+        self.assertIn("BloggerMail2BloggerSettings", ui)
         self.assertIn("Only verified Blogger assets can be published.", ui)
         orchestrator = (ROOT / "src" / "media-upload-orchestrator.ts").read_text(encoding="utf-8")
+        picker = (ROOT / "src" / "BloggerMediaPicker.tsx").read_text(encoding="utf-8")
+        self.assertIn("/api/media/upload", orchestrator)
         self.assertIn("/api/media/upload-session", orchestrator)
         self.assertIn("prepareBloggerMediaUpload", orchestrator)
         self.assertIn("verifyBloggerMediaUpload", orchestrator)
+        self.assertIn("deliveryMode: \"mail2blogger\"", orchestrator)
+        self.assertIn("deliveryMode: \"blogger_editor\"", orchestrator)
+        self.assertIn("writePending(result,purpose,ownerId)", picker)
+        self.assertIn("autoVerifyKey.current", picker)
         self.assertIn("Synchronize Blogger media", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
-        self.assertIn("/api/media/draft-sync", ui)
+        self.assertIn("/api/media/draft-sync", orchestrator)
         self.assertIn("Verified Blogger media selected. It is ready to attach to this post.", ui)
 
-    def test_worker_does_not_retain_an_active_plaintext_upload_or_provider_multipart_path(self):
+    def test_worker_uses_only_bounded_gmail_mail2blogger_for_image_bytes(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
-        route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        self.assertIn("Plaintext media uploads are disabled", route)
-        self.assertIn("},410);", route)
-        self.assertNotIn('r.headers.get("idempotency-key")', route)
-        self.assertNotIn("INSERT OR IGNORE INTO media_upload_jobs", route)
+        route = worker.split('if(p==="/api/media/upload"&&r.method==="POST"){', 1)[1].split('if(p==="/api/media/upload-status"&&r.method==="GET"){', 1)[0]
+        self.assertIn("buildMail2BloggerMimeMessage", route)
+        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", route)
+        self.assertIn("mail2bloggerAccessToken", route)
+        self.assertIn("readBoundedRequestBody", route)
+        self.assertIn("emailAccepted:true", route)
+        self.assertNotIn("blogger.googleapis.com/upload", route)
         self.assertNotIn("createBloggerMultipartStream", route)
         self.assertNotIn("Content-Transfer-Encoding: binary", route)
         self.assertIn('if(p==="/api/media/upload-status"&&r.method==="GET")', worker)
         self.assertIn("WHERE j.owner_id=? AND j.idempotency_key=?", worker)
+        self.assertIn("Direct Blogger URL registration is disabled", worker)
 
     def test_fingerprint_status_reconciliation_reloads_by_fingerprint_not_empty_idempotency_key(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
