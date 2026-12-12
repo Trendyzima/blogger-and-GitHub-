@@ -1,7 +1,7 @@
 # Blogger media storage and ingestion contract
 
 **Status:** Direct in-app image ingestion is implemented on the Mail2Blogger path in the current feature branch. Real Google-account/Blogger acceptance and production OAuth configuration are still required. Video ingestion remains through Blogger's editor.
-**Scope:** Public Testagram posts, profile imagery, threaded replies and the Blogger media library. Private-message attachments remain a separate privacy workstream.
+**Scope:** Public posts, profile avatars/covers, threaded replies, public community discussions, Pages, Marketplace product photos and the Blogger media library. Private-message attachments remain outside public Blogger storage; private-community media is blocked until private storage exists.
 
 ## 1. Storage authority and provider boundaries
 
@@ -61,15 +61,18 @@ The verifier distinguishes direct Blogger-hosted video URLs from Blogger-native 
 
 ## 4. Shared orchestration and feature integration
 
-`src/media-upload-orchestrator.ts` is the shared client entry point. Feature components must not implement their own upload protocol.
+`src/media-upload-orchestrator.ts` and `src/BloggerMediaPicker.tsx` are the shared client entry points. Feature components must not implement their own upload protocol.
 
-- **Profile avatars/covers:** upload through the orchestrator; select only an owned, verified Blogger-hosted image.
-- **Post composer:** send selected images directly through Mail2Blogger; keep videos on the Blogger-editor path. Reconcile pending jobs across refresh/focus and add only verified assets to the post's selected media.
-- **Threaded replies:** use the same orchestrator and attach only verified owner-scoped media references.
+- **Profile avatars and covers:** upload local images through Mail2Blogger and select only an owned, verified Blogger-hosted image.
+- **Post composer:** send selected images directly through Mail2Blogger; keep videos on the Blogger-editor path. Persist pending jobs by owner/blog/purpose and reconcile after reload before any retry.
+- **Threaded replies:** use the same picker/orchestrator and attach only verified owner-scoped media references.
 - **Media library:** direct local image upload uses the same path; refresh and display an asset only after provider verification.
+- **Pages:** square logos and cover images use the shared picker and server-side owned-asset IDs.
+- **Marketplace:** product photos can be uploaded locally through the shared picker or selected from the verified Blogger media library; product creation submits the media asset ID.
+- **Community discussions:** public communities may attach verified public Blogger assets. The Worker rejects such assets for private communities, and private-community reads hide any legacy public attachments.
 - **Other public feature surfaces:** consume registered Blogger media IDs and enforce server-side ownership. A local object URL or a Gmail acceptance receipt is never an attachable media asset.
 
-Private-message attachments must not use public Blogger media. Federated media remains hosted by its originating server.
+Private-message attachments must not use public Blogger media. Federated media remains hosted by its originating server and is never copied into Blogger.
 
 ## 5. Implemented routes and data boundaries
 
