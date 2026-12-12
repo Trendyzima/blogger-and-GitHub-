@@ -208,7 +208,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
   try{
    const prepared=await prepareBloggerMediaUpload({apiBase:API_BASE,blogId,file,altText:""});
    setReplyUploadAttempt(null);
-   setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.dashboardUrl,deliveryMode:prepared.deliveryMode,file,altText:""});
+   setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.dashboardUrl,deliveryMode:prepared.deliveryMode,file:prepared.file||file,altText:prepared.altText||""});
    setSelectedBloggerPostId(prepared.postId);
    setBloggerUploadMessage(prepared.deliveryMode==="mail2blogger"?"Image sent directly to Blogger. Verifying its Blogger-hosted copy…":"Video draft ready. Open Blogger, insert the same file using Insert video, save the draft, then return and verify it.");
    if(prepared.deliveryMode==="mail2blogger")await verifyAndAttachBloggerReplyMedia(prepared);
