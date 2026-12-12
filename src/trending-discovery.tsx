@@ -12,6 +12,7 @@ type Props = {
   posts: SocialPost[];
   federatedPosts: FederatedDiscoveryPost[];
   trends: Trend[];
+  followedTopics: string[];
   onOpenCreator: (profileUrl: string) => void;
   onOpenHashtag: (topic: string) => void;
   onTopicFollowChange: (topic: string, following: boolean) => void;
@@ -46,28 +47,14 @@ const relative = (value: string) => {
   return Math.floor(age / 86_400_000) + "d ago";
 };
 
-export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federatedPosts, trends, onOpenCreator, onOpenHashtag, onTopicFollowChange, onRefresh, refreshing }: Props) {
+export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federatedPosts, trends, followedTopics, onOpenCreator, onOpenHashtag, onTopicFollowChange, onRefresh, refreshing }: Props) {
   const [tab, setTab] = React.useState<"for-you" | "hashtags" | "people">("for-you");
   const [period, setPeriod] = React.useState<"24h" | "7d">("24h");
   const [filter, setFilter] = React.useState<"all" | "rising" | "emerging">("all");
   const [query, setQuery] = React.useState("");
-  const [followed, setFollowed] = React.useState<string[]>([]);
+  const followed = followedTopics;
   const [busyKey, setBusyKey] = React.useState("");
   const [error, setError] = React.useState("");
-
-  React.useEffect(() => {
-    let live = true;
-    if (!signedIn || !apiBase) { setFollowed([]); return; }
-    fetch(apiBase + "/api/topics/follow", { credentials: "include", cache: "no-store" })
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Followed topics are unavailable");
-        return Array.isArray(data.topics) ? data.topics.map((item: any) => String(item.topic_name || item.topic || "")).filter(Boolean) : [];
-      })
-      .then(names => { if (live) setFollowed(names); })
-      .catch(reason => { if (live) setError(reason instanceof Error ? reason.message : "Could not load followed topics"); });
-    return () => { live = false; };
-  }, [apiBase, signedIn]);
 
   const entries = React.useMemo<Entry[]>(() => [
     ...posts.map(post => ({
@@ -185,7 +172,6 @@ export function TrendingDiscovery({ apiBase, signedIn, onSignIn, posts, federate
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not update followed topic");
-      setFollowed(current => isFollowing ? current.filter(name => normalize(name) !== key) : [...current.filter(name => normalize(name) !== key), topic.name]);
       onTopicFollowChange(topic.name, !isFollowing);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not update followed topic");
