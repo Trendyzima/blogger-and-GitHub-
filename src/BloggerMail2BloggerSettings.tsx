@@ -118,7 +118,7 @@ export function BloggerMail2BloggerSettings({ apiBase, blogs }: { apiBase: strin
         <span>{status.gmailAuthorized ? "Gmail sending authorized" : "Gmail authorization required"}</span>
         <span>{status.configured ? "Blogger email-to-post configured" : "Blogger email-to-post not configured"}</span>
       </div>
-      {!status.gmailAuthorized && <a className="settings-action" href={apiBase + "/auth/blogger/mail2blogger/start"}>Authorize Gmail for Blogger image uploads</a>}
+      {!status.gmailAuthorized && <><p>Google will ask for the <code>gmail.send</code> permission, which lets Testagram send email on your behalf. This feature sends only the selected image to the Blogger address you save; it does not read your inbox. Google classifies this as a sensitive scope, so production OAuth verification may be required.</p><a className="settings-action" href={apiBase + "/auth/blogger/mail2blogger/start"}>Authorize Gmail for Blogger image uploads</a></>}
       {status.configured ? <div className="blogger-mail2blogger-configured">
         <p>The Blogger posting address is encrypted at rest and hidden after saving.</p>
         <button type="button" className="settings-action" onClick={() => void remove()} disabled={busy}>Remove saved Blogger posting address</button>
