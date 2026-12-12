@@ -34,6 +34,9 @@ assert.ok(app.includes("Date.now()-lastRefresh<115000") && app.includes("refresh
 assert.ok(app.includes("setFeedCursor(current=>Math.max(current,r.nextStartIndex))"), "Prepending fresh content must preserve the server pagination cursor and not skip older feed entries");
 assert.ok(app.includes("federatedFeedHasMore") && app.includes("limit=50&offset=0") && app.includes("Promise.allSettled(tasks)"), "Home pagination must append trusted Fediverse batches while preserving successful Blogger pages");
 assert.ok(app.includes("post-card--short") && app.includes("post-card--media") && app.includes("post-card--long"), "Homepage cards must adapt to short social notes, media and long-form posts");
+assert.ok(mosaic.includes("grid-template-columns:minmax(0,1fr)") && mosaic.includes("grid-column:1 / -1"), "For You posts must occupy the full feed width in one vertical column");
+assert.ok(mosaic.includes("grid-auto-flow:row") && mosaic.includes("grid-column:1/-1"), "Responsive breakpoints must not reintroduce half-width For You cards");
+assert.ok(mosaic.includes(".federated-post-card .federated-post-content") && mosaic.includes("margin:8px 0 12px"), "Local and federated posts must share content spacing and typography");
 assert.ok(!explore.includes("visiblePosts"), "Explore must not retain the Blogger-only list rendering");
 
 for (const selector of [
@@ -48,4 +51,4 @@ for (const selector of [
 ]) assert.ok(mosaic.includes(selector), "Missing real mosaic behavior: " + selector);
 
 assert.ok(packageJson.scripts["test:ui"].includes("test-live-content-mosaic.mjs"), "The new regression test must run in the UI suite");
-console.log("PASS: real Blogger + Fediverse content mosaics, visibility-aware two-minute mixing, route-safe refresh and responsive media tiles.");
+console.log("PASS: real Blogger + Fediverse content mosaics, visibility-aware two-minute mixing, route-safe refresh and full-width unified post cards, responsive media tiles.");
