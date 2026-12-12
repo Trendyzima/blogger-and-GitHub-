@@ -81,9 +81,8 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
     if(pending)return;
     if(!next){setFile(null);if(inputRef.current)inputRef.current.value="";return}
     const allowed=mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES;
-    const limit=mediaType==="image"?12*1024*1024:25*1024*1024;
     if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG or GIF photo.":"Choose an MP4, WebM or Ogg video.");return}
-    if(!Number.isSafeInteger(next.size)||next.size<1||next.size>limit){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video up to 25 MB.");return}
+    if(!Number.isSafeInteger(next.size)||next.size<1||(mediaType==="image"&&next.size>12*1024*1024)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video file.");return}
     setFile(next);
   };
 
