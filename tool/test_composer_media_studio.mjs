@@ -58,10 +58,10 @@ test("pending upload state survives reload without storing file bytes or provide
  assert.ok(picker.includes("localStorage.getItem"));
  assert.ok(picker.includes("localStorage.removeItem"));
  assert.ok(picker.includes("ownerId"));
- assert.ok(picker.includes("fileMetadata"));
+ assert.ok(orchestrator.includes("fileMetadata"));
  assert.ok(!picker.includes("JSON.stringify(pending)"));
  assert.ok(orchestrator.includes("sessionStorage"));
- assert.ok(orchestrator.includes("request_fingerprint"));
+ assert.ok(worker.includes("request_fingerprint"));
 });
 
 test("profile, reply, Page and Marketplace features use the same shared upload path",()=>{
@@ -89,7 +89,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger remains the canonical binary host"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
- assert.ok(docs.includes("Blogger stores the binaries"));
+ assert.ok(docs.includes("Blogger stores the original bytes"));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
  assert.ok(docs.includes("Marketplace"));
  assert.ok(docs.includes("Pages"));
