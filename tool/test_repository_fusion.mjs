@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("86d417118ec6b8ce9805cba47d4f69cde4e0d5f8"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("2f139a537ad8dee22e1551aa9ba8727d4807cc0c"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,7 +51,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 86d417118ec6b8ce9805cba47d4f69cde4e0d5f8"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 2f139a537ad8dee22e1551aa9ba8727d4807cc0c"));
   assert.equal(contract.contract_version, 51);
   assert.equal(contract.shared_media_picker_policy.component, "src/BloggerMediaPicker.tsx");
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("marketplace_product_photos"));
