@@ -12,7 +12,7 @@ type Props = {
   disabled?:boolean;
 };
 
-const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif","image/webp","image/avif"]);
+const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif"]);
 const VIDEO_TYPES=new Set(["video/mp4","video/webm","video/ogg"]);
 
 export function BloggerMediaPicker({apiBase,blogs,purpose,mediaType="image",onSelect,disabled=false}:Props){
@@ -41,10 +41,27 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,mediaType="image",onSe
     setMessage("");setProgress(null);setPending(null);
     if(!next){setFile(null);if(inputRef.current)inputRef.current.value="";return}
     const allowed=mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES;
-    const limit=mediaType==="image"?15*1024*1024:25*1024*1024;
-    if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG, GIF, WebP or AVIF photo.":"Choose an MP4, WebM or Ogg video.");return}
-    if(!Number.isSafeInteger(next.size)||next.size<1||next.size>limit){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 15 MB.":"Choose a non-empty video up to 25 MB.");return}
+    const limit=mediaType==="image"?12*1024*1024:25*1024*1024;
+    if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG or GIF photo.":"Choose an MP4, WebM or Ogg video.");return}
+    if(!Number.isSafeInteger(next.size)||next.size<1||next.size>limit){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video up to 25 MB.");return}
     setFile(next);
+  };
+
+  const verify=async(target:PreparedBloggerMediaUpload)=>{
+    if(busy||disabled)return;
+    setBusy(true);setMessage("");
+    try{
+      const asset=await verifyBloggerMediaUpload(apiBase,target,setProgress);
+      if(asset.mime_type.split("/")[0]!==mediaType)throw new Error("The saved Blogger draft contains a different media type. Choose the correct "+mediaType+" asset.");
+      onSelect(asset);setMessage("Verified Blogger-hosted "+mediaType+" selected for "+purpose+".");
+      setPending(null);setFile(null);setProgress(null);
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Blogger media verification failed";
+      setMessage(detail);
+      if(target.deliveryMode==="mail2blogger"&&/did not accept|published this email|not configured|authorization|required/i.test(detail)){
+        setPending(null);
+      }
+    }finally{setBusy(false)}
   };
 
   const prepare=async()=>{
@@ -53,32 +70,26 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,mediaType="image",onSe
     try{
       const result=await prepareBloggerMediaUpload({apiBase,blogId,file,altText:"Testagram "+purpose,onProgress:setProgress});
       setPending(result);
-      setMessage("Draft prepared. No file has been uploaded yet. Add the original file in Blogger, save the draft, then verify it here.");
-    }catch(error){setMessage(error instanceof Error?error.message:"Blogger media draft could not be prepared")}
+      if(result.deliveryMode==="mail2blogger"){
+        setMessage("Image sent through Blogger's official email-post feature. Waiting for Blogger to save and verify the draft…");
+        await verify(result);
+      }else{
+        setMessage("Video draft prepared. No video bytes have been uploaded yet. Add the original video in Blogger, save the draft, then verify it here.");
+      }
+    }catch(error){setMessage(error instanceof Error?error.message:"Blogger media upload could not be prepared")}
     finally{setBusy(false);if(inputRef.current)inputRef.current.value=""}
-  };
-
-  const verify=async()=>{
-    if(!pending||busy||disabled)return;
-    setBusy(true);setMessage("");
-    try{
-      const asset=await verifyBloggerMediaUpload(apiBase,pending,setProgress);
-      if(asset.mime_type.split("/")[0]!==mediaType)throw new Error("The saved Blogger draft contains a different media type. Choose the correct "+mediaType+" asset.");
-      onSelect(asset);setMessage("Verified Blogger-hosted "+mediaType+" selected for "+purpose+".");
-      setPending(null);setFile(null);setProgress(null);
-    }catch(error){setMessage(error instanceof Error?error.message:"Blogger media verification failed")}
-    finally{setBusy(false)}
   };
 
   return <section className="blogger-media-picker" aria-busy={busy}>
     <div className="blogger-media-picker-head"><div><b>{purpose}</b><small>Select a {mediaType} from your device. Blogger remains the permanent media host.</small></div><button type="button" onClick={()=>inputRef.current?.click()} disabled={busy||disabled||!!pending||!eligibleBlogs.length}>Choose {mediaType}</button></div>
-    <input ref={inputRef} type="file" accept={mediaType==="image"?"image/jpeg,image/png,image/gif,image/webp,image/avif":"video/mp4,video/webm,video/ogg"} hidden onChange={event=>choose(event.currentTarget.files?.[0]||null)} aria-label={"Choose "+mediaType+" from your device"}/>
+    <input ref={inputRef} type="file" accept={mediaType==="image"?"image/jpeg,image/png,image/gif":"video/mp4,video/webm,video/ogg"} hidden onChange={event=>choose(event.currentTarget.files?.[0]||null)} aria-label={"Choose "+mediaType+" from your device"}/>
     {eligibleBlogs.length>0?<label className="blogger-media-picker-blog">Blogger destination<select value={blogId} onChange={event=>{setBlogId(event.target.value);setPending(null);setMessage("");setProgress(null)}} disabled={busy||disabled||!!pending}>{eligibleBlogs.map(blog=><option key={blog.blog_id} value={blog.blog_id}>{blog.name||"Connected Blogger blog"}</option>)}</select></label>:<p className="blogger-media-picker-note">Connect a Blogger blog in Settings before adding media.</p>}
     {file&&<div className="blogger-media-picker-preview">{mediaType==="image"?<img src={preview} alt={"Local preview for "+purpose}/>:<video src={preview} controls playsInline preload="metadata"/>}<div><b>{file.name}</b><small>Local preview only — not uploaded · {(file.size/1024/1024).toFixed(2)} MB</small><button type="button" onClick={()=>choose(null)} disabled={busy}>Remove selection</button></div></div>}
-    {file&&!pending&&<button type="button" className="blogger-media-picker-primary" onClick={()=>void prepare()} disabled={busy||disabled||!blogId}>{busy?"Preparing Blogger draft…":"Prepare Blogger draft"}</button>}
-    {pending&&<div className="blogger-media-picker-steps"><b>Draft prepared · not uploaded</b><p>Draft ID: <strong>{pending.postId}</strong></p><ol>{mediaType==="image"?<><li>Open Blogger separately and find this draft ID.</li><li>Use Blogger's web editor to insert the image, or the official Android app to add an existing photo.</li></>:<><li>Open Blogger's web editor and find this draft ID.</li><li>Use Blogger's Insert video control to add the video.</li></>}<li>Save the Blogger draft, return here and verify the media.</li></ol><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify()} disabled={busy||disabled}>{busy?"Verifying Blogger media…":"Verify and select media"}</button></div>}
+    {file&&!pending&&<button type="button" className="blogger-media-picker-primary" onClick={()=>void prepare()} disabled={busy||disabled||!blogId}>{busy?(mediaType==="image"?"Uploading and verifying…":"Preparing Blogger draft…"):(mediaType==="image"?"Upload image to Blogger":"Prepare Blogger video draft")}</button>}
+    {pending&&pending.deliveryMode==="mail2blogger"&&<div className="blogger-media-picker-steps"><b>Image sent · Blogger verification pending</b><p>Testagram is reconciling the unique upload marker against your Blogger drafts. Do not send the same image again while this upload is pending.</p><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Checking Blogger…":"Check upload status"}</button></div>}
+    {pending&&pending.deliveryMode==="blogger_editor"&&<div className="blogger-media-picker-steps"><b>Video draft prepared · not uploaded</b><p>Draft ID: <strong>{pending.postId}</strong></p>{pending.editUrl&&<p><a href={pending.editUrl} target="_blank" rel="noopener noreferrer">Open this draft in Blogger</a></p>}<ol><li>Open the exact draft in Blogger's web editor.</li><li>Use Blogger's Insert video control to add the selected local video.</li><li>Save the draft, return here and verify the media.</li></ol><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Verifying Blogger media…":"Verify and select video"}</button></div>}
     {busy&&progress&&<p className="blogger-media-picker-status" role="status">{progress.message}</p>}
     {message&&<p className="blogger-media-picker-status" role="status">{message}</p>}
-    <small className="blogger-media-picker-footnote">A local preview or prepared draft is not a stored asset. Testagram attaches media only after Blogger synchronization, ownership checks and media verification succeed.</small>
+    <small className="blogger-media-picker-footnote">A local preview or Gmail delivery receipt is not a stored asset. Testagram attaches media only after Blogger synchronization, ownership checks and provider verification succeed. JPEGs up to 12 MB are optimized to 3 MB; PNG/GIF must be 3 MB or smaller. Videos remain editor-mediated.</small>
   </section>;
 }
