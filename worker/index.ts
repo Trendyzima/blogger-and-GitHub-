@@ -83,7 +83,7 @@ async function refreshFeedEngagementCounts(e:Env,cache:Cache,freshKey:Request,st
   for(const row of bookmarks.results||[])bookmarkCounts[row.post_key]=Number(row.count||0);
   for(const row of quotes.results||[])quoteCounts[row.post_key]=Number(row.count||0);
   for(const row of pollRows.results||[]){
-   const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0});
+   const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=now,options:[],totalVotes:0});
    const votes=Number(row.votes||0);poll.options.push({id:row.option_id,text:row.option_text,votes,position:Number(row.position)});poll.totalVotes+=votes;
   }
   for(const row of communityActivity.results||[])community[row.post_key]={uniqueParticipants:Number(row.unique_participants||0),recentReplies:Number(row.recent_replies||0)};
@@ -930,7 +930,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    const reactions:Record<string,{count:number;liked:boolean}>={},repostsMap:Record<string,{count:number;reposted:boolean}>={};
    for(const key of keys){reactions[key]={count:Number(cached.data.reactions[key]||0),liked:liked.has(key)};repostsMap[key]={count:Number(cached.data.reposts[key]||0),reposted:reposted.has(key)}}
    const polls:Record<string,any>={};
-   for(const [postKey,poll] of Object.entries(cached.data.polls)){const myVote=votes.get(poll.id)||null,visible=!!myVote||poll.ended;polls[postKey]={...poll,myVote,totalVotes:visible?poll.totalVotes:0,options:poll.options.map(option=>({...option,votes:visible?option.votes:0}))}}
+   for(const [postKey,poll] of Object.entries(cached.data.polls)){const myVote=votes.get(poll.id)||null,ended=Number(poll.endsAt)<=Math.floor(Date.now()/1000),visible=!!myVote||ended;polls[postKey]={...poll,ended,myVote,totalVotes:visible?poll.totalVotes:0,options:poll.options.map(option=>({...option,votes:visible?option.votes:0}))}}
    const result=json({reactions,reposts:repostsMap,comments:cached.data.comments||{},bookmarks:cached.data.bookmarks||{},quotes:cached.data.quotes||{},community:cached.data.community||{},polls,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
   }
  if(p==="/api/comment-replies"&&r.method==="GET"){
@@ -2277,11 +2277,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   return json({muted:r.method==="POST",keyword});
  }
  if(p==="/api/polls"&&r.method==="GET"){
+  const clock=await e.DB.prepare("SELECT CAST(strftime('%s','now') AS INTEGER) AS now").first<{now:number}>(),now=Number(clock?.now||Math.floor(Date.now()/1000));
   const keys=Array.from(new Set((u.searchParams.get("postKeys")||u.searchParams.get("postKey")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100);
   if(!keys.length)return json({polls:{}});
   const me=await current(r,e),rows=await e.DB.prepare("SELECT p.id,p.post_key,p.question,p.ends_at,po.id AS option_id,po.option_text,po.position,(SELECT COUNT(*) FROM poll_votes v WHERE v.option_id=po.id) AS votes,(SELECT v.option_id FROM poll_votes v WHERE v.poll_id=p.id AND v.user_id=?) AS my_vote FROM polls p JOIN poll_options po ON po.poll_id=p.id WHERE p.post_key IN (SELECT value FROM json_each(?)) ORDER BY p.created_at DESC,po.position").bind(me?.id||"",JSON.stringify(keys)).all<any>();
   const polls:Record<string,any>={};
-  for(const row of rows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const resultsVisible=!!row.my_vote||Number(row.ends_at)<=Math.floor(Date.now()/1000),count=resultsVisible?Number(row.votes||0):0;poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count;}
+  for(const row of rows.results||[]){const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0,myVote:row.my_vote||null});const resultsVisible=!!row.my_vote||Number(row.ends_at)<=now,count=resultsVisible?Number(row.votes||0):0;poll.options.push({id:row.option_id,text:row.option_text,votes:count,position:Number(row.position)});poll.totalVotes+=count;}
   return json({polls});
  }
  if(p==="/api/polls"&&r.method==="POST"){
@@ -2291,7 +2292,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!postKey||postKey.length>2048||question.length<3||question.length>140||options.length<2||options.length>4||options.some(x=>x.length>80)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return json({error:"A post, a 3–140 character question and 2–4 distinct options of up to 80 characters are required."},400);
   const owned=await e.DB.prepare("SELECT post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey,me.id).first();if(!owned)return json({error:"You can only attach a poll to a post you published."},403);
   const exists=await e.DB.prepare("SELECT 1 FROM polls WHERE post_key=?").bind(postKey).first();if(exists)return json({error:"This post already has a poll."},409);
-  const days=Number.isInteger(b.durationDays)&&Number(b.durationDays)>=1&&Number(b.durationDays)<=30?Number(b.durationDays):7,endsAt=Math.floor(Date.now()/1000)+days*86400,id="poll_"+rnd(16);
+  const days=b.durationDays===undefined?7:b.durationDays;if(!Number.isInteger(days)||days<1||days>30)return json({error:"Poll duration must be a whole number of days from 1 to 30."},400);const clock=await e.DB.prepare("SELECT CAST(strftime('%s','now') AS INTEGER) AS now").first<{now:number}>(),endsAt=Number(clock?.now||Math.floor(Date.now()/1000))+days*86400,id="poll_"+rnd(16);
   const writes=[e.DB.prepare("INSERT INTO polls(id,post_key,owner_id,question,ends_at) VALUES(?,?,?,?,?)").bind(id,postKey,me.id,question,endsAt),...options.map((option,index)=>e.DB.prepare("INSERT INTO poll_options(id,poll_id,option_text,position) VALUES(?,?,?,?)").bind("po_"+rnd(16),id,option,index))];
   await e.DB.batch(writes);
   return json({created:true,poll:{id,postKey,question,endsAt,ended:false,totalVotes:0,myVote:null,options:options.map((text,index)=>({id:"",text,votes:0,position:index}))}},201);
@@ -2300,10 +2301,11 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const parts=p.split("/").filter(Boolean),pollId=decodeURIComponent(parts[2]||""),b=await r.json() as {optionId?:string},optionId=(b.optionId||"").trim();
   if(!pollId||pollId.length>128||!optionId||optionId.length>128)return json({error:"A valid poll and option are required."},400);
-  const poll=await e.DB.prepare("SELECT id,ends_at FROM polls WHERE id=?").bind(pollId).first<{id:string;ends_at:number}>();if(!poll)return json({error:"Poll not found"},404);
-  if(Number(poll.ends_at)<=Math.floor(Date.now()/1000))return json({error:"This poll has closed."},409);
+  const poll=await e.DB.prepare("SELECT id,post_key FROM polls WHERE id=?").bind(pollId).first<{id:string;post_key:string}>();if(!poll)return json({error:"Poll not found"},404);
   const option=await e.DB.prepare("SELECT id FROM poll_options WHERE id=? AND poll_id=?").bind(optionId,pollId).first();if(!option)return json({error:"That option does not belong to this poll."},400);
-  await e.DB.prepare("INSERT INTO poll_votes(id,poll_id,option_id,user_id) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_id=excluded.option_id,created_at=CURRENT_TIMESTAMP").bind("vote_"+rnd(16),pollId,optionId,me.id).run();
+  const vote=await e.DB.prepare("INSERT INTO poll_votes(id,poll_id,option_id,user_id) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM polls WHERE id=? AND ends_at>CAST(strftime('%s','now') AS INTEGER)) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_id=excluded.option_id,created_at=CURRENT_TIMESTAMP").bind("vote_"+rnd(16),pollId,optionId,me.id,pollId).run();
+  if(!Number(vote.meta?.changes||0))return json({error:"This poll has closed."},409);
+  await invalidateFeedEngagementCounts(e,[poll.post_key]);
   return json({voted:true,pollId,optionId});
  }
  if(p==="/api/curation"&&r.method==="GET"){
