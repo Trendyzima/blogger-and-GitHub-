@@ -253,7 +253,7 @@ test("native video surfaces play only the most focused video and respect explici
   "document.addEventListener(\"pause\",onNativeVideoPause,true)",
   "if(managerPauses.has(video)){managerPauses.delete(video);return}",
   "if(ratio>=0.5&&document.visibilityState===\"visible\")userPaused.add(video)",
-  "if(!video.isConnected){observer?.unobserve(video);visibleRatios.delete(video);managed.delete(video);continue}",
+  "if(!video.isConnected){pauseManaged(video);observer?.unobserve(video);visibleRatios.delete(video);managed.delete(video);continue}",
   "if(root instanceof HTMLSourceElement){const parent=root.closest(\"video\");if(parent)prepare(parent)}",
   "if(record.type===\"attributes\"&&record.target instanceof HTMLSourceElement){const parent=record.target.closest(\"video\");if(parent)prepare(parent)}",
   "syncAll();",
