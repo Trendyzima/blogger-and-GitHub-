@@ -191,6 +191,25 @@ test("nested social replies support ordered, owner-verified Blogger media attach
 });
 
 
+test("thread replies provide an integrated Blogger-native upload, verification and attachment flow", () => {
+ assert.match(app, /\/api\/media\/upload-session/);
+ assert.match(app, /\/api\/media\/blogger-drafts\?blogId=/);
+ assert.match(app, /\/api\/media\/draft-sync/);
+ assert.match(app, /\/api\/media\/upload-status\?key=/);
+ assert.match(app, /thread-blogger-upload/);
+ assert.match(app, /Choose image or video/);
+ assert.match(app, /Verify & attach Blogger media/);
+ assert.match(app, /Blogger's own editor performs the binary upload/);
+ assert.match(app, /onMediaAssetsRefresh/);
+ assert.match(worker, /binaryUploaded:false/);
+ assert.match(worker, /binaryTransfer:"native-editor",binaryCopied:false/);
+ assert.match(worker, /Plaintext media uploads are disabled/);
+ assert.match(worker, /storage_provider='blogger'/);
+ assert.match(styles, /thread-blogger-upload/);
+ assert.match(styles, /thread-compose-context/);
+ assert.match(styles, /thread-blogger-storage-note/);
+});
+
 test("nested reply reactions are persisted per member and exposed with aggregate counts", () => {
  assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_reactions/);
  assert.match(schema, /PRIMARY KEY\(reply_id,user_id\)/);
