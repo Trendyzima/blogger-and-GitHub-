@@ -72,7 +72,7 @@ export function FeedDirectory({ feeds, signedIn, busy, pinnedIds, onOpen, onTogg
           </button>
           <div className="feed-directory-card-footer"><b className="feed-directory-popularity">Liked by {Number(feed.followers || 0).toLocaleString()} users</b><div className="feed-directory-actions">
             <button type="button" onClick={() => onOpen(feed.id)}>Open feed</button>
-            <button type="button" onClick={() => { if (!signedIn) { onSignIn(); return; } onTogglePin(feed); }} disabled={busy}>{pinned ? "Pinned" : "Pin"}</button>
+            <button type="button" onClick={() => { if (!signedIn) { onSignIn(); return; } onTogglePin(feed); }} disabled={busy}>{pinned ? "Pinned" : "Pin to Home"}</button>
             {owned ? <><button type="button" onClick={() => onEdit(feed)} disabled={busy}>Edit</button><button type="button" className="feed-directory-danger" onClick={() => onDelete(feed)} disabled={busy}>Delete</button></> : <button type="button" onClick={() => { if (!signedIn) { onSignIn(); return; } onToggleFollow(feed); }} disabled={busy}>{following ? "Following" : "Follow"}</button>}
           </div></div>
         </article>;
