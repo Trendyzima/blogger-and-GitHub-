@@ -1,6 +1,6 @@
 import { bloggerMediaSignatureMatches } from "./blogger-media";
 
-export const MAIL2BLOGGER_IMAGE_MAX_BYTES = 15 * 1024 * 1024;
+export const MAIL2BLOGGER_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 
 export function normalizeMail2BloggerAddress(value: unknown): string | null {
@@ -25,8 +25,8 @@ function base64(bytes: Uint8Array): string {
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     const chunk = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
     let binary = "";
-    for (let index = 0; index < chunk.length; index += 0x8000) {
-      binary += String.fromCharCode(...chunk.subarray(index, Math.min(index + 0x8000, chunk.length)));
+    for (let index = 0; index < chunk.length; index += 0x6000) {
+      binary += String.fromCharCode(...chunk.subarray(index, Math.min(index + 0x6000, chunk.length)));
     }
     output += btoa(binary);
   }
