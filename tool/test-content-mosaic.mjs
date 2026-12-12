@@ -6,7 +6,10 @@ const css = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.u
 const featureMosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 assert.match(source, /page==="home"&&<HomeFeatureMosaic/, "Home should expose the organized destination mosaic without replacing the live social timeline");
 assert.match(source, /page==="explore"&&<ExploreStudio/, "Explore must retain its dedicated discovery studio");
-assert.match(featureMosaic, /GROUPS: FeatureGroup\[\]/, "Home destinations should be organized into named groups");
+assert.match(featureMosaic, /HOME_GROUPS = GROUPS\.filter\(group => group\.id === "discover"\)/, "Home should contain only discovery destinations");
+assert.match(featureMosaic, /EXPLORER_GROUPS = GROUPS\.filter\(group => group\.id !== "discover"\)/, "Community, personal and creator destinations should live in Explore");
+assert.match(featureMosaic, /export function ExploreDestinationDirectory/, "Explore must own the complete destination directory");
+assert.match(featureMosaic, /explore-destination-groups/, "Explore destinations should be arranged in balanced groups");
 assert.match(featureMosaic, /onNavigate\(feature\.page\)/, "Mosaic destinations must navigate to their canonical app route");
 assert.match(featureMosaic, /feature\.page !== "moderation" \|\| isModerator/, "Moderation must remain role-gated");
 assert.match(css, /@media\(max-width:760px\)/, "Home mosaic must have a responsive mobile layout");
