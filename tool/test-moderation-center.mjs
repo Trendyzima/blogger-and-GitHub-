@@ -19,6 +19,7 @@ assert.ok(component.includes('credentials: "include"') && component.includes('ca
 assert.ok(component.includes('reviewReport(report, "reviewed")') && component.includes('reviewReport(report, "resolved")') && component.includes('reviewReport(report, "dismissed")'), "All supported report review states must be available");
 assert.ok(component.includes('reviewSeller(seller, "approved")') && component.includes('reviewSeller(seller, "rejected")'), "Seller review must support approve and reject decisions");
 assert.ok(component.includes("!isModerator"), "Non-moderators must receive an explicit restricted state");
+assert.ok(component.includes("Content visibility changes are applied only to target types supported"), "The moderation UI must disclose the limits of report resolution");
 assert.ok(css.includes(".moderation-center") && css.includes("@media(max-width:560px)"), "Moderation layout must have responsive styling");
 assert.ok(app.includes('className="feed-infinite-end"'), "Exhausted feeds must expose a clear end state");
 assert.ok(packageJson.scripts["test:moderation-center"], "A dedicated moderation route regression command must exist");
