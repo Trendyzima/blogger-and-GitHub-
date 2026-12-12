@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "845a0148a90252cfb4e792d5593f121640371142";
+const federationCommit = "59bc9480c21627077bac28d77a8ea5eee66a6db3";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -56,7 +56,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 51);
+  assert.equal(contract.contract_version, 52);
   assert.equal(contract.shared_media_picker_policy.component, "src/BloggerMediaPicker.tsx");
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("marketplace_product_photos"));
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("page_branding"));
@@ -378,7 +378,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 51);
+  assert.equal(contract.contract_version, 52);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -435,18 +435,21 @@ test("communities enforce private access and provide owner governance and Quora-
 
 test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const mainReadme = read("README.md");
-  assert.match(mainReadme, /upload-session route creates an owner-scoped, idempotent Blogger draft and D1 lifecycle record using metadata only/i);
-  assert.match(mainReadme, /legacy `POST \/api\/media\/upload` endpoint remains disabled \(HTTP 410\)/);
+  assert.match(mainReadme, /Mail2Blogger/i);
+  assert.match(mainReadme, /Blogger's editor/i);
+  assert.match(mainReadme, /D1 stores encrypted Gmail\/Mail2Blogger credentials/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 51/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 52/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 51 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 52 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
-  assert.match(mediaContract, /The legacy `POST \/api\/media\/upload` route remains disabled \(HTTP 410\)/);
-  assert.match(mediaContract, /Blogger's supported interfaces perform binary ingestion/);
+  assert.match(mediaContract, /POST `\/api\/media\/upload`/);
+  assert.match(mediaContract, /Mail2Blogger/);
+  assert.match(mediaContract, /Video ingestion remains editor-mediated/);
+  assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
