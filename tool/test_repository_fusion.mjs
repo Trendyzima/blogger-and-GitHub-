@@ -461,7 +461,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
   assert.match(mediaContract, /Mail2Blogger/);
-  assert.match(mediaContract, /Videos remain on the Blogger-editor path/);
+  assert.match(mediaContract, /videos on the Blogger-editor path/);
   assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
