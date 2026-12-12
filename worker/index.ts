@@ -2677,6 +2677,39 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const result=await e.DB.prepare("UPDATE testagram_media_devices SET status='revoked',updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND device_id=? AND status='active'").bind(me.id,deviceId).run();
   return json({revoked:Number(result.meta?.changes||0)===1,deviceId});
  }
+  if(p==="/api/media/mail2blogger-settings"&&(r.method==="GET"||r.method==="PUT"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:mail2blogger-settings",12,60,me.id))return json({error:"Mail2Blogger settings are temporarily rate limited"},429);
+  if(r.method==="GET"){
+   const blogId=u.searchParams.get("blogId")||"";
+   if(!/^\\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
+   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+   const [grant,settings]=await Promise.all([
+    e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>(),
+    e.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).first<{draft_mode_confirmed_at:string}>()
+   ]);
+   const gmailAuthorized=!!grant&&String(grant.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send");
+   return json({blogId,gmailAuthorized,configured:!!settings,draftModeConfirmed:!!settings?.draft_mode_confirmed_at,provider:"blogger-mail2blogger",supportedMedia:["image/jpeg","image/png","image/gif","image/webp","image/avif"],maxImageBytes:MAIL2BLOGGER_IMAGE_MAX_BYTES,videoInAppSupported:false});
+  }
+  const blogId=(r.method==="DELETE"?u.searchParams.get("blogId"):null)||"";
+  if(r.method==="PUT"){
+   let body:any;try{const bytes=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Mail2Blogger settings request"},400)}
+   const requestedBlog=typeof body?.blogId==="string"?body.blogId.trim():"",address=normalizeMail2BloggerAddress(body?.emailAddress);
+   if(!/^\\d{5,30}$/.test(requestedBlog)||!address||body?.saveAsDraftConfirmed!==true)return json({error:"Choose a connected blog, enter its Blogger Post using email address, and confirm Blogger is set to Save emails as draft posts."},400);
+   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(requestedBlog,me.id).first();
+   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+   const grant=await e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>();
+   if(!grant||!String(grant.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Authorize Gmail sending before saving the Mail2Blogger address."},412);
+   await e.DB.prepare("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET encrypted_email_address=excluded.encrypted_email_address,draft_mode_confirmed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(me.id,requestedBlog,await encrypt(address,e)).run();
+   return json({blogId:requestedBlog,configured:true,draftModeConfirmed:true,gmailAuthorized:true});
+  }
+  if(!/^\\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+  if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+  await e.DB.prepare("DELETE FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).run();
+  return json({blogId,configured:false});
+ }
   if(p==="/api/media/upload-session"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-upload-session",15,60,me.id))return json({error:"Blogger upload-session creation is temporarily rate limited"},429);
