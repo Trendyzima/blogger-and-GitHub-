@@ -39,3 +39,11 @@ assert.ok(component.includes('deliveryMode==="mail2blogger"'));
 assert.ok(component.includes("Post using email"));
 assert.ok(component.includes("Blogger-hosted image"));
 assert.ok(component.includes("pendingFailed"));
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)"));
+assert.ok(worker.includes("resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl)"));
+assert.ok(worker.includes("Choose a profile cover from your own verified Blogger media library"));
+assert.ok(app.includes("profile-cover-picker"));
+assert.ok(app.includes("The server verifies ownership before saving your cover."));
+
