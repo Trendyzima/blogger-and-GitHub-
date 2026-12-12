@@ -16,8 +16,6 @@ export type PreparedBloggerMediaUpload = {
   postId: string;
   filename: string;
   mediaType: "image" | "video";
-  editUrl: string;
-  dashboardUrl: string;
 };
 export type PrepareBloggerMediaOptions = {
   apiBase: string;
@@ -30,7 +28,7 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 15 * 1024 * 1024;
 const VIDEO_LIMIT = 25 * 1024 * 1024;
-type ApiPayload = { error?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null };
+type ApiPayload = { error?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; media?: BloggerMediaAsset | null };
 function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type) ? "image" : VIDEO_TYPES.has(file.type) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg file.");
@@ -92,13 +90,11 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   });
   const data = await readJson(response);
   if (!response.ok) throw new Error(data.error || "Blogger upload session could not be prepared.");
-  if (!data.uploadId || !data.postId || !data.dashboardUrl) throw new Error(data.error || "Blogger did not confirm the upload draft. Check Blogger drafts before retrying.");
+  if (!data.uploadId || !data.postId) throw new Error(data.error || "Blogger did not confirm the upload draft. Check Blogger drafts before retrying.");
   options.onProgress?.({ phase: "awaiting_blogger", message: "Upload session ready. Complete the file upload in Blogger's editor." });
   return {
     key, uploadId: data.uploadId, blogId: options.blogId, postId: String(data.postId),
     filename: options.file.name, mediaType,
-    editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(String(data.postId)),
-    dashboardUrl: data.dashboardUrl,
   };
 }
 /**
