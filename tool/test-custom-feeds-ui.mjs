@@ -43,5 +43,5 @@ assert.match(directory, /label: "Following"/, "The directory must expose followe
 assert.match(directory, /label: "Created by you"/, "The directory must expose creator-owned feeds");
 assert.match(directory, /Followed by \{Number\(feed\.followers/, "Feed cards must expose their popularity count");
 assert.match(directory, /owner_avatar_url/, "Feed cards must use creator identity imagery when available");
-assert.match(css, /\.feed-directory-search/, "The feed directory must have responsive search styling");
+assert.match(directoryCss, /\.feed-directory-search/, "The feed directory must have responsive search styling");
 assert.match(directoryCss, /@media\(max-width:620px\)/, "The directory must have a mobile-specific layout");
