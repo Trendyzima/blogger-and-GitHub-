@@ -133,6 +133,8 @@ jobs:
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
         run: npm run test:composer-media-studio
+      - name: Test shared Blogger media picker and cross-feature upload recovery
+        run: npm run test:blogger-media-picker
       - name: Test Blogger media URL, binary signature and range verification
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
