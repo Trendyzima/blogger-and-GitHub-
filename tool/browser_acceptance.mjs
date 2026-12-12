@@ -167,6 +167,25 @@ try {
   assert.equal(await desktop.getByRole("combobox", { name: "Sort communities" }).count(), 1, "Community discovery should expose its sort selector");
   const desktopCommunityWidth = await desktop.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(desktopCommunityWidth <= 1441, "Desktop community discovery must not overflow");
+  // Settings and activity history are first-class, searchable destinations on both breakpoints.
+  await desktop.evaluate(() => { location.hash = "#/settings"; window.scrollTo(0, 0); });
+  await desktop.locator(".settings-hub").waitFor({ timeout: 10000 });
+  const settingsSearch = desktop.getByRole("searchbox", { name: "Search settings" });
+  await settingsSearch.fill("notifications");
+  assert.equal(await desktop.locator(".settings-hub-categories button").count(), 1, "Settings search should narrow the category list");
+  assert.equal(await desktop.getByRole("button", { name: /Notifications/ }).count(), 1, "Notifications settings should remain discoverable");
+  await settingsSearch.fill("");
+  await desktop.screenshot({ path: path.join(out, "desktop-settings-hub.png"), fullPage: true });
+  await desktop.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });
+  await desktop.locator(".video-history-panel").waitFor({ timeout: 10000 });
+  await desktop.getByRole("tab", { name: /Likes/ }).click();
+  await desktop.getByRole("tab", { name: /Recently watched/ }).click();
+  await desktop.screenshot({ path: path.join(out, "desktop-history.png"), fullPage: true });
+  await desktop.evaluate(() => { location.hash = "#/curation"; window.scrollTo(0, 0); });
+  await desktop.locator(".curation-discovery-tools").waitFor({ timeout: 10000 });
+  await desktop.getByRole("searchbox", { name: "Search lists, topics or creators" }).fill("kenya");
+  await desktop.screenshot({ path: path.join(out, "desktop-lists.png"), fullPage: true });
+
   await desktop.evaluate(() => { location.hash = "#/questions"; window.scrollTo(0, 0); });
   await desktop.locator(".question-sort").waitFor({ timeout: 10000 });
   assert.equal(await desktop.getByRole("combobox", { name: "Sort questions" }).count(), 1, "Question discovery should expose its sort selector");
@@ -226,6 +245,13 @@ try {
 
   // Community discovery and creation must be immediately understandable without an account.
   await desktop.getByRole("button", { name: /Groups/ }).click();
+  const communityDisclosure = desktop.locator(".community-create-disclosure");
+  await communityDisclosure.waitFor({ timeout: 10000 });
+  assert.equal(await communityDisclosure.evaluate(el => el.open), false, "Community discovery should lead; creation should stay collapsed until requested");
+  await desktop.locator(".community-topic-chips button").filter({ hasText: "Technology" }).click();
+  assert.equal(await desktop.locator(".community-topic-chips button.active").innerText(), "Technology", "Community category chips should update the active topic");
+  await desktop.screenshot({ path: path.join(out, "desktop-communities.png"), fullPage: true });
+  await communityDisclosure.locator("summary").click();
   const communityForm = desktop.locator(".community-create-form");
   await communityForm.waitFor({ timeout: 10000 });
   assert.equal(await communityForm.getByRole("heading", { name: "Create a community" }).count(), 1, "Community creation should be discoverable from primary navigation");
@@ -236,7 +262,6 @@ try {
   await communityForm.getByLabel("Community name").fill("Testagram Community QA");
   await communityForm.getByLabel("What is this community about?").fill("A deterministic browser acceptance fixture for community creation.");
   assert.equal(await communityForm.getByRole("button", { name: /Create community/ }).isEnabled(), true, "Valid community details should enable the create action");
-  await desktop.screenshot({ path: path.join(out, "desktop-communities.png"), fullPage: true });
 
   const mediumDesktop = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
   capturePageErrors(mediumDesktop);
@@ -294,10 +319,28 @@ try {
   await mobile.locator(".drawer-head button").click();
   await mobile.locator(".menu-toggle").click();
   await mobile.locator(".sidebar-drawer.open").getByRole("button", { name: /Communities/ }).click();
+  const mobileCommunityDisclosure = mobile.locator(".community-create-disclosure");
+  await mobileCommunityDisclosure.waitFor({ timeout: 10000 });
+  assert.equal(await mobileCommunityDisclosure.evaluate(el => el.open), false, "Mobile community discovery should open without a long creation form");
+  await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
+  await mobileCommunityDisclosure.locator("summary").click();
   await mobile.locator(".community-create-form").waitFor({ timeout: 10000 });
   const communityMobileWidth = await mobile.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
   assert.ok(communityMobileWidth.width <= communityMobileWidth.viewport + 1, "Community creation must not overflow on mobile");
-  await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/settings"; window.scrollTo(0, 0); });
+  await mobile.locator(".settings-hub").waitFor({ timeout: 10000 });
+  await mobile.getByRole("searchbox", { name: "Search settings" }).fill("privacy");
+  assert.equal(await mobile.locator(".settings-hub-categories button").count(), 1, "Mobile settings search should filter categories");
+  await mobile.getByRole("searchbox", { name: "Search settings" }).fill("");
+  await mobile.screenshot({ path: path.join(out, "mobile-settings-hub.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });
+  await mobile.locator(".video-history-panel").waitFor({ timeout: 10000 });
+  await mobile.getByRole("tab", { name: /Likes/ }).click();
+  await mobile.screenshot({ path: path.join(out, "mobile-history.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/curation"; window.scrollTo(0, 0); });
+  await mobile.locator(".curation-discovery-tools").waitFor({ timeout: 10000 });
+  await mobile.screenshot({ path: path.join(out, "mobile-lists.png"), fullPage: true });
+
   await mobile.evaluate(() => { location.hash = "#/questions"; window.scrollTo(0, 0); });
   await mobile.locator(".question-sort").waitFor({ timeout: 10000 });
   const mobileQuestionsWidth = await mobile.evaluate(() => ({viewport:window.innerWidth,width:document.documentElement.scrollWidth}));
