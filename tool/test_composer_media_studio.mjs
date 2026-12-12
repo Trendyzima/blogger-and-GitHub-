@@ -35,7 +35,7 @@ test("local images are ingested directly through Mail2Blogger and auto-verified"
 test("videos remain on the documented Blogger editor path",()=>{
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("No video bytes have been uploaded yet"));
- assert.ok(picker.includes("Open this draft in Blogger"));
+ assert.ok(picker.includes("Open Blogger separately"));
  assert.ok(orchestrator.includes('/api/media/upload-session'));
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
  assert.ok(worker.includes('if(p==="/api/media/upload-session"&&r.method==="POST"){'));
