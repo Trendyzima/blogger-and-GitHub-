@@ -169,3 +169,23 @@ test("reply thread typography and social counts remain readable on mobile", () =
   assert.match(styles, /comment-row>div>p\{font-size:15px/);
   assert.match(styles, /thread-reply-action/);
 });
+
+
+test("nested social replies support ordered, owner-verified Blogger media attachments", () => {
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_media/);
+  assert.match(schema, /FOREIGN KEY|REFERENCES social_comment_replies\(id\)/);
+  assert.match(worker, /mediaAssetIds\?:string\[\]/);
+  assert.match(worker, /storage_provider='blogger'/);
+  assert.match(worker, /WHERE owner_id=\? AND storage_provider='blogger'/);
+  assert.match(worker, /One or more selected media items are unavailable or are not yours/);
+  assert.match(worker, /INSERT INTO social_comment_reply_media\(reply_id,media_asset_id,position\)/);
+  assert.match(worker, /ORDER BY rm\.reply_id,rm\.position/);
+  assert.match(worker, /media:mediaByReply\.get\(row\.id\)\|\|\[\]/);
+  assert.match(app, /Your Photos &amp; videos/);
+  assert.match(app, /Choose up to four/);
+  assert.match(app, /mediaAssetIds:selectedMediaIds/);
+  assert.match(app, /conversation-reply-media/);
+  assert.match(app, /thread-media-picker-grid/);
+  assert.match(styles, /conversation-reply-media-item/);
+  assert.match(styles, /thread-media-picker-item\.selected/);
+});
