@@ -30,7 +30,7 @@ assert.match(main, /verifyBloggerMediaUpload\(API_BASE,prepared\)/);
 assert.match(main, /BloggerMediaPicker/);
 assert.match(main, /purpose=\{draftType==="video"\?"Testagram post video":"Testagram post photo"\}/);
 assert.match(main, /disabled=\{!accountUser\|\|!hasValidDraftBlog\|\|publishBusy\}/);
-assert.match(main, /setMediaAssets\(current=>\[asset,\.\.\.current\.filter\(item=>item\.id!==asset\.id\)\]\)/);
+assert.match(main, /setMediaAssets\(current=>\[\{id:asset\.id,blog_id:asset\.blog_id,media_url:asset\.media_url/);
 assert.match(main, /Verified Blogger media selected\. It is ready to attach to this post\./);
 assert.match(main, /assetId:asset.id/);
 assert.match(worker, /A selected media asset is not owned by this account or Blogger blog/);
