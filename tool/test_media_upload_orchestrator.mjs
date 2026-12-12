@@ -19,11 +19,13 @@ const uploadStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST
 const uploadEnd = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', uploadStart);
 assert.ok(uploadStart >= 0 && uploadEnd > uploadStart);
 const uploadRoute = worker.slice(uploadStart, uploadEnd);
-assert.match(uploadRoute, /buildMail2BloggerRawMessage/);
+assert.match(uploadRoute, /buildMail2BloggerMimeMessage/);
 assert.match(uploadRoute, /gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\/send/);
 assert.match(uploadRoute, /ingestion_method/);
 assert.match(uploadRoute, /normalizeMail2BloggerAddress/);
-assert.doesNotMatch(uploadRoute, /createBloggerMultipartStream|uploadType|uploadProtocol/);
+assert.match(uploadRoute, /gmail\.googleapis\.com\/upload\/gmail\/v1\/users\/me\/messages\/send\?uploadType=media/);
+assert.match(uploadRoute, /content-type":"message\\/rfc822/);
+assert.doesNotMatch(uploadRoute, /blogger\.googleapis\.com\/upload|posts\/insert[^\\n]*uploadType/);
 assert.match(avatar, /prepareBloggerMediaUpload\(/);
 assert.match(avatar, /verifyBloggerMediaUpload\(/);
 assert.match(main, /import \{ prepareBloggerMediaUpload, verifyBloggerMediaUpload/);
