@@ -233,6 +233,17 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.locator(".search-refresh-button").click();
   await page.locator("#testagram-search-status").filter({ hasText: "Live results across Testagram" }).waitFor({ timeout: 10000 });
 
+  await scopeTabs.getByRole("tab", { name: "Media" }).click();
+  await page.locator(".search-media-item").first().scrollIntoViewIfNeeded();
+  await page.locator(".search-media-item").first().click();
+  await page.locator(".media-preview-modal").waitFor({ timeout: 10000 });
+  const selectedMediaTitle = await page.locator(".media-preview-modal header b").textContent();
+  assert.match(await page.evaluate(() => location.hash), /scope=media.*mediaId=/, prefix + " Selecting media must create an exact media deep link");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".media-preview-modal").waitFor({ timeout: 15000 });
+  assert.equal(await page.locator(".media-preview-modal header b").textContent(), selectedMediaTitle, prefix + " Refresh must restore the exact selected media preview");
+  await page.locator(".search-scope-tabs").getByRole("tab", { name: "All" }).click();
+
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).click();
   await page.locator(".hashtag-topic-detail").waitFor({ timeout: 10000 });
   assert.match(await page.evaluate(() => location.hash), /^#\/hashtags\?tag=mosaic-qa$/, prefix + " Search hashtag selection must resolve to the canonical hashtag deep link");
