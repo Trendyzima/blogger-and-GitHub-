@@ -155,6 +155,7 @@ export function ModerationCenter({ apiBase, signedIn, isModerator, onSignIn }: P
         <div className="moderation-access-state" role="alert"><h3>Moderator access required</h3><p>This workspace is restricted. Your account does not have moderator privileges.</p></div>
       ) : (
         <>
+          <p className="moderation-scope-note">Resolving a report records the review decision. Content visibility changes are applied only to target types supported by the existing moderation workflow.</p>
           <div className="moderation-tabs" role="tablist" aria-label="Moderation queues">
             <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => setActiveTab("reports")}>Member reports <span>{reports.length}</span></button>
             <button type="button" role="tab" aria-selected={activeTab === "sellers"} className={activeTab === "sellers" ? "active" : ""} onClick={() => setActiveTab("sellers")}>Seller verification <span>{sellers.filter(item => item.status === "pending").length}</span></button>
