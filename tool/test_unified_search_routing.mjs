@@ -25,6 +25,9 @@ assert.ok(app.includes('p.source==="page"&&p.pageSlug'), "Page updates must rout
 
 
 assert.ok(app.includes('if(!id||selectedQuestion?.id===id)return'), "Question deep links must work with the stable ID alone, without a title parameter");
+assert.ok(app.includes('window.addEventListener("popstate",sync)'), "Browser back and forward navigation must restore Testagram route state");
+assert.ok(app.includes('!answers.some((answer:any)=>answer.id===answerId)'), "Exact answer deep links must wait for the matching answer before scrolling");
+assert.ok(app.includes('[data-answer-id="${CSS.escape(answerId)}"]'), "Answer focus must use the exact stable answer ID");
 assert.ok(app.includes('fetch(API_BASE+"/api/questions?questionId="+encodeURIComponent(id)'), "Question deep links must resolve by exact ID, not title search");
 assert.ok(worker.includes('questionId=(u.searchParams.get("questionId")||"")'), "Question API must accept exact-ID lookups");
 assert.ok(worker.includes("AND (?='' OR q.id=?)"), "Exact question lookups must remain inside the visibility-aware question query");
