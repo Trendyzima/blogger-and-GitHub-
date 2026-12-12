@@ -1,7 +1,7 @@
 import React from "react";
 import { ProfileAvatarUpload } from "./ProfileAvatarUpload";
 import { BloggerMediaPicker } from "./BloggerMediaPicker";
-import { prepareBloggerMediaUpload, verifyBloggerMediaUpload, type PreparedBloggerMediaUpload, type BloggerMediaAsset } from "./media-upload-orchestrator";
+import type { BloggerMediaAsset } from "./media-upload-orchestrator";
 import { APP_NAV_ITEMS, MOBILE_NAV_ITEMS, PRIMARY_NAV_ITEMS, type AppPage } from "./app-navigation";
 import { buildTestagramDeepLink, buildTestagramHash, parseTestagramHash } from "./deep-links";
 import { ActionHub } from "./action-hub";
@@ -204,7 +204,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    const response=await fetch(API_BASE+"/api/media/blogger-drafts?blogId="+encodeURIComponent(blogId)+"&status=DRAFT",{credentials:"include",cache:"no-store"});
    const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Blogger drafts could not be loaded");
    const posts=Array.isArray(data.posts)?data.posts:[];setBloggerDrafts(posts);
-   const preferred=pendingBloggerUpload?.postId||selectedBloggerPostId;
+   const preferred=selectedBloggerPostId;
    setSelectedBloggerPostId(preferred&&posts.some((post:any)=>post.id===preferred)?preferred:posts[0]?.id||"");
    setBloggerUploadMessage(posts.length?"Choose the draft containing your newly uploaded media, then verify it.":"No Blogger drafts were found. Save the media draft in Blogger and try again.");
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger drafts could not be loaded")}
