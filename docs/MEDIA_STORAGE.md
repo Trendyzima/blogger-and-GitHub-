@@ -83,3 +83,42 @@ A real authenticated acceptance test is still required on a dedicated non-produc
 7. Confirm media URL/player reachability after a delay; recheck it again after the initial import and confirm role-specific Blogger permissions.
 
 Until this live test passes, do not claim end-to-end media publishing has been production-verified.
+
+
+## 3. Existing Media Studio backend contract (frontend is intentionally unchanged)
+
+The production composer in `src/main.tsx` is the contract owner for the current upload experience. Backend changes must preserve its routes, payloads, status semantics and visible workflow. Do not replace the Media Studio, introduce a second composer, or silently reinterpret a local preview as an uploaded asset.
+
+| Existing Media Studio action | Backend operation | Required behavior |
+|---|---|---|
+| Prepare upload draft for a selected local file | `POST /api/media/upload-session` | Authenticate member; check connected-blog ownership; validate metadata, MIME and byte limit; reserve an owner-scoped idempotent job; create a Blogger draft using documented JSON `posts.insert`; return the Blogger draft destination and explicitly report `binaryUploaded:false`. |
+| Recover a pending draft after refresh or return from Blogger | `GET /api/media/upload-status` | Scope lookup to the signed-in owner; reconcile uncertain create outcomes by provider post ID or unique marker; never create another draft merely because the browser lost the response. |
+| Load Blogger drafts, published posts or scheduled posts | `GET /api/media/blogger-drafts?blogId=...` | Require connected-blog ownership; use Blogger's documented status values; bound response size and page size; return page tokens without fetching every post body. |
+| Synchronize the member's selected Blogger post | `POST /api/media/draft-sync` | Recheck exact blog, post ID and requested status with Blogger; discover only supported Blogger-hosted images/videos/embeds; verify references; reconcile media relationships monotonically. |
+| Refresh the imported Blogger media library | `GET /api/media` | Return only the signed-in member's registered media and relationships. |
+| Attach selected imported media to a post | `POST /api/media/batch` | Accept at most 11 references (10 photos plus one video); verify all provider references before committing metadata; enforce connected-blog ownership; store metadata with `storage_provider='blogger'`; never accept arbitrary external URLs as owned media. |
+| Publish the Testagram post | `POST /api/posts` | Accept only already-registered, owner-authorized media references; keep Blogger as binary owner and Testagram as post/social metadata owner. |
+
+### Metadata and file bounds
+
+- The current composer permits JPEG, PNG, GIF, WebP and AVIF photos, up to 10 photos and 15 MB per image.
+- The upload-session API accepts the image MIME allowlist above and a maximum of 15 MiB per image.
+- Video session metadata accepts MP4, WebM and Ogg, with a maximum of 25 MiB per selected file. This is a draft-preparation metadata bound, not a claim that Testagram transferred those bytes.
+- Session request bodies are bounded to 8 KiB; batch metadata requests are bounded to 64 KiB.
+- Upload-session idempotency keys are owner-scoped and bound to a fingerprint of blog, media kind, MIME, filename, size and alt text. Reusing a key with different metadata returns a conflict.
+- The session endpoint is limited to 15 requests per member per minute; status polling is limited separately. Media-batch verification is limited to 12 requests per member per minute.
+- A batch is committed only after every submitted Blogger media reference has passed provider verification. Duplicate references are idempotently upserted by owner, blog and canonical media URL.
+- These limits must be kept in sync with the existing composer. A change to the UI's accepted formats, per-file limits or selection count requires a matching backend contract and acceptance-test update.
+
+### Release acceptance for this page
+
+1. Verify the page still renders the same Media Studio controls and copy; this work does not alter `src/main.tsx` or page styling.
+2. Test image and video metadata validation against the actual browser-selected file's MIME and byte size.
+3. Create one Blogger draft per idempotency key, then simulate a lost response and prove reconciliation finds the original post.
+4. Complete the actual binary upload in Blogger's editor, save the draft, return to Testagram and verify status reconciliation.
+5. Synchronize a draft, a published post and a scheduled post independently; reject cross-account and cross-blog IDs.
+6. Verify imported images, direct videos and Blogger-native video embeds before registering them.
+7. Attach a mixed selection of up to 10 photos and one video; reject 12 references and any untrusted host.
+8. Publish using only registered media IDs; verify Blogger-hosted media plays in the existing feed.
+9. Repeat on Android Chrome and desktop browsers, including offline/online transitions, reloads and browser background/foreground.
+10. Keep the binary-upload claim explicit: local preview and Blogger draft preparation are not binary upload. The Blogger editor performs the actual ingestion in this supported flow.
