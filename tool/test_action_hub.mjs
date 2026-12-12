@@ -27,7 +27,7 @@ test("discovery stays on Home while community, personal and creator destinations
   assert.match(mosaicStyles, /@media\(max-width:760px\)/);
 });
 test("route changes reveal the mobile navigation after deep-link navigation", () => {
-  assert.match(main, /const sync=\(\)=>\{setMobileNavHidden\(false\);setPage\(pageFromHash\(\)\)/);
+  assert.match(main, /const sync=\(\)=>\{const route=parseTestagramHash\(location\.hash\);setMobileNavHidden\(false\);setPage\(route\.page\)/);
 });
 test("action hub is keyboard reachable, searchable and responsive", () => {
   assert.match(component, /metaKey\s*\|\|\s*event\.ctrlKey/);
