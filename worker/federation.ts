@@ -809,6 +809,14 @@ export async function handleFederationRequest(request: Request, env: FederationE
         EXISTS(SELECT 1 FROM federation_follows mine
           WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url
             AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+        (SELECT COUNT(*) FROM federation_remote_likes l WHERE l.object_id=o.object_id)
+          +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
+        (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public')
+          +(SELECT COUNT(*) FROM federation_local_replies local_reply WHERE local_reply.post_key IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id))) AS replies,
+        (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)
+          +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,
         ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
         ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
         ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id)
@@ -832,7 +840,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     SELECT * FROM candidates
     WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1
     ORDER BY published DESC,id DESC
-    LIMIT ? OFFSET ?`).bind(user.id,user.id,limit+1,offset).all<any>();
+    LIMIT ? OFFSET ?`).bind(user.id,user.id,user.id,user.id,limit+1,offset).all<any>();
     const pageRows = rows.results || [];
     const hasMore = pageRows.length > limit;
     const posts = pageRows.slice(0,limit).flatMap((row) => {
@@ -865,6 +873,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
           actorUrl: remoteActorUrl,
           avatarUrl,
           attachments,
+          objectId: String(row.id || ""),
+          likes: Number(row.likes || 0),
+          replies: Number(row.replies || 0),
+          reposts: Number(row.reposts || 0),
+          liked: !!Number(row.liked),
+          boosted: !!Number(row.boosted),
           author: String(row.author || username || domain),
           handle: "@"+username+"@"+domain,
           url: remoteUrl
