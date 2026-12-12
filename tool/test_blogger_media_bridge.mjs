@@ -269,9 +269,13 @@ test("Blogger media attachment batches are bounded to the composer’s ten photo
   assert.ok(route.includes('rateLimited(r,e,"blogger:media-batch",12,60,me.id)'));
   assert.ok(route.includes("items.length>11"));
   assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(route.includes("item.assetId"));
+  assert.ok(route.includes("WHERE id=? AND owner_id=? AND blog_id=? AND storage_provider='blogger'"));
+  assert.ok(route.includes("A selected media asset is not owned by this account or Blogger blog"));
   assert.ok(route.includes("verifyBloggerMediaReference"));
   assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
-  assert.ok(route.includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
+  assert.ok(!route.includes("INSERT INTO media_assets"),"publishing must reference an already verified asset, not register arbitrary URLs");
 });
 
 test("Blogger upload-session rate limit accommodates the composer’s ten-photo selection", () => {
@@ -392,14 +396,14 @@ test("media batch verifies every Blogger reference before one metadata transacti
   assert.ok(start>=0&&end>start,"media batch route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes("items.length<1||items.length>11"));
-  assert.ok(route.includes("const statements:D1PreparedStatement[]=[]"));
+  assert.ok(route.includes("item.assetId"));
+  assert.ok(route.includes("WHERE id=? AND owner_id=? AND blog_id=? AND storage_provider='blogger'"));
   assert.ok(route.includes("verifyBloggerMediaReference"));
   assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
-  assert.ok(route.indexOf("await e.DB.batch(statements)")>route.indexOf("for(const item of items)"));
-  assert.ok(route.indexOf("await e.DB.batch(statements)")<route.indexOf("return json({registered:statements.length},201)"));
-  assert.ok(route.includes("storage_provider"));
-  assert.ok(route.includes("'blogger'"));
-  assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media registration must not create a fake binary upload");
+  assert.ok(route.includes("assetIds.push(asset.id)"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
+  assert.ok(!route.includes("INSERT INTO media_assets"),"media batch must not trust or register arbitrary provider URLs");
+  assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media publishing must not create a fake binary upload");
 });
 
 
