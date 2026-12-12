@@ -57,7 +57,7 @@
     "test:moderation-center": "node tool/test-moderation-center.mjs",
     "test:profile-avatar-upload": "node --test tool/test-profile-avatar-upload.mjs",
     "test:media-upload-orchestrator": "node --experimental-strip-types tool/test_media_upload_orchestrator.mjs && node --experimental-strip-types --test tool/test_blogger_media_streaming.mjs && npm run test:mail2blogger",
-    "db:migrate-blogger-mail2blogger": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql",
+    "db:migrate-blogger-mail2blogger": "wrangler d1 execute flixnet-social --remote --command=\"SELECT ingestion_method FROM media_upload_jobs LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql",
     "test:mail2blogger": "node --experimental-strip-types --test tool/test_blogger_mail2blogger.mjs"
   },
   "dependencies": {
