@@ -52,6 +52,18 @@ class CommunityDiscussionTests(unittest.TestCase):
         self.assertIn("Helpful ·", FRONTEND)
         self.assertIn("community-thread-compose", FRONTEND)
 
+    def test_community_posts_attach_only_owned_verified_media_assets(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS community_post_media", SCHEMA)
+        self.assertIn("REFERENCES media_assets(id) ON DELETE CASCADE", SCHEMA)
+        self.assertIn("mediaAssetIds?:string[]", WORKER)
+        self.assertIn("storage_provider='blogger'", WORKER)
+        self.assertIn("Choose up to four valid media assets", WORKER)
+        self.assertIn("media_json", WORKER)
+        self.assertIn("communitySelectedMediaIds", FRONTEND)
+        self.assertIn("Your media library", FRONTEND)
+        self.assertIn("community-post-gallery", FRONTEND)
+        self.assertIn("video/x-blogger-embed", FRONTEND)
+
     def test_private_responses_are_not_cacheable_and_thread_ui_is_responsive(self):
         self.assertIn('"cache-control":"no-store"', WORKER)
         self.assertIn(".community-thread", STYLE)
