@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const directory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
+const directoryCss = readFileSync(new URL("../src/feed-directory.css", import.meta.url), "utf8");
 
 assert.match(app, /page==="feeds"&&<section className="directory-panel feed-hub"/, "Custom feeds must remain on the existing feeds route");
 assert.doesNotMatch(app, /className="searchbox"/, "The duplicate header search input must not be rendered");
@@ -33,8 +35,6 @@ assert.match(app, /feed-builder-active/, "The feed builder must identify its mob
 assert.match(css, /\.mobile-nav\.feed-builder-active \.mobile-create\{display:none!important\}/, "The duplicate floating composer action must be hidden on the feed builder");
 console.log("PASS: custom feed route/API, live preview, builder, responsive layout and touch target contracts verified");
 
-const directory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
-const directoryCss = readFileSync(new URL("../src/feed-directory.css", import.meta.url), "utf8");
 assert.match(app, /<FeedDirectory feeds=\{customFeeds\}/, "The feeds route must render the searchable community directory");
 assert.match(app, /onTogglePin=\{togglePinnedFeed\}/, "Directory pinning must reuse persisted feed preferences");
 assert.match(directory, /placeholder="Search feeds"/, "The directory must expose feed search");
