@@ -58,7 +58,9 @@
     "test:profile-avatar-upload": "node --test tool/test-profile-avatar-upload.mjs",
     "test:media-upload-orchestrator": "node --experimental-strip-types tool/test_media_upload_orchestrator.mjs && node --experimental-strip-types --test tool/test_blogger_media_streaming.mjs && npm run test:mail2blogger",
     "test:mail2blogger": "node --experimental-strip-types --test tool/test_blogger_mail2blogger.mjs",
-    "db:migrate-blogger-mail2blogger": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql && (wrangler d1 execute flixnet-social --remote --command=\"SELECT ingestion_method FROM media_upload_jobs LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql)"
+    "db:migrate-blogger-mail2blogger": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql && (wrangler d1 execute flixnet-social --remote --command=\"SELECT ingestion_method FROM media_upload_jobs LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql)",
+    "test:blogger-media-picker": "node --experimental-strip-types --test tool/test-blogger-media-picker.mjs",
+    "test:composer-media-studio": "node --experimental-strip-types --test tool/test_composer_media_studio.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/845a0148a90252cfb4e792d5593f121640371142.tar.gz",
