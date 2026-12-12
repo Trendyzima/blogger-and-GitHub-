@@ -116,6 +116,10 @@
     border-radius:16px;
   }
   .app-shell .dm-layout{min-height:0}
+  /* Mobile messaging is a two-step inbox/thread flow, not two stacked screens. */
+  .app-shell .dm-layout.has-active-thread .dm-inbox{display:none}
+  .app-shell .dm-layout:not(.has-active-thread) .dm-thread{display:none}
+  .app-shell .dm-layout.has-active-thread .dm-thread{min-height:calc(100dvh - 150px)}
   .app-shell .dm-inbox,.app-shell .dm-thread{
     width:100%;
     max-width:100%;
