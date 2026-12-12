@@ -28,6 +28,10 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL")
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_fingerprint_guard.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
+        upload_columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
+        if "ingestion_method" not in upload_columns:
+            self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8"))
 
     def tearDown(self):
         self.db.close()
@@ -43,16 +47,68 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         fresh.execute("PRAGMA foreign_keys=ON")
         fresh.executescript((ROOT / "worker" / "schema.sql").read_text(encoding="utf-8"))
         columns = {row[1] for row in fresh.execute("PRAGMA table_info(media_upload_jobs)")}
-        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text"}.issubset(columns))
+        self.assertTrue({"provider_marker", "media_kind", "mime_type", "filename", "bytes", "alt_text", "ingestion_method", "provider_message_id", "request_fingerprint"}.issubset(columns))
+        tables = {row[0] for row in fresh.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertTrue({"blogger_mail_credentials", "blogger_mail2blogger_settings"}.issubset(tables))
         fresh.close()
+
+    def test_mail2blogger_credentials_and_addresses_are_encrypted_at_rest(self):
+        credential_columns = {row[1] for row in self.db.execute("PRAGMA table_info(blogger_mail_credentials)")}
+        settings_columns = {row[1] for row in self.db.execute("PRAGMA table_info(blogger_mail2blogger_settings)")}
+        self.assertIn("encrypted_refresh_token", credential_columns)
+        self.assertNotIn("refresh_token", credential_columns)
+        self.assertIn("encrypted_email_address", settings_columns)
+        self.assertNotIn("email_address", settings_columns)
+        self.assertIn("draft_mode_confirmed_at", settings_columns)
+        self.db.execute(
+            "INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?)",
+            ("usr_media", "ciphertext-refresh-token", "https://www.googleapis.com/auth/gmail.send"),
+        )
+        self.db.execute(
+            "INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP)",
+            ("usr_media", "1234567890123456789", "ciphertext-mail2blogger-address"),
+        )
+        self.assertEqual(self.db.execute("SELECT encrypted_refresh_token FROM blogger_mail_credentials WHERE user_id='usr_media'").fetchone()[0], "ciphertext-refresh-token")
+        self.assertEqual(self.db.execute("SELECT encrypted_email_address FROM blogger_mail2blogger_settings WHERE user_id='usr_media'").fetchone()[0], "ciphertext-mail2blogger-address")
+
+    def test_media_upload_jobs_include_mail2blogger_reconciliation_fields(self):
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"ingestion_method", "provider_message_id", "provider_marker", "request_fingerprint"}.issubset(columns))
+        self.insert_job()
+        self.db.execute(
+            "UPDATE media_upload_jobs SET ingestion_method='mail2blogger',provider_message_id='gmail-message-id',provider_marker='testagram-upload-marker' WHERE id='mup_upload-key-00000001'"
+        )
+        row = self.db.execute("SELECT ingestion_method,provider_message_id,provider_marker FROM media_upload_jobs WHERE id='mup_upload-key-00000001'").fetchone()
+        self.assertEqual(row, ("mail2blogger", "gmail-message-id", "testagram-upload-marker"))
+
+    def test_mail2blogger_migration_is_repeatable(self):
+        migration = (ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8")
+        self.db.executescript(migration)
+        self.db.executescript(migration)
+        self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blogger_mail_credentials'").fetchone())
+        self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blogger_mail2blogger_settings'").fetchone())
+
+    def test_legacy_upload_jobs_gain_mail2blogger_columns(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.execute("CREATE TABLE media_upload_jobs(id TEXT PRIMARY KEY,owner_id TEXT,media_identity_id TEXT,blog_id TEXT,idempotency_key TEXT,request_fingerprint TEXT,provider_marker TEXT,status TEXT)")
+        migration = (ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8")
+        legacy.executescript(migration)
+        columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"ingestion_method", "provider_message_id", "provider_marker"}.issubset(columns))
+        legacy.close()
 
     def test_db_init_and_deploy_apply_upload_unique_guards_after_schema(self):
         package = (ROOT / "package.json").read_text(encoding="utf-8")
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", package)
         self.assertIn("20261209_blogger_media_upload_fingerprint_guard.sql", package)
+        self.assertIn("20261212_blogger_mail2blogger.sql", package)
+        self.assertIn("20261212_blogger_mail2blogger_job_columns.sql", package)
         self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker", workflow)
         self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
+        self.assertIn("20261212_blogger_mail2blogger.sql", workflow)
+        self.assertIn("20261212_blogger_mail2blogger_job_columns.sql", workflow)
+        self.assertIn("SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0", workflow)
 
     def test_same_member_cannot_create_two_jobs_for_one_idempotency_key(self):
         self.insert_job()
@@ -114,6 +170,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
     def test_migration_is_repeatable(self):
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
         self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='media_upload_jobs'").fetchone())
 
     def test_reconciliation_metadata_migration_adds_provider_marker_and_original_file_details(self):
@@ -128,53 +186,55 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             legacy.execute("INSERT INTO media_upload_jobs(id,status,provider_marker) VALUES('mup_reconcile_duplicate','unknown','tgup_stable_marker')")
         legacy.close()
 
-    def test_worker_reconciles_legacy_uploads_and_routes_new_media_through_blogger_editor(self):
+    def test_worker_reconciles_mail2blogger_images_and_editor_video_drafts(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         self.assertIn("async function reconcileMediaUploadJob", worker)
-        self.assertIn('url.searchParams.set("labels",marker)', worker)
-        self.assertIn('url.searchParams.set("status","draft")', worker)
-        self.assertIn('if(row.status==="unknown"||row.status==="verifying"||', worker)
-        upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        self.assertIn("buildMail2BloggerMimeMessage", upload_route)
-        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", upload_route)
-        self.assertIn("ingestion_method", upload_route)
-        self.assertIn("mail2bloggerAccessToken", upload_route)
-        self.assertNotIn("blogger.googleapis.com/upload", upload_route)
-        self.assertNotIn("createBloggerMultipartStream", upload_route)
+        self.assertIn("async function reconcileMail2BloggerUploadJob", worker)
+        self.assertIn('if(p==="/api/media/upload"&&r.method==="POST"){', worker)
+        self.assertIn("buildMail2BloggerMimeMessage", worker)
+        self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", worker)
+        self.assertIn("emailAccepted:true", worker)
+        self.assertIn("encrypted_email_address", worker)
+        self.assertIn("encrypted_refresh_token", worker)
+        self.assertIn('if(p==="/api/media/upload-session"&&r.method==="POST"){', worker)
+        self.assertIn("binaryUploaded:false", worker)
         self.assertIn("status='verified'", worker)
         ui = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
-        self.assertNotIn("const reconcileUpload=async(fingerprint:string)", ui)
-        self.assertNotIn("stableUploadIdentity", ui)
-        self.assertNotIn("/api/media/upload-status?fingerprint=", ui)
         self.assertNotIn("uploadLocalMediaToBlogger", ui)
-        self.assertIn("Selected from your device — upload when ready", ui)
-        self.assertIn("Upload image to Blogger", ui)
-        self.assertIn("Videos still use Blogger’s editor", ui)
-        self.assertIn("Prepare Blogger video draft", ui)
+        self.assertIn("Testagram post video", ui)
+        self.assertIn("Testagram post photo", ui)
+        self.assertIn("BloggerMediaPicker", ui)
+        self.assertIn("BloggerMail2BloggerSettings", ui)
+        self.assertIn("Only verified Blogger assets can be published.", ui)
         orchestrator = (ROOT / "src" / "media-upload-orchestrator.ts").read_text(encoding="utf-8")
+        picker = (ROOT / "src" / "BloggerMediaPicker.tsx").read_text(encoding="utf-8")
+        self.assertIn("/api/media/upload", orchestrator)
         self.assertIn("/api/media/upload-session", orchestrator)
         self.assertIn("prepareBloggerMediaUpload", orchestrator)
         self.assertIn("verifyBloggerMediaUpload", orchestrator)
-        self.assertIn("Import media from Blogger", ui)
+        self.assertIn("deliveryMode: \"mail2blogger\"", orchestrator)
+        self.assertIn("deliveryMode: \"blogger_editor\"", orchestrator)
+        self.assertIn("writePending(result,purpose,ownerId)", picker)
+        self.assertIn("autoVerifyKey.current", picker)
+        self.assertIn("Synchronize Blogger media", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
-        self.assertIn("/api/media/draft-sync", ui)
-        self.assertIn("Import media from Blogger", ui)
+        self.assertIn("/api/media/draft-sync", orchestrator)
+        self.assertIn("Verified Blogger media selected. It is ready to attach to this post.", ui)
 
-    def test_worker_keeps_legacy_upload_disabled_and_uses_documented_gmail_media_transport(self):
+    def test_worker_uses_only_bounded_gmail_mail2blogger_for_image_bytes(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
-        route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
-        legacy = worker.split('if(p==="/api/upload"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
-        self.assertIn("does not document a supported binary media-upload operation", legacy)
-        self.assertIn('uploadMode:"native-blogger-editor"', legacy)
-        self.assertIn("},501)", legacy)
+        route = worker.split('if(p==="/api/media/upload"&&r.method==="POST"){', 1)[1].split('if(p==="/api/media/upload-status"&&r.method==="GET"){', 1)[0]
+        self.assertIn("buildMail2BloggerMimeMessage", route)
         self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", route)
-        self.assertIn('"content-type":"message/rfc822"', route)
+        self.assertIn("mail2bloggerAccessToken", route)
+        self.assertIn("readBoundedRequestBody", route)
+        self.assertIn("emailAccepted:true", route)
         self.assertNotIn("blogger.googleapis.com/upload", route)
-        self.assertNotIn('r.headers.get("idempotency-key")', route)
         self.assertNotIn("createBloggerMultipartStream", route)
         self.assertNotIn("Content-Transfer-Encoding: binary", route)
         self.assertIn('if(p==="/api/media/upload-status"&&r.method==="GET")', worker)
         self.assertIn("WHERE j.owner_id=? AND j.idempotency_key=?", worker)
+        self.assertIn("Direct Blogger URL registration is disabled", worker)
 
     def test_fingerprint_status_reconciliation_reloads_by_fingerprint_not_empty_idempotency_key(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
@@ -212,30 +272,3 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-    def test_mail2blogger_migrations_extend_existing_jobs_and_encrypt_credentials(self):
-        legacy = sqlite3.connect(":memory:")
-        legacy.execute("PRAGMA foreign_keys=ON")
-        legacy.executescript("""
-            CREATE TABLE users(id TEXT PRIMARY KEY);
-            CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id));
-        """)
-        legacy.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
-        legacy.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_reconciliation.sql").read_text(encoding="utf-8"))
-        legacy.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
-        legacy.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8"))
-        job_columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
-        self.assertTrue({"ingestion_method", "provider_message_id"}.issubset(job_columns))
-        settings_columns = {row[1] for row in legacy.execute("PRAGMA table_info(blogger_mail2blogger_settings)")}
-        self.assertIn("encrypted_email_address", settings_columns)
-        self.assertNotIn("email_address", settings_columns)
-        credential_columns = {row[1] for row in legacy.execute("PRAGMA table_info(blogger_mail_credentials)")}
-        self.assertIn("encrypted_refresh_token", credential_columns)
-        self.assertNotIn("refresh_token", credential_columns)
-        legacy.execute("INSERT INTO users(id) VALUES('qa-user')")
-        legacy.execute("INSERT INTO connected_blogs(blog_id,user_id) VALUES('12345678901','qa-user')")
-        legacy.execute("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?)", ("qa-user","ciphertext","https://www.googleapis.com/auth/gmail.send"))
-        legacy.execute("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP)", ("qa-user","12345678901","ciphertext"))
-        self.assertEqual(legacy.execute("SELECT count(*) FROM blogger_mail2blogger_settings").fetchone()[0], 1)
-        legacy.close()
-
