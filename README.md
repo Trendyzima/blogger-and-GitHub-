@@ -7,7 +7,8 @@ Blogger is the canonical content and media platform. This repository contains th
 ## Architecture
 - **Blogger** stores canonical posts, HTML content, Blogger-hosted images/videos, labels, comments, archives, and public URLs.
 - **Cloudflare D1** stores social relationships and media metadata (ownership, Blogger URL, MIME type, dimensions, captions, and post references); it does not store media bytes.
-- **Cloudflare Workers** enforce account ownership and stream validated Blogger-hosted media with `no-store` responses. Cloudflare Cache API writes and R2 are not part of the registered-media path.
+- **Cloudflare Workers** enforce account ownership, accept bounded image uploads for the Gmail-to-Mail2Blogger workflow, reconcile Blogger drafts, and stream validated Blogger-hosted media with `no-store` responses. Cloudflare Cache API writes and R2 are not part of the registered-media path.
+- **Media ingestion:** the shared device picker sends JPEG/PNG/GIF images through the member-authorized Gmail API to Blogger's documented Mail2Blogger feature, then verifies the unique Blogger draft and exact hosted image before attachment. JPEG sources up to 12 MB are optimized to a 3 MB delivery limit; PNG/GIF are preserved and must be 3 MB or smaller. Videos use a metadata-only Blogger draft followed by the member's upload in Blogger's editor. D1 stores encrypted Gmail/Mail2Blogger credentials, ownership, upload state and media metadata only; Blogger remains the permanent binary host.
 - **Testagram** reads Blogger's public JSON feed and presents a responsive social feed and discovery interface. Blogger author records are used to build read-only member profile cards automatically (display name, profile URL, and profile image when supplied); each profile links back to its Blogger identity and filters that author's posts within the currently loaded feed.
 - **GitHub Actions** builds/deploys the frontend and can publish a post to Blogger after an authorized manual workflow dispatch.
 - GitHub Pages is a delivery surface for the interface, not a second content database.
@@ -101,7 +102,7 @@ Pull requests targeting `main` and pushes to `main` run `.github/workflows/testa
 
 ## GitHub Actions discovery and editorial automation
 
-The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required. The companion [Actions Rank repository](https://github.com/Trendyzima/actions-rank) holds the v47 machine-readable ownership contract and CI guard only; it cannot deploy or run a second Testagram runtime.
+The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required. The companion [Actions Rank repository](https://github.com/Trendyzima/actions-rank) holds the v52 machine-readable ownership contract and CI guard only; it cannot deploy or run a second Testagram runtime.
 
 - **Trending and hashtag discovery:** the existing Trending and Hashtags screens calculate hashtag and topic suggestions directly from posts already loaded in Testagram. No new Testagram endpoint, separate feed fetcher or data service is required.
 - **Editorial publishing:** scheduled GitHub Actions select only human-approved entries from `content/editorial/` and publish through the existing Blogger OAuth integration. The global and publishing-specific switches default OFF.
