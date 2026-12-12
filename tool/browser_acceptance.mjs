@@ -298,11 +298,20 @@ try {
   const desktopMosaic = await desktop.evaluate(() => {
     const grid=document.querySelector(".posts-list[data-layout='mosaic']");
     const cards=grid?[...grid.querySelectorAll(":scope > article.post-card")]:[];
-    return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,width:grid?.getBoundingClientRect().width||0,first:cards[0]?.getBoundingClientRect().width||0,second:cards[1]?.getBoundingClientRect().width||0};
+    const widths=cards.slice(0,7).map(card=>card.getBoundingClientRect().width);
+    return {
+      columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,
+      width:grid?.getBoundingClientRect().width||0,
+      widths,
+      cardCount:cards.length,
+      overflow:grid?grid.scrollWidth>grid.clientWidth+1:false
+    };
   });
-  assert.equal(desktopMosaic.columns,12,"Desktop Home should render the live twelve-track mosaic");
-  assert.ok(desktopMosaic.first>desktopMosaic.second,"Desktop mosaic should vary real post tile widths");
-  assert.ok(desktopMosaic.width<=desktopMetrics.viewport,"Desktop live mosaic must stay inside the feed column");
+  assert.equal(desktopMosaic.columns,1,"Desktop Home should render one full-width post column");
+  assert.ok(desktopMosaic.cardCount>=7,"Desktop unified timeline should retain the real mixed post inventory");
+  assert.ok(desktopMosaic.width>0 && desktopMosaic.width<=desktopMetrics.viewport,"Desktop live feed must stay inside the feed column");
+  assert.equal(desktopMosaic.overflow,false,"Desktop unified feed must not overflow horizontally");
+  assert.ok(desktopMosaic.widths.every(width=>Math.abs(width-desktopMosaic.width)<=2),"Every desktop post must occupy the same full feed width");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
   await exerciseExploreCategories(desktop, "desktop");
