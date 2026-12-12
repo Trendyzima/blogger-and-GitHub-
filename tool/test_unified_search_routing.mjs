@@ -59,6 +59,9 @@ const searchStart = worker.indexOf('if(p==="/api/search"&&r.method==="GET"){');
 assert.notEqual(searchStart, -1, "Unified search endpoint must exist");
 const searchEnd = worker.indexOf("\n }", searchStart);
 const search = worker.slice(searchStart, searchEnd > searchStart ? searchEnd : searchStart + 14000);
+assert.ok(search.includes("lower(COALESCE(p.username,''))=lower(?)"), "Exact username matches must rank ahead of partial matches");
+assert.ok(search.includes("lower(b.title)=lower(?)"), "Exact Blogger story titles must rank ahead of broader matches");
+assert.ok(search.includes("lower(q.title)=lower(?)"), "Exact question phrases must rank ahead of recent broad matches");
 for (const token of ["privateProfiles", "federatedPosts", "communities", "questions", "answers", "pages", "media", "user_blocks", "privacy='public'"]) {
   assert.ok(search.includes(token), `Unified search must preserve visibility-aware ${token} coverage`);
 }
