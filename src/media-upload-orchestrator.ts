@@ -43,6 +43,44 @@ function validateLocalFile(file: File): "image" | "video" {
   }
   return mediaType;
 }
+const DIRECT_BLOGGER_IMAGE_LIMIT = 3 * 1024 * 1024;
+
+/**
+ * Keep Gmail's simple RFC822 media upload small and mobile-friendly. JPEGs
+ * larger than the direct-ingestion cap are resized/compressed locally; PNG/GIF
+ * are not silently converted because that can destroy transparency/animation.
+ */
+async function normalizeBloggerImageFile(file: File, altText: string): Promise<File> {
+  if (file.size <= DIRECT_BLOGGER_IMAGE_LIMIT) return file;
+  if (file.type !== "image/jpeg") {
+    throw new RangeError("This PNG or GIF is larger than 3 MB. Use a smaller file; Testagram preserves transparency and animation instead of converting it.");
+  }
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
+    throw new Error("This JPEG is larger than 3 MB and this browser cannot optimize it. Resize the photo and try again.");
+  }
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const maxDimension = /avatar/i.test(altText) ? 1024 : 1920;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Photo optimization is unavailable in this browser.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.86, 0.82, 0.78, 0.74, 0.7, 0.66]) {
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (blob && blob.size <= DIRECT_BLOGGER_IMAGE_LIMIT) {
+        const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+        return new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified });
+      }
+    }
+    throw new RangeError("This JPEG could not be optimized below 3 MB. Choose a smaller photo or resize it before uploading.");
+  } finally {
+    bitmap.close();
+  }
+}
+
 function createIdempotencyKey() {
   const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID().replace(/-/g, "") :
     Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -114,15 +152,16 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const mediaType = validateLocalFile(options.file);
   if (!/^\d{5,30}$/.test(options.blogId)) throw new TypeError("Choose a valid connected Blogger blog.");
   options.onProgress?.({ phase: "preparing", message: mediaType === "image" ? "Preparing a direct Blogger image upload…" : "Preparing a Blogger video upload session…" });
-  let key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const base = options.apiBase.replace(/\/+$/, "");
 
   if (mediaType === "image") {
+    const uploadFile = await normalizeBloggerImageFile(options.file, options.altText || "");
+    let key = getBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
     const form = new FormData();
     form.set("blogId", options.blogId);
     form.set("idempotencyKey", key);
     form.set("altText", options.altText || "");
-    form.set("file", options.file, options.file.name);
+    form.set("file", uploadFile, uploadFile.name);
     let response = await fetch(base + "/api/media/upload", {
       method: "POST", credentials: "include", body: form,
     });
@@ -141,8 +180,8 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     options.onProgress?.({ phase: "awaiting_blogger", message: "Image sent through Blogger's official email-post feature. Waiting for Blogger to save its draft…" });
     return {
       key, uploadId: data.uploadId, blogId: options.blogId, postId: "",
-      filename: options.file.name, mediaType, editUrl: "", dashboardUrl: "",
-      deliveryMode: "mail2blogger", file: options.file, altText: options.altText || "",
+      filename: uploadFile.name, mediaType, editUrl: "", dashboardUrl: "",
+      deliveryMode: "mail2blogger", file: uploadFile, altText: options.altText || "",
     };
   }
 
