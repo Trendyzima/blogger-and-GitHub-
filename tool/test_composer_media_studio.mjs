@@ -45,7 +45,9 @@ test("videos remain on the documented Blogger editor path",()=>{
 test("device file formats, optimization and byte limits match the shared orchestrator",()=>{
  for(const mime of ["image/jpeg","image/png","image/gif","video/mp4","video/webm","video/ogg"]) assert.ok(picker.includes(mime),mime);
  assert.ok(picker.includes("12*1024*1024"));
- assert.ok(picker.includes("25*1024*1024"));
+ assert.ok(!picker.includes("25*1024*1024"));
+ assert.ok(!orchestrator.includes("VIDEO_LIMIT"));
+ assert.ok(orchestrator.includes("Choose a non-empty video file."));
  assert.ok(orchestrator.includes("DIRECT_BLOGGER_IMAGE_LIMIT = 3 * 1024 * 1024"));
  assert.ok(orchestrator.includes("file.type !== \"image/jpeg\""));
  assert.ok(orchestrator.includes("PNG or GIF is larger than 3 MB"));
