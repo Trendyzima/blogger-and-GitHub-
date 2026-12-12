@@ -236,8 +236,8 @@ test("nested reply reactions are persisted per member and exposed with aggregate
 
 
 test("thread replies provide an integrated Blogger-native upload, verification and attachment flow",()=>{
- const main=read("src/main.tsx");
- const picker=read("src/BloggerMediaPicker.tsx");
+ const main=app;
+ const picker=mediaPicker;
  assert.ok(main.includes("Threaded reply attachment"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("No video bytes have been uploaded yet"));
