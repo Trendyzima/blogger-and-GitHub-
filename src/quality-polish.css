@@ -269,3 +269,59 @@ img, video, iframe { max-width: 100%; }
 .compose-blogger-draft-picker select{flex:1 1 220px;min-width:0;max-width:100%;padding:11px 12px;border:1px solid var(--border,#dbe2ee);border-radius:10px;background:var(--surface,#fff);color:inherit}
 .compose-blogger-import .draft-message{flex-basis:100%;margin-top:10px}
 .compose-registered-media-item[aria-pressed="true"],.compose-video-library-item[aria-pressed="true"]{outline:2px solid var(--accent,#315ecb);outline-offset:2px}
+
+
+/* Readable, touch-friendly social conversations and engagement controls. */
+.app-shell .conversation-thread-controls{gap:10px;margin:5px 0 7px}
+.app-shell .conversation-thread-controls button,
+.app-shell .conversation-thread-meta button,
+.app-shell .thread-load-more{
+  min-height:36px;padding:7px 10px;border-radius:999px;font-size:14px;font-weight:750;
+}
+.app-shell .conversation-thread-controls .thread-toggle{background:var(--tg-surface-2,#f3f6fb);border:1px solid var(--tg-line,#e3e8f0)}
+.app-shell .conversation-thread-controls .thread-reply-action{background:var(--tg-accent,#315ee7);color:#fff}
+.app-shell .conversation-thread-children{gap:10px;margin:9px 0 7px 5px;padding-left:14px;border-left-width:2px}
+.app-shell .conversation-thread-reply{gap:11px;padding:9px 0}
+.app-shell .conversation-thread-reply .notification-avatar{width:36px;height:36px;flex-basis:36px;font-size:14px}
+.app-shell .conversation-thread-content>b{font-size:14px;font-weight:800;line-height:1.35;color:var(--tg-text,#172033)}
+.app-shell .conversation-thread-content>p{margin:5px 0 7px;font-size:15px;line-height:1.65;color:var(--tg-text,#273247)}
+.app-shell .conversation-thread-meta{gap:9px;font-size:12.5px;line-height:1.45}
+.app-shell .conversation-thread-meta button{min-height:30px;padding:4px 8px;font-size:12.5px}
+.app-shell .thread-compose{gap:9px;margin:10px 0;padding:13px;border-radius:15px;box-shadow:0 5px 18px rgba(20,35,65,.05)}
+.app-shell .thread-compose-label{font-size:13px;font-weight:800;color:var(--tg-text,#172033)}
+.app-shell .thread-compose textarea{min-height:88px;padding:12px;border-radius:11px;font-size:16px;line-height:1.55}
+.app-shell .thread-compose>div{align-items:center}
+.app-shell .thread-compose small{font-size:12px}
+.app-shell .thread-compose button{min-height:40px;padding:8px 16px;font-size:14px}
+.app-shell .thread-load-more{justify-self:start;margin:2px 0;background:var(--tg-surface-2,#f3f6fb);border:1px solid var(--tg-line,#e3e8f0)}
+.app-shell .thread-status,.app-shell .thread-empty,.app-shell .thread-load-error{font-size:14px;line-height:1.55}
+.app-shell .thread-load-error,.app-shell .comment-load-error{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #f0c9c9;border-radius:12px;background:#fff7f7;color:#8a3434;font-size:14px}
+.app-shell .thread-load-error button,.app-shell .comment-load-error button{min-height:38px;padding:7px 12px;border:0;border-radius:999px;background:#8a3434;color:#fff;font-size:13px;font-weight:750}
+.app-shell .comment-status{padding:14px;color:var(--tg-muted,#64748b);font-size:14px}
+.app-shell .comment-row>div>b{font-size:14px}
+.app-shell .comment-row>div>p{font-size:15px;line-height:1.65}
+.app-shell .comment-row>div>small{font-size:12.5px;line-height:1.5}
+.app-shell .comment-row .text-button{min-height:34px;padding:5px 9px;font-size:13px}
+.app-shell .comment-compose textarea{min-height:90px;padding:12px;font-size:16px;line-height:1.55}
+.app-shell .comment-compose button{min-height:42px;padding:9px 16px;font-size:14px}
+.app-shell .post-card .post-actions .post-action-count{font-size:13.5px!important;font-weight:650!important}
+.app-shell .post-card .post-actions>button:not(.post-more-menu button){min-height:44px;font-size:14px!important}
+@media(max-width:640px){
+ .app-shell .conversation-thread-children{margin-left:1px;padding-left:9px}
+ .app-shell .conversation-thread-reply{gap:8px}
+ .app-shell .conversation-thread-reply .notification-avatar{width:33px;height:33px;flex-basis:33px}
+ .app-shell .conversation-thread-content>p{font-size:15px}
+ .app-shell .conversation-thread-meta{font-size:12px}
+ .app-shell .thread-compose{padding:11px}
+ .app-shell .thread-compose textarea{font-size:16px}
+ .app-shell .comment-row{padding:13px 10px;gap:10px}
+ .app-shell .comment-row>div>p{font-size:15px}
+ .app-shell .post-card .post-actions .post-action-count{font-size:12.5px!important}
+ .app-shell .post-card .post-actions>button:not(.post-more-menu button){min-height:42px!important}
+}
+@media(prefers-reduced-motion:no-preference){
+ .app-shell .conversation-thread-reply{animation:thread-reply-in .18s ease-out both}
+ .app-shell .conversation-thread-controls button,.app-shell .thread-compose button,.app-shell .thread-load-more{transition:background .16s ease,color .16s ease,transform .16s ease}
+ .app-shell .conversation-thread-controls button:active,.app-shell .thread-compose button:active{transform:scale(.97)}
+}
+@keyframes thread-reply-in{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
