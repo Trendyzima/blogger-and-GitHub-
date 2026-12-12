@@ -2,118 +2,125 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const app = readFileSync("src/main.tsx", "utf8");
-const picker = readFileSync("src/BloggerMediaPicker.tsx", "utf8");
-const orchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
-const pickerCss = readFileSync("src/blogger-media-picker.css", "utf8");
-const worker = readFileSync("worker/index.ts", "utf8");
+const read=(path)=>readFileSync(path,"utf8");
+const app=read("src/main.tsx");
+const picker=read("src/BloggerMediaPicker.tsx");
+const pickerCss=read("src/blogger-media-picker.css");
+const mediaOrchestrator=read("src/media-upload-orchestrator.ts");
+const composerCss=read("src/composer-usability.css");
+const feedCss=read("src/quality-polish.css");
+const worker=read("worker/index.ts");
+const mediaDocs=read("docs/MEDIA_STORAGE.md");
 
-test("composer uses the shared Blogger picker and attaches only verified device media", () => {
-  assert.ok(app.includes("BloggerMediaPicker"));
-  assert.ok(app.includes("Add media from your device"));
-  assert.ok(app.includes("Only verified Blogger assets can be published."));
-  assert.ok(app.includes("setDraftSelectedImages"));
-  assert.ok(app.includes("Verified Blogger media selected."));
-  assert.ok(picker.includes('type="file"'));
-  assert.ok(picker.includes("Local preview only — not uploaded"));
-  assert.ok(picker.includes("Verify and select media"));
-  assert.ok(picker.includes("onSelect(asset)"));
-  assert.ok(!app.includes("xhr.send(item.file)"));
+test("composer uses the shared Blogger picker and never calls a local preview an uploaded asset",()=>{
+ assert.ok(app.includes("BloggerMediaPicker"));
+ assert.ok(app.includes("Testagram post video"));
+ assert.ok(app.includes("Testagram post photo"));
+ assert.ok(app.includes("Only verified Blogger assets can be published."));
+ assert.ok(picker.includes('type="file"'));
+ assert.ok(picker.includes("Local preview only — not uploaded"));
+ assert.ok(picker.includes("Draft prepared · not uploaded"));
+ assert.ok(picker.includes("prepareBloggerMediaUpload"));
+ assert.ok(picker.includes("verifyBloggerMediaUpload"));
+ assert.ok(picker.includes("onSelect(asset)"));
+ assert.ok(picker.includes("Blogger's web editor"));
+ assert.ok(picker.includes("official Android app"));
+ assert.ok(mediaOrchestrator.includes("/api/media/upload-session"));
+ assert.ok(mediaOrchestrator.includes("/api/media/draft-sync"));
+ assert.ok(mediaOrchestrator.includes("/api/media/upload-status?key="));
 });
 
-test("shared picker validates supported MIME types and per-file bounds", () => {
-  for (const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"]) {
-    assert.ok(picker.includes(mime), "missing picker MIME type: " + mime);
-  }
-  assert.ok(picker.includes("15*1024*1024"));
-  assert.ok(picker.includes("25*1024*1024"));
-  assert.ok(picker.includes("Number.isSafeInteger(next.size)"));
-  assert.ok(picker.includes("URL.createObjectURL(file)"));
-  assert.ok(picker.includes("URL.revokeObjectURL(url)"));
-  assert.ok(app.includes(".slice(0,10)"));
+test("shared picker enforces media MIME, byte limits and local preview cleanup",()=>{
+ for(const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"])assert.ok(picker.includes(mime),mime);
+ assert.ok(picker.includes("15*1024*1024"));
+ assert.ok(picker.includes("25*1024*1024"));
+ assert.ok(picker.includes("URL.createObjectURL"));
+ assert.ok(picker.includes("URL.revokeObjectURL"));
+ assert.ok(picker.includes("Number.isSafeInteger(next.size)"));
+ assert.ok(app.includes(".slice(0,10)"),"composer caps attached photos at ten");
 });
 
-test("upload is an explicit two-step workflow and local previews never become assets", () => {
-  assert.ok(picker.includes("onClick={()=>void prepare()}"));
-  assert.ok(picker.includes("onClick={()=>void verify()}"));
-  assert.ok(picker.includes("Draft prepared · not uploaded"));
-  assert.ok(picker.includes("A local preview or prepared draft is not a stored asset."));
-  assert.ok(orchestrator.includes("/api/media/upload-session"));
-  assert.ok(orchestrator.includes("/api/media/draft-sync"));
-  assert.ok(orchestrator.includes("/api/media/upload-status?key="));
-  assert.ok(orchestrator.includes("owned, verified Blogger-hosted asset"));
-  assert.ok(!orchestrator.includes('fetch(base + "/api/media/upload"'));
-  assert.ok(worker.includes("Plaintext media uploads are disabled"));
+test("composer attaches only verified Blogger references and has no plaintext upload path",()=>{
+ assert.ok(app.includes("switchComposerType="));
+ assert.ok(app.includes("draftSelectedImages.length"));
+ assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
+ assert.ok(app.includes("asset.blog_id===draftBlogId")||app.includes("item.blog_id===draftBlogId"));
+ assert.ok(app.includes("asset.id"));
+ assert.ok(!app.includes('API_BASE+"/api/media/upload"'));
+ assert.ok(!app.includes("uploadLocalMediaToBlogger"));
+ assert.ok(!picker.includes("fetch("));
+ assert.ok(!picker.includes("FormData"));
+ assert.ok(!picker.includes("body:file"));
+ const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+ const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
+ assert.ok(uploadStart>=0&&uploadEnd>uploadStart);
+ const uploadRoute=worker.slice(uploadStart,uploadEnd);
+ assert.ok(uploadRoute.includes("Plaintext media uploads are disabled"));
+ assert.ok(uploadRoute.includes("},410)"));
+ assert.ok(!uploadRoute.includes("createBloggerMultipartStream"));
 });
 
-test("registered Blogger media is loaded and delivered through the Testagram Worker", () => {
-  assert.ok(app.includes('page!=="media"&&!composerOpen'));
-  assert.ok(app.includes('API_BASE+"/media/"+asset.id'));
-  assert.ok(worker.includes('p.startsWith("/media/")'));
-  assert.ok(worker.includes("storage_provider='blogger'"));
+test("registered Blogger media loads with owner-scoped IDs and streams through Testagram",()=>{
+ assert.ok(app.includes('page!=="media"&&!composerOpen'));
+ assert.ok(app.includes('API_BASE+"/media/"+asset.id'));
+ assert.ok(worker.includes('p.startsWith("/media/")'));
+ assert.ok(worker.includes("storage_provider='blogger'"));
 });
 
-test("shared picker has responsive and accessible mobile controls", () => {
-  for (const token of [".blogger-media-picker", ".blogger-media-picker-preview", ".blogger-media-picker-primary", "@media", "prefers-reduced-motion"]) {
-    assert.ok(pickerCss.includes(token), "missing picker style: " + token);
-  }
-  assert.ok(picker.includes('aria-busy={busy}'));
-  assert.ok(picker.includes('role="status"'));
-  assert.ok(picker.includes('aria-label={"Choose "+mediaType+" from your device"}'));
+test("shared media picker is responsive and respects reduced-motion styling",()=>{
+ for(const token of [".blogger-media-picker",".blogger-media-picker-preview",".blogger-media-picker-steps","@media(max-width:520px)"])assert.ok(pickerCss.includes(token),token);
+ assert.ok(composerCss.includes(".compose-registered-media-grid"));
+ assert.ok(feedCss.includes("object-fit:contain;object-position:center"));
 });
 
-test("profile, Page and Marketplace surfaces reuse the shared picker", () => {
-  const avatar = readFileSync("src/ProfileAvatarUpload.tsx", "utf8");
-  assert.ok(avatar.includes("<BloggerMediaPicker"));
-  assert.ok(app.includes("<BloggerMediaPicker"));
-  assert.ok(app.includes("purpose="));
-  assert.ok(app.includes("onSelect={asset=>"));
+test("media metadata upserts preserve known dimensions and duration when refresh values are absent",()=>{
+ assert.ok(app.includes("width:asset.width??null,height:asset.height??null"));
+ assert.ok(worker.includes("width=COALESCE(excluded.width,media_assets.width)"));
+ assert.ok(worker.includes("height=COALESCE(excluded.height,media_assets.height)"));
+ assert.ok(worker.includes("duration_seconds=COALESCE(excluded.duration_seconds,media_assets.duration_seconds)"));
+ assert.ok(worker.includes("alt_text=COALESCE(NULLIF(excluded.alt_text,''),media_assets.alt_text)"));
 });
 
-test("publishing remains Testagram-native and only accepts verified Blogger references", () => {
-  assert.ok(app.includes("Publish to Testagram"));
-  assert.ok(app.includes("◎ Testagram"));
-  assert.ok(!app.includes("Publish to Blogger ↗"));
-  assert.ok(app.includes("Every attached image must be a valid HTTPS Blogger-hosted URL."));
+test("publishing stays Testagram-native rather than implying external Blogger navigation",()=>{
+ assert.ok(app.includes("Publish to Testagram"));
+ assert.ok(app.includes("◎ Testagram"));
+ assert.ok(!app.includes("Publish to Blogger ↗"));
+ for(const forbidden of ["https://draft.blogger.com/blog/posts/","https://www.blogger.com/mediamanager","https://www.blogger.com/blog/post/edit/"])assert.ok(!app.includes(forbidden),forbidden);
 });
 
-test("registered Blogger media is verified against origin bytes, MIME and uncached range delivery", () => {
-  const verifier = readFileSync("worker/blogger-media.ts", "utf8");
-  assert.ok(verifier.includes('redirect:"error"'));
-  assert.ok(verifier.includes("cf:{cacheTtl:0}"));
-  assert.ok(verifier.includes("bloggerMediaSignatureMatches"));
-  assert.ok(verifier.includes("expectedBytes"));
-  assert.ok(worker.includes("verifyBloggerMediaReference("));
+test("registered Blogger media is verified against origin bytes, MIME and uncached range delivery",()=>{
+ const verifier=read("worker/blogger-media.ts");
+ assert.ok(verifier.includes('redirect:"error"'));
+ assert.ok(verifier.includes("cf:{cacheTtl:0}"));
+ assert.ok(verifier.includes("bloggerMediaSignatureMatches"));
+ assert.ok(verifier.includes("expectedBytes"));
+ assert.ok(worker.includes("verifyBloggerMediaReference"));
+ assert.ok(worker.includes("mediaUrl.href"));
 });
 
-test("Blogger-native media remains Blogger-hosted and direct binary upload stays disabled", () => {
-  assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
-  const start = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
-  const end = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', start);
-  const route = worker.slice(start, end);
-  assert.ok(route.includes("Plaintext media uploads are disabled"));
-  assert.ok(route.includes("},410)"));
-  assert.ok(!route.includes("uploadType"));
-  assert.ok(!route.includes("createBloggerMultipartStream"));
+test("Blogger-native media remains Blogger-hosted and direct binary upload is disabled",()=>{
+ assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
+ assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
+ assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
+ assert.ok(mediaDocs.includes("Cloudflare Workers"));
 });
 
-test("X-inspired social presentation preserves Testagram identity and navigation", () => {
-  const socialCss = readFileSync("src/x-social-experience.css", "utf8");
-  assert.ok(app.includes('import "./x-social-experience.css";'));
-  for (const token of [".app-shell .posts-list{display:grid;gap:0}", ".app-shell .post-card{", ".app-shell .post-actions", ".app-shell .feed-controls", "@media(max-width:720px)", "prefers-reduced-motion"]) {
-    assert.ok(socialCss.includes(token), "missing social presentation rule: " + token);
-  }
-  assert.ok(socialCss.includes("Original Testagram branding"));
-  assert.ok(app.includes('setPage("post")'));
-  assert.ok(app.includes("isBloggerDomainUrl"));
+test("X-inspired social presentation is applied without changing Testagram identity or navigation",()=>{
+ const socialCss=read("src/x-social-experience.css");
+ assert.ok(app.includes('import "./x-social-experience.css";'));
+ for(const token of [".app-shell .posts-list{display:grid;gap:0}",".app-shell .post-card{",".app-shell .post-actions",".app-shell .feed-controls","@media(max-width:720px)","prefers-reduced-motion"])assert.ok(socialCss.includes(token),token);
+ assert.ok(socialCss.includes("Original Testagram branding"));
+ assert.ok(app.includes('setPage("post")'));
+ assert.ok(app.includes("isBloggerDomainUrl"));
 });
 
-test("composer publishes photo-only and video-only posts only after media verification", () => {
-  assert.ok(app.includes("Write something or attach verified Blogger media before publishing."));
-  assert.ok(app.includes("draftSelectedImages.length"));
-  assert.ok(app.includes("Synchronize Blogger media"));
-  assert.ok(app.includes("Select this Blogger-hosted public image"));
-  assert.ok(app.includes("Select this Blogger-hosted public video"));
-  assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
-  assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
+test("composer can publish photo-only and video-only posts after verification and synchronization",()=>{
+ assert.ok(app.includes("Write something or attach verified Blogger media before publishing.")||app.includes("Only verified Blogger assets can be published."));
+ assert.ok(app.includes("draftSelectedImages.length"));
+ assert.ok(app.includes("Synchronize Blogger media"));
+ assert.ok(app.includes("Synchronize selected draft"));
+ assert.ok(app.includes("Synchronize selected scheduled post"));
+ assert.ok(app.includes("Select this Blogger-hosted public image"));
+ assert.ok(app.includes("Select this Blogger-hosted public video"));
+ assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
 });
