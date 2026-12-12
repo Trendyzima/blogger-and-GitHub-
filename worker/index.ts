@@ -327,6 +327,7 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
  const blogId=String(job.blog_id||""),marker=String(job.provider_marker||"");
  if(!/^\d{5,30}$/.test(blogId)||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker))return {uploadStatus:"unknown",reason:"mail2blogger_reconciliation_metadata_missing"};
  if(job.provider_post_id){const reconciled=await reconcileMediaUploadJob(e,userId,token,job);return {...reconciled,ingestionMethod:"mail2blogger"}}
+ if(job.provider_post_id){const reconciled=await reconcileMediaUploadJob(e,userId,token,job);return {...reconciled,ingestionMethod:"mail2blogger"}}
  const findByStatus=async(status:"draft"|"live")=>{
   const matches:any[]=[];let pageToken="";
   for(let page=0;page<2;page++){
