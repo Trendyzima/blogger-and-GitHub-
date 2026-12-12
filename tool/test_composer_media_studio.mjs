@@ -15,7 +15,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
  assert.ok(app.includes("Only verified Blogger assets can be published"));
  assert.ok(app.includes("draftSelectedImages"));
- assert.ok(app.includes("Synchronize Blogger media"));
+ assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
  assert.ok(picker.includes("onSelect(asset)"));
  assert.ok(!app.includes("xhr.send(item.file)"));
  assert.ok(!picker.includes("FormData"));
@@ -73,7 +73,7 @@ test("profile, reply, Page and Marketplace features use the same shared upload p
  assert.ok(avatar.includes("ownerId={ownerId}"));
  assert.ok(marketplace.includes("<BloggerMediaPicker"));
  assert.ok(marketplace.includes("ownerId={ownerId}"));
- for(const token of ['purpose="Threaded reply attachment"','purpose="Threaded reply video"','purpose="Page square logo"','purpose="Page cover image"','purpose="Profile cover image"','purpose="Media library photo"']) assert.ok(app.includes(token),token);
+ for(const token of ['purpose="Threaded reply attachment"','purpose="Threaded reply video"','purpose="Page square logo"','purpose="Page cover image"','purpose="Profile cover image"','purpose={mediaKind==="image"?"Media library photo":"Media library video"}']) assert.ok(app.includes(token),token);
  assert.ok(app.includes("ownerId={accountUser?.id||\"\"}"));
 });
 
@@ -91,7 +91,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger remains the canonical binary host"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
- assert.ok(docs.includes("Blogger stores the original bytes"));
+ assert.ok(docs.includes("Blogger remains the canonical binary host for public images and videos"));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
  assert.ok(docs.includes("Marketplace"));
  assert.ok(docs.includes("Pages"));
