@@ -2838,3 +2838,21 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .settings-hub-categories button i{font-style:normal;font-size:22px;color:var(--muted,#667085)}
 #settings-muted,#settings-notifications,#settings-privacy,#settings-profile-links,#settings-follow-requests,#settings-creator-analytics{scroll-margin-top:90px}
 @media(max-width:720px){.settings-hub-categories{grid-template-columns:1fr}.settings-hub-heading h2{font-size:23px}.settings-hub-categories button{min-height:60px}}
+
+
+/* Unified activity history: bookmarks, likes and watched media. */
+.history-hub-heading .eyebrow{font-size:10px;letter-spacing:.14em;color:var(--muted,#667085)}
+.history-hub-heading h2{margin:3px 0;font-size:25px}
+.history-hub-heading p{margin:0 0 8px;color:var(--muted,#667085)}
+.history-tabs{display:flex;gap:20px;overflow-x:auto;border-bottom:1px solid var(--line,#e4e7ec);margin:8px 0 16px;scrollbar-width:none}
+.history-tabs button{position:relative;display:flex;align-items:center;gap:7px;flex:none;padding:12px 5px;border:0;background:transparent;color:var(--muted,#667085);font-weight:700}
+.history-tabs button.active{color:var(--text,#101828)}
+.history-tabs button.active:after{position:absolute;right:0;bottom:-1px;left:0;height:3px;border-radius:4px;background:var(--accent,#1686a5);content:""}
+.history-tabs button small{padding:2px 7px;border-radius:999px;background:var(--surface-soft,#eef1f4);font-size:10px}
+.history-post-list{display:grid;gap:8px}
+.history-post-list article{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line,#e4e7ec);border-radius:14px;background:var(--card,#fff)}
+.history-post-kind{flex:none;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--muted,#667085)}
+.history-post-list article>button{display:grid;gap:4px;min-width:0;flex:1;text-align:left;border:0;background:transparent;color:var(--text,#101828)}
+.history-post-list article>button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.history-post-list article>button small{color:var(--muted,#667085)}
+@media(max-width:720px){.history-tabs{gap:15px}.history-post-list article{padding:11px}.history-post-kind{font-size:8px}}
