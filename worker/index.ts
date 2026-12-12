@@ -329,9 +329,9 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
  if(job.provider_post_id){const reconciled=await reconcileMediaUploadJob(e,userId,token,job);return {...reconciled,ingestionMethod:"mail2blogger"}}
  const findByStatus=async(status:"draft"|"live")=>{
   const matches:any[]=[];let pageToken="";
-  for(let page=0;page<5;page++){
+  for(let page=0;page<2;page++){
    const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
-   url.searchParams.set("status",status);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","50");url.searchParams.set("orderBy","UPDATED");
+   url.searchParams.set("status",status);url.searchParams.set("view","AUTHOR");url.searchParams.set("maxResults","50");url.searchParams.set("orderBy","updated");
    if(pageToken)url.searchParams.set("pageToken",pageToken);
    const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
    if(!response.ok)throw Error("Blogger Mail2Blogger reconciliation returned HTTP "+response.status);
