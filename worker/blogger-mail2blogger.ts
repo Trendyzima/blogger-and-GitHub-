@@ -1,7 +1,7 @@
 import { bloggerMediaSignatureMatches } from "./blogger-media";
 
 export const MAIL2BLOGGER_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
-const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
+const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
 export function normalizeMail2BloggerAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
