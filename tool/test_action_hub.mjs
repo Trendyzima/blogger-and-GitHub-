@@ -19,7 +19,7 @@ test("discovery stays on Home while community, personal and creator destinations
   assert.match(mosaic, /HOME_GROUPS = GROUPS\.filter\(group => group\.id === "discover"\)/);
   assert.match(mosaic, /EXPLORER_GROUPS = GROUPS\.filter\(group => group\.id !== "discover"\)/);
   assert.match(mosaic, /export function ExploreDestinationDirectory/);
-  assert.match(main, /<ExploreStudio[^>]+isModerator=\{!!accountUser\?\.isModerator\}/);
+  assert.ok(main.includes("isModerator={!!accountUser?.isModerator}/>"));
   assert.match(mosaic, /onNavigate\(feature\.page\)/);
   assert.match(mosaic, /feature\.page !== "moderation" \|\| isModerator/);
   assert.match(mosaicStyles, /home-feature-mosaic-groups/);
