@@ -505,6 +505,17 @@ try {
   await mobile.locator(".settings-hub").waitFor({ timeout: 10000 });
   await mobile.getByRole("searchbox", { name: "Search settings" }).fill("privacy");
   assert.equal(await mobile.locator(".settings-hub-categories button").count(), 1, "Mobile settings search should filter categories");
+  const profilePrivacy = mobile.locator(".settings-hub-categories button", { hasText: "Profile privacy" });
+  await profilePrivacy.click();
+  await mobile.locator("#settings-privacy").waitFor({ state: "visible" });
+  assert.equal(await mobile.locator("#settings-privacy input[type=checkbox]").count(), 1, "Profile privacy navigation must reach the real privacy control");
+  const darkTheme = mobile.getByRole("button", { name: /Dark/ });
+  await darkTheme.click();
+  assert.equal(await darkTheme.getAttribute("aria-pressed"), "true", "Dark appearance must expose its selected state");
+  assert.equal(await mobile.evaluate(() => localStorage.getItem("testagram:theme")), "dark", "Appearance selection must persist on this device");
+  const lightTheme = mobile.getByRole("button", { name: /Light/ });
+  await lightTheme.click();
+  assert.equal(await lightTheme.getAttribute("aria-pressed"), "true", "Light appearance must expose its selected state");
   await mobile.getByRole("searchbox", { name: "Search settings" }).fill("");
   await mobile.screenshot({ path: path.join(out, "mobile-settings-hub.png"), fullPage: true });
   await mobile.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });
