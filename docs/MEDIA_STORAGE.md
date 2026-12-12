@@ -1,7 +1,7 @@
 # Blogger media storage and ingestion contract
 
 **Status:** Direct in-app image ingestion is implemented on the Mail2Blogger path in the current feature branch. Real Google-account/Blogger acceptance and production OAuth configuration are still required. Video ingestion remains through Blogger's editor.
-**Scope:** Public Testagram posts, profile imagery, threaded replies and the Blogger media library. Private-message attachments remain a separate privacy workstream.
+**Scope:** Public posts, profile avatars/covers, threaded replies, public community discussions, Pages, Marketplace product photos and the Blogger media library. Private-message attachments remain outside public Blogger storage; private-community media is blocked until private storage exists.
 
 ## 1. Storage authority and provider boundaries
 
@@ -55,21 +55,24 @@ The Blogger email-to-post address is a posting secret: Google warns that anyone 
 
 Google's public Mail2Blogger documentation establishes image attachments, not a supported video attachment-to-Blogger-hosted-video workflow. Testagram therefore does not send local videos through Mail2Blogger.
 
-For video, Testagram creates an owner-scoped, idempotent metadata-only Blogger draft using the documented Blogger API. The member opens that draft in Blogger, inserts the selected local video using Blogger's editor, saves the draft, then returns to Testagram to synchronize and verify the exact post. The current Testagram video selection limit is 25 MB; this is a workflow bound, not a statement of Blogger's published video limit.
+For video, Testagram creates an owner-scoped, idempotent metadata-only Blogger draft using the documented Blogger API. The member opens Blogger separately, inserts the selected local video using Blogger's editor, saves the draft, then returns to Testagram to synchronize and verify the exact post. Testagram validates a non-empty supported video file but imposes no additional byte ceiling; Blogger's current editor and account limits are authoritative.
 
 The verifier distinguishes direct Blogger-hosted video URLs from Blogger-native `www.blogger.com/video.g?token=…` embeds. Native embeds are not MP4 URLs and must not be passed through the byte-range video proxy. Direct video delivery retains the existing byte-range and provider-verification rules.
 
 ## 4. Shared orchestration and feature integration
 
-`src/media-upload-orchestrator.ts` is the shared client entry point. Feature components must not implement their own upload protocol.
+`src/media-upload-orchestrator.ts` and `src/BloggerMediaPicker.tsx` are the shared client entry points. Feature components must not implement their own upload protocol.
 
-- **Profile avatars/covers:** upload through the orchestrator; select only an owned, verified Blogger-hosted image.
-- **Post composer:** send selected images directly through Mail2Blogger; keep videos on the Blogger-editor path. Reconcile pending jobs across refresh/focus and add only verified assets to the post's selected media.
-- **Threaded replies:** use the same orchestrator and attach only verified owner-scoped media references.
+- **Profile avatars and covers:** upload local images through Mail2Blogger and select only an owned, verified Blogger-hosted image.
+- **Post composer:** send selected images directly through Mail2Blogger; keep videos on the Blogger-editor path. Persist pending jobs by owner/blog/purpose and reconcile after reload before any retry.
+- **Threaded replies:** use the same picker/orchestrator and attach only verified owner-scoped media references.
 - **Media library:** direct local image upload uses the same path; refresh and display an asset only after provider verification.
+- **Pages:** square logos and cover images use the shared picker and server-side owned-asset IDs.
+- **Marketplace:** product photos can be uploaded locally through the shared picker or selected from the verified Blogger media library; product creation submits the media asset ID.
+- **Community discussions:** public communities may attach verified public Blogger assets. The Worker rejects such assets for private communities, and private-community reads hide any legacy public attachments.
 - **Other public feature surfaces:** consume registered Blogger media IDs and enforce server-side ownership. A local object URL or a Gmail acceptance receipt is never an attachable media asset.
 
-Private-message attachments must not use public Blogger media. Federated media remains hosted by its originating server.
+Private-message attachments must not use public Blogger media. Federated media remains hosted by its originating server and is never copied into Blogger.
 
 ## 5. Implemented routes and data boundaries
 
@@ -84,6 +87,7 @@ Private-message attachments must not use public Blogger media. Federated media r
 - `GET /api/media/blogger-drafts?blogId=…&status=draft|live|scheduled`: lists bounded Blogger post metadata for the selected connected blog.
 - `POST /api/media/draft-sync`: revalidates the selected post and synchronizes supported Blogger-hosted media references.
 - `GET /api/media?blogId=…`: returns the signed-in owner's registered media metadata for the selected blog.
+- `POST /api/media`: disabled (HTTP 410); clients cannot register arbitrary URLs. Media must arrive through the supported ingestion/synchronization workflow.
 
 The upload ledger records the ingestion method, provider marker/message/post identifiers, request fingerprint, MIME type, filename, byte count, owner, blog and status. The encrypted Mail2Blogger address and Gmail refresh token are stored separately from the media metadata. No binary bytes are stored in D1.
 
