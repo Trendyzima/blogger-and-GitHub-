@@ -180,7 +180,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
  const openComposer=()=>{if(!accountUserId){onSignIn();return}setReplying(value=>!value);if(!expanded){setExpanded(true);if(!loaded&&!loading)void load(false)}};
  const submit=async(event:React.FormEvent)=>{
   event.preventDefault();const body=draft.trim();
-  if((!body&&!selectedMediaIds.length)||busy||submitLock.current)return;
+  if(!body||busy||submitLock.current)return;
   if(!accountUserId){onSignIn();return}
   submitLock.current=true;setBusy(true);
   try{
