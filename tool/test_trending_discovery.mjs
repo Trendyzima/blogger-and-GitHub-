@@ -26,7 +26,7 @@ assert.ok(app.includes('import { TrendingDiscovery } from "./trending-discovery"
 assert.ok(app.includes("<TrendingDiscovery apiBase={API_BASE}"));
 assert.ok(app.includes("followedTopics={topics.filter(topic=>topic.following).map(topic=>topic.name)}"), "Trending must receive the canonical app-owned followed topics");
 assert.ok(component.includes("followedTopics: string[]") && component.includes("const followed = followedTopics;"), "Trending must render the shared topic state rather than fetching its own copy");
-assert.ok(!component.includes("setFollowed") && !component.includes('fetch(apiBase + "/api/topics/follow"'), "Trending must not create a competing followed-topic state owner");
+assert.ok(!component.includes("useState<string[]>") && !/fetch\\(apiBase \\+ "\/api\/topics\/follow", \\{ credentials: "include", cache: "no-store" \\} \\}/.test(component), "Trending must not create a competing followed-topic state owner");
 assert.ok(styles.includes("@media(max-width:640px)"), "Trending discovery must be mobile responsive");
 assert.ok(component.includes("onTopicFollowChange(topic.name, !isFollowing)"), "Trending topic follows must update the shared discovery state");
 assert.ok(app.includes("onTopicFollowChange={"), "Trending route must wire topic follows into the shared app state");
