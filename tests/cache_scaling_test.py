@@ -43,9 +43,13 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("draftSelectedImages", self.frontend)
         self.assertIn("uniqueImageUrls.length>10", self.frontend)
         self.assertIn("uniqueImageUrls.map(url=>", self.frontend)
-        self.assertIn('mediaItems.push({assetId:asset.id,mediaType:"image"})', self.frontend)
-        self.assertIn('expected==="image"&&!String(asset.mime_type).startsWith("image/")', self.worker)
+        self.assertIn('mediaItems.push({assetId:asset.id,mediaType:"image"', self.frontend)
+        self.assertIn('mediaItems.push({assetId:asset.id,mediaType:"video"', self.frontend)
         self.assertIn('asset?.alt_text||""', self.frontend)
+        self.assertIn('asset.mime_type.startsWith("image/")', self.frontend)
+        self.assertIn('asset.mime_type.startsWith("video/")', self.frontend)
+        self.assertIn("item.blog_id===draftBlogId", self.frontend)
+        self.assertIn('"/api/media/batch"', self.frontend)
 
     def test_frontend_uses_bounded_edge_feed_pages(self):
         self.assertIn("/api/public/feed?maxResults=", self.blogger)

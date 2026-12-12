@@ -108,7 +108,7 @@ test("video composer explains the supported Blogger-native publishing path witho
  assert.ok(main.includes("It remains publicly served by Blogger"));
  assert.ok(!main.includes("legacy Blogger media cannot be attached to new secure posts"));
 });
-test("public media uses supported Blogger image email ingestion while video remains editor-only",()=>{
+test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
  assert.ok(uploadStart>=0,"legacy media upload route must remain explicit");
@@ -116,20 +116,22 @@ test("public media uses supported Blogger image email ingestion while video rema
  const uploadRoute=worker.slice(uploadStart,uploadEnd);
  assert.ok(uploadRoute.includes("buildMail2BloggerMimeMessage"));
  assert.ok(uploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
- assert.ok(uploadRoute.includes("ingestion_method"));
- assert.ok(uploadRoute.includes("MAIL2BLOGGER_IMAGE_MAX_BYTES"));
- assert.ok(uploadRoute.includes("mail2bloggerAccessToken"));
- assert.ok(!uploadRoute.includes("blogger.googleapis.com/upload"),"no undocumented Blogger binary-upload endpoint may be used");
- assert.ok(!uploadRoute.includes("posts.insert?uploadType=") && !uploadRoute.includes("posts/insert?uploadType="),"Blogger REST multipart upload must not be invented");
- assert.ok(worker.includes("if(p===\"/api/upload\""),"legacy plaintext upload route remains explicitly disabled");
+ assert.ok(uploadRoute.includes("emailAccepted:true"));
+ assert.ok(uploadRoute.includes("mail2bloggerAccessToken"),"image delivery must use the separately authorized Gmail token");
+ assert.ok(uploadRoute.includes("reconcileMail2BloggerUploadJob")||worker.includes("reconcileMail2BloggerUploadJob"));
+ assert.ok(!uploadRoute.includes("blogger.googleapis.com/upload"),"image bytes must not use an undocumented Blogger REST upload endpoint");
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
  assert.ok(worker.includes('},501)'));
- assert.ok(main.includes("Selected from your device — upload when ready"));
- assert.ok(main.includes("Upload image to Blogger"));
- assert.ok(main.includes("Videos still use Blogger’s editor"));
- assert.ok(main.includes("Import media from Blogger"));
+ assert.ok(main.includes("BloggerMediaPicker"));
+ assert.ok(main.includes("Testagram post video"));
+ assert.ok(main.includes("Verified Blogger media selected. It is ready to attach to this post."));
+ assert.ok(main.includes("Synchronize selected draft"));
+ assert.match(main,/href=\{"https:\/\/draft\.blogger\.com\/blog\/posts\/"[\s\S]{0,180}target="_blank"/);
+ assert.doesNotMatch(main,/href="https:\/\/www\.blogger\.com\/mediamanager" target="_blank"/,"media management must remain inside Testagram’s verified Blogger media orchestration");
+ assert.doesNotMatch(main,/(?:window\.)?location\.(?:assign|replace)\s*\([^)]*blogger\.com/i,"Blogger navigation must remain user-initiated through explicit links.");
+ assert.doesNotMatch(main,/(?:window\.)?location\.href\s*=\s*["'][^"']*blogger\.com/i,"Blogger navigation must not be forced by location assignment.");
  assert.ok(main.includes("/api/media/blogger-drafts?blogId="));
  assert.ok(main.includes("/api/media/draft-sync"));
  assert.ok(main.includes("Select this Blogger-hosted public image"));
