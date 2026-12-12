@@ -189,7 +189,7 @@ function App(){
   const prepare=(video:HTMLVideoElement)=>{
    if(video.closest(".autoplay-video-shell"))return;
    video.muted=true;video.defaultMuted=true;video.setAttribute("muted","");
-   video.autoplay=true;video.setAttribute("autoplay","");
+   video.autoplay=false;video.removeAttribute("autoplay");
    video.playsInline=true;video.setAttribute("playsinline","");
    if(!video.getAttribute("preload"))video.preload="metadata";
    if(managed.has(video))return;
