@@ -111,5 +111,5 @@ test("Mail2Blogger reconciliation requires one exact draft marker and detects ac
   assert.match(helper, /published\.length===1/);
   assert.match(helper, /mail2blogger_published_immediately/);
   assert.match(helper, /reconcileMediaUploadJob/);
-  assert.match(helper, /status:'unknown'/);
+  assert.match(helper, /status='unknown'/);
 });
