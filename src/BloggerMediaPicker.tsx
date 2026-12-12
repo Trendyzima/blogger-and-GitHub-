@@ -16,7 +16,7 @@ type StoredPending = Omit<PreparedBloggerMediaUpload,"file"> & { purpose:string;
 
 const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif"]);
 const VIDEO_TYPES=new Set(["video/mp4","video/webm","video/ogg"]);
-const VIDEO_LIMIT=25*1024*1024;
+
 const PENDING_PREFIX="testagram:blogger-media-pending:v1:";
 
 function pendingStorageKey(ownerId:string,blogId:string,purpose:string,mediaType:string){
@@ -83,7 +83,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
     if(!next){setFile(null);if(inputRef.current)inputRef.current.value="";return}
     const allowed=mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES;
     if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG or GIF photo.":"Choose an MP4, WebM or Ogg video.");return}
-    if(!Number.isSafeInteger(next.size)||next.size<1||(mediaType==="image"&&next.size>12*1024*1024)||(mediaType==="video"&&next.size>VIDEO_LIMIT)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video up to 25 MB.");return}
+    if(!Number.isSafeInteger(next.size)||next.size<1||(mediaType==="image"&&next.size>12*1024*1024)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video file.");return}
     setFile(next);
   };
 
