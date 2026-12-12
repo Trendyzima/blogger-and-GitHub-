@@ -8,6 +8,7 @@ assert.match(source, /page==="home"&&<HomeFeatureMosaic/, "Home should expose th
 assert.match(source, /page==="explore"&&<ExploreStudio/, "Explore must retain its dedicated discovery studio");
 assert.match(featureMosaic, /HOME_GROUPS = GROUPS\.filter\(group => group\.id === "discover"\)/, "Home should contain only discovery destinations");
 assert.match(featureMosaic, /EXPLORER_GROUPS = GROUPS\.filter\(group => group\.id !== "discover"\)/, "Community, personal and creator destinations should live in Explore");
+assert.ok(featureMosaic.includes("A focused starting point for fresh creators, topics and conversations."), "Home discovery copy must describe its reduced discovery-only scope");
 assert.match(featureMosaic, /export function ExploreDestinationDirectory/, "Explore must own the complete destination directory");
 assert.match(featureMosaic, /explore-destination-groups/, "Explore destinations should be arranged in balanced groups");
 assert.match(featureMosaic, /onNavigate\(feature\.page\)/, "Mosaic destinations must navigate to their canonical app route");
