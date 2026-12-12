@@ -65,6 +65,9 @@ class CommunityDiscussionTests(unittest.TestCase):
         self.assertIn("Your media library", FRONTEND)
         self.assertIn("community-post-gallery", FRONTEND)
         self.assertIn("video/x-blogger-embed", FRONTEND)
+        self.assertIn("SELECT id,privacy FROM communities WHERE id=? AND status='active'", WORKER)
+        self.assertIn('if(c.privacy=="private"&&mediaAssetIds.length)', WORKER)
+        self.assertIn("Private community attachments cannot use public Blogger media.", WORKER)
 
     def test_private_responses_are_not_cacheable_and_thread_ui_is_responsive(self):
         self.assertIn('"cache-control":"no-store"', WORKER)
