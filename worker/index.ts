@@ -1011,12 +1011,12 @@ if(p==="/api/reactions"&&r.method==="GET"){const me=await current(r,e);const key
    const unread=conversations.reduce((n,x)=>n+Number(x.unread_count||0),0);
    return json({conversations,unread});
   }
-  const b=await r.json() as {toUserId?:string;body?:string;mediaAssetIds?:string[]};const body=(b.body||"").trim();const requestedMedia=Array.isArray(b.mediaAssetIds)?b.mediaAssetIds:[];
+  let b:{toUserId?:string;body?:string;mediaAssetIds?:string[]};try{const raw=await readBoundedRequestBody(r,16*1024);b=JSON.parse(new TextDecoder().decode(raw))}catch{return json({error:"Invalid message request"},400)}const body=(b.body||"").trim();const requestedMedia=Array.isArray(b.mediaAssetIds)?b.mediaAssetIds:[];
   if(requestedMedia.length>4||requestedMedia.some(id=>typeof id!=="string"||!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))||new Set(requestedMedia).size!==requestedMedia.length)return json({error:"Choose up to four distinct verified Blogger media assets"},400);
   if(!b.toUserId||b.toUserId===me.id||(!body&&!requestedMedia.length)||body.length>4000)return json({error:"Recipient and either a message (up to 4,000 characters) or media attachments are required"},400);if(body&&!generalAudienceTextAllowed(body))return json({error:"This message is not allowed on Testagram’s general-audience platform"},400);
   const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(b.toUserId).first();if(!target)return json({error:"Flixnet member not found"},404);
   const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,b.toUserId,b.toUserId,me.id).first();if(blocked)return json({error:"Messaging is unavailable for this account"},403);
-  const assets=requestedMedia.length?await e.DB.prepare("SELECT id,owner_id,blog_id,filename,mime_type,alt_text,width,height,duration_seconds FROM media_assets WHERE owner_id=? AND id IN (SELECT value FROM json_each(?)) AND storage_provider='blogger'").bind(me.id,JSON.stringify(requestedMedia)).all<any>():{results:[]};
+  const assets=requestedMedia.length?await e.DB.prepare("SELECT a.id,a.owner_id,a.blog_id,a.filename,a.mime_type,a.alt_text,a.width,a.height,a.duration_seconds FROM media_assets a JOIN json_each(?) requested ON requested.value=a.id WHERE a.owner_id=? AND a.storage_provider='blogger' ORDER BY CAST(requested.key AS INTEGER)").bind(JSON.stringify(requestedMedia),me.id).all<any>():{results:[]};
   const selectedAssets=assets.results||[];
   if(selectedAssets.length!==requestedMedia.length||selectedAssets.some((asset:any)=>!(String(asset.mime_type).startsWith("image/")||(String(asset.mime_type).startsWith("video/")&&asset.mime_type!=="video/x-blogger-embed"))))return json({error:"Every attachment must be a verified image or playable video owned by your connected Blogger account"},403);
   const id=rnd(16),encrypted=await encryptMessage(body,e);
