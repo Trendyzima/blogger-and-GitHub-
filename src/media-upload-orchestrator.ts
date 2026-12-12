@@ -6,6 +6,9 @@ export type BloggerMediaAsset = {
   mime_type: string;
   bytes: number | null;
   alt_text: string;
+  width?: number | null;
+  height?: number | null;
+  duration_seconds?: number | null;
   created_at?: string;
 };
 export type BloggerMediaUploadProgress = { phase: "preparing" | "awaiting_blogger" | "verifying"; message: string };
