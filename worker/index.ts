@@ -2860,7 +2860,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
     await sent.body?.cancel();
     const uncertain=sent.status===408||sent.status===409||sent.status===425||sent.status===429||sent.status>=500;
     await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uncertain?"unknown":"failed",uncertain?"mail2blogger_send_outcome_unknown":"gmail_send_rejected_"+sent.status,uploadId,me.id).run();
-    return json({uploadId,uploadStatus:uncertain?"processing_blogger_email":"failed",error:uncertain?"Gmail's response was inconclusive. Testagram will check Blogger drafts before any retry.":"Gmail did not accept the Blogger image email. Check the Gmail authorization and Blogger email-to-post address.",provider:"blogger-mail2blogger"},uncertain?202:502);
+    return json({uploadId,uploadStatus:uncertain?"processing_blogger_email":"failed",errorCode:"gmail_send_rejected_"+sent.status,retryable:!uncertain,error:uncertain?"Gmail's response was inconclusive. Testagram will check Blogger drafts before any retry.":"Gmail did not accept the Blogger image email. Check the Gmail authorization and Blogger email-to-post address, then retry.",provider:"blogger-mail2blogger"},uncertain?202:502);
    }
    const sentData=await sent.json() as {id?:string};
    if(!sentData?.id){
