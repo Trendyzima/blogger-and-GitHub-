@@ -48,7 +48,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,mediaType="image",onSe
   };
 
   const verify=async(target:PreparedBloggerMediaUpload)=>{
-    if(busy||disabled)return;
+    if(disabled)return;
     setBusy(true);setMessage("");
     try{
       const asset=await verifyBloggerMediaUpload(apiBase,target,setProgress);
