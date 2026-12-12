@@ -159,3 +159,8 @@ test("Mail2Blogger image ingestion and Blogger editor video use the shared picke
   assert.ok(worker.includes('media:c.privacy==="private"?[]:storedMedia'));
   assert.ok(composer.includes("p.mediaUnavailable"));
 });
+
+test("media library listing excludes assets from disconnected Blogger blogs",()=>{
+ const worker=readFileSync("worker/index.ts","utf8");
+ assert.match(worker,/EXISTS\(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id\)/);
+});
