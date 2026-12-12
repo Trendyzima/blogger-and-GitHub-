@@ -381,3 +381,72 @@ img, video, iframe { max-width: 100%; }
 @media(max-width:640px){.app-shell .comment-row>div>p,.app-shell .conversation-thread-content>p,.app-shell .thread-compose textarea{font-size:16px!important}.app-shell .conversation-thread-meta,.app-shell .comment-row>div>small{font-size:13px!important}}
 
 .app-shell .conversation-thread-controls button,.app-shell .conversation-thread-meta button,.app-shell .thread-compose button,.app-shell .comment-row button,.app-shell .comment-compose button{font-family:inherit}
+
+
+/* Thread composer refinement: clear reply context, readable multiline writing and
+   an explicit Blogger-native upload/verification handoff. */
+.app-shell .thread-compose{
+  gap:11px;
+  margin:12px 0;
+  padding:14px;
+  border:1px solid color-mix(in srgb,var(--tg-accent,#315ee7) 18%,var(--tg-line,#e3e8f0));
+  border-radius:17px;
+  background:var(--tg-surface,#fff);
+  box-shadow:0 5px 20px rgba(15,23,42,.045);
+}
+.app-shell .thread-compose-context{display:flex;align-items:center;gap:9px;min-width:0;padding-bottom:10px;border-bottom:1px solid var(--tg-line,#e3e8f0)}
+.app-shell .thread-compose-context-avatar{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--tg-accent-soft,#eaf1ff);color:var(--tg-accent,#315ee7);font-size:14px;font-weight:800}
+.app-shell .thread-compose-context>div{display:grid;gap:2px;min-width:0}
+.app-shell .thread-compose-context>div>b{font-size:13px;color:var(--tg-text,#172033);overflow-wrap:anywhere}
+.app-shell .thread-compose-context>div>small{font-size:12px;color:var(--tg-muted,#64748b)}
+.app-shell .thread-compose-context-depth{margin-left:auto;color:var(--tg-muted,#64748b);font-size:10px;font-weight:850;letter-spacing:.08em;white-space:nowrap}
+.app-shell .thread-compose-label{font-size:13px!important;font-weight:750;color:var(--tg-text,#172033)}
+.app-shell .thread-compose textarea{
+  min-height:104px;
+  max-height:220px;
+  resize:vertical;
+  padding:13px 14px;
+  border:1px solid var(--tg-line,#dfe5ee);
+  border-radius:13px;
+  background:var(--tg-surface-2,#f7f9fc);
+  font-size:16px!important;
+  line-height:1.65;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.app-shell .thread-compose textarea:focus{outline:none;border-color:var(--tg-accent,#315ee7);background:var(--tg-surface,#fff);box-shadow:0 0 0 3px color-mix(in srgb,var(--tg-accent,#315ee7) 13%,transparent)}
+.app-shell .thread-compose-tools{align-items:center;gap:8px}
+.app-shell .thread-compose-tools small{font-size:12px;font-variant-numeric:tabular-nums}
+.app-shell .thread-compose-tools>button[type=submit]{min-height:42px;padding:9px 17px;border-radius:999px;background:var(--tg-accent,#315ee7);font-size:13px;font-weight:800}
+.app-shell .thread-compose-tools .thread-attach-action{min-height:40px;padding:8px 13px;border-radius:999px;background:var(--tg-surface-2,#f2f5fa);border:1px solid var(--tg-line,#dfe5ee);color:var(--tg-text,#273247);font-size:13px;font-weight:750}
+.app-shell .thread-blogger-upload{display:grid;gap:10px;margin-top:12px;padding:13px;border:1px solid var(--tg-line,#dfe5ee);border-radius:14px;background:var(--tg-surface,#fff)}
+.app-shell .thread-blogger-upload>div:first-child{display:grid;gap:4px}
+.app-shell .thread-blogger-upload>div:first-child>b{font-size:13px;color:var(--tg-text,#172033)}
+.app-shell .thread-blogger-upload>div:first-child>p{margin:0;color:var(--tg-muted,#64748b);font-size:12px;line-height:1.55}
+.app-shell .thread-blogger-upload-actions{display:flex;flex-wrap:wrap;gap:8px}
+.app-shell .thread-blogger-upload .thread-attach-action,.app-shell .thread-blogger-upload .thread-blogger-verify{
+  min-height:40px;padding:8px 13px;border:1px solid var(--tg-line,#dfe5ee);border-radius:999px;background:var(--tg-surface-2,#f4f6fa);color:var(--tg-text,#273247);font-size:12px;font-weight:750
+}
+.app-shell .thread-blogger-upload .thread-blogger-verify{justify-self:start;background:var(--tg-accent,#315ee7);border-color:var(--tg-accent,#315ee7);color:#fff}
+.app-shell .thread-blogger-upload button:disabled{opacity:.5;cursor:wait}
+.app-shell .thread-blogger-pending{display:grid;gap:3px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--tg-accent,#315ee7) 24%,var(--tg-line,#dfe5ee));border-radius:11px;background:var(--tg-accent-soft,#eef3ff)}
+.app-shell .thread-blogger-pending>b{font-size:12px;color:var(--tg-text,#172033);overflow-wrap:anywhere}
+.app-shell .thread-blogger-pending>span{font-size:11px;color:var(--tg-muted,#64748b)}
+.app-shell .thread-blogger-pending>a{width:max-content;max-width:100%;font-size:12px;font-weight:800;color:var(--tg-accent,#315ee7);text-decoration:none}
+.app-shell .thread-blogger-draft-select{display:grid;gap:5px;font-size:12px;font-weight:750;color:var(--tg-text,#273247)}
+.app-shell .thread-blogger-draft-select select{width:100%;min-width:0;min-height:42px;padding:9px 11px;border:1px solid var(--tg-line,#dfe5ee);border-radius:10px;background:var(--tg-surface,#fff);color:inherit;font:inherit}
+.app-shell .thread-blogger-upload-status{margin:0;padding:9px 11px;border-radius:10px;background:var(--tg-surface-2,#f4f6fa);color:var(--tg-text,#344054);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.app-shell .thread-blogger-storage-note{color:var(--tg-muted,#64748b);font-size:11px;line-height:1.55}
+.app-shell .conversation-thread-content>p{font-size:16px!important;line-height:1.65}
+.app-shell .conversation-thread-reply{position:relative}
+@media(max-width:560px){
+ .app-shell .thread-compose{padding:11px;border-radius:14px}
+ .app-shell .thread-compose-context-depth{font-size:9px}
+ .app-shell .thread-compose-tools{display:grid;grid-template-columns:1fr auto}
+ .app-shell .thread-compose-tools>small{grid-column:1/-1;grid-row:2}
+ .app-shell .thread-compose-tools>button[type=submit]{grid-column:2;grid-row:1}
+ .app-shell .thread-blogger-upload-actions{display:grid;grid-template-columns:1fr}
+ .app-shell .thread-blogger-upload-actions>button{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .thread-compose textarea{transition:none}
+}
