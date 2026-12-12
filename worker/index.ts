@@ -1877,24 +1877,26 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(c.privacy==="private"&&!me)return json({error:"Join this private community to view its discussions"},403);
   const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first():null;
   if(c.privacy==="private"&&!member)return json({error:"Join this private community to view its discussions"},403);
-  const rows=await e.DB.prepare("SELECT p.id,p.body,p.created_at,u.id AS user_id,u.display_name,u.avatar_url,ps.pinned_at FROM community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=? AND COALESCE(ps.status,'visible')='visible' ORDER BY CASE WHEN ps.pinned_at IS NULL THEN 1 ELSE 0 END,ps.pinned_at DESC,p.created_at DESC LIMIT 100").bind(id).all();
-  return json({posts:rows.results||[]});
+  const rows=await e.DB.prepare("SELECT p.id,p.body,p.created_at,u.id AS user_id,u.display_name,u.avatar_url,ps.pinned_at,(SELECT json_group_array(json_object('id',a.id,'media_url','/media/'||a.id,'filename',a.filename,'mime_type',a.mime_type,'alt_text',a.alt_text,'width',a.width,'height',a.height,'duration_seconds',a.duration_seconds)) FROM community_post_media pm JOIN media_assets a ON a.id=pm.media_asset_id WHERE pm.post_id=p.id ORDER BY pm.position) AS media_json FROM community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=? AND COALESCE(ps.status,'visible')='visible' ORDER BY CASE WHEN ps.pinned_at IS NULL THEN 1 ELSE 0 END,ps.pinned_at DESC,p.created_at DESC LIMIT 100").bind(id).all();
+  const posts=(rows.results||[]).map((row:any)=>({...row,media:typeof row.media_json==='string'?JSON.parse(row.media_json):[]}));
+  return json({posts});
  }
  if(p==="/api/communities/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {communityId?:string;body?:string};const body=(b.body||"").trim();
-  if(!b.communityId||!body||body.length>5000)return json({error:"Community and post (1–5,000 characters) required"},400);
+  const b=await r.json() as {communityId?:string;body?:string;mediaAssetIds?:string[]};const body=(b.body||"").trim();const mediaAssetIds=Array.isArray(b.mediaAssetIds)?[...new Set(b.mediaAssetIds.filter((id):id is string=>typeof id==="string"&&/^med_[A-Za-z0-9_-]{12,80}$/.test(id)))]:[];if(mediaAssetIds.length>4||mediaAssetIds.length!==(b.mediaAssetIds||[]).length)return json({error:"Choose up to four valid media assets"},400);
+  if(!b.communityId||(!body&&!mediaAssetIds.length)||body.length>5000)return json({error:"Add text or up to four media attachments to your community post"},400);
   if(!generalAudienceTextAllowed(body))return json({error:"This community post is not allowed on Testagram’s general-audience platform"},400);
   const c=await e.DB.prepare("SELECT id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
   const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();if(!member)return json({error:"Join this community before posting"},403);
   const settings=await e.DB.prepare("SELECT allow_member_posts FROM community_settings WHERE community_id=?").bind(b.communityId).first<any>();const canPublishDirectly=["owner","admin","moderator"].includes(member.role)||(member.role==="contributor"&&settings?.allow_member_posts!==0);if(!canPublishDirectly)return json({error:"Become a community contributor or submit this discussion for moderator review"},403);
   const banned=await e.DB.prepare("SELECT 1 FROM community_bans WHERE community_id=? AND user_id=? AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(b.communityId,me.id).first();if(banned)return json({error:"You are banned from this community"},403);
+  if(mediaAssetIds.length){const placeholders=mediaAssetIds.map(()=>"?").join(",");const owned=await e.DB.prepare("SELECT id FROM media_assets WHERE owner_id=? AND storage_provider='blogger' AND id IN ("+placeholders+")").bind(me.id,...mediaAssetIds).all<any>();if((owned.results||[]).length!==mediaAssetIds.length)return json({error:"One or more selected media assets are unavailable or not yours"},403)}
   const id=rnd(16);await e.DB.prepare("INSERT INTO community_posts(id,community_id,user_id,body) VALUES(?,?,?,?)").bind(id,b.communityId,me.id,body).run();
-  await e.DB.prepare("INSERT INTO community_post_states(post_id,status) VALUES(?,'visible')").bind(id).run();
+  await e.DB.prepare("INSERT INTO community_post_states(post_id,status) VALUES(?,'visible')").bind(id).run();for(let position=0;position<mediaAssetIds.length;position++)await e.DB.prepare("INSERT INTO community_post_media(post_id,media_asset_id,position) VALUES(?,?,?)").bind(id,mediaAssetIds[position],position).run();
   await e.DB.prepare("INSERT INTO community_audit_log(id,community_id,actor_id,action,target_post_id) VALUES(?,?,?,'post_published',?)").bind(rnd(16),b.communityId,me.id,id).run();
   const members=await e.DB.prepare("SELECT user_id FROM community_members WHERE community_id=? AND user_id<>? LIMIT 500").bind(b.communityId,me.id).all<any>();for(const member of members.results||[])await notifyUser(e,member.user_id,me.id,"community_post",id);
   await notifyMentions(e,me.id,body,id);
-  return json({post:{id,body,display_name:me.display_name,created_at:new Date().toISOString()},created:true},201);
+  const media=mediaAssetIds.length?(await e.DB.prepare("SELECT a.id,'/media/'||a.id AS media_url,a.filename,a.mime_type,a.alt_text,a.width,a.height,a.duration_seconds FROM media_assets a JOIN community_post_media pm ON pm.media_asset_id=a.id WHERE pm.post_id=? ORDER BY pm.position").bind(id).all()).results||[]:[];return json({post:{id,body,display_name:me.display_name,avatar_url:me.avatar_url||null,created_at:new Date().toISOString(),media},created:true},201);
  }
  if(p==="/api/questions"&&r.method==="GET"){
   const q=(u.searchParams.get("q")||"").trim().slice(0,120),pattern="%"+q+"%",me=await current(r,e);
