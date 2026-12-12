@@ -239,9 +239,9 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(route.includes("contentType=upstream.headers.get"));
   assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425"));
   assert.ok(ui.includes("!!mediaUploadBusyId"));
-  assert.ok(ui.includes('/api/media/upload-session'));
+  assert.ok(orchestrator.includes('/api/media/upload-session'));
   assert.ok(ui.includes("Prepare Blogger upload draft"));
-  assert.ok(ui.includes('item.id+"_"+draftBlogId'));
+  assert.ok(ui.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("the member uploads"));
   assert.ok(!orchestrator.includes("xhr.send"));
   assert.ok(!orchestrator.includes("arrayBuffer()"));
@@ -306,7 +306,7 @@ test("prepared Blogger media automatically reconciles when the member returns fr
   assert.ok(ui.includes("api/media/upload-status?key="));
   assert.ok(ui.includes('window.addEventListener("focus",reconcile)'));
   assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
-  assert.ok(ui.includes("Blogger media file(s) verified automatically"));
+  assert.ok(ui.includes("Blogger media file(s) verified automatically and selected for your post."));
   assert.ok(ui.includes("entry.blogId===draftBlogId"), "auto reconciliation must remain scoped to the selected Blogger blog");
   assert.ok(ui.includes('localStorage.getItem("testagram:blogger-upload-keys")'), "pending upload sessions must survive a page reload");
   assert.ok(ui.includes('localStorage.setItem("testagram:blogger-upload-keys",JSON.stringify(bloggerUploadKeys))'), "pending upload sessions must be persisted after changes");
