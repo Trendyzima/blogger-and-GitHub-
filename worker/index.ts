@@ -295,7 +295,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   post=matches[0];
  }
  if(!post||String(post.id||"")==="")return {uploadStatus:"unknown",reason:"provider_draft_identity_missing"};
- if(String(post.blog?.id||"")!==blogId)return {uploadStatus:"unknown",reason:"provider_blog_identity_mismatch"};
+ if((post.blog?.id&&String(post.blog.id)!==blogId))return {uploadStatus:"unknown",reason:"provider_blog_identity_mismatch"};
  if(job.provider_post_id&&String(post.id)!==String(job.provider_post_id))return {uploadStatus:"unknown",reason:"provider_post_identity_mismatch"};
  if(!Array.isArray(post.labels)||!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  if(!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"provider_post_is_not_an_unpublished_draft"};
@@ -326,6 +326,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
 async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,job:any){
  const blogId=String(job.blog_id||""),marker=String(job.provider_marker||"");
  if(!/^\d{5,30}$/.test(blogId)||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker))return {uploadStatus:"unknown",reason:"mail2blogger_reconciliation_metadata_missing"};
+ if(job.provider_post_id){const reconciled=await reconcileMediaUploadJob(e,userId,token,job);return {...reconciled,ingestionMethod:"mail2blogger"}}
  const findByStatus=async(status:"draft"|"live")=>{
   const matches:any[]=[];let pageToken="";
   for(let page=0;page<5;page++){
@@ -336,7 +337,7 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
    if(!response.ok)throw Error("Blogger Mail2Blogger reconciliation returned HTTP "+response.status);
    const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,2*1024*1024));
    const data=JSON.parse(raw) as {items?:any[];nextPageToken?:string};
-   for(const post of data.items||[])if(String(post?.title||"")==="Testagram upload "+marker)matches.push(post);
+   for(const post of data.items||[])if(String(post?.title||"").includes(marker))matches.push(post);
    pageToken=String(data.nextPageToken||"");if(!pageToken)break;
   }
   return matches;
