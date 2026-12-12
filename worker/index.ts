@@ -6,7 +6,7 @@ import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
-import { buildMail2BloggerRawMessage, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress } from "./blogger-mail2blogger";
+import { buildMail2BloggerMimeMessage, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -2849,12 +2849,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!identity||identity.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
   const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
   await e.DB.prepare("INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,ingestion_method,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,'mail2blogger','image',?,?,?,?,?,'sending_mail2blogger_email')").bind(uploadId,me.id,identity.id,blogId,idempotencyKey,fingerprint,marker,mimeType,filename,file.size,altText).run();
-  let raw:string;try{raw=buildMail2BloggerRawMessage({to:recipient,marker,filename,mimeType,bytes:fileBytes})}catch(error){
+  let raw:string;try{raw=buildMail2BloggerMimeMessage({to:recipient,marker,filename,mimeType,bytes:fileBytes})}catch(error){
    await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='mail2blogger_message_invalid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
    return json({error:error instanceof Error?error.message:"Image email could not be prepared."},400);
   }
   try{
-   const sent=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{authorization:"Bearer "+mailToken,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({raw}),redirect:"error",signal:AbortSignal.timeout(30000)});
+   const sent=await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{method:"POST",headers:{authorization:"Bearer "+mailToken,"content-type":"message/rfc822",accept:"application/json"},body:raw,redirect:"error",signal:AbortSignal.timeout(30000)});
    if(!sent.ok){
     await sent.body?.cancel();
     const uncertain=sent.status===408||sent.status===409||sent.status===425||sent.status===429||sent.status>=500;
