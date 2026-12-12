@@ -31,7 +31,7 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
     }
     if (next.size < 1 || next.size > 12 * 1024 * 1024) {
       setFile(null); if (inputRef.current) inputRef.current.value = "";
-      setMessage("Images must be between 1 byte and 12 MB.");
+      setMessage("Images must be between 1 byte and 12 MB. JPEGs are optimized to 3 MB; PNG/GIF files must be 3 MB or smaller.");
       return;
     }
     setFile(next);
@@ -81,7 +81,7 @@ export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
   return <section className="blogger-media-uploader" aria-busy={busy}>
     <div className="blogger-media-uploader-heading">
       <div><b>Upload a photo directly to Blogger</b><p>Choose a local JPEG, PNG or GIF. Testagram sends it through Blogger's official email-post feature and adds it to this library only after verification.</p></div>
-      <span>12 MB max</span>
+      <span>JPEG source up to 12 MB · 3 MB delivered</span>
     </div>
     {validBlogs.length > 0 ? <label className="blogger-media-uploader-blog">Save to Blogger blog
       <select value={blogId} onChange={event => { setBlogId(event.target.value); setPending(null); setMessage(""); }} disabled={busy || !!pending}>
