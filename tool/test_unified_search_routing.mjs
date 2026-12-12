@@ -64,7 +64,7 @@ assert.notEqual(searchStart, -1, "Unified search endpoint must exist");
 const searchEnd = worker.indexOf("\n }", searchStart);
 const search = worker.slice(searchStart, searchEnd > searchStart ? searchEnd : searchStart + 14000);
 assert.ok(search.includes("lower(COALESCE(p.username,''))=lower(?)"), "Exact username matches must rank ahead of partial matches");
-assert.ok(search.includes("lower(b.title)=lower(?)"), "Exact Blogger story titles must rank ahead of broader matches");
+assert.ok(search.includes("lower(bp.title)=lower(?)"), "Exact Blogger story titles must rank ahead of broader matches");
 assert.ok(search.includes("lower(q.title)=lower(?)"), "Exact question phrases must rank ahead of recent broad matches");
 assert.ok(search.includes("JOIN blogger_public_posts bp ON bp.post_key=b.post_key AND bp.owner_id=b.owner_id AND bp.blog_id=b.blog_id"), "Blogger search must only index records present in the public-post index with matching ownership and blog identity");
 assert.ok(search.includes("bp.content_html LIKE ?") && search.includes("bp.labels_json LIKE ?"), "Blogger search must match published story content and labels, not only titles");
