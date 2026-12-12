@@ -933,7 +933,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
  }
 if(p==="/api/profiles/link"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string};
+  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string;coverMediaAssetId?:string;avatarMediaAssetId?:string};
   const currentProfile=await ensureTestagramProfile(e,me.id);
   const username=(b.username||currentProfile.handle).trim().replace(/^@/,"").toLowerCase();
   if(!/^[a-z0-9_]{3,24}$/.test(username))return json({error:"Your Testagram handle must contain 3–24 letters, numbers or underscores."},400);
@@ -950,16 +950,20 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    const profileOwner=await e.DB.prepare("SELECT 1 FROM social_profiles WHERE blogger_profile_url=? AND user_id<>?").bind(effectiveProfileUrl,me.id).first();
    if(profileOwner)return json({error:"That Blogger profile is already linked to another Testagram member."},409);
   }
-  const bio=(b.bio||"").trim().slice(0,280),avatarUrl=(b.avatarUrl||"").trim();
-  if(avatarUrl){
-   const ownedAvatar=await e.DB.prepare("SELECT 1 FROM media_assets WHERE owner_id=? AND media_url=? AND mime_type LIKE 'image/%'").bind(me.id,avatarUrl).first();
-   if(!ownedAvatar)return json({error:"Choose a profile photo from your own uploaded image library"},403);
-  }
+  const bio=(b.bio||"").trim().slice(0,280),requestedAvatar=(b.avatarUrl||"").trim(),requestedCover=(b.coverUrl||"").trim();
+  const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string)=>resolveOwnedBloggerImage(e,me.id,assetId,legacyUrl);
+  const existingBranding=await e.DB.prepare("SELECT avatar_url FROM member_profile_branding WHERE user_id=?").bind(me.id).first<{avatar_url:string}>();
+  const existingDetails=await e.DB.prepare("SELECT cover_url FROM member_profile_details WHERE user_id=?").bind(me.id).first<{cover_url:string}>();
+  const avatarUrl=requestedAvatar?(requestedAvatar===existingBranding?.avatar_url?requestedAvatar:await resolveOwnedProfileImage(b.avatarMediaAssetId,requestedAvatar)||""):"";
+  if(requestedAvatar&&!avatarUrl)return json({error:"Choose a verified image from your own connected Blogger media library."},403);
   let website="";
   if(b.website?.trim()){try{const x=new URL(b.website.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password||x.port)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}
   const location=(b.location||"").trim().slice(0,80);
   let coverUrl="";
-  if(b.coverUrl?.trim()){try{const x=new URL(b.coverUrl.trim());if(x.protocol!=="https:"||x.username||x.password||x.port)throw Error();coverUrl=x.href}catch{return json({error:"Cover image must be a valid HTTPS URL"},400)}}
+  if(requestedCover){
+   coverUrl=requestedCover===existingDetails?.cover_url?requestedCover:(await resolveOwnedProfileImage(b.coverMediaAssetId,requestedCover)||"");
+   if(!coverUrl)return json({error:"Choose a cover image from your own verified connected Blogger media library."},403);
+  }
   const statements:D1PreparedStatement[]=[
    e.DB.prepare("INSERT INTO testagram_profiles(user_id,handle,bio) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,username,bio),
    e.DB.prepare("INSERT INTO member_profile_details(user_id,website,location,cover_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET website=excluded.website,location=excluded.location,cover_url=excluded.cover_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,website,location,coverUrl)
