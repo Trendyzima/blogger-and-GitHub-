@@ -287,6 +287,20 @@ CREATE INDEX IF NOT EXISTS idx_media_assets_owner ON media_assets(owner_id,creat
 CREATE INDEX IF NOT EXISTS idx_media_assets_blog ON media_assets(blog_id,created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_media_assets_owner_blog_id ON media_assets(owner_id,blog_id,id);
 
+-- Attach verified Blogger assets to a private message without duplicating media bytes.
+CREATE TABLE IF NOT EXISTS direct_message_media(
+ message_id TEXT NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,
+ media_asset_id TEXT NOT NULL,
+ owner_id TEXT NOT NULL,
+ blog_id TEXT NOT NULL,
+ position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 3),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(message_id,media_asset_id),
+ FOREIGN KEY(owner_id,blog_id,media_asset_id) REFERENCES media_assets(owner_id,blog_id,id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_direct_message_media_asset ON direct_message_media(media_asset_id,message_id);
+CREATE INDEX IF NOT EXISTS idx_direct_message_media_message ON direct_message_media(message_id,position);
+
 -- Link verified Blogger media to the exact Blogger post that references it.
 -- Removing a reference from one post never deletes the shared media asset.
 CREATE TABLE IF NOT EXISTS blogger_media_sources(
