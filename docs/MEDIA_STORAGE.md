@@ -67,7 +67,7 @@ It does **not** prove that Google guarantees long-term media durability, that a 
 - Direct media URLs must use HTTPS on `blogger.googleusercontent.com` or `bp.blogspot.com`; Blogger-native video embeds are separately restricted to HTTPS `www.blogger.com/video.g` URLs with a non-trivial token. Credentials, lookalike hosts, redirects and non-default ports are rejected.
 - The server validates actual origin responses, supported MIME types, binary signatures and byte-range behavior where applicable. A Blogger-looking hostname alone is insufficient.
 - D1 stores ownership, blog association, URL, filename, MIME type, byte count, dimensions/duration where available, and timestamps only. No binary data is stored in D1.
-- Current Testagram local-preview constraints (15 MB per image / 25 MB per video) are UI preview constraints, not Blogger upload limits. Do not represent them as Google's limits.
+- Testagram does not impose an additional byte ceiling on local media selection. It validates a non-empty file and supported MIME type, then lets Blogger's current native editor enforce provider limits. Do not hard-code older community-reported sizes as Google's official limits.
 - Audio and arbitrary document uploads are not supported yet by this Blogger media flow.
 
 ## 7. Regression coverage and live acceptance
@@ -102,7 +102,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ### Metadata and file bounds
 
-- The current composer permits JPEG, PNG, GIF, WebP and AVIF photos, up to 10 photos and 15 MB per image.
+- The current composer permits JPEG, PNG, GIF, WebP and AVIF photos, up to 10 verified photos, and MP4/WebM/Ogg videos. Testagram does not add a byte cap; Blogger's native upload flow is authoritative for size acceptance.
 - The upload-session API accepts the image MIME allowlist above and a maximum of 15 MiB per image.
 - Video session metadata accepts MP4, WebM and Ogg, with a maximum of 25 MiB per selected file. This is a draft-preparation metadata bound, not a claim that Testagram transferred those bytes.
 - Session request bodies are bounded to 8 KiB; batch metadata requests are bounded to 64 KiB.
