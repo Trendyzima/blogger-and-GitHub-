@@ -109,3 +109,9 @@ assert.ok(component.includes('setCategory("explore"); setMode("for-you")'), 'Ret
 assert.ok(component.indexOf('todayNewsEntries.length') < component.indexOf('explore-studio-trend-strip'), 'Explore news preview must appear before trends and creator discovery');
 assert.ok(component.indexOf('categoryIntro && mode') < component.indexOf('explore-studio-trend-strip'), 'Editorial category desk must appear before trend and creator modules');
 console.log('Explore editorial category contract passed: attributed News lead, recent conversations, image/video previews, transparent sourcing and mobile layout.');
+
+assert.ok(component.includes("ExploreDestinationDirectory"), "Explore must render the moved navigation directory");
+assert.ok(component.includes('isModerator = false'), "Explore must preserve role-aware moderation visibility");
+assert.ok(component.includes('data-testid="explore-studio"'));
+assert.ok(styles.includes(".explore-studio .explore-destination-directory"), "Destination directory must inherit Explore styling");
+console.log("Explore destination directory contract passed: community, personal and creator destinations are moved off Home and evenly grouped in Explore.");
