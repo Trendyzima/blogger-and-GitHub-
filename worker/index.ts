@@ -2861,7 +2861,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   }catch(error){
    await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_outcome_unknown',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uploadId,me.id).run();
    console.warn("Mail2Blogger delivery outcome requires reconciliation",error instanceof Error?error.name:"unknown");
-   return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",binaryUploaded:true},202);
+   return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",emailDelivery:"unknown"},202);
   }
  }
   if(p==="/api/media/upload-status"&&r.method==="GET"){
