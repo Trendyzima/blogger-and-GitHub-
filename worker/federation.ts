@@ -1148,7 +1148,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
   return null;
 }
 
-export async function publishLocalReply(env: FederationEnv, userId: string, commentId: string, postKey: string, body: string, parentReplyId?: string) {
+export async function publishLocalReply(env: FederationEnv, userId: string, commentId: string, postKey: string, body: string, parentReplyId?: string, attachments: Array<{type:"Image"|"Video";mediaType:string;url:string;name:string;width?:number;height?:number}> = []) {
   const account = await localAccount(env, userId);
   if (!account || !account.enabled || account.is_private) return { published: false, reason: "federation-disabled" };
   const parent = await env.DB.prepare("SELECT object_id,canonical_url FROM federation_local_objects WHERE user_id=(SELECT owner_id FROM blogger_post_owners WHERE post_key=?) AND post_key=?")
@@ -1166,6 +1166,7 @@ export async function publishLocalReply(env: FederationEnv, userId: string, comm
     object: { id: objectId, type: "Note", attributedTo: account.actor_url,
       content, mediaType: "text/html", published: new Date().toISOString(),
       inReplyTo: directParentObjectId, url: parent.canonical_url,
+      ...(attachments.length?{attachment:attachments.slice(0,4)}:{}),
       to: [PUBLIC], cc: [account.actor_url + "/followers"] }
   };
   const saved = await env.DB.prepare("INSERT OR IGNORE INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)")
