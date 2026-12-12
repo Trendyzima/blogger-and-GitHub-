@@ -907,3 +907,62 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
 .federated-discovery-attachment>a{display:block;padding:12px;overflow-wrap:anywhere}
 .federated-discovery-attachments>small{grid-column:1/-1;color:var(--muted,#64748b);font-size:11px}
 @media(max-width:560px){.federated-discovery-attachments{gap:6px}.federated-discovery-attachment{border-radius:10px}.federated-discovery-attachment img,.federated-discovery-attachment video{max-height:320px}}
+
+/* Native social action row: familiar X / Bluesky interaction rhythm,
+   with Testagram-owned actions and accessible labels. */
+.app-shell .post-card .post-actions{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:clamp(8px,2.2vw,28px)!important;margin:12px 0 0 52px!important;
+  padding:8px 0 0!important;border-top:1px solid #eff1f3!important;
+}
+.app-shell .post-card .post-actions>button:not(.post-more-menu button){
+  display:inline-flex!important;flex:1 1 0!important;align-items:center!important;justify-content:center!important;
+  gap:7px!important;min-width:0!important;min-height:40px!important;padding:6px 5px!important;
+  border:0!important;border-radius:999px!important;background:transparent!important;
+  color:#536471!important;font-size:13px!important;font-weight:500!important;line-height:1!important;
+  transition:background .16s ease,color .16s ease,transform .16s ease!important;
+}
+.app-shell .post-card .post-actions>button:not(.post-more-menu button):hover{
+  background:#e8f5fd!important;color:#168bd2!important;
+}
+.app-shell .post-card .post-actions .post-action-icon{
+  display:block!important;width:19px!important;height:19px!important;flex:0 0 19px!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;
+}
+.app-shell .post-card .post-actions .post-action-like .post-action-icon{fill:none!important}
+.app-shell .post-card .post-actions .post-action-count{
+  display:inline-block!important;min-width:0!important;overflow:visible!important;
+  color:inherit!important;font-size:12px!important;font-variant-numeric:tabular-nums!important;
+  white-space:nowrap!important;
+}
+.app-shell .post-card .post-actions .post-action-label{
+  position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;
+  overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
+}
+.app-shell .post-card .post-actions>button.post-action-like.action-on{
+  color:#e0245e!important;background:transparent!important;border-color:transparent!important;
+}
+.app-shell .post-card .post-actions>button.post-action-like.action-on .post-action-icon{fill:#e0245e!important;stroke:#e0245e!important}
+.app-shell .post-card .post-actions>button.post-action-repost.action-on,
+.app-shell .post-card .post-actions>button.post-action-bookmark.action-on{
+  color:#168bd2!important;background:transparent!important;border-color:transparent!important;
+}
+.app-shell .post-card .post-actions>button:active{transform:scale(.94)!important}
+.app-shell .post-card .post-actions .post-more-menu{flex:0 0 auto;margin-left:2px}
+.app-shell .post-card .post-actions .post-more-menu>summary{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:#536471}
+.app-shell .post-card .post-actions .post-more-menu>summary:hover{background:#eff3f4;color:#0f1419}
+@media(max-width:760px){
+ .app-shell .post-card .post-actions{margin:8px 0 0!important;padding-top:6px!important;gap:3px!important}
+ .app-shell .post-card .post-actions>button:not(.post-more-menu button){min-height:38px!important;gap:5px!important;padding:5px 2px!important}
+ .app-shell .post-card .post-actions .post-action-icon{width:18px!important;height:18px!important;flex-basis:18px!important}
+ .app-shell .post-card .post-actions .post-action-count{font-size:11px!important}
+}
+@media(max-width:360px){
+ .app-shell .post-card .post-actions{gap:0!important}
+ .app-shell .post-card .post-actions>button:not(.post-more-menu button){gap:3px!important}
+ .app-shell .post-card .post-actions .post-action-icon{width:17px!important;height:17px!important;flex-basis:17px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .post-card .post-actions>button{transition:none!important}
+}
