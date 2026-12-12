@@ -128,7 +128,9 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(main.includes("Testagram post video"));
  assert.ok(main.includes("Verified Blogger media selected. It is ready to attach to this post."));
  assert.ok(main.includes("Synchronize selected draft"));
- for(const forbidden of ["https://draft.blogger.com/blog/posts/","https://www.blogger.com/mediamanager","https://www.blogger.com/blog/post/edit/"]) assert.ok(!main.includes(forbidden),"Testagram video composer must not force Blogger page navigation: "+forbidden);
+ assert.match(main,/href=\{"https:\/\/draft\.blogger\.com\/blog\/posts\/"[\s\S]{0,180}target="_blank"/);
+ assert.match(main,/href="https:\/\/www\.blogger\.com\/mediamanager" target="_blank"/);
+ assert.doesNotMatch(main,/(?:window\.)?location\.(?:assign|replace)\s*\(/,"Blogger navigation must remain user-initiated through explicit links.");
  assert.ok(main.includes("/api/media/blogger-drafts?blogId="));
  assert.ok(main.includes("/api/media/draft-sync"));
  assert.ok(main.includes("Select this Blogger-hosted public image"));
