@@ -308,14 +308,6 @@
 .app-shell .search-scope-tabs::-webkit-scrollbar{display:none}
 .app-shell .search-scope-tabs button{flex:0 0 auto;min-height:33px;padding:6px 12px;border:1px solid var(--tg-line);border-radius:999px;background:var(--tg-surface);color:var(--tg-muted);font-size:11px;font-weight:800}
 .app-shell .search-scope-tabs button.is-active{border-color:var(--tg-accent);background:var(--tg-accent);color:#fff}
-.app-shell .search-deep-results[data-scope="people"] .search-result-groups>div:not(:nth-child(1)),
-.app-shell .search-deep-results[data-scope="posts"] .search-result-groups>div:not(:nth-child(2)),
-.app-shell .search-deep-results[data-scope="topics"] .search-result-groups>div:not(:nth-child(3)),
-.app-shell .search-deep-results[data-scope="communities"] .search-result-groups>div:not(:nth-child(4)),
-.app-shell .search-deep-results[data-scope="pages"] .search-result-groups>div:not(:nth-child(7)){display:none}
-.app-shell .search-deep-results[data-scope="questions"] .search-result-groups>div:not(:nth-child(5)):not(:nth-child(6)){display:none}
-.app-shell .search-deep-results[data-scope="media"] .search-result-groups{display:none}
-.app-shell .search-deep-results:not([data-scope="all"]):not([data-scope="media"]) .search-media-results{display:none}
 .app-shell[data-theme="dark"] .search-suggestions{border-color:var(--tg-line);background:var(--tg-surface)}
 .app-shell[data-theme="dark"] .search-suggestion:hover,.app-shell[data-theme="dark"] .search-suggestion:focus-visible{background:var(--tg-surface-2)}
 .app-shell[data-theme="dark"] .search-suggestion b{color:var(--tg-text)}
@@ -323,3 +315,17 @@
   .app-shell .search-suggestions{top:calc(100% + 5px);max-height:48vh;overflow-y:auto}
   .app-shell .search-scope-tabs{margin-inline:-2px;padding-inline:2px}
 }
+
+/* Search tabs filter semantic result groups; adding a category cannot silently shift tab targets. */
+.app-shell .search-scope-tabs button{cursor:pointer;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.app-shell .search-scope-tabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--tg-accent) 58%,transparent);outline-offset:3px}
+.app-shell .search-deep-results[data-scope="people"] .search-result-groups>[data-search-category]:not([data-search-category="people"]),
+.app-shell .search-deep-results[data-scope="posts"] .search-result-groups>[data-search-category]:not([data-search-category="posts"]),
+.app-shell .search-deep-results[data-scope="topics"] .search-result-groups>[data-search-category]:not([data-search-category="topics"]),
+.app-shell .search-deep-results[data-scope="communities"] .search-result-groups>[data-search-category]:not([data-search-category="communities"]),
+.app-shell .search-deep-results[data-scope="pages"] .search-result-groups>[data-search-category]:not([data-search-category="pages"]){display:none}
+.app-shell .search-deep-results[data-scope="questions"] .search-result-groups>[data-search-category]:not([data-search-category="questions"]):not([data-search-category="answers"]){display:none}
+.app-shell .search-deep-results[data-scope="media"] .search-result-groups{display:none}
+.app-shell .search-deep-results:not([data-scope="all"]):not([data-scope="media"]) .search-media-results{display:none}
+.app-shell .search-deep-results[data-scope="media"] .search-media-results{display:block}
+@media(prefers-reduced-motion:reduce){.app-shell .search-scope-tabs button{transition:none}}

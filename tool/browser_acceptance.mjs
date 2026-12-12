@@ -45,7 +45,17 @@ async function installFixtures(page) {
   await page.route(url => url.pathname === "/api/search", route => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify({ people: [], posts: [], federatedPosts: [], communities: [], questions: [], answers: [], pages: [], media: [], privateProfiles: [] }),
+    body: JSON.stringify({
+      people: [{ id: "qa-search-person", display_name: "Mosaic Person", username: "mosaic-person", verified_at: null, is_private: 0 }],
+      posts: [{ id: "qa-search-post", title: "Mosaic search post", url: "https://qa-fixture.blogspot.com/2026/12/mosaic-search-post.html", display_name: "Testagram QA", source: "Blogger", created_at: new Date().toISOString() }],
+      federatedPosts: [],
+      communities: [{ id: "qa-search-community", name: "Mosaic community", topic: "Mosaic", members: 12 }],
+      questions: [{ id: "qa-search-question", title: "Mosaic search question", answers: 1, upvotes: 2, body: "A fixture question", topics: "Mosaic", display_name: "Testagram QA", user_id: "qa-owner" }],
+      answers: [{ id: "qa-search-answer", question_id: "qa-search-question", question_title: "Mosaic search question", title: "A fixture answer", display_name: "Testagram QA" }],
+      pages: [{ id: "qa-search-page", slug: "mosaic-page", name: "Mosaic Page", category: "Community", owner_name: "Testagram QA" }],
+      media: [{ id: "qa-search-media", media_url: "https://qa-fixture.blogspot.com/images/mosaic-search.jpg", filename: "mosaic-search.jpg", mime_type: "image/jpeg", display_name: "Testagram QA", alt_text: "Mosaic search fixture" }],
+      privateProfiles: [],
+    }),
   }));
   await page.route("**/api/public/feed**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
   await page.route("**/api/public/posts**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
@@ -191,10 +201,34 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   assert.equal(results.columns, results.viewport <= 760 ? 6 : 12, prefix + " Search must use the shared responsive mosaic grid");
   assert.ok(results.groups >= 7, prefix + " Unified Search must retain all discovery categories");
   const scopeTabs = page.locator(".search-scope-tabs");
-  await scopeTabs.getByRole("tab", { name: "Topics" }).click();
-  assert.equal(await page.locator("#testagram-search-results").getAttribute("data-scope"), "topics", prefix + " Search topic filter must update the result scope");
-  assert.equal(await page.locator(".search-result-groups > div:visible").count(), 1, prefix + " Search topic filter should isolate its matching category");
-  await scopeTabs.getByRole("tab", { name: "All" }).click();
+  const resultGroups = page.locator(".search-result-groups");
+  const expectedScopes = [
+    ["All", "all", 7], ["Posts", "posts", 1], ["People", "people", 1],
+    ["Topics", "topics", 1], ["Communities", "communities", 1],
+    ["Questions", "questions", 2], ["Pages", "pages", 1], ["Media", "media", 0],
+  ];
+  for (const [label, scope, visibleGroups] of expectedScopes) {
+    const tab = scopeTabs.getByRole("tab", { name: label });
+    await tab.click();
+    assert.equal(await page.locator("#testagram-search-results").getAttribute("data-scope"), scope, prefix + " " + label + " tab must update the result scope");
+    assert.equal(await tab.getAttribute("aria-selected"), "true", prefix + " " + label + " tab must expose its selected state");
+    assert.equal(await tab.getAttribute("tabindex"), "0", prefix + " " + label + " tab must be the roving keyboard tab stop");
+    assert.equal(await resultGroups.locator(":scope > div:visible").count(), visibleGroups, prefix + " " + label + " tab must show only its matching result groups");
+    if (label === "Media" || label === "All") {
+      await page.locator(".search-deep-results .tg-lazy-section").last().scrollIntoViewIfNeeded();
+      await page.locator(".search-media-results").waitFor({ timeout: 10000 });
+      assert.equal(await page.locator(".search-media-results:visible .search-media-item").count(), 1, prefix + " " + label + " tab must show matching media cards");
+    } else {
+      assert.equal(await page.locator(".search-media-results:visible").count(), 0, prefix + " " + label + " tab must hide unrelated media results");
+    }
+  }
+  await scopeTabs.getByRole("tab", { name: "All" }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await scopeTabs.getByRole("tab", { name: "Posts" }).getAttribute("aria-selected"), "true", prefix + " ArrowRight must move and activate the next search tab");
+  await page.keyboard.press("End");
+  assert.equal(await scopeTabs.getByRole("tab", { name: "Media" }).getAttribute("aria-selected"), "true", prefix + " End must move and activate the last search tab");
+  await page.keyboard.press("Home");
+  assert.equal(await scopeTabs.getByRole("tab", { name: "All" }).getAttribute("aria-selected"), "true", prefix + " Home must move and activate the first search tab");
   await page.screenshot({ path: path.join(out, prefix + "-unified-search-mosaic.png"), fullPage: true });
   await page.locator(".search-refresh-button").click();
   await page.locator("#testagram-search-status").filter({ hasText: "Live results across Testagram" }).waitFor({ timeout: 10000 });
