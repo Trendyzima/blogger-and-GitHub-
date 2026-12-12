@@ -942,6 +942,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    const profileOwner=await e.DB.prepare("SELECT 1 FROM social_profiles WHERE blogger_profile_url=? AND user_id<>?").bind(effectiveProfileUrl,me.id).first();
    if(profileOwner)return json({error:"That Blogger profile is already linked to another Testagram member."},409);
   }
+  const bio=(b.bio||"").trim().slice(0,280);
   const currentBranding=await e.DB.prepare("SELECT b.avatar_url,d.cover_url FROM member_profile_branding b LEFT JOIN member_profile_details d ON d.user_id=b.user_id WHERE b.user_id=?").bind(me.id).first<any>()||await e.DB.prepare("SELECT NULL AS avatar_url,cover_url FROM member_profile_details WHERE user_id=?").bind(me.id).first<any>();
   const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string):Promise<string|null>=>{const asset=await resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);if(asset)return asset.media_url;if(!assetId&&legacyUrl&&previousUrl===legacyUrl)return legacyUrl;return null};
   const requestedAvatar=(b.avatarUrl||"").trim(),requestedCover=(b.coverUrl||"").trim();
@@ -3110,7 +3111,7 @@ async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:stri
  if(!id&&!url)return null;
  if(id&&!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))return null;
  if(url.length>2048)return null;
- const asset=await db.prepare("SELECT a.id,a.blog_id,a.media_url FROM media_assets a WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%' AND ((?<>'' AND a.id=?) OR (?<>'' AND a.media_url=?)) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id) LIMIT 1").bind(ownerId,id,id,url,url).first<any>();
+ const asset:any=await db.prepare("SELECT a.id,a.blog_id,a.media_url FROM media_assets a WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%' AND ((?<>'' AND a.id=?) OR (?<>'' AND a.media_url=?)) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id) LIMIT 1").bind(ownerId,id,id,url,url).first();
  if(!asset)return null;
  if(url&&asset.media_url!==url)return null;
  return asset;
