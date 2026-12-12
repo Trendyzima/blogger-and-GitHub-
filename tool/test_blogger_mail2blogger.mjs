@@ -116,3 +116,18 @@ test("Mail2Blogger reconciliation requires one exact draft marker and detects ac
   assert.match(helper, /job\.provider_post_id/);
   assert.match(helper, /status='unknown'/);
 });
+
+
+test("all local image surfaces share the direct Blogger orchestrator", () => {
+  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  const avatar = readFileSync(new URL("../src/ProfileAvatarUpload.tsx", import.meta.url), "utf8");
+  const library = readFileSync(new URL("../src/BloggerMediaLibraryUploader.tsx", import.meta.url), "utf8");
+  assert.match(main, /BloggerMediaLibraryUploader/);
+  assert.match(main, /Upload image to Blogger/);
+  assert.match(main, /verifyAndAttachBloggerReplyMedia\(prepared\)/);
+  assert.match(avatar, /prepareBloggerMediaUpload/);
+  assert.match(avatar, /verifyBloggerMediaUpload/);
+  assert.match(library, /prepareBloggerMediaUpload/);
+  assert.match(library, /verifyBloggerMediaUpload/);
+  assert.match(library, /onAssets/);
+});
