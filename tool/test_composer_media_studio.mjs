@@ -95,7 +95,7 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
  assert.ok(verifier.includes("bloggerMediaSignatureMatches"));
  assert.ok(verifier.includes("expectedBytes"));
  assert.ok(worker.includes("verifyBloggerMediaReference"));
- assert.ok(worker.includes("mediaUrl.href"));
+ assert.ok(worker.includes("const mediaUrl=verified.url"));
 });
 
 test("Blogger-native media remains Blogger-hosted and direct binary upload is disabled",()=>{
