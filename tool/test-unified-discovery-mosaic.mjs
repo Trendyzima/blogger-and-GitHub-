@@ -29,7 +29,8 @@ assert.ok(app.includes('const livePages=["home","posts","saved","explore","hasht
 assert.ok(app.includes("refreshing={refreshing}"), "Discovery surfaces should share refresh state");
 assert.ok(app.includes("searchRefreshKey") && app.includes("setSearchRefreshKey"), "Unified Search must refresh its own API results, not only the shared feed");
 assert.ok(app.includes("search-refresh-button") && app.includes("↻ Refresh results"), "Search should offer a visible manual refresh action");
-assert.ok(app.includes("[page,query,accountUser?.id,searchRefreshKey]"), "Search refreshes must rerun the active query");
+assert.ok(app.includes("[page,query,accountUser?.id,searchRefreshKey,routeRevision]"), "Search refreshes, query changes and browser history restoration must rerun the active query");
+assert.ok(!app.includes("[page,query,searchScope,accountUser?.id,searchRefreshKey,routeRevision]"), "Category tabs must filter the already-loaded results without clearing and refetching them");
 assert.ok(css.includes(".search-summary-actions"), "Search refresh controls should use the shared discovery styling");
 assert.ok(hashtags.includes('data-testid="hashtag-discovery-studio"'));
 assert.ok(app.includes('page==="search"&&<section className="search-page-intro"'));

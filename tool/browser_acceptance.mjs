@@ -54,7 +54,6 @@ async function installFixtures(page) {
       answers: [{ id: "qa-search-answer", question_id: "qa-search-question", question_title: "Mosaic search question", title: "A fixture answer", display_name: "Testagram QA" }],
       pages: [{ id: "qa-search-page", slug: "mosaic-page", name: "Mosaic Page", category: "Community", owner_name: "Testagram QA" }],
       media: [{ id: "qa-search-media", media_url: "https://qa-fixture.blogspot.com/images/mosaic-search.jpg", filename: "mosaic-search.jpg", mime_type: "image/jpeg", display_name: "Testagram QA", alt_text: "Mosaic search fixture" }],
-      privateProfiles: [],
     }),
   }));
   await page.route("**/api/public/feed**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
@@ -190,6 +189,7 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.locator(".search-suggestion").filter({ hasText: "#mosaic-qa" }).click();
   await page.locator("#testagram-search-results").scrollIntoViewIfNeeded();
   await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
+  await page.locator('[data-search-category="posts"] .deep-search-item').filter({ hasText: "Mosaic search post" }).waitFor({ timeout: 10000 });
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
   const results = await page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
@@ -232,6 +232,19 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.screenshot({ path: path.join(out, prefix + "-unified-search-mosaic.png"), fullPage: true });
   await page.locator(".search-refresh-button").click();
   await page.locator("#testagram-search-status").filter({ hasText: "Live results across Testagram" }).waitFor({ timeout: 10000 });
+
+  await scopeTabs.getByRole("tab", { name: "Media" }).click();
+  await page.locator(".search-media-item").first().scrollIntoViewIfNeeded();
+  await page.locator(".search-media-item").first().click();
+  await page.locator(".media-preview-modal").waitFor({ timeout: 10000 });
+  const selectedMediaTitle = await page.locator(".media-preview-modal header b").textContent();
+  assert.match(await page.evaluate(() => location.hash), /scope=media.*mediaId=/, prefix + " Selecting media must create an exact media deep link");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".media-preview-modal").waitFor({ timeout: 15000 });
+  assert.equal(await page.locator(".media-preview-modal header b").textContent(), selectedMediaTitle, prefix + " Refresh must restore the exact selected media preview");
+  await page.getByRole("button", { name: "Close media preview" }).click();
+  await page.locator(".media-preview-modal").waitFor({ state: "detached", timeout: 10000 });
+  await page.locator(".search-scope-tabs").getByRole("tab", { name: "All" }).click();
 
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).click();
   await page.locator(".hashtag-topic-detail").waitFor({ timeout: 10000 });

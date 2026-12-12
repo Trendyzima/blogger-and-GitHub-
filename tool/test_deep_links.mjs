@@ -19,6 +19,27 @@ assert.equal(parsedCustom.params.get("slug"), "kenya-builders");
 assert.equal(parsedCustom.params.get("tab"), "posts");
 assert.equal(parsedCustom.params.has("absent"), false);
 
+const search = buildTestagramDeepLink({ page: "search", params: { q: "community media", scope: "media", mediaId: "med_123456789012" } });
+const parsedSearch = parseTestagramHash(new URL(search).hash);
+assert.equal(parsedSearch.page, "search");
+assert.equal(parsedSearch.params.get("q"), "community media");
+assert.equal(parsedSearch.params.get("scope"), "media");
+assert.equal(parsedSearch.params.get("mediaId"), "med_123456789012");
+
+const question = buildTestagramDeepLink({ page: "questions", params: { questionId: "question-123", title: "How do I build this?", answerId: "answer-456" } });
+const parsedQuestion = parseTestagramHash(new URL(question).hash);
+assert.equal(parsedQuestion.params.get("questionId"), "question-123");
+assert.equal(parsedQuestion.params.get("answerId"), "answer-456");
+assert.equal(parsedQuestion.params.get("title"), "How do I build this?");
+
+const community = buildTestagramDeepLink({ page: "communities", params: { communityId: "community-789", postId: "discussion-101" } });
+const parsedCommunity = parseTestagramHash(new URL(community).hash);
+assert.equal(parsedCommunity.params.get("communityId"), "community-789");
+assert.equal(parsedCommunity.params.get("postId"), "discussion-101");
+
+const federation = buildTestagramDeepLink({ page: "federation", params: { objectId: "https://remote.example/objects/123" } });
+assert.equal(parseTestagramHash(new URL(federation).hash).params.get("objectId"), "https://remote.example/objects/123");
+
 assert.equal(parseTestagramHash("#/post?key=legacy").params.get("key"), "legacy");
 assert.equal(parseTestagramHash("#/not-a-route").page, "home");
 assert.equal(isInternalTestagramDeepLink(post), true);
