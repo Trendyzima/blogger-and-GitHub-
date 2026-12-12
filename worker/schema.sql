@@ -159,6 +159,17 @@ CREATE TABLE IF NOT EXISTS community_posts(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_community_posts_feed ON community_posts(community_id,created_at DESC);
+
+-- Community posts reference verified media assets; the shared media library owns storage.
+CREATE TABLE IF NOT EXISTS community_post_media(
+ post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+ media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+ position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 3),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(post_id,media_asset_id)
+);
+CREATE INDEX IF NOT EXISTS idx_community_post_media_asset ON community_post_media(media_asset_id);
+
 CREATE TABLE IF NOT EXISTS questions(
  id TEXT PRIMARY KEY,
  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
