@@ -60,8 +60,8 @@
     "test:mail2blogger": "node --experimental-strip-types --test tool/test_blogger_mail2blogger.mjs",
     "db:migrate-blogger-mail2blogger": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql && (wrangler d1 execute flixnet-social --remote --command=\"SELECT ingestion_method FROM media_upload_jobs LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql)",
     "test:composer-media-studio": "node --experimental-strip-types --test tool/test_composer_media_studio.mjs",
-    "test:blogger-media-picker": "node --experimental-strip-types --test tool/test-blogger-media-picker.mjs",
-    "test:private-message-media-security": "node --test tool/test_private_message_media_security.mjs"
+    "test:private-message-media-security": "node --test tool/test_private_message_media_security.mjs",
+    "test:blogger-media-picker": "node --experimental-strip-types --test tool/test-blogger-media-picker.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa.tar.gz",
