@@ -57,7 +57,7 @@ export function buildMail2BloggerRawMessage(input: {
   if (!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker)) throw new TypeError("Invalid Testagram upload marker");
   if (!IMAGE_MIMES.has(mimeType)) throw new TypeError("Mail2Blogger in-app ingestion currently supports images only");
   if (!(input.bytes instanceof Uint8Array) || input.bytes.length < 1 || input.bytes.length > MAIL2BLOGGER_IMAGE_MAX_BYTES) {
-    throw new RangeError("Blogger email image attachments must be between 1 byte and 15 MB");
+    throw new RangeError("Blogger email image attachments must be between 1 byte and 8 MB");
   }
   if (!bloggerMediaSignatureMatches(mimeType, input.bytes.subarray(0, 64))) {
     throw new TypeError("The image bytes do not match the declared file type");
