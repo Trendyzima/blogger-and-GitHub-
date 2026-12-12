@@ -116,7 +116,7 @@ test("public media follows Blogger native upload while Testagram local binary up
  const uploadRoute=worker.slice(uploadStart,uploadEnd);
  assert.ok(uploadRoute.includes("buildMail2BloggerMimeMessage"));
  assert.ok(uploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
- assert.ok(uploadRoute.includes("},410);"));
+ assert.ok(uploadRoute.includes("emailAccepted:true"));
  assert.ok(uploadRoute.includes("mail2bloggerAccessToken"),"image delivery must use the separately authorized Gmail token");
  assert.ok(uploadRoute.includes("reconcileMail2BloggerUploadJob")||worker.includes("reconcileMail2BloggerUploadJob"));
  assert.ok(!uploadRoute.includes("blogger.googleapis.com/upload"),"image bytes must not use an undocumented Blogger REST upload endpoint");
