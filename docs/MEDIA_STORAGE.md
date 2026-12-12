@@ -1,7 +1,7 @@
 # Blogger media storage and publishing contract
 
 **Status:** Blogger-native public media import and idempotent upload-draft preparation are implemented; real authenticated Blogger acceptance is still required. Testagram does not transmit selected file bytes to Blogger API v3.  
-**Scope:** Public Testagram posts, profile avatar/cover, Page branding, Marketplace product photos and the registered media library. Private-message attachment encryption is a separate workstream; private attachments must not be placed in Blogger's public media store.
+**Scope:** Public Testagram posts, public community discussions, profile avatar/cover, Page branding, Marketplace product photos and the registered media library. Private-message attachment encryption and private-community attachments are separate privacy workstreams; neither may be placed in Blogger's public media store.
 
 ## 1. Storage authority
 
@@ -88,7 +88,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ## 3. Existing Media Studio backend contract (frontend is intentionally unchanged)
 
-`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars/covers, Marketplace product photos, Page logo/cover images and media-library ingestion. The post composer and threaded replies keep their existing interaction patterns but must use the same orchestrator. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
+`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars/covers, post composition, public community discussions, Marketplace product photos, Page logo/cover images and media-library ingestion. Threaded replies keep their existing interaction pattern but use the same orchestrator. Private communities reject public Blogger attachments at the Worker boundary. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
 
 | Existing Media Studio action | Backend operation | Required behavior |
 |---|---|---|
@@ -113,7 +113,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ### Release acceptance for this page
 
-1. Verify the page still renders the same Media Studio controls and copy; this work does not alter `src/main.tsx` or page styling.
+1. Verify the shared picker in the post/video composer, public community discussion composer, profile avatar/cover editor, Page branding, Marketplace product form and media library. Confirm local preview and draft preparation are never presented as upload success.
 2. Test image and video metadata validation against the actual browser-selected file's MIME and byte size.
 3. Create one Blogger draft per idempotency key, then simulate a lost response and prove reconciliation finds the original post.
 4. Complete the actual binary upload in Blogger's editor, save the draft, return to Testagram and verify status reconciliation.
