@@ -29,7 +29,7 @@ export type PrepareBloggerMediaOptions = {
 };
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
-const IMAGE_LIMIT = 8 * 1024 * 1024;
+const IMAGE_LIMIT = 12 * 1024 * 1024;
 const VIDEO_LIMIT = 25 * 1024 * 1024;
 type ApiPayload = { error?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null };
 function validateLocalFile(file: File): "image" | "video" {
@@ -37,7 +37,7 @@ function validateLocalFile(file: File): "image" | "video" {
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg file.");
   const limit = mediaType === "image" ? IMAGE_LIMIT : VIDEO_LIMIT;
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit) {
-    throw new RangeError(mediaType === "image" ? "Images must be 8 MB or smaller." : "Videos must be 25 MB or smaller.");
+    throw new RangeError(mediaType === "image" ? "Images must be 12 MB or smaller." : "Videos must be 25 MB or smaller.");
   }
   return mediaType;
 }
