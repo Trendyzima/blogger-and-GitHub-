@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: ad2fa04d94897084be670b368a9fe9d1d58b6120
+          ref: 845a0148a90252cfb4e792d5593f121640371142
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: a0677d1687977d042d5c177f5f0e0360a6fa7c45
+          ref: 5f8407c636f2f218664a2bb456ea013823019d81
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -137,10 +137,12 @@ jobs:
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
         run: npm run test:federation-media
-      - name: Test direct Testagram-to-Blogger media upload and recovery
+      - name: Test Blogger-native media session and synchronization recovery
         run: npm run test:blogger-media-bridge
       - name: Verify shared Blogger media orchestration
         run: npm run test:media-upload-orchestrator
+      - name: Test profile avatar Blogger ownership and verification
+        run: npm run test:profile-avatar-upload
       - name: Test vertical autoplay video feed and safe Blogger ingestion gate
         run: node --test tool/test_video_experience.mjs
       - name: Test question answer discovery and sorting
