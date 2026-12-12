@@ -85,8 +85,8 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
 });
 
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
-  assert.ok(ui.includes("Local preview only — not uploaded"));
-  assert.ok(ui.includes("use Insert image or Insert video"));
+  assert.ok(ui.includes("Selected from your device — upload when ready"));
+  assert.ok(ui.includes("Videos still use Blogger’s editor"));
   assert.ok(orchestrator.includes("Mail2Blogger"));
   assert.ok(orchestrator.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("verifyBloggerMediaUpload"));
