@@ -59,7 +59,7 @@ test("native video elements across every feature surface autoplay muted only whi
   'querySelectorAll?.("video")',
   'video.closest(".autoplay-video-shell")',
   'video.muted=true;video.defaultMuted=true;video.setAttribute("muted","")',
-  'video.autoplay=true;video.setAttribute("autoplay","")',
+  'video.autoplay=false;video.removeAttribute("autoplay")',
   'video.playsInline=true;video.setAttribute("playsinline","")',
   'entry.intersectionRatio>=0.5',
   'void video.play().catch(()=>{})',
