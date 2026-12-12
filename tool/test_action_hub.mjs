@@ -7,18 +7,23 @@ const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../src/action-hub.css", import.meta.url), "utf8");
 const mosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 const mosaicStyles = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.url), "utf8");
-test("navigation destinations are organized in the Home feature mosaic, not the floating action hub", () => {
+test("discovery stays on Home while community, personal and creator destinations move to Explore", () => {
   for (const label of ["Explore", "Search everything", "Trending", "All posts", "Watch videos", "Topics & hashtags", "Photos & media", "Communities", "Community Pages", "People", "Questions & answers", "Custom feeds", "Fediverse", "Lists & starter packs", "Home timeline", "Your profile", "Messages", "Notifications", "Saved posts", "Mentions", "Video history", "Marketplace", "Creator Studio", "Moderation", "Settings", "About Testagram"]) {
-    assert.ok(mosaic.includes(label), "Missing Home mosaic destination: " + label);
+    assert.ok(mosaic.includes(label), "Missing destination definition: " + label);
   }
   for (const label of ["Explore", "Search everything", "Watch videos", "Messages", "Notifications", "Communities", "Community Pages", "Settings", "All posts", "Your profile", "Saved posts", "Mentions", "Video history", "Creator Studio", "About Testagram"]) {
     assert.ok(!component.includes(label), "Navigation destination must not remain in floating actions: " + label);
   }
   for (const label of ["Create a post", "Refresh current feed", "Switch appearance"]) assert.ok(component.includes(label), "Missing quick action: " + label);
   assert.match(main, /page==="home"&&<HomeFeatureMosaic/);
+  assert.match(mosaic, /HOME_GROUPS = GROUPS\.filter\(group => group\.id === "discover"\)/);
+  assert.match(mosaic, /EXPLORER_GROUPS = GROUPS\.filter\(group => group\.id !== "discover"\)/);
+  assert.match(mosaic, /export function ExploreDestinationDirectory/);
+  assert.ok(main.includes("isModerator={!!accountUser?.isModerator}/>"));
   assert.match(mosaic, /onNavigate\(feature\.page\)/);
   assert.match(mosaic, /feature\.page !== "moderation" \|\| isModerator/);
   assert.match(mosaicStyles, /home-feature-mosaic-groups/);
+  assert.match(mosaicStyles, /explore-destination-groups/);
   assert.match(mosaicStyles, /@media\(max-width:760px\)/);
 });
 test("route changes reveal the mobile navigation after deep-link navigation", () => {

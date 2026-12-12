@@ -1,4 +1,5 @@
 import React from "react";
+import { ExploreDestinationDirectory } from "./home-feature-mosaic";
 import "./explore-studio.css";
 import type { SocialPost } from "./blogger";
 import { rankSocialFeed } from "./social-feed-ranking.ts";
@@ -35,6 +36,7 @@ type Props = {
   onOpenCreator: (url: string) => void;
   onFollowCreator: (url: string, currentlyFollowing: boolean) => Promise<void>;
   onNavigate: (page: string) => void;
+  isModerator?: boolean;
   hasMore: boolean;
   loadingMore: boolean;
   loadError: boolean;
@@ -90,7 +92,7 @@ function discoveryEntryKey(entry: DiscoveryEntry) {
 
 
 export function ExploreStudio({
-  posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onFollowCreator, onNavigate,
+  posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onFollowCreator, onNavigate, isModerator = false,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
   followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
 }: Props) {
@@ -240,6 +242,8 @@ export function ExploreStudio({
         <button type="button" role="tab" aria-selected={category === "sports"} className={category === "sports" ? "is-active" : ""} onClick={() => { setCategory("sports"); setMode("fresh"); }}>Sports</button>
         <button type="button" role="tab" aria-selected={category === "entertainment"} className={category === "entertainment" ? "is-active" : ""} onClick={() => { setCategory("entertainment"); setMode("fresh"); }}>Entertainment</button>
       </nav>
+
+      <ExploreDestinationDirectory onNavigate={onNavigate} isModerator={isModerator}/>
 
       <div className="explore-studio-modes" role="tablist" aria-label="Discovery views">
         {modes.map((item) => (

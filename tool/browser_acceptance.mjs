@@ -104,6 +104,21 @@ async function exerciseExploreCategories(page, prefix) {
   await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
   const studio = page.locator('[data-testid="explore-studio"]');
   await studio.waitFor({ timeout: 10000 });
+  const destinationDirectory = studio.locator('[data-testid="explore-destination-directory"]');
+  await destinationDirectory.waitFor({ timeout: 10000 });
+  const destinationGroups = destinationDirectory.locator(".explore-destination-group");
+  assert.equal(await destinationGroups.count(), 3, prefix + " Explore should distribute destinations across three balanced sections");
+  const expectedGroups = [["Community", 7], ["Your space", 7], ["Create & grow", 4]];
+  for (let index = 0; index < expectedGroups.length; index++) {
+    const group = destinationGroups.nth(index);
+    assert.equal(await group.locator("h4").innerText(), expectedGroups[index][0], prefix + " Explore destination group should be " + expectedGroups[index][0]);
+    assert.equal(await group.locator(".home-feature-tile").count(), expectedGroups[index][1], prefix + " " + expectedGroups[index][0] + " should expose its complete destination set");
+  }
+  assert.equal(await destinationDirectory.locator(".home-feature-tile").count(), 18, prefix + " Explore should contain all eighteen non-discovery destinations for ordinary users");
+  await destinationDirectory.getByRole("button", { name: /Community Pages/ }).click();
+  await page.waitForFunction(() => location.hash.startsWith("#/pages"), null, { timeout: 10000 });
+  await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
+  await destinationDirectory.waitFor({ timeout: 10000 });
   const tabs = studio.locator(".explore-studio-primary-tabs");
   await tabs.getByRole("tab", { name: "News" }).click();
   await studio.locator(".explore-studio-news-desk").waitFor({ timeout: 10000 });
@@ -210,8 +225,8 @@ try {
   assert.ok(desktopHomeHierarchy.composerTop < desktopHomeHierarchy.firstPostTop, "Desktop Home composer must precede the public timeline");
   assert.equal(desktopHomeHierarchy.discoveryOnHome, false, "Large discovery panels must not interrupt the primary Home timeline");
   await desktop.locator(".home-feature-mosaic").waitFor({ timeout: 10000 });
-  assert.equal(await desktop.locator(".home-feature-group").count(), 4, "Home should organize destinations into four clear feature families");
-  assert.ok(await desktop.locator(".home-feature-tile").count() >= 24, "Home mosaic should expose the unified product destinations");
+  assert.equal(await desktop.locator(".home-feature-group").count(), 1, "Home should contain only its focused discovery destination group");
+  assert.equal(await desktop.locator(".home-feature-tile").count(), 7, "Home mosaic should expose only the seven discovery destinations");
   await desktop.locator(".home-feature-tile").filter({ hasText: "Search everything" }).click();
   await desktop.waitForFunction(() => location.hash.startsWith("#/search"), null, { timeout: 10000 });
   await desktop.evaluate(() => { location.hash = "#/home"; });
@@ -366,10 +381,21 @@ try {
   await mobile.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
   await mobile.locator(".app-shell").waitFor({ timeout: 30000 });
   await mobile.locator(".home-feature-mosaic").waitFor({ timeout: 10000 });
+  assert.equal(await mobile.locator(".home-feature-tile").count(), 7, "Mobile Home should contain only the seven discovery destinations");
   const mobileFeatureMetrics = await mobile.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columns: getComputedStyle(document.querySelector(".home-feature-mosaic-groups")).gridTemplateColumns.split(" ").length }));
   assert.ok(mobileFeatureMetrics.width <= mobileFeatureMetrics.viewport + 1, "Mobile Home feature mosaic must not overflow horizontally");
   assert.equal(mobileFeatureMetrics.columns, 1, "Mobile feature families should stack into a clean single column");
   await mobile.screenshot({ path: path.join(out, "mobile-home-feature-mosaic.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
+  const mobileDirectory = mobile.locator('[data-testid="explore-destination-directory"]');
+  await mobileDirectory.waitFor({ timeout: 10000 });
+  assert.equal(await mobileDirectory.locator(".explore-destination-group").count(), 3, "Mobile Explore should retain all three destination groups");
+  assert.equal(await mobileDirectory.locator(".home-feature-tile").count(), 18, "Mobile Explore should expose all eighteen non-discovery destinations");
+  const mobileDirectoryMetrics = await mobile.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columns: getComputedStyle(document.querySelector(".explore-destination-groups")).gridTemplateColumns.split(" ").length }));
+  assert.ok(mobileDirectoryMetrics.width <= mobileDirectoryMetrics.viewport + 1, "Mobile Explore destinations must not overflow horizontally");
+  assert.equal(mobileDirectoryMetrics.columns, 1, "Mobile Explore destination groups should stack into one column");
+  await mobile.screenshot({ path: path.join(out, "mobile-explore-destination-directory.png"), fullPage: true });
+  await mobile.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
   await mobile.locator("article.post-card[data-testagram-post]").nth(6).waitFor({ timeout: 15000 });
   const mobileHomeHierarchy = await mobile.evaluate(() => {
     const composer = document.querySelector(".composer");
