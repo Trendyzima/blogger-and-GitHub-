@@ -5,6 +5,7 @@ const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url)
 const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
 const css=readFileSync(new URL("../src/marketplace.css",import.meta.url),"utf8");
 const picker=readFileSync(new URL("../src/BloggerMediaPicker.tsx",import.meta.url),"utf8");
+const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
 test("Marketplace receives the connected Blogger blog and loads its verified media library",()=>{
  assert.ok(main.includes('blogId={draftBlogId||validConnectedBlogs[0]?.blog_id||""}'));
  assert.ok(marketplace.includes('fetch(apiBase+"/api/media?blogId="+encodeURIComponent(blogId)'));
@@ -22,4 +23,11 @@ test("Marketplace media picker exposes accessible selection and responsive styli
  assert.ok(marketplace.includes('aria-label="Choose a verified Blogger product photo"'));
  assert.ok(css.includes('.market-media-picker-grid'));
  assert.ok(css.includes('.market-media-picker-item.selected'));
+});
+
+test("Marketplace create and update accept only images from an actively connected seller-owned Blogger blog",()=>{
+ const ownershipJoin="JOIN connected_blogs cb ON cb.blog_id=ma.blog_id AND cb.user_id=ma.owner_id";
+ assert.ok(worker.includes(ownershipJoin),"Marketplace image resolution must require the Blogger blog to remain connected to its owner");
+ assert.ok(worker.includes("imageAssetId?:string"));
+ assert.ok(worker.includes("Select a verified Blogger-hosted product photo from your media library"));
 });
