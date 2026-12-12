@@ -52,3 +52,15 @@ assert.match(experienceCss,/page-experience-composer-tools/);
 assert.match(experience,/label="Search followers"/);
 assert.match(experience,/label="Sort followers"/);
 assert.match(experienceCss,/page-experience-follower-tools/);
+
+assert.match(main,/pageCategoryFilter/,"Page discovery category filters must be stateful");
+assert.match(main,/aria-label="Filter Pages by type"/,"Page filters must expose an accessible group label");
+assert.match(main,/aria-pressed=\{pageCategoryFilter===category\}/,"Page category filters must expose their selected state");
+assert.match(main,/const filteredPages=pages\.filter/,"Search and category filters must share one filtered Page collection");
+assert.match(main,/\{filteredPages\.length\} results/,"Page result count must reflect active filters");
+assert.match(experience,/page-experience-breadcrumb/,"Public Page profiles must provide a route back to Page discovery");
+assert.match(experience,/role="tablist" aria-label="Page sections"/,"Page sections must be an accessible tab list");
+assert.match(experience,/role="tab" aria-selected=\{section===item\.id\}/,"Page section selection must be exposed to assistive technology");
+assert.match(experienceCss,/page-experience-verified/,"Public Page identity must include its verified mark");
+assert.match(experienceCss,/page-experience-breadcrumb/,"Page breadcrumb must have responsive styling");
+console.log("PASS: functional Page categories, filtered result counts, profile navigation and accessible Page tabs");
