@@ -956,7 +956,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   const b=await r.json() as {parentCommentId?:string;parentReplyId?:string;body?:string;mediaAssetIds?:string[]},body=(b.body||"").trim();
   const rawMediaIds=Array.isArray(b.mediaAssetIds)?b.mediaAssetIds:[];const mediaAssetIds=[...new Set(rawMediaIds.filter((id):id is string=>typeof id==="string"&&/^med_[A-Za-z0-9_-]{12,80}$/.test(id)))];
   if(rawMediaIds.length>4||mediaAssetIds.length!==rawMediaIds.length)return json({error:"Choose up to four valid, unique Blogger media attachments"},400);
-  if((!b.parentCommentId&&!b.parentReplyId)||(b.parentCommentId&&b.parentReplyId)||(b.parentCommentId&&b.parentCommentId.length>128)||(b.parentReplyId&&b.parentReplyId.length>128)||(!body&&!mediaAssetIds.length)||body.length>2000)return json({error:"A conversation parent and text (up to 2,000 characters) or media attachment are required"},400);
+  if((!b.parentCommentId&&!b.parentReplyId)||(b.parentCommentId&&b.parentReplyId)||(b.parentCommentId&&b.parentCommentId.length>128)||(b.parentReplyId&&b.parentReplyId.length>128)||!body||body.length>2000)return json({error:"A conversation parent and reply text (up to 2,000 characters) are required"},400);
   if(!generalAudienceTextAllowed(body))return json({error:"This reply is not allowed on Testagram’s general-audience platform"},400);
   let rootId=b.parentCommentId||"",parentAuthorId="";
   if(b.parentReplyId){const parent=await e.DB.prepare("SELECT parent_comment_id,user_id FROM social_comment_replies WHERE id=? AND status='visible'").bind(b.parentReplyId).first<{parent_comment_id:string;user_id:string}>();if(!parent)return json({error:"Parent reply not found"},404);rootId=parent.parent_comment_id;parentAuthorId=parent.user_id}
