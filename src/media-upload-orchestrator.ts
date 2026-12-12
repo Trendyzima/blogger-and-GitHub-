@@ -9,6 +9,7 @@ export type BloggerMediaAsset = {
   created_at?: string;
 };
 export type BloggerMediaUploadProgress = { phase: "preparing" | "awaiting_blogger" | "verifying"; message: string };
+export type BloggerMediaFileMetadata = { name:string; size:number; lastModified:number; type:string };
 export type PreparedBloggerMediaUpload = {
   key: string;
   uploadId: string;
@@ -20,6 +21,7 @@ export type PreparedBloggerMediaUpload = {
   dashboardUrl: string;
   deliveryMode: "mail2blogger" | "blogger_editor";
   file?: File;
+  fileMetadata?: BloggerMediaFileMetadata;
   altText?: string;
 };
 export type PrepareBloggerMediaOptions = {
@@ -140,6 +142,12 @@ export function rotateBloggerMediaIdempotencyKey(file: File, blogId: string, alt
   try { if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(idempotencyStorageKey(file, blogId, altText)); } catch { /* private browsing: memory fallback */ }
   return getBloggerMediaIdempotencyKey(file, blogId, altText);
 }
+export function rotateBloggerMediaIdempotencyKeyFromMetadata(file:BloggerMediaFileMetadata,blogId:string,altText=""):string{
+  const storageKey="testagram:blogger-upload:v1:"+encodeURIComponent(JSON.stringify([blogId,altText,file.name,file.size,file.lastModified,file.type]));
+  const key=createIdempotencyKey();
+  writeStoredIdempotencyKey(storageKey,key);
+  return key;
+}
 async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
 }
@@ -173,7 +181,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
       data = await readJson(response);
     }
     if (!response.ok) {
-      if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+      if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
       throw new Error(data.error || "Direct Blogger image upload could not be started.");
     }
     if (!data.uploadId) throw new Error("Blogger did not return an upload receipt. Check upload status before retrying.");
@@ -181,7 +189,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     return {
       key, uploadId: data.uploadId, blogId: options.blogId, postId: "",
       filename: uploadFile.name, mediaType, editUrl: "", dashboardUrl: "",
-      deliveryMode: "mail2blogger", file: uploadFile, altText: options.altText || "",
+      deliveryMode: "mail2blogger", file: uploadFile, fileMetadata:{name:uploadFile.name,size:uploadFile.size,lastModified:uploadFile.lastModified,type:uploadFile.type}, altText: options.altText || "",
     };
   }
 
@@ -203,7 +211,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     filename: options.file.name, mediaType,
     editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(String(data.postId)),
     dashboardUrl: data.dashboardUrl,
-    deliveryMode: "blogger_editor", file: options.file, altText: options.altText || "",
+    deliveryMode: "blogger_editor", file: options.file, fileMetadata:{name:options.file.name,size:options.file.size,lastModified:options.file.lastModified,type:options.file.type}, altText: options.altText || "",
   };
 }
 /**
@@ -229,6 +237,7 @@ export async function verifyBloggerMediaUpload(
       if (!response.ok && response.status !== 404) throw new Error(data.error || "Blogger image upload status could not be checked.");
       if (data.uploadStatus === "failed") {
         if (pending.file) rotateBloggerMediaIdempotencyKey(pending.file, pending.blogId, pending.altText || "");
+        else if(pending.fileMetadata) rotateBloggerMediaIdempotencyKeyFromMetadata(pending.fileMetadata,pending.blogId,pending.altText||"");
         if (data.errorCode === "mail2blogger_published_immediately") throw new Error("Blogger published this email instead of saving a draft. Remove or revert that post in Blogger, change Post using email to Save emails as draft posts, then retry with a new upload.");
         throw new Error(data.error || "Blogger did not accept this image upload. Check your Mail2Blogger settings before retrying.");
       }
