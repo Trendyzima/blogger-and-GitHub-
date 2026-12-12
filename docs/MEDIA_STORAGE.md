@@ -1,7 +1,7 @@
 # Blogger media storage and publishing contract
 
 **Status:** Blogger-native public media import and idempotent upload-draft preparation are implemented; real authenticated Blogger acceptance is still required. Testagram does not transmit selected file bytes to Blogger API v3.  
-**Scope:** Public Testagram posts and media references. Private-message attachment encryption is a separate workstream.
+**Scope:** Public Testagram posts, profile/page branding and Marketplace product photos. Private-message attachment encryption is a separate workstream; private attachments must not be placed in Blogger's public media store.
 
 ## 1. Storage authority
 
@@ -88,7 +88,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ## 3. Existing Media Studio backend contract (frontend is intentionally unchanged)
 
-The production composer in `src/main.tsx` is the contract owner for the current upload experience. Backend changes must preserve its routes, payloads, status semantics and visible workflow. Do not replace the Media Studio, introduce a second composer, or silently reinterpret a local preview as an uploaded asset.
+`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars, Marketplace product photos and Page logo/cover images. The post composer and threaded replies keep their existing interaction patterns but must use the same orchestrator. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
 
 | Existing Media Studio action | Backend operation | Required behavior |
 |---|---|---|
@@ -109,7 +109,7 @@ The production composer in `src/main.tsx` is the contract owner for the current 
 - Upload-session idempotency keys are owner-scoped and bound to a fingerprint of blog, media kind, MIME, filename, size and alt text. Reusing a key with different metadata returns a conflict.
 - The session endpoint is limited to 15 requests per member per minute; status polling is limited separately. Media-batch verification is limited to 12 requests per member per minute.
 - A batch is committed only after every submitted Blogger media reference has passed provider verification. Duplicate references are idempotently upserted by owner, blog and canonical media URL.
-- These limits must be kept in sync with the existing composer. A change to the UI's accepted formats, per-file limits or selection count requires a matching backend contract and acceptance-test update.
+- These limits must be kept in sync with the existing composer. A change to the UI's accepted formats, per-file limits or selection count requires a matching backend contract and acceptance-test update. Marketplace and Page branding accept only image assets already registered to the authenticated owner in `media_assets`; raw arbitrary URLs are not an alternate upload path.
 
 ### Release acceptance for this page
 
