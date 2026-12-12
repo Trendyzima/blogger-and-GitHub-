@@ -23,6 +23,9 @@ test("message API validates and returns only sender-owned verified media", () =>
   assert.match(worker, /direct_message_media/);
   assert.match(worker, /json_group_array\(json_object/);
   assert.match(worker, /media_json/);
+  assert.match(worker, /readBoundedRequestBody\(r,16\*1024\)/);
+  assert.match(worker, /ORDER BY CAST\(requested\.key AS INTEGER\)/);
+  assert.match(worker, /Media attachment/);
 });
 
 test("direct-message UI selects registered Blogger assets and renders image/video attachments", () => {
