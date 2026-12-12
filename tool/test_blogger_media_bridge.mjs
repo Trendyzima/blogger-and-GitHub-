@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { discoverBloggerDraftMedia } from "../worker/blogger-media-bridge.ts";
+import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "../worker/blogger-media-bridge.ts";
 import { extractBloggerMediaReferences } from "../worker/publishing.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
@@ -417,4 +417,50 @@ test("post publishing rejects unregistered or cross-blog media before calling Bl
   assert.ok(route.indexOf("extractBloggerMediaReferences(b.content)")<route.indexOf("fetch(bloggerApiUrl"));
   assert.ok(ui.includes('fetch(API_BASE+"/api/media/batch"'));
   assert.ok(ui.includes('fetch(API_BASE+"/api/posts"'));
+});
+
+test("upload reconciliation selects one image src and ignores responsive srcset variants", () => {
+  const src = "https://blogger.googleusercontent.com/img/a/photo.jpg";
+  const result = discoverBloggerUploadCandidates(
+    '<img src="' + src + '" srcset="' + src + ' 1x, https://blogger.googleusercontent.com/img/a/photo-small.jpg 2x"/>',
+    [{url: src}],
+    "image",
+  );
+  assert.deepEqual(result, {urls:[src],truncated:false});
+});
+
+test("upload reconciliation refuses multiple independent images or videos", () => {
+  const images = discoverBloggerUploadCandidates([
+    '<img src="https://blogger.googleusercontent.com/img/a/one.jpg"/>',
+    '<img src="https://blogger.googleusercontent.com/img/a/two.jpg"/>',
+  ].join(""), [], "image");
+  assert.equal(images.urls.length, 2);
+  const videos = discoverBloggerUploadCandidates([
+    '<video src="https://blogger.googleusercontent.com/video/a/one.mp4"></video>',
+    '<video src="https://blogger.googleusercontent.com/video/a/two.mp4"></video>',
+  ].join(""), [], "video");
+  assert.equal(videos.urls.length, 2);
+});
+
+test("upload reconciliation recognizes one native Blogger video and rejects truncated content", () => {
+  const native = "https://www.blogger.com/video.g?token=abcdef1234567890";
+  assert.deepEqual(
+    discoverBloggerUploadCandidates('<iframe src="' + native + '"></iframe>', [], "video"),
+    {urls:[native],truncated:false},
+  );
+  assert.deepEqual(
+    discoverBloggerUploadCandidates("x".repeat(1_000_001), [], "image"),
+    {urls:[],truncated:true},
+  );
+});
+
+test("upload job reconciliation refuses ambiguous media and verifies native video playback", () => {
+  const start=worker.indexOf("async function reconcileMediaUploadJob(");
+  const end=worker.indexOf("function bloggerCommentText(",start+1);
+  assert.ok(start>=0&&end>start);
+  const helper=worker.slice(start,end);
+  assert.ok(helper.includes("discoverBloggerUploadCandidates"));
+  assert.ok(helper.includes("candidates.urls.length!==1"));
+  assert.ok(helper.includes("provider_media_ambiguous"));
+  assert.ok(helper.includes("verifyBloggerNativeVideoEmbed(nativeVideoUrl.href)"));
 });
