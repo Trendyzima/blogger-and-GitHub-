@@ -40,4 +40,10 @@ assert.match(search, /p\.status='active'/, "Search must only return active Pages
 
 assert.ok(worker.includes("sp.slug AS page_slug"), "Page discussion search results must carry their canonical Page slug");
 assert.ok(worker.includes("JOIN social_pages sp ON sp.id=p.page_id"), "Page discussion search results must resolve through their owning Page");
+assert.ok(worker.includes("const postGroups=[posts.results||[],pagePosts.results||[],communityPosts.results||[]]"), "Blogger stories, Page updates and community discussions must be interleaved rather than allowing one source to crowd out the others");
+assert.ok(worker.includes("communityId,communityId,sort,sort,sort,limit+1,offset"), "Community directory lookup must bind the exact community ID");
+assert.ok(worker.includes('u.searchParams.get("postId")||""'), "Exact Page and community post routes must accept stable post IDs");
+assert.ok(worker.includes('if(p==="/api/communities/posts"&&r.method==="GET")'), "Community discussion deep links must resolve through the community post endpoint");
+assert.ok(worker.includes('if(p==="/api/pages/posts"&&r.method==="GET")'), "Page discussion deep links must resolve through the Page post endpoint");
+
 console.log("Unified search routing and privacy contract passed.");
