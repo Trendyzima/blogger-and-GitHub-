@@ -15,7 +15,7 @@ assert.match(orchestrator,/\/api\/media\/draft-sync/);
 assert.match(orchestrator,/\/api\/media\/upload-status\?key=/);
 assert.match(orchestrator,/deliveryMode: "mail2blogger"/);
 assert.match(orchestrator,/deliveryMode: "blogger_editor"/);
-assert.match(orchestrator,/metadata[- ]only/,"Blogger video handoff must remain metadata-only; video bytes are inserted through Blogger's native editor.");
+// The distinct videoUploadPath assertions below enforce the metadata-only native-editor handoff.
 // Images intentionally transfer bytes to the authenticated Worker as multipart FormData.
 const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
 const videoUploadStart=orchestrator.indexOf('const response = await fetch(base + "/api/media/upload-session"');
