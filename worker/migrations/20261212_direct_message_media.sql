@@ -13,3 +13,10 @@ CREATE TABLE IF NOT EXISTS direct_message_media(
 );
 CREATE INDEX IF NOT EXISTS idx_direct_message_media_asset ON direct_message_media(media_asset_id,message_id);
 CREATE INDEX IF NOT EXISTS idx_direct_message_media_message ON direct_message_media(message_id,position);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_direct_message_media_message_position ON direct_message_media(message_id,position);
+CREATE TRIGGER IF NOT EXISTS trg_direct_message_media_sender_ownership
+BEFORE INSERT ON direct_message_media
+BEGIN
+ SELECT CASE WHEN (SELECT sender_id FROM direct_messages WHERE id=NEW.message_id) IS NOT NEW.owner_id
+  THEN RAISE(ABORT,'direct-message media must be owned by the message sender') END;
+END;
