@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 845a0148a90252cfb4e792d5593f121640371142
+          ref: 59bc9480c21627077bac28d77a8ea5eee66a6db3
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: d744f475ba8072f270bb963d6711f59c52db6dd1
+          ref: 850508f4780c3ad9b1d6bf73ef24739d390dd03e
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -139,6 +139,10 @@ jobs:
         run: npm run test:federation-media
       - name: Test Blogger-native media session and synchronization recovery
         run: npm run test:blogger-media-bridge
+      - name: Test direct Mail2Blogger image ingestion
+        run: npm run test:mail2blogger
+      - name: Test shared Blogger media picker and reload recovery
+        run: npm run test:blogger-media-picker
       - name: Verify shared Blogger media orchestration
         run: npm run test:media-upload-orchestrator
       - name: Test profile avatar Blogger ownership and verification
