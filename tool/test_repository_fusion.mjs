@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "86e0a0e183042ebe530797fac5f345dbb044d3bc";
+const federationCommit = "ad2fa04d94897084be670b368a9fe9d1d58b6120";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
