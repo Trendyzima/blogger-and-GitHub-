@@ -13,7 +13,7 @@ assert.match(app, /searchScopeHasResults/, "Empty states must respect the active
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /window\.location\.hash="#\/pages\?slug="\+encodeURIComponent\(p\.slug\)\+"&tab=overview"/, "Selecting a Page search result must deep-link to that Page");
 assert.match(app, /if\(page!=="pages"\)return;const params=new URLSearchParams\(location\.hash\.split\("\?"\)\[1\]\|\|""\);const slug=params\.get\("slug"\)/, "Page deep links must resolve from the route slug");
-assert.match(app, /v\.is_blocked\|\|\(v\.is_private\&\&!v\.is_following\)/, "Locally loaded search results must exclude blocked and unauthorized private authors");
+assert.match(app, /profile\\.is_blocked\\|\\|\\(profile\\.is_private\\&\\&!profile\\.is_following\\)/, "Locally loaded search results must exclude blocked and unauthorized private authors");
 
 const searchStart = worker.indexOf('if(p==="/api/search"&&r.method==="GET"){');
 assert.notEqual(searchStart, -1, "Unified search endpoint must exist");
