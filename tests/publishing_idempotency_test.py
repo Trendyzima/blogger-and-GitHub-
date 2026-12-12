@@ -5,6 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCHEMA = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
 WORKER = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+CORS = (ROOT / "worker/cors.ts").read_text(encoding="utf-8")
 FRONTEND = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 
 
@@ -102,7 +103,7 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("Draft saved to your Blogger account", FRONTEND)
 
     def test_preflight_allows_idempotency_header(self):
-        self.assertIn('"idempotency-key"', WORKER)
+        self.assertIn('"idempotency-key"', CORS)
 
 
     def test_fresh_reservation_owner_is_allowed_to_publish(self):
