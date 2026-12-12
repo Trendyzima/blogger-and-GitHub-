@@ -101,9 +101,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["Prepare Blogger upload draft","/api/media/upload-session","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
+  for (const required of ["Prepare Blogger upload draft","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
+  assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
+  const orchestratorFeatures = contract.required_runtime_features["src/media-upload-orchestrator.ts"];
+  for (const required of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","/api/media/upload-session","/api/media/draft-sync","/api/media/upload-status?key=","metadata only","owned, verified"]) {
+    assert.ok(orchestratorFeatures.includes(required), required);
+  }
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:media-upload-orchestrator"));
   assert.ok(contract.required_runtime_files.includes("docs/BLOGGER_MEDIA_BRIDGE.md"));
   assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
   assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores metadata and stable references only"));
