@@ -12,11 +12,11 @@ test("shared picker uses the common Blogger preparation and verification contrac
  assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
  assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"local bytes must not be sent by this UI");
  assert.match(orchestrator,/metadata only/);
- assert.match(picker,/\\^\\d\\{5,30\\}\\$/,"connected Blogger blog IDs must be validated as digits");
- assert.match(orchestrator,/statusData\\.uploadStatus !== "verified"/);
- assert.match(orchestrator,/item\\.blog_id === pending\\.blogId/);
- assert.match(orchestrator,/item\\.mime_type\\.startsWith\\(pending\\.mediaType/);
- assert.match(orchestrator,/\\^https:/);
+ assert.ok(picker.includes('blog=>/^\\d{5,30}$/'),"connected Blogger blog IDs must be validated as digits");
+ assert.ok(orchestrator.includes('statusData.uploadStatus !== "verified"'));
+ assert.ok(orchestrator.includes("item.blog_id === pending.blogId"));
+ assert.ok(orchestrator.includes("item.mime_type.startsWith(pending.mediaType"));
+ assert.ok(orchestrator.includes("/^https:"));
 });
 test("shared picker keeps Blogger-native media instructions and responsive controls",()=>{
  assert.match(picker,/mediaType==="image"/);
@@ -29,7 +29,7 @@ test("shared picker keeps Blogger-native media instructions and responsive contr
 
 test("Marketplace product images use verified Blogger media asset IDs",()=>{
  assert.match(marketplace,/BloggerMediaPicker/);
- assert.match(marketplace,/imageAssetId:imageAsset\\?\\.id/);
+ assert.ok(marketplace.includes("imageAssetId:imageAsset?.id"));
  assert.match(worker,/storage_provider='blogger'/);
 });
 test("Page logo and cover use verified Blogger media asset IDs",()=>{
