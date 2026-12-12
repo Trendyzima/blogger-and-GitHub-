@@ -7,6 +7,8 @@ type Props = {
   onHashtag: (tag: string) => void;
   onMention: (handle: string) => void;
   feedReason?: string[];
+  onLike: () => void;
+  onRepost: () => void;
 };
 
 function safeHttpsUrl(value: string): string {
@@ -18,7 +20,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const fullText = post.title.trim();
@@ -65,8 +67,11 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
           ))}
         </div>
       )}
-      <div className="post-actions">
-        <a href={postUrl} target="_blank" rel="noopener noreferrer">↗ <span>Read original post</span></a>
+      <div className="post-actions federated-post-actions" aria-label="Federated post engagement">
+        <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike} aria-label={post.liked ? "Unlike federated post" : "Like federated post"}>♡ <span>{Number(post.likes||0).toLocaleString()} Like</span></button>
+        <a href={postUrl} target="_blank" rel="noopener noreferrer" aria-label={Number(post.replies||0)+" replies; open original conversation"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply</span></a>
+        <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost} aria-label={post.boosted ? "Undo repost" : "Repost federated post"}>⇄ <span>{Number(post.reposts||0).toLocaleString()} Repost</span></button>
+        <a href={postUrl} target="_blank" rel="noopener noreferrer">↗ <span>Original</span></a>
       </div>
     </article>
   );
