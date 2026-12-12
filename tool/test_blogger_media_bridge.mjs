@@ -241,6 +241,17 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(ui.includes("The file has not been sent by Testagram."));
 });
 
+test("Blogger upload-session rate limit accommodates the composer’s ten-photo selection", () => {
+  const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes('rateLimited(r,e,"blogger:media-upload-session",15,60,me.id)'));
+  assert.ok(ui.includes("Up to 10 JPEG, PNG, GIF, WebP or AVIF photos"));
+  assert.ok(route.includes("media_upload_jobs"));
+  assert.ok(route.includes("binaryUploaded:false"));
+});
+
 test("upload reconciliation verifies Blogger-transformed media rather than assuming original byte identity", () => {
   const start=worker.indexOf("async function reconcileMediaUploadJob(");
   const end=worker.indexOf("function bloggerCommentText(",start+1);
