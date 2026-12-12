@@ -1002,8 +1002,8 @@ if(p==="/api/reactions"&&r.method==="GET"){const me=await current(r,e);const key
     const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(other).first();if(!target)return json({error:"Flixnet member not found"},404);
     const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,other,other,me.id).first();if(blocked)return json({error:"This conversation is unavailable"},403);
     await e.DB.prepare("UPDATE direct_messages SET read_at=CURRENT_TIMESTAMP WHERE sender_id=? AND recipient_id=? AND read_at IS NULL").bind(other,me.id).run();
-    const rows=await e.DB.prepare("SELECT id,sender_id,recipient_id,body,created_at,read_at FROM direct_messages WHERE (sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?) ORDER BY created_at ASC,id ASC LIMIT 200").bind(me.id,other,other,me.id).all<{id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null}>();
-    const messages=await Promise.all((rows.results||[]).map(async x=>({...x,body:await decryptMessage(x.body,e)})));
+    const rows=await e.DB.prepare("SELECT id,sender_id,recipient_id,body,created_at,read_at,(SELECT json_group_array(json_object('id',a.id,'filename',a.filename,'mime_type',a.mime_type,'alt_text',a.alt_text,'width',a.width,'height',a.height,'duration_seconds',a.duration_seconds)) FROM direct_message_media dm JOIN media_assets a ON a.id=dm.media_asset_id WHERE dm.message_id=direct_messages.id ORDER BY dm.position) AS media_json FROM direct_messages WHERE (sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?) ORDER BY created_at ASC,id ASC LIMIT 200").bind(me.id,other,other,me.id).all<{id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null;media_json:string}>();
+    const messages=await Promise.all((rows.results||[]).map(async x=>({...x,body:await decryptMessage(x.body,e),media:JSON.parse(String(x.media_json||"[]"))})));
     return json({messages});
    }
    const rows=await e.DB.prepare("SELECT m.id,m.sender_id,m.recipient_id,m.body,m.created_at,other.id AS user_id,other.display_name,COALESCE(pb.avatar_url,other.avatar_url) AS avatar_url,(SELECT COUNT(*) FROM direct_messages unread WHERE unread.sender_id=other.id AND unread.recipient_id=? AND unread.read_at IS NULL) AS unread_count FROM direct_messages m JOIN users other ON other.id=CASE WHEN m.sender_id=? THEN m.recipient_id ELSE m.sender_id END LEFT JOIN member_profile_branding pb ON pb.user_id=other.id WHERE (m.sender_id=? OR m.recipient_id=?) AND NOT EXISTS(SELECT 1 FROM direct_messages newer WHERE ((newer.sender_id=m.sender_id AND newer.recipient_id=m.recipient_id) OR (newer.sender_id=m.recipient_id AND newer.recipient_id=m.sender_id)) AND (newer.created_at>m.created_at OR (newer.created_at=m.created_at AND newer.id>m.id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=other.id) OR (b.blocker_id=other.id AND b.blocked_id=?)) ORDER BY m.created_at DESC,m.id DESC LIMIT 100").bind(me.id,me.id,me.id,me.id,me.id,me.id).all<{id:string;sender_id:string;recipient_id:string;body:string;created_at:string;user_id:string;display_name:string;avatar_url:string|null;unread_count:number}>();
@@ -1011,14 +1011,20 @@ if(p==="/api/reactions"&&r.method==="GET"){const me=await current(r,e);const key
    const unread=conversations.reduce((n,x)=>n+Number(x.unread_count||0),0);
    return json({conversations,unread});
   }
-  const b=await r.json() as {toUserId?:string;body?:string};const body=(b.body||"").trim();
-  if(!b.toUserId||b.toUserId===me.id||!body||body.length>4000)return json({error:"Recipient and message (1–4,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This message is not allowed on Testagram’s general-audience platform"},400);
+  const b=await r.json() as {toUserId?:string;body?:string;mediaAssetIds?:string[]};const body=(b.body||"").trim();const requestedMedia=Array.isArray(b.mediaAssetIds)?b.mediaAssetIds:[];
+  if(requestedMedia.length>4||requestedMedia.some(id=>typeof id!=="string"||!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))||new Set(requestedMedia).size!==requestedMedia.length)return json({error:"Choose up to four distinct verified Blogger media assets"},400);
+  if(!b.toUserId||b.toUserId===me.id||(!body&&!requestedMedia.length)||body.length>4000)return json({error:"Recipient and either a message (up to 4,000 characters) or media attachments are required"},400);if(body&&!generalAudienceTextAllowed(body))return json({error:"This message is not allowed on Testagram’s general-audience platform"},400);
   const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(b.toUserId).first();if(!target)return json({error:"Flixnet member not found"},404);
   const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,b.toUserId,b.toUserId,me.id).first();if(blocked)return json({error:"Messaging is unavailable for this account"},403);
+  const assets=requestedMedia.length?await e.DB.prepare("SELECT id,owner_id,blog_id,filename,mime_type,alt_text,width,height,duration_seconds FROM media_assets WHERE owner_id=? AND id IN (SELECT value FROM json_each(?)) AND storage_provider='blogger'").bind(me.id,JSON.stringify(requestedMedia)).all<any>():{results:[]};
+  const selectedAssets=assets.results||[];
+  if(selectedAssets.length!==requestedMedia.length||selectedAssets.some((asset:any)=>!(String(asset.mime_type).startsWith("image/")||(String(asset.mime_type).startsWith("video/")&&asset.mime_type!=="video/x-blogger-embed"))))return json({error:"Every attachment must be a verified image or playable video owned by your connected Blogger account"},403);
   const id=rnd(16),encrypted=await encryptMessage(body,e);
-  await e.DB.prepare("INSERT INTO direct_messages(id,sender_id,recipient_id,body) VALUES(?,?,?,?)").bind(id,me.id,b.toUserId,encrypted).run();
+  const statements=[e.DB.prepare("INSERT INTO direct_messages(id,sender_id,recipient_id,body) VALUES(?,?,?,?)").bind(id,me.id,b.toUserId,encrypted),...selectedAssets.map((asset:any,index:number)=>e.DB.prepare("INSERT INTO direct_message_media(message_id,media_asset_id,owner_id,blog_id,position) VALUES(?,?,?,?,?)").bind(id,asset.id,me.id,asset.blog_id,index))];
+  await e.DB.batch(statements);
   await notifyUser(e,b.toUserId,me.id,"message",id);
-  return json({sent:true,id,createdAt:new Date().toISOString()},201);
+  const media=selectedAssets.map((asset:any)=>({id:asset.id,filename:asset.filename,mime_type:asset.mime_type,alt_text:asset.alt_text,width:asset.width,height:asset.height,duration_seconds:asset.duration_seconds}));
+  return json({sent:true,id,createdAt:new Date().toISOString(),media},201);
  }
  if(p==="/api/search"&&r.method==="GET"&&await rateLimited(r,e,"unified-search",45,60))return json({error:"Search is busy. Please wait a moment and try again."},429);
  if(p==="/api/search"&&r.method==="GET"){
