@@ -26,8 +26,8 @@ const mailTokenRefreshes=new Map<string,Promise<string>>();
 const publicFeedRefreshes=new Map<string,Promise<Response>>();
 async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:string,legacyUrl?:string){
  const base="SELECT a.id,a.media_url,a.blog_id,a.mime_type,a.filename,a.bytes,a.alt_text,a.width,a.height,a.duration_seconds FROM media_assets a WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%' AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id)";
- if(assetId)return db.prepare(base+" AND a.id=?").bind(ownerId,assetId).first<any>();
- if(legacyUrl)return db.prepare(base+" AND a.media_url=?").bind(ownerId,legacyUrl).first<any>();
+ if(assetId)return db.prepare(base+" AND a.id=?").bind(ownerId,assetId).first();
+ if(legacyUrl)return db.prepare(base+" AND a.media_url=?").bind(ownerId,legacyUrl).first();
  return null;
 }
 
