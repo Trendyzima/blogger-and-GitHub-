@@ -55,7 +55,7 @@ The Blogger email-to-post address is a posting secret: Google warns that anyone 
 
 Google's public Mail2Blogger documentation establishes image attachments, not a supported video attachment-to-Blogger-hosted-video workflow. Testagram therefore does not send local videos through Mail2Blogger.
 
-For video, Testagram creates an owner-scoped, idempotent metadata-only Blogger draft using the documented Blogger API. The member opens that draft in Blogger, inserts the selected local video using Blogger's editor, saves the draft, then returns to Testagram to synchronize and verify the exact post. The current Testagram video selection limit is 25 MB; this is a workflow bound, not a statement of Blogger's published video limit.
+For video, Testagram creates an owner-scoped, idempotent metadata-only Blogger draft using the documented Blogger API. The member opens Blogger separately, inserts the selected local video using Blogger's editor, saves the draft, then returns to Testagram to synchronize and verify the exact post. Testagram validates a non-empty supported video file but imposes no additional byte ceiling; Blogger's current editor and account limits are authoritative.
 
 The verifier distinguishes direct Blogger-hosted video URLs from Blogger-native `www.blogger.com/video.g?token=…` embeds. Native embeds are not MP4 URLs and must not be passed through the byte-range video proxy. Direct video delivery retains the existing byte-range and provider-verification rules.
 
