@@ -117,3 +117,7 @@ A real authenticated acceptance test is still required on a dedicated non-produc
 8. Attach verified media to a profile, a Testagram post and a threaded reply; confirm owner isolation and correct feed/profile rendering.
 
 Until these provider-backed tests pass, the implementation must not be described as production-verified.
+
+## Current ownership verification
+
+Blogger remains the permanent binary host. Testagram returns and accepts only media metadata whose registered asset belongs to the authenticated owner and a currently connected Blogger blog. Disconnected-blog assets are excluded from the active media library and cannot be selected for profiles, Pages or Marketplace listings. Private direct-message attachments are not stored on public Blogger media.
