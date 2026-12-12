@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync("src/main.tsx", "utf8");
 const mediaOrchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
+const mediaPicker = readFileSync("src/BloggerMediaPicker.tsx", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
@@ -192,16 +193,21 @@ test("nested social replies support ordered, owner-verified Blogger media attach
 });
 
 
-test("thread replies provide an integrated Blogger-native upload, verification and attachment flow", () => {
+test("thread replies use the shared Mail2Blogger image and editor-video picker", () => {
+ assert.match(mediaOrchestrator, /\/api\/media\/upload/);
  assert.match(mediaOrchestrator, /\/api\/media\/upload-session/);
- assert.match(app, /\/api\/media\/blogger-drafts\?blogId=/);
  assert.match(mediaOrchestrator, /\/api\/media\/draft-sync/);
  assert.match(mediaOrchestrator, /\/api\/media\/upload-status\?key=/);
- assert.match(app, /thread-blogger-upload/);
- assert.match(app, /Upload image \/ prepare video/);
- assert.match(app, /Verify & attach Blogger media/);
- assert.match(app, /Videos still use Blogger’s editor/);
- assert.match(app, /Retry same file safely/);
+ assert.match(app, /purpose="Threaded reply attachment"/);
+ assert.match(app, /purpose="Threaded reply video"/);
+ assert.doesNotMatch(app, /Synchronize saved draft|Find saved Blogger draft/);
+ assert.match(app, /BloggerMediaPicker/);
+ assert.match(mediaPicker, /Blogger's web editor/);
+ assert.match(mediaPicker, /Open Blogger separately/);
+ assert.match(mediaPicker, /prepareBloggerMediaUpload/);
+ assert.match(mediaPicker, /verifyBloggerMediaUpload/);
+ assert.match(mediaPicker, /onSelect\(asset\)/);
+ assert.match(mediaPicker, /Testagram attaches media only after Blogger synchronization, ownership checks and provider verification succeed/);
  assert.match(app, /onMediaAssetsRefresh/);
  assert.match(worker, /binaryUploaded:false/);
  assert.match(worker, /binaryTransfer:"native-editor",binaryCopied:false/);
@@ -212,7 +218,6 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  assert.match(styles, /thread-compose-context/);
  assert.match(styles, /thread-blogger-storage-note/);
 });
-
 test("nested reply reactions are persisted per member and exposed with aggregate counts", () => {
  assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_reactions/);
  assert.match(schema, /PRIMARY KEY\(reply_id,user_id\)/);
