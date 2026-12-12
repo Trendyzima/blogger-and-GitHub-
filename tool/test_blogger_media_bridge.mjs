@@ -99,7 +99,7 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(ui.includes("For videos, use Blogger’s web editor"));
   assert.ok(ui.includes("Synchronize Blogger media"));
   assert.ok(ui.includes("Testagram discovers and verifies Blogger-hosted media references"));
-  assert.doesNotMatch(ui, /https:\\/\\/(?:draft\\.)?blogger\\.com\\/(?:blog\\/post\\/edit|blog\\/posts|mediamanager)/,
+  assert.doesNotMatch(ui, /https:\/\/(?:draft\.)?blogger\.com\/(?:blog\/post\/edit|blog\/posts|mediamanager)/,
     "the media composer must not force navigation to Blogger pages");
   assert.doesNotMatch(ui, /Open this Blogger draft|Open Blogger dashboard|Open selected Blogger blog|Manage Blogger images/);
   assert.ok(ui.includes("Blogger’s web editor (or the Android app for photos)") || ui.includes("On Android, open the Blogger app"));
