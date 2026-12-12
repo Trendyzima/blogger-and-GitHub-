@@ -56,7 +56,7 @@ export const APP_NAV_ITEMS = [
   { page: "mentions", label: "Mentions", icon: "@", section: "Your account" },
   { page: "profile", label: "My profile", icon: "◉", section: "Your account" },
   { page: "saved", label: "Saved posts", icon: "▣", section: "Your account" },
-  { page: "video-history", label: "Video history", icon: "◷", section: "Your account" },
+  { page: "video-history", label: "History", icon: "◷", section: "Your account" },
   { page: "media", label: "Photos & media", icon: "▧", section: "Your account" },
   { page: "marketplace", label: "Marketplace", icon: "♧", section: "Creator tools" },
   { page: "monetization", label: "Creator Studio", icon: "✦", section: "Creator tools" },
