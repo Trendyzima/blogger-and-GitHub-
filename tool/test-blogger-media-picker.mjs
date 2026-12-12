@@ -23,7 +23,8 @@ test("shared picker uses the common Blogger preparation and verification contrac
  assert.ok(picker.includes("eligibleBlogs=React.useMemo(()=>blogs.filter(blog=>/^\\d{5,30}$/"));
 });
 test("images auto-verify while videos retain the supported Blogger editor handoff",()=>{
- assert.ok(picker.includes("await verify(result)"));
+ assert.ok(picker.includes("await verifyBloggerMediaUpload(apiBase,target,setProgress)"));
+ assert.ok(picker.includes("onClick={()=>verify(pending)"));
  assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
  assert.ok(picker.includes("Open Blogger separately"));
  assert.ok(picker.includes("No video bytes have been uploaded yet"));
