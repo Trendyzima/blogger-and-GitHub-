@@ -341,3 +341,41 @@ test("scheduled Blogger posts are selectable without weakening exact-page synchr
   assert.ok(worker.includes("source_updated_at"));
   assert.ok(worker.includes("readBoundedResponseBytes"));
 });
+
+
+test("upload-session backend validation matches the unchanged Media Studio file picker", () => {
+  const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start,"upload-session route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("image\/(jpeg|png|gif|webp|avif)"));
+  assert.ok(route.includes("video\/(mp4|webm|ogg)"));
+  assert.ok(route.includes("15*1024*1024"));
+  assert.ok(route.includes("25*1024*1024"));
+  assert.ok(route.includes("Number.isSafeInteger(bytes)"));
+  assert.ok(route.includes("request_fingerprint"));
+  assert.ok(route.includes("idempotencyKey"));
+  assert.ok(route.includes("different media metadata"));
+  assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(route.includes("binaryUploaded:false"));
+  assert.ok(ui.includes("Up to 10 JPEG, PNG, GIF, WebP or AVIF photos"));
+  assert.ok(ui.includes("15 MB each"));
+  assert.ok(ui.includes("Save to Blogger drafts"));
+  assert.ok(ui.includes("Publish to Testagram"));
+});
+
+test("media batch verifies every Blogger reference before one metadata transaction", () => {
+  const start=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media"&&r.method==="GET"){',start+1);
+  assert.ok(start>=0&&end>start,"media batch route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("items.length<1||items.length>11"));
+  assert.ok(route.includes("const statements:D1PreparedStatement[]=[]"));
+  assert.ok(route.includes("verifyBloggerMediaReference"));
+  assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
+  assert.ok(route.indexOf("await e.DB.batch(statements)")>route.indexOf("for(const item of items)"));
+  assert.ok(route.indexOf("await e.DB.batch(statements)")<route.indexOf("return json({registered:statements.length},201)"));
+  assert.ok(route.includes("storage_provider"));
+  assert.ok(route.includes("'blogger'"));
+  assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media registration must not create a fake binary upload");
+});
