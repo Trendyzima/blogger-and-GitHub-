@@ -7,6 +7,7 @@ import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia } from "./blogger-media-bridge";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
+import { isAllowedOrigin, withCorsResponse } from "./cors";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
@@ -205,32 +206,7 @@ async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))retu
 
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
-const CORS_METHODS=["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"];
-const CORS_HEADERS=["content-type","authorization","cache-control","x-requested-with","x-csrf-token","idempotency-key","x-blog-id","x-media-kind","x-media-title","x-media-alt-text","x-media-filename","x-media-size","x-upload-fingerprint"];
-function allowedOrigin(origin:string,e:Env):boolean{
- if(!origin||origin==="null")return false;
- let normalized:string;try{normalized=new URL(origin).origin}catch{return false}
- let configured="";try{configured=new URL(e.APP_ORIGIN).origin}catch{}
- return normalized===configured||normalized==="https://testagram.site"||normalized==="https://www.testagram.site";
-}
-function cors(r:Request,e:Env):Record<string,string>{
- const origin=r.headers.get("Origin")||"";
- if(!allowedOrigin(origin,e))return{};
- const requestedMethod=(r.headers.get("Access-Control-Request-Method")||"").toUpperCase();
- const requestedHeaders=(r.headers.get("Access-Control-Request-Headers")||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
- if(r.method==="OPTIONS"&&requestedMethod&&!CORS_METHODS.includes(requestedMethod))return{};
- if(r.method==="OPTIONS"&&requestedHeaders.some(x=>!CORS_HEADERS.includes(x)))return{};
- return{
-  "access-control-allow-origin":new URL(origin).origin,
-  "access-control-allow-credentials":"true",
-  "access-control-allow-methods":CORS_METHODS.join(", "),
-  "access-control-allow-headers":CORS_HEADERS.join(", "),
-  "access-control-max-age":"86400",
-  "access-control-expose-headers":"content-length, content-type, etag, x-request-id",
-  "vary":"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
- };
-}
-function response(r:Response,q:Request,e:Env){const h=new Headers(r.headers);Object.entries(cors(q,e)).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h})}
+function response(r:Response,q:Request,e:Env){return withCorsResponse(r,q,e.APP_ORIGIN)}
 async function ensureTestagramProfile(e:Env,userId:string){
  let profile=await e.DB.prepare("SELECT handle,bio FROM testagram_profiles WHERE user_id=?").bind(userId).first<{handle:string;bio:string}>();
  if(profile)return profile;
