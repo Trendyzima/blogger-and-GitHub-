@@ -19,6 +19,8 @@ assert.ok(app.includes("Promise.allSettled([read(\"/api/profile/settings\"),read
 assert.ok(app.includes("notificationPreferencesLoading"), "Notification controls must wait for account-scoped preferences to load");
 assert.ok(app.includes("cache:\"no-store\""), "Account settings reads must not reuse cached private preferences");
 assert.ok(app.includes("if(active)setNotificationPreferencesLoading(false)"), "Stale account responses must not update notification loading state");
+assert.ok(app.includes('fetch(API_BASE+"/api/mutes",{credentials:"include",cache:"no-store"})'), "Muted account and keyword preferences must be fetched without cache");
+assert.ok(app.includes("if(active){setMutedUsers(Array.isArray(data.users)?data.users:[])"), "A stale mute response must not overwrite another account’s settings");
 for (const endpoint of ["/api/profile/settings", "/api/mutes", "/api/mutes/keywords", "/api/notifications/preferences", "/api/push/subscriptions"]) {
   assert.ok(app.includes(endpoint), `Existing settings backend integration must be preserved: ${endpoint}`);
 }
