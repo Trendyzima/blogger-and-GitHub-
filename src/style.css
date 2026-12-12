@@ -2882,3 +2882,9 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .community-post-author b{font-size:13px}
 .community-post-author small{font-size:11px;color:var(--muted,#667085)}
 .community-post-author+small{margin-left:0}
+
+
+.community-empty-note{margin:0;padding:15px;border:1px dashed var(--line,#e4e7ec);border-radius:13px;color:var(--muted,#667085);font-size:13px;line-height:1.5;background:var(--surface-soft,#f8fafc)}
+.community-empty-note p{margin:0}
+.community-empty-note button{margin-top:9px;min-height:36px;padding:7px 13px;border:1px solid var(--line,#d0d5dd);border-radius:999px;background:var(--card,#fff);color:var(--text,#101828);font-weight:700}
+.community-recommended-grid:empty{display:none}
