@@ -221,6 +221,9 @@ jobs:
               "quote_posts",
               "blogger_public_posts",
               "blogger_media_sources",
+              "blogger_mail_credentials",
+              "blogger_mail2blogger_settings",
+              "media_upload_jobs",
               "community_submissions",
               "community_events",
               "community_event_rsvps",
@@ -241,6 +244,16 @@ jobs:
           missing = sorted(set(required) - existing)
           if missing:
               raise SystemExit("Missing notification schema tables: " + ", ".join(missing))
+          media_job_columns = {row[1] for row in db.execute("PRAGMA table_info(media_upload_jobs)")}
+          required_media_columns = {"ingestion_method", "provider_message_id", "provider_marker", "request_fingerprint"}
+          if not required_media_columns.issubset(media_job_columns):
+              raise SystemExit("Media upload jobs are missing Mail2Blogger reconciliation columns.")
+          mail_settings_columns = {row[1] for row in db.execute("PRAGMA table_info(blogger_mail2blogger_settings)")}
+          if "encrypted_email_address" not in mail_settings_columns or "email_address" in mail_settings_columns:
+              raise SystemExit("Mail2Blogger address must be encrypted at rest and must not have a plaintext column.")
+          mail_credential_columns = {row[1] for row in db.execute("PRAGMA table_info(blogger_mail_credentials)")}
+          if "encrypted_refresh_token" not in mail_credential_columns or "refresh_token" in mail_credential_columns:
+              raise SystemExit("Mail2Blogger Gmail credentials must be encrypted at rest.")
           required_indexes = {
               "idx_reactions_post",
               "idx_reposts_post",
@@ -269,6 +282,10 @@ jobs:
           print("High-volume engagement and federation conversation indexes passed query-plan checks.")
           db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)", ("publish-qa", "publish-qa-sub", "publish-qa@testagram.site", 1, "Publish QA"))
           db.execute("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)", ("12345678901", "publish-qa", "QA Blog", "https://qa.blogspot.com", "owner"))
+          db.execute("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?)", ("publish-qa", "encrypted-refresh-token", "https://www.googleapis.com/auth/gmail.send"))
+          db.execute("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP)", ("publish-qa", "12345678901", "encrypted-mail2blogger-address"))
+          if db.execute("SELECT count(*) FROM blogger_mail2blogger_settings WHERE user_id='publish-qa' AND blog_id='12345678901'").fetchone()[0] != 1:
+              raise SystemExit("Encrypted Mail2Blogger settings did not persist for the connected blog.")
           db.execute("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", ("qa-idempotency-key-001", "publish-qa", "12345678901", "payload-hash", "processing", 100, 100))
           db.execute("UPDATE publish_requests SET status='succeeded',blogger_post_id='post-1',post_url='https://qa.blogspot.com/post-1',response_json='{\\\"id\\\":\\\"post-1\\\"}' WHERE idempotency_key='qa-idempotency-key-001'")
           if db.execute("SELECT status,blogger_post_id FROM publish_requests WHERE idempotency_key='qa-idempotency-key-001'").fetchone() != ("succeeded", "post-1"):
