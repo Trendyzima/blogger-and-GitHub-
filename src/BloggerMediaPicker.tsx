@@ -41,9 +41,8 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,mediaType="image",onSe
     setMessage("");setProgress(null);setPending(null);
     if(!next){setFile(null);if(inputRef.current)inputRef.current.value="";return}
     const allowed=mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES;
-    const limit=mediaType==="image"?15*1024*1024:25*1024*1024;
     if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG, GIF, WebP or AVIF photo.":"Choose an MP4, WebM or Ogg video.");return}
-    if(!Number.isSafeInteger(next.size)||next.size<1||next.size>limit){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 15 MB.":"Choose a non-empty video up to 25 MB.");return}
+    if(!Number.isSafeInteger(next.size)||next.size<1){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage("Choose a non-empty media file. Blogger applies its own current upload limits in the native editor.");return}
     setFile(next);
   };
 
