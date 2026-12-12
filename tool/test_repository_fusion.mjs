@@ -137,6 +137,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
   }
   assert.ok(contract.required_runtime_features["src/BloggerMediaPicker.tsx"].includes("prepareBloggerMediaUpload"));
+  for (const required of ["purpose=\"Community discussion photo\"","purpose=\"Community discussion video\"","selectCommunityMediaAsset","Only verified Blogger assets can be published."]) {
+    assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Public Blogger media cannot be attached to private community discussions"));
+  assert.ok(contract.required_runtime_files.includes("tests/community_discussions_test.py"));
+
   assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("imageAssetId:imageAsset?.id||undefined"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("purpose=\"Page square logo\""));
 
