@@ -5,7 +5,7 @@ import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDe
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
-import { discoverBloggerDraftMedia } from "./blogger-media-bridge";
+import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -278,15 +278,23 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
  if(job.provider_post_id&&String(post.id)!==String(job.provider_post_id))return {uploadStatus:"unknown",reason:"provider_post_identity_mismatch"};
  if(!Array.isArray(post.labels)||!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  if(!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"provider_post_is_not_an_unpublished_draft"};
- const imageFields=Array.isArray(post.images)?post.images.map((item:any)=>typeof item?.url==="string"?item.url:""):[];
- const candidates=String(post.content||"")+" "+imageFields.join(" ");
- const urls=Array.from(new Set((candidates.match(/https:\/\/[^\s"'<>]+/gi)||[]).map((value:string)=>value.replace(/[.,);]+$/, "")))).slice(0,20);
+ const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,kind as "image"|"video");
+ if(candidates.truncated)return {uploadStatus:"unknown",reason:"provider_media_discovery_truncated"};
+ if(candidates.urls.length!==1)return {uploadStatus:"unknown",reason:candidates.urls.length?"provider_media_ambiguous":"provider_media_not_found"};
+ const candidate=candidates.urls[0];
  let verified:any=null;
- for(const rawUrl of urls){if(!parseBloggerMediaUrl(rawUrl))continue;try{verified=await verifyBloggerMediaReference(rawUrl,kind as "image"|"video","auto",null);break}catch{}}
  let nativeVideoUrl:URL|null=null;
- if(kind==="video"&&!verified){for(const rawUrl of discoverBloggerDraftMedia(String(post.content||"")).nativeVideoEmbedUrls){nativeVideoUrl=parseBloggerNativeVideoEmbedUrl(rawUrl);if(nativeVideoUrl)break}}
- if(!verified&&!nativeVideoUrl)return {uploadStatus:"unknown",reason:"provider_media_not_verifiable"};
- const mediaUrl=verified?.url||nativeVideoUrl!.href,storedMime=verified?.mimeType||BLOGGER_NATIVE_VIDEO_MIME,storedBytes=verified?.bytes??null;
+ if(kind==="video"&&parseBloggerNativeVideoEmbedUrl(candidate)){
+  nativeVideoUrl=parseBloggerNativeVideoEmbedUrl(candidate);
+  if(!nativeVideoUrl)return {uploadStatus:"unknown",reason:"provider_native_video_url_invalid"};
+  try{verified=await verifyBloggerNativeVideoEmbed(nativeVideoUrl.href)}
+  catch{return {uploadStatus:"unknown",reason:"provider_native_video_not_verified"}}
+ }else{
+  try{verified=await verifyBloggerMediaReference(candidate,kind as "image"|"video","auto",null)}
+  catch{return {uploadStatus:"unknown",reason:"provider_media_not_verified"}}
+ }
+ if(!verified)return {uploadStatus:"unknown",reason:"provider_media_not_verified"};
+ const mediaUrl=verified.url,storedMime=verified.mimeType,storedBytes=verified.bytes??null;
  const assetId="med_"+rnd(16);
  await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,userId,blogId,mediaUrl,String(job.filename).slice(0,255),storedMime,storedBytes,String(job.alt_text||"").slice(0,300)).run();
  const asset=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url=?").bind(userId,blogId,mediaUrl).first<any>();
