@@ -47,7 +47,6 @@ test("public plaintext media upload remains disabled", () => {
 test("device and encryption primitives are not mistaken for a complete DM attachment protocol", () => {
   assert.ok(mediaEncryption.includes("view.setBigUint64(12, BigInt(file.size), false)"));
   assert.ok(mediaEncryption.includes("header.set(mime, FIXED_HEADER_BYTES)"));
-  assert.match(mediaEncryption, /header\\.set\\(mime,\\s*FIXED_HEADER_BYTES\\)/);
   assert.ok(keyEnvelope.includes("ECDH-P256/HKDF-SHA256/AES-256-GCM"));
   assert.ok(keyEnvelope.includes('assetId + ":" + deviceId'));
   assert.ok(deviceVault.includes("existing.privateKey.extractable === false"));
