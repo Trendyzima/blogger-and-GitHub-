@@ -13,6 +13,7 @@ assert.match(app, /Square logo from your Blogger library/, "Page owners must sel
 assert.match(app, /Wide cover from your Blogger library/, "Page owners must select a verified Blogger cover");
 assert.match(app, /avatarMediaAssetId:pageAvatarMediaAssetId/, "The Page creation request must submit the logo asset ID");
 assert.match(app, /coverMediaAssetId:pageCoverMediaAssetId/, "The Page creation request must submit the cover asset ID");
+assert.match(app, /page!=="profile"&&page!=="pages"/, "Page creation must load the verified media library");
 assert.match(app, /pg\.avatar_url\?<img src=\{pg\.avatar_url\}/, "Discovery cards must render saved Page logos");
 assert.match(experience, /page\.avatar_url\?<img src=\{page\.avatar_url\}/, "Page publication headers must render saved Page logos");
 assert.match(experience, /page\.cover_url\?\{backgroundImage:/, "Page publication headers must render saved cover artwork as a background image");
