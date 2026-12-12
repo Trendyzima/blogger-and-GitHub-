@@ -111,6 +111,16 @@ test("federated Home cards show reply, like and repost counts with real Activity
   assert.match(app, /\/api\/federation\/interactions/);
 });
 
+test("federated discovery carries safe remote avatars and original media into the Home cards", () => {
+  assert.match(federation, /o\.attachments_json/);
+  assert.match(federation, /a\.avatar_url/);
+  assert.match(federation, /safeRemoteUrl\(String\(row\.avatar_url\), "remote actor avatar"\)/);
+  assert.match(federation, /attachmentRefs\(\{ attachment: rawAttachments \}\)/);
+  assert.match(federation, /storage:"remote-reference",importRequired:true/);
+  assert.match(readFileSync("src/organic-feed.ts", "utf8"), /avatarUrl\?:\s*string/);
+  assert.match(readFileSync("src/federated-feed-card.tsx", "utf8"), /federated-post-avatar.*src=\{safeHttpsUrl\(post\.avatarUrl\)\}/s);
+});
+
 test("aggregate engagement cache keys include per-post D1 revisions", () => {
   assert.match(worker, /feed_engagement_versions/);
   assert.match(worker, /versionMap\.get\(key\)/);
