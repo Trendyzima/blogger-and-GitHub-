@@ -66,6 +66,12 @@ class CommunityDiscussionTests(unittest.TestCase):
         self.assertIn("community-post-gallery", FRONTEND)
         self.assertIn("video/x-blogger-embed", FRONTEND)
 
+    def test_public_blogger_media_is_rejected_for_private_communities(self):
+        self.assertIn('SELECT id,privacy FROM communities WHERE id=? AND status=\'active\'', WORKER)
+        self.assertIn('if(c.privacy==="private"&&mediaAssetIds.length)return json({error:"Public Blogger media cannot be attached to private community discussions.', WORKER)
+        self.assertIn('mediaUnavailable:true', WORKER)
+        self.assertIn('community-media-unavailable', FRONTEND)
+
     def test_private_responses_are_not_cacheable_and_thread_ui_is_responsive(self):
         self.assertIn('"cache-control":"no-store"', WORKER)
         self.assertIn(".community-thread", STYLE)
