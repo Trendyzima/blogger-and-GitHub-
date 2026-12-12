@@ -139,7 +139,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:media-upload-orchestrator"));
   assert.ok(contract.required_runtime_files.includes("docs/BLOGGER_MEDIA_BRIDGE.md"));
   assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
-  assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores metadata and stable references only"));
+  assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${contract.federation_commit}`));
   assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
