@@ -18,6 +18,6 @@ test("profile avatar only receives verified owned Blogger media",()=>{
  assert.ok(component.includes("onSelect={onSelect}"));
  assert.ok(!component.includes("onSelect(preview"));
  assert.match(worker,/avatarMediaAssetId\?:string;coverMediaAssetId\?:string/);
- assert.match(worker,/resolveOwnedProfileImage=async\(assetId\?:string,legacyUrl\?:string\)/);
+ assert.match(worker,/resolveOwnedProfileImage=async\(assetId\?:string,legacyUrl\?:string,previousUrl\?:string\)/);
  assert.match(worker,/Profile photos and covers must be selected from your verified Blogger image library/);
 });
