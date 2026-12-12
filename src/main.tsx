@@ -329,7 +329,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  const searchNeedle=query.toLocaleLowerCase().trim();
  const searchLocalPostMatches=posts.filter(post=>[post.title,excerpt(post.html),post.author,...post.labels].join(" ").toLocaleLowerCase().includes(searchNeedle)&&!((searchResults?.privateProfiles||[]).some((profile:any)=>profile.profile_url===post.authorUrl&&(profile.is_blocked||(profile.is_private&&!profile.is_following)))));
  const searchFederatedPostMatches=(searchResults?.federatedPosts||[]).filter((post:any)=>!mutedKeywords.some(word=>word.trim().length>1&&(post.title||"").toLocaleLowerCase().includes(word.toLocaleLowerCase())));
- const searchTopicMatches=Array.from(new Set([...posts.flatMap(post=>post.labels),...visibleFederatedDiscoveryPosts.flatMap(post=>post.labels||[])].filter(topic=>topic.toLocaleLowerCase().includes(searchNeedle.replace(/^#/,"")))));
+ const searchTopicMatches=Array.from(new Map([...labels.slice(1),...publicTopicTrends.map(topic=>topic.tag),...posts.flatMap(post=>post.labels),...visibleFederatedDiscoveryPosts.flatMap(post=>post.labels||[])].filter(topic=>topic.toLocaleLowerCase().includes(searchNeedle.replace(/^#/,""))).map(topic=>[topic.toLocaleLowerCase(),topic])).values());
  const searchScopeHasResults=!!searchResults&&(
   searchScope==="all"?["people","posts","communities","questions","answers","pages","media"].some(key=>Array.isArray(searchResults[key])&&searchResults[key].length>0)||searchFederatedPostMatches.length>0||searchLocalPostMatches.length>0||searchTopicMatches.length>0:
   searchScope==="people"?(searchResults.people||[]).length>0:
