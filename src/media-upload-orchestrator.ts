@@ -183,14 +183,14 @@ export async function verifyBloggerMediaUpload(
         credentials: "include", cache: "no-store",
       });
       const data = await readJson(response);
-      if (response.status === 429) { await new Promise(resolve => setTimeout(resolve, 1500)); continue; }
+      if (response.status === 429) { await new Promise(resolve => setTimeout(resolve, 2500)); continue; }
       if (!response.ok && response.status !== 404) throw new Error(data.error || "Blogger image upload status could not be checked.");
       if (data.uploadStatus === "failed") {
         if (data.errorCode === "mail2blogger_published_immediately") throw new Error("Blogger published this email instead of saving a draft. Remove or revert that post in Blogger, change Post using email to Save emails as draft posts, then retry with a new upload.");
         throw new Error(data.error || "Blogger did not accept this image upload. Check your Mail2Blogger settings before retrying.");
       }
       if (data.uploadStatus === "verified" && data.media?.id) { verified = data.media; break; }
-      if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 1500));
+      if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 2500));
     }
     if (!verified) throw new Error("Blogger is still processing this image. Wait a little, then check again. Do not send the same image again while this upload is pending.");
     const libraryResponse = await fetch(base + "/api/media?blogId=" + encodeURIComponent(pending.blogId), {
