@@ -10,12 +10,11 @@ assert.ok(start >= 0 && end > start, "The production Settings route must render"
 for (const id of ["settings-muted", "settings-privacy", "settings-notifications", "settings-profile-links", "settings-follow-requests", "settings-creator-analytics", "settings-appearance"]) {
   assert.ok(settings.includes(`id="${id}"`) || settings.includes(`id:"${id}"`), `Settings section target missing: ${id}`);
 }
-assert.match(settings, /label:"Profile privacy"/, "Profile privacy must be directly discoverable");
-assert.match(settings, /label:"Appearance"[\\s\\S]*?action:"scroll"/, "Appearance navigation must open its own section");
-assert.match(settings, /role="group" aria-label="Choose appearance theme"/, "Theme choices must be grouped accessibly");
-assert.match(settings, /aria-pressed=\\{theme==="light"\\}/, "Light theme must expose its selected state");
-assert.match(settings, /aria-pressed=\\{theme==="dark"\\}/, "Dark theme must expose its selected state");
-assert.match(app, /localStorage\\.setItem\\("testagram:theme",theme\\)/, "Theme choice must persist locally");
+assert.ok(settings.includes('label:"Profile privacy"'), "Profile privacy must be directly discoverable");
+assert.ok(settings.includes('label:"Appearance"') && settings.includes('detail:"Light and dark display themes",action:"scroll"'), "Appearance navigation must open its own section");
+assert.ok(settings.includes('role="group" aria-label="Choose appearance theme"'), "Theme choices must be grouped accessibly");
+assert.ok(settings.includes('aria-pressed={theme==="light"}') && settings.includes('aria-pressed={theme==="dark"}'), "Theme choices must expose their selected state");
+assert.ok(app.includes('localStorage.setItem("testagram:theme",theme)'), "Theme choice must persist locally");
 for (const endpoint of ["/api/profile/settings", "/api/mutes", "/api/mutes/keywords", "/api/notifications/preferences", "/api/push/subscriptions"]) {
   assert.ok(app.includes(endpoint), `Existing settings backend integration must be preserved: ${endpoint}`);
 }
