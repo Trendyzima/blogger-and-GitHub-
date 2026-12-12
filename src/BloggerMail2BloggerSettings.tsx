@@ -86,6 +86,25 @@ export function BloggerMail2BloggerSettings({ apiBase, blogs }: { apiBase: strin
     }
   };
 
+  const disconnect = async () => {
+    if (busy) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch(apiBase + "/api/media/mail2blogger-authorization", {
+        method: "DELETE", credentials: "include"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Gmail authorization could not be removed.");
+      setStatus({ configured: false, gmailAuthorized: false, draftModeConfirmed: false });
+      setEmailAddress(""); setDraftConfirmed(false);
+      setMessage("Testagram removed its encrypted Gmail send token and saved Blogger posting addresses. To revoke Google's app grant too, remove Testagram from your Google Account security settings.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Gmail authorization could not be removed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return <section id="settings-blogger-mail2blogger" className="page-create-form blogger-mail2blogger-settings" aria-labelledby="blogger-mail2blogger-title">
     <h3 id="blogger-mail2blogger-title">Direct Blogger image uploads</h3>
     <p>Send photos from your phone or computer directly to Blogger using its official Post using email feature. Blogger stores the resulting image; Testagram verifies the saved Blogger draft before attaching it to a profile, post or reply.</p>
@@ -123,6 +142,7 @@ export function BloggerMail2BloggerSettings({ apiBase, blogs }: { apiBase: strin
         <b>Protect this address.</b> Anyone who knows a Mail2Blogger address can post to that blog as its owner. Testagram encrypts the address and sends images only to the saved Blogger address. Remove it here if it is exposed, then rotate it in Blogger.
       </aside>
       <p className="blogger-mail2blogger-limits">Direct in-app ingestion is for images up to 8 MB. Blogger's documented email-post workflow describes image attachments; direct video ingestion is not enabled. Videos continue through Blogger's editor until Google documents and verifies an in-app route.</p>
+      {status.gmailAuthorized && <button type="button" className="settings-action" onClick={() => void disconnect()} disabled={busy}>Disconnect Gmail and remove all Mail2Blogger settings</button>}
     </>}
     {message && <p className="profile-avatar-upload-message" role="status">{message}</p>}
   </section>;
