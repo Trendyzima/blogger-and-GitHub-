@@ -6,6 +6,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 const federationPanel = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
+const pageExperience = readFileSync(new URL("../src/page-experience.tsx", import.meta.url), "utf8");
 assert.match(app, /searchSuggestions/, "Search should derive instant suggestions from loaded public topics, creators and posts");
 assert.ok(app.includes('role="listbox"'), "Instant search suggestions must expose a listbox to assistive technology");
 assert.ok(app.includes('aria-autocomplete="list"'), "Unified Search input must announce list autocomplete");
@@ -21,7 +22,7 @@ assert.ok(app.includes("answerId:a.id"), "Answer results must link to their exac
 assert.ok(app.includes("mediaId:m.id"), "Media results must be addressable and restore their preview from the search URL");
 assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must expose stable anchors for answer deep links");
 assert.ok(app.includes("data-community-post-id={p.id}"), "Community discussion results must scroll to the exact discussion");
-assert.ok(app.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
+assert.ok(pageExperience.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
 assert.ok(app.includes('encodeURIComponent(focusObjectId)'), "Federation panel must request the exact remote object when opened from search");
 assert.ok(federationWorker.includes('objectId = (url.searchParams.get("objectId") || "")'), "Federation feed must support exact remote-object lookup");
 assert.ok(federationWorker.includes("(?='' OR o.object_id=?)"), "Exact remote-object lookup must retain public, moderation and block visibility checks");
