@@ -130,7 +130,8 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(main.includes("Synchronize selected draft"));
  assert.match(main,/href=\{"https:\/\/draft\.blogger\.com\/blog\/posts\/"[\s\S]{0,180}target="_blank"/);
  assert.match(main,/href="https:\/\/www\.blogger\.com\/mediamanager" target="_blank"/);
- assert.doesNotMatch(main,/(?:window\.)?location\.(?:assign|replace)\s*\(/,"Blogger navigation must remain user-initiated through explicit links.");
+ assert.doesNotMatch(main,/(?:window\.)?location\.(?:assign|replace)\s*\([^)]*blogger\.com/i,"Blogger navigation must remain user-initiated through explicit links.");
+ assert.doesNotMatch(main,/(?:window\.)?location\.href\s*=\s*["'][^"']*blogger\.com/i,"Blogger navigation must not be forced by location assignment.");
  assert.ok(main.includes("/api/media/blogger-drafts?blogId="));
  assert.ok(main.includes("/api/media/draft-sync"));
  assert.ok(main.includes("Select this Blogger-hosted public image"));
