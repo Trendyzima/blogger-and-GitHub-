@@ -87,10 +87,11 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
 test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
   assert.ok(ui.includes("Local preview only — not uploaded"));
   assert.ok(ui.includes("use Insert image or Insert video"));
-  assert.ok(orchestrator.includes("metadata only"));
+  assert.ok(orchestrator.includes("Mail2Blogger"));
   assert.ok(orchestrator.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("verifyBloggerMediaUpload"));
-  assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes("Upload image to Blogger"));
+   assert.ok(ui.includes("Prepare Blogger video draft"));
   assert.ok(orchestrator.includes("/api/media/upload-session"));
   assert.ok(ui.includes("Import media from Blogger"));
   assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
@@ -100,7 +101,7 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
   assert.ok(!ui.includes("Upload videos directly from the Testagram composer"));
   assert.ok(!ui.includes("Blogger stores the original binary"));
-  assert.ok(ui.includes("This file is only a local preview and has not been uploaded."));
+  assert.ok(ui.includes("Selected from your device — upload when ready"));
   assert.ok(!ui.includes("uploadLocalMediaToBlogger"));
   assert.ok(!ui.includes("xhr.send(item.file)"));
   assert.ok(!ui.includes('setRequestHeader("idempotency-key",uploadKey)'));
@@ -108,10 +109,10 @@ test("composer uses Blogger native upload for local files and permits verified p
   const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
   assert.ok(uploadStart>=0 && uploadEnd>uploadStart);
   const uploadRoute=worker.slice(uploadStart,uploadEnd);
-  assert.ok(uploadRoute.includes("Plaintext media uploads are disabled"));
-  assert.ok(uploadRoute.includes("},410);"));
-  assert.ok(!uploadRoute.includes("fetch("));
-  assert.ok(!uploadRoute.includes("accessToken("));
+  assert.ok(uploadRoute.includes("buildMail2BloggerRawMessage"));
+  assert.ok(uploadRoute.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
+  assert.ok(uploadRoute.includes("ingestion_method"));
+  assert.ok(uploadRoute.includes("mail2bloggerAccessToken"));
   assert.ok(ui.includes("Save on this device"));
   assert.ok(ui.includes("Publish to Testagram"));
 });
@@ -243,7 +244,7 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(orchestrator.includes('/api/media/upload-session'));
   assert.ok(ui.includes("Prepare Blogger upload draft"));
   assert.ok(ui.includes("prepareBloggerMediaUpload"));
-  assert.ok(orchestrator.includes("the member uploads"));
+  assert.ok(orchestrator.includes("Blogger's editor"));
   assert.ok(!orchestrator.includes("xhr.send"));
   assert.ok(!orchestrator.includes("arrayBuffer()"));
 });
