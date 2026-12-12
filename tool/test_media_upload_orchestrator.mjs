@@ -21,13 +21,13 @@ const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
 const videoUploadStart=orchestrator.indexOf('const response = await fetch(base + "/api/media/upload-session"');
 assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
 const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
-assert.match(imageUploadPath,/form\.set\("file",uploadFile,uploadFile\.name\)/);
-assert.match(imageUploadPath,/body:form/);
+assert.match(imageUploadPath,/form\.set\("file",\s*uploadFile,\s*uploadFile\.name\)/);
+assert.match(imageUploadPath,/body:\s*form/);
 // Videos use a metadata-only draft/session handoff to Blogger's native editor.
 const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("const data = await readJson(response)",videoUploadStart));
-assert.match(videoUploadPath,/body:JSON\.stringify/);
-assert.match(videoUploadPath,/filename:options\.file\.name/);
-assert.match(videoUploadPath,/bytes:options\.file\.size/);
+assert.match(videoUploadPath,/body:\s*JSON\.stringify/);
+assert.match(videoUploadPath,/filename:\s*options\.file\.name/);
+assert.match(videoUploadPath,/bytes:\s*options\.file\.size/);
 assert.doesNotMatch(videoUploadPath,/form\.set\("file"/);
 assert.match(orchestrator,/owned, verified Blogger-hosted asset/);
 assert.match(orchestrator,/rotateBloggerMediaIdempotencyKeyFromMetadata/);
