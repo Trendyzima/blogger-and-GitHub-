@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const picker=readFileSync(new URL("../src/BloggerMediaPicker.tsx",import.meta.url),"utf8");
+const css=readFileSync(new URL("../src/blogger-media-picker.css",import.meta.url),"utf8");
+const orchestrator=readFileSync(new URL("../src/media-upload-orchestrator.ts",import.meta.url),"utf8");
+const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url),"utf8");
+const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
+const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
+test("shared picker uploads images through Mail2Blogger and verifies before selection",()=>{
+ for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Upload image to Blogger","Prepare Blogger video draft","Check upload status","onSelect(asset)","deliveryMode===\"mail2blogger\"","deliveryMode===\"blogger_editor\""]) assert.ok(picker.includes(token),token);
+ assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
+ assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"the picker must use the shared orchestrator");
+ assert.ok(picker.includes("image/jpeg,image/png,image/gif"));
+ assert.ok(picker.includes("12*1024*1024"));
+ assert.ok(!picker.includes("25*1024*1024"));
+ assert.ok(!picker.includes("image/webp")&&!picker.includes("image/avif"));
+ assert.ok(orchestrator.includes('base + "/api/media/upload"'));
+ assert.ok(orchestrator.includes('deliveryMode: "mail2blogger"'));
+ assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
+ assert.ok(orchestrator.includes("/api/media/upload-status?key="));
+ assert.ok(orchestrator.includes("owned, verified Blogger-hosted asset"));
+ assert.ok(picker.includes("eligibleBlogs=React.useMemo(()=>blogs.filter(blog=>/^\\d{5,30}$/"));
+});
+test("images auto-verify while videos retain the supported Blogger editor handoff",()=>{
+ assert.ok(picker.includes("await verify(result)"));
+ assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
+ assert.ok(picker.includes("Open Blogger separately"));
+ assert.ok(picker.includes("No video bytes have been uploaded yet"));
+ assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
+ assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+ assert.ok(worker.includes("Direct Blogger URL registration is disabled"));
+});
+test("shared picker keeps responsive and accessible controls",()=>{
+ assert.match(picker,/mediaType==="image"/);
+ assert.match(picker,/mediaType==="video"/);
+ assert.match(picker,/asset\.mime_type\.split\("\/"\)\[0\]!==mediaType/);
+ assert.match(css,/\.blogger-media-picker/);
+ assert.match(css,/@media\(max-width:520px\)/);
+ assert.match(picker,/aria-busy=\{busy\}/);
+ assert.doesNotMatch(picker,/window\.open/,"the picker must not force a new browser window");
+});
+test("Marketplace product images use verified Blogger media asset IDs",()=>{
+ assert.match(marketplace,/BloggerMediaPicker/);
+ assert.ok(marketplace.includes("imageAssetId:imageAsset?.id"));
+ assert.match(worker,/storage_provider='blogger'/);
+});
+test("Page logo and cover use verified Blogger media asset IDs",()=>{
+ assert.match(main,/purpose="Page square logo"/);
+ assert.match(main,/purpose="Page cover image"/);
+ assert.match(main,/purpose="Threaded reply attachment"/);
+ assert.match(main,/purpose="Threaded reply video"/);
+ assert.match(main,/avatarMediaAssetId:pageAvatarMediaAssetId/);
+ assert.match(main,/coverMediaAssetId:pageCoverMediaAssetId/);
+});
+
+test("Community discussions use the shared picker and protect private communities",()=>{
+ assert.match(main,/purpose="Community discussion photo"/);
+ assert.match(main,/purpose="Community discussion video"/);
+ assert.match(main,/selectCommunityMediaAsset/);
+ assert.match(main,/Private communities cannot attach public Blogger media/);
+ assert.match(worker,/Public Blogger media cannot be attached to private community discussions/);
+ assert.match(worker,/SELECT id,privacy FROM communities WHERE id=\? AND status='active'/);
+});
+test("Profile cover and post composer share the same verified Blogger picker",()=>{
+ assert.match(main,/purpose="Profile cover image"/);
+ assert.match(main,/purpose=\{draftType==="video"\?"Testagram post video":"Testagram post photo"\}/);
+ assert.match(main,/Only verified Blogger assets can be published/);
+});
