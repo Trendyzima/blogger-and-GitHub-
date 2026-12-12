@@ -33,7 +33,7 @@ class ProfileLinksSchemaTest(unittest.TestCase):
 
     def test_profile_avatar_write_is_limited_to_owned_uploaded_images(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
-        self.assertIn("Choose a profile photo from your own uploaded image library", worker)
+        self.assertIn("Choose a verified image from your own connected Blogger media library.", worker)
         self.assertIn("async function resolveOwnedBloggerImageAsset", worker)
         self.assertIn("JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id", worker)
         self.assertIn("a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%'", worker)
