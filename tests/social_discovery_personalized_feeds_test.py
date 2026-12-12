@@ -11,6 +11,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         self.schema = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
         self.app = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
+        self.feed_directory = (ROOT / "src" / "feed-directory.tsx").read_text(encoding="utf-8")
         self.deploy = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
 
     def test_user_feed_preferences_are_account_scoped_and_persisted(self):
@@ -205,7 +206,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
 
     def test_frontend_offers_pin_reorder_default_and_independent_timelines(self):
         for token in ('pinnedFeedIds', 'defaultFeedId', 'movePinnedFeed', 'chooseDefaultFeed', 'Pin to Home', 'Your pinned timelines'):
-            self.assertIn(token, self.app)
+            self.assertIn(token, self.app + self.feed_directory)
         self.assertIn('onClick={()=>selectCustomFeed(id)}', self.app)
         self.assertIn('fetch(API_BASE+"/api/feed-preferences"', self.app)
 
