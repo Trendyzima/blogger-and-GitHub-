@@ -291,7 +291,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   const data=JSON.parse(raw) as {items?:any[]};
   const matches=(data.items||[]).filter((item:any)=>isUnpublishedBloggerDraft(item)&&Array.isArray(item.labels)&&item.labels.includes(marker));
   if(!matches.length)return {uploadStatus:"unknown",reason:"provider_draft_not_found_yet"};
-  if(matches.length>1)console.warn("Multiple Blogger drafts share one Testagram upload marker; reconciling the first verifiable match",job.id);
+  if(matches.length>1)return {uploadStatus:"unknown",reason:"provider_draft_marker_ambiguous"};
   post=matches[0];
  }
  if(!post||String(post.id||"")==="")return {uploadStatus:"unknown",reason:"provider_draft_identity_missing"};
@@ -322,6 +322,47 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
  if(!asset)throw Error("Verified Blogger media metadata could not be saved");
  await e.DB.prepare("UPDATE media_upload_jobs SET status='verified',provider_post_id=?,media_asset_id=?,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','verifying','uploading')").bind(String(post.id),asset.id,job.id,userId).run();
  return {uploadStatus:"verified",media:asset,postId:String(post.id),postUrl:post.url||null,rangeVerified:verified?.rangeVerified??false,verificationMode:nativeVideoUrl?"blogger-native-video-embed":"byte-range",reconciled:true};
+}
+async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,job:any){
+ const blogId=String(job.blog_id||""),marker=String(job.provider_marker||"");
+ if(!/^\\d{5,30}$/.test(blogId)||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker))return {uploadStatus:"unknown",reason:"mail2blogger_reconciliation_metadata_missing"};
+ const findByStatus=async(status:"draft"|"live")=>{
+  const matches:any[]=[];let pageToken="";
+  for(let page=0;page<5;page++){
+   const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
+   url.searchParams.set("status",status);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","50");url.searchParams.set("orderBy","UPDATED");
+   if(pageToken)url.searchParams.set("pageToken",pageToken);
+   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+   if(!response.ok)throw Error("Blogger Mail2Blogger reconciliation returned HTTP "+response.status);
+   const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,2*1024*1024));
+   const data=JSON.parse(raw) as {items?:any[];nextPageToken?:string};
+   for(const post of data.items||[])if(String(post?.title||"")==="Testagram upload "+marker)matches.push(post);
+   pageToken=String(data.nextPageToken||"");if(!pageToken)break;
+  }
+  return matches;
+ };
+ const drafts=await findByStatus("draft");
+ if(drafts.length>1)return {uploadStatus:"unknown",reason:"mail2blogger_draft_marker_ambiguous"};
+ if(!drafts.length){
+  const published=await findByStatus("live");
+  if(published.length>1)return {uploadStatus:"unknown",reason:"mail2blogger_published_marker_ambiguous"};
+  if(published.length===1){
+   await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='mail2blogger_published_immediately',provider_post_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(String(published[0].id||""),job.id,userId).run();
+   return {uploadStatus:"failed",reason:"mail2blogger_published_immediately",postId:String(published[0].id||"")};
+  }
+  return {uploadStatus:"unknown",reason:"mail2blogger_draft_not_visible_yet"};
+ }
+ const post=drafts[0],postId=String(post.id||"");
+ if(!/^\\d{5,30}$/.test(postId)||String(post.blog?.id||"")!==blogId||!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"mail2blogger_draft_identity_mismatch"};
+ const labels=Array.isArray(post.labels)?post.labels.map((label:any)=>String(label)):[],nextLabels=labels.includes(marker)?labels:[...labels,marker];
+ const cleanTitle=("Testagram media · "+String(job.filename||"image")).slice(0,300);
+ const patchUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),userId);
+ const patch=await fetch(patchUrl.href,{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({id:postId,title:cleanTitle,labels:nextLabels}),redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(!patch.ok){await patch.body?.cancel();return {uploadStatus:"unknown",reason:"mail2blogger_draft_marker_patch_failed"}}
+ await patch.body?.cancel();
+ await e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,error_code='mail2blogger_draft_discovered',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(postId,job.id,userId).run();
+ const reconciled=await reconcileMediaUploadJob(e,userId,token,{...job,provider_post_id:postId});
+ return {...reconciled,ingestionMethod:"mail2blogger"};
 }
 function bloggerCommentText(html:string){return String(html||"").replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().slice(0,10000)}
 async function syncBloggerNativeComments(e:Env,userId:string,postKey:string){
