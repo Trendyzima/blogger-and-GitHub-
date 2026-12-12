@@ -125,21 +125,23 @@ test("automatic image MIME discovery verifies Blogger-hosted bytes before regist
   ), /content type/);
 });
 
-test("legacy plaintext upload stays disabled while Blogger-native public media import remains available", () => {
+test("direct Blogger image upload is bounded and Blogger-native video import remains available", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
   const routeStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const routeEnd = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', routeStart);
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
   const legacyRoute = worker.slice(routeStart, routeEnd);
-  assert.ok(legacyRoute.includes("Plaintext media uploads are disabled"));
-  assert.ok(legacyRoute.includes("},410)"));
-  assert.ok(!legacyRoute.includes("uploadType"));
+  assert.ok(legacyRoute.includes("buildMail2BloggerMimeMessage"));
+  assert.ok(legacyRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+  assert.ok(!legacyRoute.includes("blogger.googleapis.com/upload"));
   assert.ok(!legacyRoute.includes("Content-Transfer-Encoding: binary"));
   assert.ok(!legacyRoute.includes("createBloggerMultipartStream"));
   assert.ok(!composer.includes("xhr.send(item.file)"));
   assert.ok(!composer.includes("uploadLocalMediaToBlogger"));
-  assert.ok(composer.includes("Local preview only — not uploaded"));
+  assert.ok(composer.includes("Selected from your device — upload when ready"));
+  assert.ok(composer.includes("Upload image to Blogger"));
+  assert.ok(composer.includes("Videos still use Blogger’s editor"));
   assert.ok(composer.includes("Import media from Blogger"));
   assert.ok(composer.includes("/api/media/draft-sync"));
   assert.ok(!composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY"));

@@ -283,8 +283,11 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.match(main, /Your registered Blogger media/);
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
-  assert.match(mediaDocs, /Blogger is the canonical binary store/);
-  assert.match(mediaDocs, /Cloudflare Worker.*byte-range requests/);
+  assert.match(mediaDocs, /Blogger remains the canonical binary host/);
+  assert.match(mediaDocs, /Gmail API.s documented `users.messages.send` media-upload URI/);
+  assert.match(mediaDocs, /Real Google-account\/Blogger acceptance and production OAuth configuration are still required/);
+  assert.match(mediaDocs, /Video files continue to use a clearly labelled Blogger draft/);
+  assert.match(mediaDocs, /Cloudflare Worker remains the bounded delivery gateway[\s\S]*byte-range video requests/);
   assert.doesNotMatch(mediaDocs, /playback redirects to Blogger|Video delivery redirects to the original Blogger URL/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
   assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
@@ -399,9 +402,9 @@ test("communities enforce private access and provide owner governance and Quora-
 
 test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const mainReadme = read("README.md");
-  assert.match(mainReadme, /upload-session route creates an owner-scoped, idempotent Blogger draft and D1 lifecycle record using metadata only/i);
-  assert.match(mainReadme, /legacy `POST \/api\/media\/upload` endpoint remains disabled \(HTTP 410\)/);
-  assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
+  assert.match(mainReadme, /\\*\\*Cloudflare D1\\*\\* stores social relationships and media metadata/);
+  assert.match(mainReadme, /it does not store media bytes/);
+  assert.doesNotMatch(mainReadme, /R2 media storage|second binary host/);
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
@@ -410,7 +413,10 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.match(actionsGuide, /version 50 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
-  assert.match(mediaContract, /The legacy `POST \/api\/media\/upload` route remains disabled \(HTTP 410\)/);
-  assert.match(mediaContract, /Blogger's editor is the only binary-ingestion surface/);
+  assert.match(mediaContract, /Blogger remains the canonical binary host/);
+  assert.match(mediaContract, /Mail2Blogger/);
+  assert.match(mediaContract, /Gmail API.s documented `users.messages.send` media-upload URI/);
+  assert.match(mediaContract, /Video files continue to use a clearly labelled Blogger draft/);
+  assert.match(mediaContract, /Real Google-account\/Blogger acceptance and production OAuth configuration are still required/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });

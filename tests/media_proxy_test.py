@@ -61,7 +61,7 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("parseEntry(entry,apiBase)", BLOGGER)
 
     def test_media_contract_keeps_blogger_as_store_and_cloudflare_as_delivery(self):
-        self.assertIn("Blogger is the canonical binary store for public media uploaded through Blogger", DOCS)
+        self.assertIn("Blogger remains the canonical binary host for public images and videos", DOCS)
         self.assertIn("Cloudflare Worker", DOCS)
         self.assertIn("byte-range", DOCS)
         self.assertIn("disables Cloudflare edge/Cache API storage", DOCS)
