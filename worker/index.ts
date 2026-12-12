@@ -954,14 +954,14 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)=>legacyUrl&&previousUrl&&legacyUrl===previousUrl?legacyUrl:resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);
   const existingBranding=await e.DB.prepare("SELECT avatar_url FROM member_profile_branding WHERE user_id=?").bind(me.id).first<{avatar_url:string}>();
   const existingDetails=await e.DB.prepare("SELECT cover_url FROM member_profile_details WHERE user_id=?").bind(me.id).first<{cover_url:string}>();
-  const avatarUrl=requestedAvatar?(requestedAvatar===existingBranding?.avatar_url?requestedAvatar:await resolveOwnedProfileImage(b.avatarMediaAssetId,requestedAvatar)||""):"";
+  const avatarUrl=requestedAvatar?(requestedAvatar===existingBranding?.avatar_url?requestedAvatar:await resolveOwnedProfileImage(b.avatarMediaAssetId,requestedAvatar,existingBranding?.avatar_url)||""):"";
   if(requestedAvatar&&!avatarUrl)return json({error:"Choose a verified image from your own connected Blogger media library."},403);
   let website="";
   if(b.website?.trim()){try{const x=new URL(b.website.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password||x.port)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}
   const location=(b.location||"").trim().slice(0,80);
   let coverUrl="";
   if(requestedCover){
-   coverUrl=requestedCover===existingDetails?.cover_url?requestedCover:(await resolveOwnedProfileImage(b.coverMediaAssetId,requestedCover)||"");
+   coverUrl=requestedCover===existingDetails?.cover_url?requestedCover:(await resolveOwnedProfileImage(b.coverMediaAssetId,requestedCover,existingDetails?.cover_url)||"");
    if(!coverUrl)return json({error:"Page branding images must be selected from your own verified Blogger media library."},403);
   }
   const statements:D1PreparedStatement[]=[
