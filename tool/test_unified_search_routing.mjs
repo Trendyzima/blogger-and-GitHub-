@@ -24,6 +24,7 @@ assert.ok(app.includes('p.source==="community"&&p.communityId'), "Community disc
 assert.ok(app.includes('p.source==="page"&&p.pageSlug'), "Page updates must route to their owning Page");
 
 
+assert.ok(app.includes('if(!id||selectedQuestion?.id===id)return'), "Question deep links must work with the stable ID alone, without a title parameter");
 assert.ok(app.includes('fetch(API_BASE+"/api/questions?questionId="+encodeURIComponent(id)'), "Question deep links must resolve by exact ID, not title search");
 assert.ok(worker.includes('questionId=(u.searchParams.get("questionId")||"")'), "Question API must accept exact-ID lookups");
 assert.ok(worker.includes("AND (?='' OR q.id=?)"), "Exact question lookups must remain inside the visibility-aware question query");
