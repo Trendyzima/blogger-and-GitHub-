@@ -122,7 +122,7 @@ export function BloggerMail2BloggerSettings({ apiBase, blogs }: { apiBase: strin
       <aside className="blogger-mail2blogger-warning">
         <b>Protect this address.</b> Anyone who knows a Mail2Blogger address can post to that blog as its owner. Testagram encrypts the address and sends images only to the saved Blogger address. Remove it here if it is exposed, then rotate it in Blogger.
       </aside>
-      <p className="blogger-mail2blogger-limits">Direct in-app ingestion is for images up to 15 MB. Blogger's documented email-post workflow describes image attachments; direct video ingestion is not enabled. Videos continue through Blogger's editor until Google documents and verifies an in-app route.</p>
+      <p className="blogger-mail2blogger-limits">Direct in-app ingestion is for images up to 8 MB. Blogger's documented email-post workflow describes image attachments; direct video ingestion is not enabled. Videos continue through Blogger's editor until Google documents and verifies an in-app route.</p>
     </>}
     {message && <p className="profile-avatar-upload-message" role="status">{message}</p>}
   </section>;
