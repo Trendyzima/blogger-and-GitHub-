@@ -57,7 +57,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("marketplace_product_photos"));
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("page_branding"));
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("media_library"));
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Private community attachments cannot use public Blogger media."));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Public Blogger media cannot be attached to private community discussions"));
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
   assert.equal(contract.frontend_product_direction.brand_identity, "Testagram");
