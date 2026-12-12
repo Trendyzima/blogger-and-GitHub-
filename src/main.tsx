@@ -225,7 +225,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Blogger drafts could not be loaded");
    const posts=Array.isArray(data.posts)?data.posts:[];setBloggerDrafts(posts);
    const preferred=pendingBloggerUpload?.postId||selectedBloggerPostId;
-   setSelectedBloggerPostId(preferred||posts[0]?.id||"");
+   setSelectedBloggerPostId(preferred&&posts.some((post:any)=>post.id===preferred)?preferred:posts[0]?.id||"");
    setBloggerUploadMessage(posts.length?"Choose the draft containing your newly uploaded media, then verify it.":"No Blogger drafts were found. Save the media draft in Blogger and try again.");
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger drafts could not be loaded")}
   finally{setBloggerDraftBusy(false)}
