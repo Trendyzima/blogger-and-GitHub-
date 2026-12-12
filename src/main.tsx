@@ -144,18 +144,98 @@ function timeAgo(value:string){const d=new Date(value);if(Number.isNaN(d.getTime
 function excerpt(html:string){const n=document.createElement("div");n.innerHTML=html;n.querySelectorAll("script,style,iframe,object,embed,noscript,svg,form,ins,.adsbygoogle,[id*=ad-container],[class*=ad-container],[class*=advert]").forEach(el=>el.remove());return(n.textContent||"").replace(/var\s+adConfig\s*=.*?(?:document\.write|VideoSlider\.init)[\s\S]*?(?=\s[A-Z][a-z]{2,}\s+[A-Z]|$)/gi," ").replace(/(?:window\.AdProvider|Shoutcast Hosting|Radio Server Hosting)[\s\S]{0,500}/gi," ").replace(/\s+/g," ").trim()}
 type ConversationReply={id:string;parent_comment_id:string;parent_reply_id?:string|null;body:string;created_at:string;user_id:string;display_name:string;avatar_url:string|null;replies_count:number};
 function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=0,accountUserId,onSignIn,onNotice,onHashtag,onMention,onReport,onRootReplyCountChange}:{rootCommentId:string;parentReplyId?:string;directCount:number;depth?:number;accountUserId?:string;onSignIn:()=>void;onNotice:(message:string)=>void;onReport:(replyId:string)=>void;onHashtag:(tag:string)=>void;onMention:(handle:string)=>void;onRootReplyCountChange:(rootId:string,delta:number)=>void}){
- const [expanded,setExpanded]=React.useState(false),[loaded,setLoaded]=React.useState(false),[items,setItems]=React.useState<ConversationReply[]>([]),[hasMore,setHasMore]=React.useState(false),[cursor,setCursor]=React.useState<{createdAt:string;id:string}|null>(null),[draft,setDraft]=React.useState(""),[busy,setBusy]=React.useState(false),[replying,setReplying]=React.useState(false);
+ const [expanded,setExpanded]=React.useState(false),[loaded,setLoaded]=React.useState(false),[loading,setLoading]=React.useState(false),[loadError,setLoadError]=React.useState(""),[items,setItems]=React.useState<ConversationReply[]>([]),[hasMore,setHasMore]=React.useState(false),[cursor,setCursor]=React.useState<{createdAt:string;id:string}|null>(null),[draft,setDraft]=React.useState(""),[busy,setBusy]=React.useState(false),[replying,setReplying]=React.useState(false),[deleting,setDeleting]=React.useState("");
  const [count,setCount]=React.useState(directCount);
+ const loadLock=React.useRef(false),submitLock=React.useRef(false),requestRevision=React.useRef(0);
  React.useEffect(()=>setCount(directCount),[directCount]);
- const load=async(append=false)=>{try{const params=new URLSearchParams(parentReplyId?{parentReplyId}:{parentCommentId:rootCommentId});params.set("limit","30");if(append&&cursor){params.set("beforeCreatedAt",cursor.createdAt);params.set("beforeId",cursor.id)}const response=await fetch(API_BASE+"/api/comment-replies?"+params.toString(),{credentials:"include"});const data=await response.json();if(!response.ok)throw Error(data.error||"Replies could not be loaded");setItems(previous=>append?[...previous,...(data.replies||[])]:data.replies||[]);setHasMore(!!data.hasMore);setCursor(data.nextCursor||null);setLoaded(true)}catch(error){onNotice(error instanceof Error?error.message:"Replies could not be loaded")}};
- const toggle=()=>{const next=!expanded;setExpanded(next);if(next&&!loaded)void load(false)};
- const submit=async(event:React.FormEvent)=>{event.preventDefault();const body=draft.trim();if(!body||busy)return;if(!accountUserId){onSignIn();return}setBusy(true);try{const payload=parentReplyId?{parentReplyId,body}:{parentCommentId:rootCommentId,body};const response=await fetch(API_BASE+"/api/comment-replies",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw Error(data.error||"Reply could not be posted");setItems(previous=>[...previous,data.reply]);setCount(value=>value+1);setDraft("");setReplying(false);setExpanded(true);setLoaded(true);onRootReplyCountChange(rootCommentId,1)}catch(error){onNotice(error instanceof Error?error.message:"Reply could not be posted")}finally{setBusy(false)}};
- const remove=async(replyId:string)=>{if(!accountUserId)return;try{const response=await fetch(API_BASE+"/api/comment-replies",{method:"DELETE",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({replyId})});const data=await response.json();if(!response.ok)throw Error(data.error||"Reply could not be deleted");setItems(previous=>previous.filter(item=>item.id!==replyId));setCount(value=>Math.max(0,value-1));onRootReplyCountChange(rootCommentId,-Math.max(1,Number(data.deletedCount)||1))}catch(error){onNotice(error instanceof Error?error.message:"Reply could not be deleted")}};
+ React.useEffect(()=>()=>{requestRevision.current++},[]);
+ const load=async(append=false)=>{
+  if(loadLock.current|| (append&&(!hasMore||!cursor)))return;
+  loadLock.current=true;setLoading(true);setLoadError("");
+  const revision=++requestRevision.current;
+  try{
+   const params=new URLSearchParams(parentReplyId?{parentReplyId}:{parentCommentId:rootCommentId});
+   params.set("limit","30");
+   if(append&&cursor){params.set("beforeCreatedAt",cursor.createdAt);params.set("beforeId",cursor.id)}
+   const response=await fetch(API_BASE+"/api/comment-replies?"+params.toString(),{credentials:"include",cache:"no-store"});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(data.error||"Replies could not be loaded");
+   if(revision!==requestRevision.current)return;
+   const incoming=Array.isArray(data.replies)?data.replies as ConversationReply[]:[];
+   setItems(previous=>{
+    if(!append)return incoming;
+    const seen=new Set(previous.map(item=>item.id));
+    return [...previous,...incoming.filter(item=>!seen.has(item.id))];
+   });
+   setHasMore(!!data.hasMore);setCursor(data.nextCursor||null);setLoaded(true);
+  }catch(error){
+   if(revision===requestRevision.current)setLoadError(error instanceof Error?error.message:"Replies could not be loaded");
+  }finally{
+   if(revision===requestRevision.current){setLoading(false);loadLock.current=false}
+  }
+ };
+ const toggle=()=>{const next=!expanded;setExpanded(next);if(next&&!loaded&&!loading)void load(false)};
+ const openComposer=()=>{if(!accountUserId){onSignIn();return}setReplying(value=>!value);if(!expanded){setExpanded(true);if(!loaded&&!loading)void load(false)}};
+ const submit=async(event:React.FormEvent)=>{
+  event.preventDefault();const body=draft.trim();
+  if(!body||busy||submitLock.current)return;
+  if(!accountUserId){onSignIn();return}
+  submitLock.current=true;setBusy(true);
+  try{
+   const payload=parentReplyId?{parentReplyId,body}:{parentCommentId:rootCommentId,body};
+   const response=await fetch(API_BASE+"/api/comment-replies",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||!data.reply)throw Error(data.error||"Reply could not be posted");
+   setItems(previous=>previous.some(item=>item.id===data.reply.id)?previous:[...previous,data.reply]);
+   setCount(value=>value+1);setDraft("");setReplying(false);setExpanded(true);setLoaded(true);setLoadError("");
+   onRootReplyCountChange(rootCommentId,1);
+  }catch(error){onNotice(error instanceof Error?error.message:"Reply could not be posted")}
+  finally{submitLock.current=false;setBusy(false)}
+ };
+ const remove=async(replyId:string)=>{
+  if(!accountUserId||deleting)return;
+  setDeleting(replyId);
+  try{
+   const response=await fetch(API_BASE+"/api/comment-replies",{method:"DELETE",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({replyId})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(data.error||"Reply could not be deleted");
+   const deletedCount=Math.max(1,Number(data.deletedCount)||1);
+   setItems(previous=>previous.filter(item=>item.id!==replyId));
+   setCount(value=>Math.max(0,value-1));
+   onRootReplyCountChange(rootCommentId,-deletedCount);
+   onNotice(deletedCount>1?"Reply and its nested branch deleted.":"Reply deleted.");
+  }catch(error){onNotice(error instanceof Error?error.message:"Reply could not be deleted")}
+  finally{setDeleting("")}
+ };
  const timestamp=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?"Recently":date.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})};
- return <div className="conversation-reply-branch" style={{"--thread-depth":Math.min(depth,6)} as React.CSSProperties}>
-  <div className="conversation-thread-controls"><button type="button" className="thread-toggle" aria-expanded={expanded} onClick={toggle}>{count?expanded?"Hide replies":"View "+count+" "+(count===1?"reply":"replies"):"No replies yet"}</button><button type="button" className="thread-reply-action" onClick={()=>{setReplying(value=>!value);if(!expanded){setExpanded(true);if(!loaded)void load(false)}}}>Reply</button></div>
-  {replying&&<form className="thread-compose" onSubmit={submit}><textarea value={draft} onChange={event=>setDraft(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="Write a thoughtful reply…" aria-label="Write a reply"/><div><small>{draft.length}/2000</small><button type="submit" disabled={busy||!draft.trim()}>{busy?"Sending…":"Reply"}</button></div></form>}
-  {expanded&&<div className="conversation-thread-children">{items.map(item=><article className="conversation-thread-reply" key={item.id}><div className="notification-avatar">{item.avatar_url?<img src={item.avatar_url} alt=""/>:item.display_name.slice(0,1)}</div><div className="conversation-thread-content"><b>{item.display_name}</b><p><RichText value={item.body} onHashtag={onHashtag} onMention={onMention}/></p><div className="conversation-thread-meta"><time dateTime={item.created_at} title={timestamp(item.created_at)}>{timeAgo(item.created_at)} · {timestamp(item.created_at)}</time>{item.user_id===accountUserId&&<button type="button" onClick={()=>void remove(item.id)}>Delete</button>}<button type="button" onClick={()=>onReport(item.id)}>Report</button></div><ConversationReplyBranch rootCommentId={rootCommentId} parentReplyId={item.id} directCount={item.replies_count||0} depth={depth+1} accountUserId={accountUserId} onSignIn={onSignIn} onNotice={onNotice} onReport={onReport} onHashtag={onHashtag} onMention={onMention} onRootReplyCountChange={onRootReplyCountChange}/></div></article>)}{hasMore&&<button type="button" className="thread-load-more" onClick={()=>void load(true)}>Load more replies</button>}{loaded&&!items.length&&<p className="thread-empty">No replies yet. Start this branch.</p>}</div>}
+ return <div className="conversation-reply-branch" style={{"--thread-depth":Math.min(depth,6)} as React.CSSProperties} aria-busy={loading||busy}>
+  <div className="conversation-thread-controls">
+   <button type="button" className="thread-toggle" aria-expanded={expanded} onClick={toggle}>{expanded?"Hide replies":count?("View "+count.toLocaleString()+" "+(count===1?"reply":"replies")):"Start a reply thread"}</button>
+   <button type="button" className="thread-reply-action" onClick={openComposer}>{replying?"Cancel":"Reply"}</button>
+  </div>
+  {replying&&<form className="thread-compose" onSubmit={submit}>
+   <label className="thread-compose-label" htmlFor={"reply-"+rootCommentId+"-"+(parentReplyId||"root")}>Your reply</label>
+   <textarea id={"reply-"+rootCommentId+"-"+(parentReplyId||"root")} value={draft} onChange={event=>setDraft(event.currentTarget.value)} maxLength={2000} rows={3} placeholder="Share a thoughtful response…" aria-label="Write a reply"/>
+   <div><small>{draft.length.toLocaleString()}/2,000 characters</small><button type="submit" disabled={busy||!draft.trim()}>{busy?"Posting…":"Post reply"}</button></div>
+  </form>}
+  {expanded&&<div className="conversation-thread-children">
+   {loading&&!items.length&&<p className="thread-status" role="status">Loading replies…</p>}
+   {!!loadError&&<div className="thread-load-error" role="alert"><span>{loadError}</span><button type="button" onClick={()=>void load(false)} disabled={loading}>Try again</button></div>}
+   {items.map(item=><article className="conversation-thread-reply" key={item.id}>
+    <div className="notification-avatar">{item.avatar_url?<img src={item.avatar_url} alt=""/>:(item.display_name||"T").slice(0,1).toUpperCase()}</div>
+    <div className="conversation-thread-content">
+     <b>{item.display_name||"Testagram member"}</b>
+     <p><RichText value={item.body} onHashtag={onHashtag} onMention={onMention}/></p>
+     <div className="conversation-thread-meta"><time dateTime={item.created_at} title={timestamp(item.created_at)}>{timeAgo(item.created_at)} · {timestamp(item.created_at)}</time>
+      {item.user_id===accountUserId&&<button type="button" disabled={!!deleting} onClick={()=>void remove(item.id)}>{deleting===item.id?"Deleting…":"Delete"}</button>}
+      <button type="button" onClick={()=>onReport(item.id)}>Report</button>
+     </div>
+     <ConversationReplyBranch rootCommentId={rootCommentId} parentReplyId={item.id} directCount={item.replies_count||0} depth={depth+1} accountUserId={accountUserId} onSignIn={onSignIn} onNotice={onNotice} onReport={onReport} onHashtag={onHashtag} onMention={onMention} onRootReplyCountChange={onRootReplyCountChange}/>
+    </div>
+   </article>)}
+   {hasMore&&<button type="button" className="thread-load-more" onClick={()=>void load(true)} disabled={loading}>{loading?"Loading…":"Load more replies"}</button>}
+   {loaded&&!items.length&&!loadError&&<p className="thread-empty">No replies yet. Be the first to join this conversation.</p>}
+  </div>}
  </div>;
 }
 
