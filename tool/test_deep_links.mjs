@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { buildTestagramDeepLink, isInternalTestagramDeepLink, parseTestagramHash } from "../src/deep-links.ts";
+import { APP_ROUTES } from "../src/app-navigation.ts";
 
 const post = buildTestagramDeepLink({ page: "post", key: "https://creator.blogspot.com/2026/12/a-post.html?x=1&y=2" });
 assert.equal(post, "https://testagram.site/#/post?key=https%3A%2F%2Fcreator.blogspot.com%2F2026%2F12%2Fa-post.html%3Fx%3D1%26y%3D2");
@@ -42,6 +43,7 @@ assert.equal(parseTestagramHash(new URL(federation).hash).params.get("objectId")
 
 assert.equal(parseTestagramHash("#/post?key=legacy").params.get("key"), "legacy");
 assert.equal(parseTestagramHash("#/not-a-route").page, "home");
+for (const route of APP_ROUTES) assert.equal(parseTestagramHash("#/" + route).page, route, `Registered route must parse: ${route}`);
 assert.equal(isInternalTestagramDeepLink(post), true);
 assert.equal(isInternalTestagramDeepLink("/#/home"), true);
 assert.equal(isInternalTestagramDeepLink("https://testagram.site/"), false);

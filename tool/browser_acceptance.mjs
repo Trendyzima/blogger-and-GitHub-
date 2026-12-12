@@ -109,6 +109,71 @@ async function exercisePageExperience(page, prefix) {
   await page.screenshot({ path: path.join(out, prefix + "-community-pages.png"), fullPage: true });
 }
 
+async function exerciseModerationCenter(browser, prefix) {
+  const anonymous = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  capturePageErrors(anonymous);
+  await installFixtures(anonymous);
+  await anonymous.goto(base + "#/moderation", { waitUntil: "domcontentloaded", timeout: 60000 });
+  const anonymousWorkspace = anonymous.locator(".moderation-center");
+  await anonymousWorkspace.waitFor({ timeout: 10000 });
+  assert.match(await anonymousWorkspace.innerText(), /Sign in to continue/, prefix + " unauthenticated visitors must not see moderation data");
+  assert.equal(await anonymousWorkspace.getByRole("button", { name: "Sign in" }).count(), 1, prefix + " moderation route should offer the sign-in action");
+  const anonymousWidth = await anonymous.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
+  assert.ok(anonymousWidth.width <= anonymousWidth.viewport + 1, prefix + " anonymous moderation route must not overflow");
+  await anonymous.screenshot({ path: path.join(out, prefix + "-moderation-sign-in.png"), fullPage: true });
+  await anonymous.close();
+
+  const moderator = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+  capturePageErrors(moderator);
+  await installFixtures(moderator);
+  let reportStatus = "open";
+  let sellerStatus = "pending";
+  await moderator.route(url => url.pathname === "/api/me", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "qa-moderator", email: "moderator@example.test", emailVerified: true, displayName: "Moderator QA", avatarUrl: null, isModerator: true, profileUrl: null, handle: "moderator-qa", username: "moderator-qa", bio: "", website: "", location: "", coverUrl: "", isPrivate: false, pinnedPostKey: "", verifiedAt: "" },
+      blogs: [], bloggerOnboarding: { status: "authorization_required", last_error_code: null, updated_at: null }, preferredBlogId: ""
+    })
+  }));
+  await moderator.route(url => url.pathname === "/api/moderation/reports", async route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ reports: [{ id: "qa-report-1", reporter_name: "Reporter QA", target_type: "post", target_key: "https://qa-fixture.blogspot.com/reported-post", reason: "Spam or misleading content", details: "Deterministic moderation acceptance fixture", status: reportStatus, created_at: "2026-12-12T12:00:00.000Z", review_notes: null }] }) });
+    }
+    const payload = route.request().postDataJSON();
+    reportStatus = payload.status;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ reviewed: true, reportId: payload.reportId, status: reportStatus }) });
+  });
+  await moderator.route(url => url.pathname === "/api/moderation/sellers", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ verifications: [{ id: "qa-seller-1", user_id: "qa-seller", legal_name: "Seller QA", phone: "+254700000000", business_name: "Test Shop", status: sellerStatus, created_at: "2026-12-12T12:00:00.000Z", display_name: "Seller QA" }] })
+  }));
+  await moderator.route(url => url.pathname === "/api/moderation/sellers/review", async route => {
+    const payload = route.request().postDataJSON();
+    sellerStatus = payload.status;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ reviewed: true, status: sellerStatus }) });
+  });
+  await moderator.goto(base + "#/moderation", { waitUntil: "domcontentloaded", timeout: 60000 });
+  const workspace = moderator.locator(".moderation-center");
+  await workspace.waitFor({ timeout: 10000 });
+  await workspace.getByText("Reporter QA").waitFor({ timeout: 10000 });
+  assert.match(await workspace.innerText(), /Reporter QA/, prefix + " moderator report queue should render the reporter");
+  await workspace.getByRole("button", { name: "Mark reviewed" }).click();
+  await workspace.locator(".status-reviewed").waitFor({ timeout: 10000 });
+  assert.equal(reportStatus, "reviewed", prefix + " report review should call the protected review endpoint");
+  await workspace.getByRole("tab", { name: /Seller verification/ }).click();
+  await workspace.getByText("Test Shop").waitFor({ timeout: 10000 });
+  assert.match(await workspace.innerText(), /Test Shop/, prefix + " moderator seller queue should render the business");
+  await workspace.getByRole("button", { name: "Approve" }).click();
+  await workspace.locator(".status-approved").waitFor({ timeout: 10000 });
+  assert.equal(sellerStatus, "approved", prefix + " seller approval should call the protected review endpoint");
+  const moderatorWidth = await moderator.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
+  assert.ok(moderatorWidth.width <= moderatorWidth.viewport + 1, prefix + " moderation queues must not overflow");
+  await moderator.screenshot({ path: path.join(out, prefix + "-moderation-center.png"), fullPage: true });
+  await moderator.close();
+}
+
 async function exerciseExploreCategories(page, prefix) {
   await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
   const studio = page.locator('[data-testid="explore-studio"]');
@@ -318,6 +383,13 @@ try {
   await exerciseDiscoveryMosaics(desktop, "desktop");
   await exerciseExploreCategories(desktop, "desktop");
   await exercisePageExperience(desktop, "desktop");
+  await exerciseModerationCenter(browser, "desktop");
+  await desktop.goto(base + "#/saved", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await desktop.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  await desktop.getByText("No saved posts yet.").waitFor({ timeout: 10000 });
+  await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await desktop.locator("article.post-card[data-testagram-post]").first().waitFor({ timeout: 10000 });
+  assert.equal(await desktop.getByText("No saved posts yet.").count(), 0, "Direct Home navigation must leave the Saved view behind");
 
   await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
   await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });

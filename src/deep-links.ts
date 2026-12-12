@@ -1,4 +1,4 @@
-import type { AppPage } from "./app-navigation";
+import { APP_ROUTES, type AppPage } from "./app-navigation.ts";
 
 export type TestagramDeepLinkTarget = {
   page: AppPage;
@@ -10,12 +10,7 @@ export type TestagramDeepLinkTarget = {
 
 export type ParsedTestagramRoute = { page: AppPage; params: URLSearchParams };
 
-const VALID_PAGES = new Set<AppPage>([
-  "home", "mentions", "post", "videos", "video-history", "posts", "hashtags",
-  "search", "explore", "notifications", "messages", "profile", "saved", "people",
-  "trending", "media", "settings", "about", "pages", "communities", "questions",
-  "moderation", "marketplace", "monetization", "feeds", "curation", "federation",
-]);
+const VALID_PAGES: ReadonlySet<string> = new Set(APP_ROUTES);
 
 export function parseTestagramHash(hash: string): ParsedTestagramRoute {
   const raw = hash.replace(/^#\/?/, "");
