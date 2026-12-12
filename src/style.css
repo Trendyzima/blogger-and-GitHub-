@@ -2986,3 +2986,4 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .profile-cover-help{margin:.65rem 0;color:var(--muted,#687386);font-size:.88rem;line-height:1.5}
 .pages-branding-fields select{width:100%;min-height:42px;border:1px solid var(--line,#d8deea);border-radius:10px;padding:.65rem .75rem;background:var(--surface,#fff);color:inherit}
 .community-media-unavailable{margin:.65rem 0;padding:.65rem .8rem;border:1px solid var(--line,#d8deea);border-radius:10px;color:var(--muted,#687386);font-size:.88rem;line-height:1.45}
+.community-media-private-note{flex-basis:100%;color:var(--muted,#687386);font-size:.82rem;line-height:1.4}
