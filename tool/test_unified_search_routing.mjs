@@ -46,6 +46,7 @@ for (const token of ["privateProfiles", "federatedPosts", "communities", "questi
 }
 assert.match(search, /p\.status='active'/, "Search must only return active Pages");
 
+assert.ok(worker.includes("COALESCE(ps.status,'visible')='visible'"), "Community search must exclude hidden or removed discussions");
 assert.ok(worker.includes("sp.slug AS page_slug"), "Page discussion search results must carry their canonical Page slug");
 assert.ok(worker.includes("JOIN social_pages sp ON sp.id=p.page_id"), "Page discussion search results must resolve through their owning Page");
 assert.ok(worker.includes("const postGroups=[posts.results||[],pagePosts.results||[],communityPosts.results||[]]"), "Blogger stories, Page updates and community discussions must be interleaved rather than allowing one source to crowd out the others");
