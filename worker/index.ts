@@ -6,6 +6,7 @@ import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia } from "./blogger-media-bridge";
+import { peekUploadBody, createBloggerMultipartStream } from "./media-upload-stream";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -2636,35 +2637,51 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(!identity||identity.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
   const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
   await e.DB.prepare("INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,?,?,?,?,?,?)").bind(uploadId,me.id,identity.id,blogId,idempotencyKey,fingerprint,marker,mediaKind,mimeType,filename,bytes,altText,"creating_blogger_draft").run();
-  const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);api.searchParams.set("isDraft","true");
-  const title=("Testagram media upload · "+filename).slice(0,300);
-  try{
-   const upstream=await fetch(api.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({kind:"blogger#post",title,content:"<p>Upload the selected media using Blogger's Insert image or Insert video control, then save this post as a draft. Return to Testagram and synchronize this draft to verify the Blogger-hosted media.</p>",labels:[marker]}),redirect:"error",signal:AbortSignal.timeout(12000)});
-   if(!upstream.ok){
-    await upstream.body?.cancel();
-    const uncertain=upstream.status===408||upstream.status===409||upstream.status===425||upstream.status===429||upstream.status>=500;
-    await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uncertain?"unknown":"failed",uncertain?"blogger_create_outcome_uncertain":"blogger_rejected_upload_session",uploadId,me.id).run();
-    return json({uploadId,uploadStatus:uncertain?"reconciling":"failed",error:uncertain?"Blogger's response was inconclusive. Check the upload status before retrying; Testagram will search for the marked draft.":"Blogger did not accept the draft-creation request.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},uncertain?202:502);
-   }
-   const contentType=upstream.headers.get("content-type")||"";if(!/^application\/json(?:;|$)/i.test(contentType))throw new Error("Blogger draft response was not JSON");
-   const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,1024*1024));
-   const post=JSON.parse(raw);
-   if(!post||!/^\d{5,30}$/.test(String(post.id||""))||String(post.blog?.id||"")!==blogId){
-    await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_draft_identity_unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
-    return json({uploadId,uploadStatus:"reconciling",error:"Blogger may have created the draft, but its identity could not yet be confirmed. Reload status before retrying.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},202);
-   }
-   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_post_id=?,error_code='awaiting_blogger_editor_upload',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(String(post.id),uploadId,me.id).run();
-   return json({uploadId,uploadStatus:"awaiting_blogger_editor_upload",postId:String(post.id),postTitle:typeof post.title==="string"?post.title:title,providerMarker:marker,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),binaryUploaded:false,provider:"blogger"},202);
-  }catch(error){
-   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_create_outcome_uncertain',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uploadId,me.id).run();
-   console.warn("Blogger upload-session draft creation needs reconciliation",error instanceof Error?error.name:"unknown");
-   return json({uploadId,uploadStatus:"reconciling",error:"Blogger's response was inconclusive. Check upload status before retrying; Testagram will search for the marked draft.",dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId)},202);
+  return json({uploadId,uploadStatus:"ready_for_upload",uploadUrl:"/api/media/upload?key="+encodeURIComponent(idempotencyKey),provider:"blogger",binaryUploaded:false},202);
   }
- }
+
   if(p==="/api/media/upload"&&r.method==="POST"){
-  // This legacy endpoint accepts plaintext request bodies. Keep it disabled until the encrypted-ciphertext upload path is integrated.
-  return json({error:"Plaintext media uploads are disabled. Encrypted media publishing is not available yet."},410);
- }
+   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+   if(await rateLimited(r,e,"blogger:media-binary-upload",8,60,me.id))return json({error:"Media uploads are temporarily rate limited"},429);
+   const key=u.searchParams.get("key")||"";
+   if(!/^[-A-Za-z0-9_]{16,128}$/.test(key))return json({error:"A valid upload session key is required"},400);
+   const job=await e.DB.prepare("SELECT id,blog_id,status,provider_post_id,provider_marker,media_kind,mime_type,filename,bytes,alt_text,error_code FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,key).first<any>();
+   if(!job)return json({error:"Upload session not found for this account"},404);
+   if(job.status==="verified"&&job.provider_post_id){
+    const asset=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE id=(SELECT media_asset_id FROM media_upload_jobs WHERE id=? AND owner_id=?)").bind(job.id,me.id).first<any>();
+    return asset?json({uploadId:job.id,uploadStatus:"verified",media:asset,idempotent:true}):json({error:"Verified media metadata is missing; reconcile upload status"},409);
+   }
+   if(job.status!=="uploading"||job.provider_post_id)return json({uploadId:job.id,uploadStatus:job.status==="unknown"?"reconciling":job.status,error:"This upload session is already in progress or requires reconciliation. Do not resend the file."},409);
+   const contentLength=Number(r.headers.get("content-length")||0);
+   if(!Number.isSafeInteger(job.bytes)||job.bytes<1||contentLength!==job.bytes)return json({error:"The uploaded file size does not match the reserved upload session"},413);
+   const allowedMime=job.media_kind==="image"?/^image\/(jpeg|png|gif|webp|avif)$/.test(job.mime_type):job.media_kind==="video"?/^video\/(mp4|webm|ogg)$/.test(job.mime_type):false;
+   const maxBytes=job.media_kind==="image"?15*1024*1024:25*1024*1024;
+   if(!allowedMime||job.bytes>maxBytes)return json({error:"The reserved media type or size is not supported"},415);
+   if(!r.body)return json({error:"The upload body is empty"},400);
+   const claimed=await e.DB.prepare("UPDATE media_upload_jobs SET status='verifying',error_code='blogger_binary_upload_in_progress',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading' AND provider_post_id IS NULL").bind(job.id,me.id).run();
+   if(Number(claimed.meta?.changes||0)!==1)return json({uploadId:job.id,uploadStatus:"reconciling",error:"Another request has already claimed this upload session"},409);
+   let peeked:any;
+   try{peeked=await peekUploadBody(r.body,64);if(!bloggerMediaSignatureMatches(job.mime_type,peeked.prefix))throw new TypeError("The file bytes do not match the selected image or video format")}
+   catch(error){await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='media_signature_invalid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(job.id,me.id).run();return json({uploadId:job.id,uploadStatus:"failed",error:error instanceof Error?error.message:"Media file signature validation failed"},415)}
+   let token:string;
+   try{token=await accessToken(me.id,e)}catch(error){await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='blogger_authorization_failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(job.id,me.id).run();await peeked.reader.cancel().catch(()=>undefined);return json({uploadId:job.id,uploadStatus:"failed",error:error instanceof Error?error.message:"Google authorization failed"},502)}
+   const boundary="testagram_"+rnd(24),post={kind:"blogger#post",blog:{id:job.blog_id},title:("Testagram media · "+String(job.filename||"upload")).slice(0,300),content:"<p>Media uploaded from Testagram.</p>",labels:[job.provider_marker]},encoder=new TextEncoder();
+   const head=encoder.encode("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(post)+"\r\n--"+boundary+"\r\nContent-Type: "+job.mime_type+"\r\nContent-Transfer-Encoding: binary\r\n\r\n"),tail=encoder.encode("\r\n--"+boundary+"--\r\n");
+   const upstreamUrl=new URL("https://www.googleapis.com/upload/blogger/v3/blogs/"+encodeURIComponent(job.blog_id)+"/posts");
+   upstreamUrl.searchParams.set("uploadType","multipart");upstreamUrl.searchParams.set("isDraft","true");upstreamUrl.searchParams.set("fetchBody","true");upstreamUrl.searchParams.set("fetchImages","true");upstreamUrl.searchParams.set("quotaUser",me.id.slice(0,40));
+   let upstream:Response;
+   try{const body=createBloggerMultipartStream(head,peeked,tail,Number(job.bytes));upstream=await fetch(upstreamUrl.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"multipart/related; boundary="+boundary,accept:"application/json"},body,redirect:"error",signal:AbortSignal.timeout(120000)})}
+   catch(error){await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_binary_upload_outcome_uncertain',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='verifying'").bind(job.id,me.id).run();console.warn("Blogger binary media upload needs reconciliation",error instanceof Error?error.name:"unknown");return json({uploadId:job.id,uploadStatus:"reconciling",error:"Blogger's upload response was inconclusive. Check upload status before retrying; Testagram will reconcile the marked Blogger post."},202)}
+   if(!upstream.ok){await upstream.body?.cancel();const uncertain=upstream.status===408||upstream.status===409||upstream.status===425||upstream.status===429||upstream.status>=500;await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='verifying'").bind(uncertain?"unknown":"failed",uncertain?"blogger_binary_upload_outcome_uncertain":"blogger_binary_upload_rejected",job.id,me.id).run();return json({uploadId:job.id,uploadStatus:uncertain?"reconciling":"failed",error:uncertain?"Blogger's response was inconclusive. Check upload status before retrying.":"Blogger rejected the binary media upload.",upstreamStatus:upstream.status},uncertain?202:502)}
+   let postResult:any;
+   try{const type=upstream.headers.get("content-type")||"";if(!/^application\/json(?:;|$)/i.test(type))throw new Error("Blogger upload response was not JSON");postResult=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(upstream,2*1024*1024)))}
+   catch{await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_binary_response_unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(job.id,me.id).run();return json({uploadId:job.id,uploadStatus:"reconciling",error:"Blogger may have accepted the media, but its response could not be verified. Check upload status before retrying."},202)}
+   if(!postResult||!/^[0-9]{5,30}$/.test(String(postResult.id||""))||String(postResult.blog?.id||"")!==String(job.blog_id)){await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='blogger_post_identity_unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(job.id,me.id).run();return json({uploadId:job.id,uploadStatus:"reconciling",error:"Blogger may have accepted the media, but the returned post identity could not be confirmed."},202)}
+   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_post_id=?,error_code='blogger_binary_uploaded_needs_verification',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='verifying'").bind(String(postResult.id),job.id,me.id).run();
+   try{const verified=await reconcileMediaUploadJob(e,me.id,token,{...job,provider_post_id:String(postResult.id)});if(verified.uploadStatus==="verified")return json({uploadId:job.id,...verified},201)}
+   catch(error){console.warn("Blogger media verification deferred",error instanceof Error?error.name:"unknown")}
+   return json({uploadId:job.id,uploadStatus:"reconciling",postId:String(postResult.id),error:"Blogger received the file. Testagram is verifying the permanent Blogger media reference."},202);
+  }
   if(p==="/api/media/upload-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-upload-status",60,60,me.id))return json({error:"Upload status checks are temporarily rate limited"},429);
