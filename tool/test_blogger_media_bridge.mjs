@@ -6,6 +6,7 @@ import { extractBloggerMediaReferences } from "../worker/publishing.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const ui = readFileSync("src/main.tsx", "utf8");
+const orchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
 
 test("discovers Blogger native video player embeds from a saved Blogger draft", () => {
