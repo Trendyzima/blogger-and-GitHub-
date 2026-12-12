@@ -286,8 +286,12 @@ test("Blogger remains the binary media store for registered images and videos", 
 
 test("public feed CORS preflight and source degradation remain resilient", () => {
   const worker = read("worker/index.ts");
-  assert.match(worker, /const CORS_HEADERS=\[[^\]]*["']cache-control["']/);
-  assert.match(worker, /if\(r\.method==="OPTIONS"\)return new Response\(null,\{status:204,headers:cors\(r,e\)\}\)/);
+  const cors = read("worker/cors.ts");
+  assert.match(cors, /"content-type", "authorization", "cache-control"/);
+  assert.match(cors, /"idempotency-key"/);
+  assert.match(cors, /requestedHeaders\.some\(value => !ALLOWED_HEADERS\.has\(value\)\)/);
+  assert.match(worker, /if\(r\.method==="OPTIONS"\)return new Response\(null,\{status:204,headers:Object\.fromEntries\(corsHeaders\(r,e\.APP_ORIGIN\)\)\}\)/);
+  assert.match(worker, /isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
   const blogger = read("src/blogger.ts");
   assert.match(blogger, /Promise\.allSettled\(\[firstPromise,testagramPromise\]\)/);
   assert.match(blogger, /Neither Blogger nor the Testagram social feed is reachable/);
