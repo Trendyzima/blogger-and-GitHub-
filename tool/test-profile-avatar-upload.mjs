@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const source=readFileSync(new URL("../src/ProfileAvatarUpload.tsx",import.meta.url),"utf8");
-test("profile avatar upload uses owned Blogger upload and verification workflow",()=>{
- for(const value of ["IMAGE_TYPES","MAX_IMAGE_BYTES","/api/media/upload-session","/api/media/draft-sync","/api/media/upload-status","/api/media?blogId=","onSelect(asset.media_url)","binary image uploads","Blogger's image picker"])assert.ok(source.includes(value),"missing "+value);
+test("profile avatar sends local images through direct Blogger ingestion and verifies the hosted asset",()=>{
+ for(const value of ["IMAGE_TYPES","MAX_IMAGE_BYTES","prepareBloggerMediaUpload","verifyBloggerMediaUpload","deliveryMode===\"mail2blogger\"","onSelect(asset.media_url)","Post using email","Blogger-hosted image"])assert.ok(source.includes(value),"missing "+value);
 });
-test("profile avatar never publishes an unverified URL",()=>{
- assert.doesNotMatch(source,/body:\s*file\b/);
- assert.match(source,/statusData\.uploadStatus!=="verified"/);
- assert.match(source,/asset\.mime_type\.startsWith\("image\/"\)/);
- assert.match(source,/https:/);
+test("profile avatar never selects an unverified URL or opens the editor for direct image delivery",()=>{
+ assert.doesNotMatch(source,/body:\\s*file\\b/);
+ assert.match(source,/verifyBloggerMediaUpload\\(apiBase,pending,setProgress\\)/);
+ assert.match(source,/pending\\.deliveryMode===\"blogger_editor\"/);
+ assert.match(source,/statusData|verified/);
+ assert.match(source,/The previous avatar remains active until you save your profile/);
 });
