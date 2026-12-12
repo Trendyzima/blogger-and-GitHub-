@@ -12,7 +12,7 @@ class BloggerMediaMetadataUpsertTests(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         statements = re.findall(
-            r'prepare\\("(INSERT INTO media_assets\\([^"]+)"\\)\\.bind',
+            r'prepare\("(INSERT INTO media_assets[^"]+)"\)\.bind',
             source,
         )
         # The current verified Blogger synchronization path intentionally updates
