@@ -7,6 +7,7 @@ const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
 const federation = readFileSync("worker/federation.ts", "utf8");
+const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 
 test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
   for (const route of ["/api/reactions", "/api/reposts", "/api/bookmarks"]) {
@@ -94,6 +95,20 @@ test("post action rows expose reply, like, repost, bookmark and quote counts", (
   assert.match(app, /post-action-count.*toLocaleString/);
   assert.match(app, /setCommentCountState\(current=>\(\{\.\.\.current,\.\.\.comments\}\)\)/);
   assert.match(schema, /idx_saved_posts_post/);
+});
+
+test("federated Home cards show reply, like and repost counts with real ActivityPub actions", () => {
+  assert.match(federation, /path === "\/api\/federation\/interactions"/);
+  assert.match(federation, /AS likes/);
+  assert.match(federation, /AS replies/);
+  assert.match(federation, /AS reposts/);
+  assert.match(federatedCard, /Number\(post\.likes\|\|0\)\.toLocaleString\(\)/);
+  assert.match(federatedCard, /Number\(post\.replies\|\|0\)\.toLocaleString\(\)/);
+  assert.match(federatedCard, /Number\(post\.reposts\|\|0\)\.toLocaleString\(\)/);
+  assert.match(federatedCard, /onClick=\{onLike\}/);
+  assert.match(federatedCard, /onClick=\{onRepost\}/);
+  assert.match(app, /toggleFederatedInteraction=async/);
+  assert.match(app, /\/api\/federation\/interactions/);
 });
 
 test("aggregate engagement cache keys include per-post D1 revisions", () => {
