@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("b7c2f778c8a04bd2045c534f9c7293b65ab24f8e"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("e4130a9607d012109e57defe72d7e88cd4174fa6"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,8 +51,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: b7c2f778c8a04bd2045c534f9c7293b65ab24f8e"));
-  assert.equal(contract.contract_version, 52);
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: e4130a9607d012109e57defe72d7e88cd4174fa6"));
+  assert.equal(contract.contract_version, 53);
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
   assert.equal(contract.frontend_product_direction.brand_identity, "Testagram");
@@ -262,8 +262,9 @@ test("federated discovery is authenticated, bounded and moderation-aware", () =>
 test("Blogger remains the binary media store for registered images and videos", () => {
   const worker = read("worker/index.ts");
   for (const required of [
-    'mediaType?:"image"|"video"',
-    'mediaType==="video"?"video/mp4":"image/jpeg"',
+    'body?.mediaType==="video"',
+    'body?.mediaType==="image"',
+    'mimeType=typeof body?.mimeType==="string"',
     "video/webm",
     "duration_seconds",
     "proxyBloggerVideo",
@@ -346,7 +347,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 52);
+  assert.equal(contract.contract_version, 53);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -410,9 +411,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 52/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 53/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 52 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 53 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /Blogger remains the canonical binary host/);

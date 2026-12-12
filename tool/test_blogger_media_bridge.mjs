@@ -56,7 +56,6 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("nativeVideoEmbedUrls"));
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
   assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(mediaUrl)"));
-  assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(nativeVideo.href)"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
   assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"'));
@@ -98,7 +97,7 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(orchestrator.includes("/api/media/draft-sync"));
   assert.ok(ui.includes("Select this Blogger-hosted public image"));
   assert.ok(ui.includes("Select this Blogger-hosted public video"));
-  assert.ok(ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
+  assert.ok(!ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
   assert.ok(!ui.includes("Upload videos directly from the Testagram composer"));
   assert.ok(!ui.includes("Blogger stores the original binary"));
   assert.ok(ui.includes("Selected from your device — upload when ready"));
@@ -250,17 +249,18 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(!orchestrator.includes("arrayBuffer()"));
 });
 
-test("Blogger media attachment batches are bounded to the composer’s ten photos plus one video", () => {
+test("Blogger media attachment batches accept only owner-scoped verified asset IDs", () => {
   const start=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media"&&r.method==="GET"){',start+1);
   assert.ok(start>=0&&end>start,"Blogger media batch route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes('rateLimited(r,e,"blogger:media-batch",12,60,me.id)'));
   assert.ok(route.includes("items.length>11"));
-  assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
-  assert.ok(route.includes("verifyBloggerMediaReference"));
-  assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
-  assert.ok(route.includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE"));
+  assert.ok(route.includes("item.assetId"));
+  assert.ok(route.includes("A selected media asset is not owned by this account or Blogger blog"));
+  assert.ok(route.includes("a.owner_id=? AND a.blog_id=? AND a.storage_provider='blogger'"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
+  assert.doesNotMatch(route,/item\.mediaUrl|verifyBloggerMediaReference|INSERT INTO media_assets/);
 });
 
 test("Blogger upload-session rate limit accommodates the composer’s ten-photo selection", () => {
@@ -375,20 +375,20 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   assert.ok(ui.includes("Publish to Testagram"));
 });
 
-test("media batch verifies every Blogger reference before one metadata transaction", () => {
+test("raw Blogger URL registration is disabled and media batches cannot mint owner records", () => {
   const start=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media"&&r.method==="GET"){',start+1);
   assert.ok(start>=0&&end>start,"media batch route must exist");
   const route=worker.slice(start,end);
-  assert.ok(route.includes("items.length<1||items.length>11"));
-  assert.ok(route.includes("const statements:D1PreparedStatement[]=[]"));
-  assert.ok(route.includes("verifyBloggerMediaReference"));
-  assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
-  assert.ok(route.indexOf("await e.DB.batch(statements)")>route.indexOf("for(const item of items)"));
-  assert.ok(route.indexOf("await e.DB.batch(statements)")<route.indexOf("return json({registered:statements.length},201)"));
-  assert.ok(route.includes("storage_provider"));
-  assert.ok(route.includes("'blogger'"));
-  assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media registration must not create a fake binary upload");
+  assert.ok(route.includes("item.assetId"));
+  assert.ok(route.includes("A selected media asset is not owned by this account or Blogger blog"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
+  assert.doesNotMatch(route,/INSERT INTO media_assets|mediaUrl|verifyBloggerMediaReference/);
+  const direct=worker.indexOf('if(p==="/api/media"&&r.method==="POST"){');
+  const directEnd=worker.indexOf('if(p==="/media/proxy"&&r.method==="GET")',direct);
+  const directRoute=worker.slice(direct,directEnd);
+  assert.ok(directRoute.includes("Direct Blogger URL registration is disabled"));
+  assert.ok(directRoute.includes("},410)"));
 });
 
 

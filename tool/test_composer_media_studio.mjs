@@ -27,7 +27,7 @@ test("composer supports device selection, direct Blogger image ingestion and edi
 });
 
 test("media picker enforces explicit MIME types, count and byte limits", () => {
-  for (const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"]) assert.ok(app.includes(mime));
+  for (const mime of ["image/jpeg","image/png","image/gif","video/mp4","video/webm","video/ogg"]) assert.ok(mediaOrchestrator.includes(mime));
   assert.ok(app.includes("localMedia.length+uniqueFiles.length>10"));
   assert.ok(app.includes("file.size>12*1024*1024"));
   assert.ok(app.includes("videoFiles[0].size>25*1024*1024"));
@@ -58,11 +58,10 @@ test("media studio has responsive dropzone, selection grid and mobile controls",
   assert.ok(feedCss.includes("object-fit:contain;object-position:center"));
 });
 
-test("media library registration captures the declared format and image dimensions", () => {
-  assert.ok(app.includes("mimeType:mediaMimeType"));
-  assert.ok(app.includes("width:mediaDimensions?.width,height:mediaDimensions?.height"));
-  assert.ok(app.includes("mediaDimensions.width+\" × \"+mediaDimensions.height"));
-  assert.ok(app.includes("image/avif"));
+test("media library registration preserves the declared MIME type and byte metadata", () => {
+  assert.ok(mediaOrchestrator.includes("mimeType: options.file.type"));
+  assert.ok(mediaOrchestrator.includes("bytes: options.file.size"));
+  assert.ok(worker.includes("image/avif"));
   assert.ok(composerCss.includes("compose-media-dropzone"));
   assert.ok(feedCss.includes(".media-registration-preview"));
 });
@@ -79,7 +78,7 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
   assert.ok(verifier.includes("cf:{cacheTtl:0}"));
   assert.ok(verifier.includes("bloggerMediaSignatureMatches"));
   assert.ok(verifier.includes("expectedBytes"));
-  assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
+  assert.ok(worker.includes('verifyBloggerMediaReference(reference.url,reference.mediaType,"auto",null)'));
 });
 
 test("Blogger images use documented Mail2Blogger ingestion while video remains editor-hosted", () => {
