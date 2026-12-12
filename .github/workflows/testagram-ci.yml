@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 845a0148a90252cfb4e792d5593f121640371142
+          ref: 270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 03748b9859bad4269fbf0fbdfde8647c9609e0db
+          ref: e4130a9607d012109e57defe72d7e88cd4174fa6
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -163,6 +163,8 @@ jobs:
         run: npm run test:notification-center-discovery
       - name: Test lazy direct-message inbox and conversation thread
         run: npm run test:direct-message-center
+      - name: Enforce private-message media confidentiality boundary
+        run: npm run test:private-message-media-security
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies
