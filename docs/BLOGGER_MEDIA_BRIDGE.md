@@ -68,7 +68,7 @@ Blogger may optimize or compress uploaded images; Testagram verifies the resulti
 
 ## Current operational limits
 
-- Direct in-app Mail2Blogger ingestion: JPEG, PNG, GIF, WebP and AVIF images up to 12 MB each.
+- Direct in-app Mail2Blogger ingestion: JPEG, PNG and GIF images up to 12 MB each.
 - Direct in-app video ingestion: not enabled; use Blogger's native editor.
 - The 12 MB image limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
 - Gmail API sending requires the Gmail API to be enabled for the Google Cloud project and the OAuth client to be authorized for the \`gmail.send\` scope. Google OAuth consent and verification requirements apply before the feature can be used broadly by external members.
@@ -127,7 +127,7 @@ The current native-editor bridge does **not** perform visual sexual-content dete
 
 ## Important limits
 
-- Direct in-app Mail2Blogger ingestion supports JPEG, PNG, GIF, WebP and AVIF images up to 12 MB each.
+- Direct in-app Mail2Blogger ingestion supports JPEG, PNG and GIF images up to 12 MB each.
 - Direct in-app video ingestion is not enabled. Videos use Blogger's native editor.
 - The 12 MB limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
 - Gmail API sending requires the Gmail API to be enabled in the Google Cloud project and the OAuth client to be authorized for \`gmail.send\`. Google OAuth consent and verification requirements apply before broad external use.
