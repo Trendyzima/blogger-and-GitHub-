@@ -56,9 +56,17 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
     def test_engagement_reads_are_batched_and_indexed(self):
         self.assertIn('p==="/api/feed/engagement"', self.worker)
         self.assertIn("json_each(?)", self.worker)
-        self.assertIn("setReactionState(current=>({...current,...reactions}))", self.frontend)
-        self.assertIn("setRepostState(current=>({...current,...reposts}))", self.frontend)
-        self.assertIn("setPollState(current=>({...current,...polls}))", self.frontend)
+        self.assertIn("pending.length>=20", self.frontend)
+        self.assertIn("url.length>7000", self.frontend)
+        self.assertIn("offset+=4", self.frontend)
+        self.assertIn("Promise.allSettled", self.frontend)
+        self.assertIn("fillMissing(data.comments,0)", self.frontend)
+        self.assertIn("revisionSnapshot", self.frontend)
+        self.assertIn("engagementAccountRevision", self.frontend)
+        self.assertIn("refreshEngagementForPost", self.frontend)
+        self.assertIn("keepUnchanged(data.reactions)", self.frontend)
+        self.assertIn("keepUnchanged(data.reposts)", self.frontend)
+        self.assertIn("keepUnchanged(data.polls)", self.frontend)
         for index in (
             "idx_reactions_post",
             "idx_reposts_post",
