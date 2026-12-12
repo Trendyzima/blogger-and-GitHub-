@@ -2018,7 +2018,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/bookmarks"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT post_key,saved_at FROM saved_posts WHERE user_id=? ORDER BY saved_at DESC LIMIT 1000").bind(me.id).all();return json({bookmarks:rows.results||[]})}
  if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();else await e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({saved:r.method==="POST"})}
 
- if(p==="/api/topics"&&r.method==="GET"&&await rateLimited(r,e,"topic-search",45,60))return json({error:"Topic search is busy. Please wait a moment and try again."},429);
+ if(p==="/api/topics"&&r.method==="GET"&&await rateLimited(r,e,"topic-search",180,60))return json({error:"Topic search is busy. Please wait a moment and try again."},429);
  if(p==="/api/topics"&&r.method==="GET"){
   const me=await current(r,e),needle=(u.searchParams.get("q")||"").trim().replace(/^#/,"").normalize("NFKC").toLocaleLowerCase().slice(0,40);
   if(needle.length<2)return json({topics:[]});
