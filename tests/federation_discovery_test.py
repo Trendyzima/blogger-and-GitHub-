@@ -13,7 +13,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         match = re.search(
-            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \? OFFSET \?)`\)\.bind\(user\.id,user\.id,limit\+1,offset\)\.all<any>\(\)",
+            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \? OFFSET \?)`\)\.bind\(user\.id,user\.id,user\.id,user\.id,limit\+1,offset\)\.all<any>\(\)",
             source,
             re.DOTALL,
         )
@@ -39,6 +39,10 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
             );
             CREATE TABLE federation_moderation (object_id TEXT, action TEXT);
             CREATE TABLE federation_remote_blocks (local_user_id TEXT, actor_url TEXT);
+            CREATE TABLE federation_remote_likes (object_id TEXT, actor_url TEXT, activity_id TEXT);
+            CREATE TABLE federation_remote_announces (activity_id TEXT, actor_url TEXT, object_id TEXT);
+            CREATE TABLE federation_local_interactions (local_user_id TEXT, object_id TEXT, interaction_type TEXT, activity_id TEXT, activity_json TEXT);
+            CREATE TABLE federation_local_replies (id TEXT, object_id TEXT, user_id TEXT, post_key TEXT, activity_json TEXT);
         """)
         self.now = datetime.now(timezone.utc)
 
@@ -74,7 +78,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         )
 
     def run_query(self, limit=100, offset=0):
-        rows = self.db.execute(self.query_sql_text, ("member-1", "member-1", limit + 1, offset)).fetchall()
+        rows = self.db.execute(self.query_sql_text, ("member-1", "member-1", "member-1", "member-1", limit + 1, offset)).fetchall()
         return rows[:limit]
 
     def test_only_public_recent_root_posts_from_trusted_enabled_actors_are_returned(self):
@@ -113,6 +117,36 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertNotIn("disabled-post", ids)
         good_row = next(row for row in rows if row["id"] == "good-post")
         self.assertEqual(good_row["personalized"], 1)
+
+    def test_discovery_returns_real_remote_and_local_engagement_counts_and_viewer_state(self):
+        actor = self.add_actor("counts", "counts.example", personalized=True)
+        self.add_post("counts-post", actor, domain_url="https://counts.example/posts/1")
+        self.db.executemany(
+            "INSERT INTO federation_remote_likes VALUES (?,?,?)",
+            [("counts-post", actor, "like-1"), ("counts-post", actor, "like-2")],
+        )
+        self.db.executemany(
+            "INSERT INTO federation_remote_announces VALUES (?,?,?)",
+            [("announce-1", actor, "counts-post")],
+        )
+        self.db.executemany(
+            "INSERT INTO federation_local_interactions VALUES (?,?,?,?,?)",
+            [
+                ("member-1", "counts-post", "Like", "local-like", "{}"),
+                ("member-1", "counts-post", "Announce", "local-announce", "{}"),
+            ],
+        )
+        self.add_post("counts-reply", actor, domain_url="https://counts.example/posts/reply",
+                      in_reply_to="https://counts.example/posts/1")
+        self.db.execute("INSERT INTO federation_local_replies VALUES (?,?,?,?,?)", ("local-reply", "https://testagram.site/ap/objects/local-reply", "member-1", "https://counts.example/posts/1", "{}"))
+        row = next(row for row in self.run_query() if row["id"] == "counts-post")
+        self.assertEqual(row["likes"], 3)
+        self.assertEqual(row["replies"], 2)
+        self.assertEqual(row["reposts"], 2)
+        self.assertEqual(row["liked"], 1)
+        self.assertEqual(row["boosted"], 1)
+        self.assertEqual(row["avatar_url"], "https://counts.example/avatar.png")
+        self.assertEqual(row["attachments_json"], "[]")
 
     def test_actor_domain_and_canonical_url_caps_are_enforced(self):
         actor = self.add_actor("busy", "busy.example")
