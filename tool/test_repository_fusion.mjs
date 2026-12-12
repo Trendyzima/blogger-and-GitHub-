@@ -262,7 +262,6 @@ test("federated discovery is authenticated, bounded and moderation-aware", () =>
 test("Blogger remains the binary media store for registered images and videos", () => {
   const worker = read("worker/index.ts");
   for (const required of [
-    'mediaType==="video"?"video/mp4":"image/jpeg"',
     "video/webm",
     "duration_seconds",
     "proxyBloggerVideo",
@@ -278,6 +277,8 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.ok(picker.includes('mediaType?:"image"|"video"'));
   assert.ok(picker.includes("prepareBloggerMediaUpload"));
   assert.ok(picker.includes("verifyBloggerMediaUpload"));
+  assert.ok(picker.includes("video/mp4"));
+  assert.ok(picker.includes("image/jpeg"));
   const main = read("src/main.tsx");
   const publish = main.slice(main.indexOf("const publishPost="), main.indexOf("const votePoll="));
   assert.match(publish, /mediaType:"video"/);
