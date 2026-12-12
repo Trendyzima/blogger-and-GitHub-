@@ -38,3 +38,17 @@ test("Page logo and cover use verified Blogger media asset IDs",()=>{
  assert.match(main,/avatarMediaAssetId:pageAvatarMediaAssetId/);
  assert.match(main,/coverMediaAssetId:pageCoverMediaAssetId/);
 });
+
+test("Community discussions use the shared picker and protect private communities",()=>{
+ assert.match(main,/purpose="Community discussion photo"/);
+ assert.match(main,/purpose="Community discussion video"/);
+ assert.match(main,/selectCommunityMediaAsset/);
+ assert.match(main,/Private communities cannot attach public Blogger media/);
+ assert.match(worker,/Public Blogger media cannot be attached to private community discussions/);
+ assert.match(worker,/SELECT id,privacy FROM communities WHERE id=\? AND status='active'/);
+});
+test("Profile cover and post composer share the same verified Blogger picker",()=>{
+ assert.match(main,/purpose="Profile cover image"/);
+ assert.match(main,/purpose=\{draftType==="video"\?"Testagram post video":"Testagram post photo"\}/);
+ assert.match(main,/Only verified Blogger assets can be published/);
+});
