@@ -135,6 +135,9 @@
   color:#536471!important;font-size:13px!important;font-weight:500!important;line-height:1!important;
   transition:background .16s ease,color .16s ease,transform .16s ease!important;
 }
+.app-shell .post-card .federated-post-actions>a{display:inline-flex!important;flex:1 1 0!important;align-items:center!important;justify-content:center!important;gap:7px!important;min-width:0!important;min-height:40px!important;padding:6px 5px!important;border-radius:999px!important;color:#536471!important;font-size:13px!important;text-decoration:none!important;white-space:nowrap!important}
+.app-shell .post-card .federated-post-actions>a:hover{background:#e8f5fd!important;color:#168bd2!important}
+.app-shell .post-card .federated-post-actions>button.action-on{color:#e0245e!important}
 .app-shell .post-card .post-actions>button:not(.post-more-menu button):hover{
   background:#e8f5fd!important;color:#168bd2!important;
 }
