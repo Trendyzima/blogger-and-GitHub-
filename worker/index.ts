@@ -2785,8 +2785,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const pendingUploadJobs=await e.DB.prepare("SELECT id,media_kind FROM media_upload_jobs WHERE owner_id=? AND blog_id=? AND "+uploadJobPredicate+" AND status IN ('unknown','uploading','verifying')").bind(me.id,blogId,postId,...uploadMarkers).all<{id:string;media_kind:string}>();
   const uploadJobStatements:D1PreparedStatement[]=[];
   for(const job of pendingUploadJobs.results||[]){
-   const asset=sourceAssets.find(item=>job.media_kind==="image"?item.mime_type.startsWith("image/"):item.mime_type.startsWith("video/"));
-   uploadJobStatements.push(e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,status=?,media_asset_id=COALESCE(?,media_asset_id),error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','uploading','verifying')").bind(postId,asset?"verified":"unknown",asset?.id||null,asset?null:"awaiting_blogger_editor_upload",job.id,me.id));
+   const mediaKind=job.media_kind==="image"?"image":"video";
+   const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,mediaKind);
+   const candidateUrl=!candidates.truncated&&candidates.urls.length===1?candidates.urls[0]:"";
+   const asset=candidateUrl?sourceAssets.find(item=>item.media_url===candidateUrl&&item.mime_type.startsWith(mediaKind+"/")):undefined;
+   const errorCode=asset?null:candidates.truncated?"provider_media_discovery_truncated":candidates.urls.length>1?"provider_media_ambiguous":"awaiting_blogger_editor_upload";
+   uploadJobStatements.push(e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,status=?,media_asset_id=COALESCE(?,media_asset_id),error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','uploading','verifying')").bind(postId,asset?"verified":"unknown",asset?.id||null,errorCode,job.id,me.id));
   }
   if(uploadJobStatements.length)await e.DB.batch(uploadJobStatements);
   // Only reconcile removals after every reference in this source post was verified.
