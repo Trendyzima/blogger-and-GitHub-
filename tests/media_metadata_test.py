@@ -59,7 +59,7 @@ class BloggerMediaMetadataUpsertTests(unittest.TestCase):
             ),
         )
 
-    def test_existing_asset_identity_is_stable_and_verified_metadata_is_refreshed(self):
+    def test_existing_media_metadata_is_updated_without_replacing_asset_identity(self):
         self.insert(asset_id="med_original", mime_type="video/mp4", bytes_value=100)
         self.insert(asset_id="med_second", mime_type="video/webm", bytes_value=200)
         row = self.db.execute("SELECT * FROM media_assets").fetchone()
