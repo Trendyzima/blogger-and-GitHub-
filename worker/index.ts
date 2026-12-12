@@ -2823,7 +2823,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const file=form.get("file"),blogId=String(form.get("blogId")||"").trim(),idempotencyKey=String(form.get("idempotencyKey")||""),altText=String(form.get("altText")||"").trim().slice(0,300);
   if(!(file instanceof File)||!/^\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey))return json({error:"Choose an image, a connected Blogger blog and a valid upload idempotency key."},400);
   const mimeType=String(file.type||"").toLowerCase(),filename=String(file.name||"image").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g,"_").slice(0,180);
-  if(!["image/jpeg","image/png","image/gif","image/webp","image/avif"].includes(mimeType))return json({error:"Direct in-app Blogger delivery currently supports JPEG, PNG, GIF, WebP and AVIF images. Use the Blogger editor for videos."},415);
+  if(!["image/jpeg","image/png","image/gif"].includes(mimeType))return json({error:"Direct in-app Blogger delivery currently supports JPEG, PNG and GIF images. Use the Blogger editor for videos."},415);
   if(file.size<1||file.size>MAIL2BLOGGER_IMAGE_MAX_BYTES)return json({error:"Images must be between 1 byte and 12 MB."},413);
   try{fileBytes=new Uint8Array(await file.arrayBuffer())}catch{return json({error:"The selected image could not be read from this device."},400)}
   if(fileBytes.byteLength!==file.size||!bloggerMediaSignatureMatches(mimeType,fileBytes.subarray(0,64)))return json({error:"The selected image's actual bytes do not match its declared MIME type."},415);
