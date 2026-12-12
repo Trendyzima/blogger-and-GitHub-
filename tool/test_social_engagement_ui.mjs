@@ -201,6 +201,7 @@ test("nested reply reactions are persisted per member and exposed with aggregate
  assert.match(worker, /ON CONFLICT\(reply_id,user_id\) DO UPDATE/);
  assert.match(worker, /reactionsByReply/);
  assert.match(worker, /federation_remote_likes l JOIN federation_local_replies/);
+ assert.match(worker, /DELETE FROM social_comment_reply_reactions WHERE reply_id IN/);
  assert.match(app, /thread-reply-reaction-picker/);
  assert.match(app, /setReplyReaction/);
  assert.match(styles, /conversation-thread-content>p[^}]*font-size:16px/);
