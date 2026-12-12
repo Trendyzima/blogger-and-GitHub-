@@ -498,7 +498,7 @@ React.useEffect(()=>{
  };
  window.addEventListener("focus",reconcile);
  document.addEventListener("visibilitychange",reconcile);
- const poll=window.setInterval(()=>void reconcile(),5000);
+ const poll=window.setInterval(()=>void reconcile(),10000);
  void reconcile();
  return()=>{active=false;window.clearInterval(poll);window.removeEventListener("focus",reconcile);document.removeEventListener("visibilitychange",reconcile)};
 },[accountUser,hasValidDraftBlog,draftBlogId,bloggerUploadKeys]);
