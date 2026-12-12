@@ -57,6 +57,8 @@ test("large attachment base64 survives chunk boundaries without padding corrupti
 test("Mail2Blogger message builder rejects unsupported media, bad signatures and unsafe markers", () => {
   const base = { to:"member.secretword@blogger.com", marker, filename:"x.png", mimeType:"image/png", bytes:png };
   assert.throws(() => buildMail2BloggerMimeMessage({...base, mimeType:"video/mp4"}), /images only/);
+  assert.throws(() => buildMail2BloggerMimeMessage({...base, mimeType:"image/webp"}), /images only/);
+  assert.throws(() => buildMail2BloggerMimeMessage({...base, mimeType:"image/avif"}), /images only/);
   assert.throws(() => buildMail2BloggerMimeMessage({...base, bytes:Uint8Array.from([0,1,2,3])}), /bytes do not match/);
   assert.throws(() => buildMail2BloggerMimeMessage({...base, marker:"bad-marker"}), /marker/);
   assert.throws(() => buildMail2BloggerMimeMessage({...base, to:"attacker@example.com"}), /Blogger Post using email/);
@@ -111,5 +113,6 @@ test("Mail2Blogger reconciliation requires one exact draft marker and detects ac
   assert.match(helper, /published\.length===1/);
   assert.match(helper, /mail2blogger_published_immediately/);
   assert.match(helper, /reconcileMediaUploadJob/);
+  assert.match(helper, /job\\.provider_post_id/);
   assert.match(helper, /status='unknown'/);
 });
