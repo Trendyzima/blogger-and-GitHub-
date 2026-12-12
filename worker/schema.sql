@@ -34,6 +34,23 @@ CREATE INDEX IF NOT EXISTS idx_testagram_media_destinations_blog ON testagram_me
 
 CREATE TABLE IF NOT EXISTS connected_blogs(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,url TEXT NOT NULL,role TEXT,connected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS oauth_credentials(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,encrypted_refresh_token TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+-- Optional Gmail send grant used only to deliver images to the member's own Blogger Mail2Blogger address.
+CREATE TABLE IF NOT EXISTS blogger_mail_credentials(
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ encrypted_refresh_token TEXT NOT NULL,
+ granted_scopes TEXT NOT NULL DEFAULT '',
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- The Mail2Blogger address is a posting secret. Store only authenticated encryption, never return it to clients.
+CREATE TABLE IF NOT EXISTS blogger_mail2blogger_settings(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ encrypted_email_address TEXT NOT NULL,
+ draft_mode_confirmed_at TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,blog_id)
+);
 CREATE TABLE IF NOT EXISTS blogger_onboarding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,status TEXT NOT NULL DEFAULT 'authorization_required' CHECK(status IN ('authorization_required','connected','blogger_setup_required','discovery_error')),last_error_code TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS follows(follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,followed_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(follower_id,followed_id),CHECK(follower_id<>followed_id));
