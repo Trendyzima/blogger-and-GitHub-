@@ -157,6 +157,8 @@ jobs:
         run: npm run test:notification-center-discovery
       - name: Test lazy direct-message inbox and conversation thread
         run: npm run test:direct-message-center
+      - name: Enforce private-message media confidentiality boundary
+        run: npm run test:private-message-media-security
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
       - name: Test bounded ActivityPub inbox request bodies
