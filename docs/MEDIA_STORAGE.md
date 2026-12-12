@@ -1,7 +1,7 @@
 # Blogger media storage and publishing contract
 
 **Status:** Blogger-native public media import and idempotent upload-draft preparation are implemented; real authenticated Blogger acceptance is still required. Testagram does not transmit selected file bytes to Blogger API v3.  
-**Scope:** Public Testagram posts and media references. Private-message attachment encryption is a separate workstream.
+**Scope:** Public Testagram posts, public community discussions, profile avatar/cover, Page branding, Marketplace product photos and the registered media library. Private-message attachment encryption and private-community attachments are separate privacy workstreams; neither may be placed in Blogger's public media store.
 
 ## 1. Storage authority
 
@@ -13,6 +13,7 @@ Official references:
 - [Blogger posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert)
 - [Blogger API discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest)
 - [Blogger Help: Add images & videos to your blog](https://support.google.com/blogger/answer/41641)
+- [Blogger Help: Use the Blogger mobile app on Android](https://support.google.com/blogger/answer/9484964)
 - [Blogger Help: manage images and videos](https://support.google.com/blogger/answer/41641)
 - [Blogger Help: updates to image storage and unsupported legacy URLs](https://support.google.com/blogger/answer/13656070)
 
@@ -21,7 +22,7 @@ Official references:
 1. The member connects a Blogger blog through Testagram's Google authorization flow. The selected blog must be recorded in `connected_blogs` for that signed-in Testagram member.
 2. The member selects an image or video in Testagram. The browser file picker creates a local preview only. **Prepare Blogger upload draft** sends bounded metadata (blog ID, filename, MIME type, byte count and an idempotency key) to Testagram; it does not send the file bytes.
 3. Testagram verifies ownership of the connected blog, reserves an owner-scoped upload job in D1, and creates a clearly labelled Blogger draft using the documented JSON `posts.insert` operation with `isDraft=true`. The unique marker and idempotency key allow recovery if the API response is lost. Reusing a key with different metadata is rejected.
-4. The member opens the connected blog in Blogger, finds the Testagram-labelled draft, uses Blogger's own **Insert image** or **Insert video** editor control to upload the actual file, and saves the draft. Blogger's editor is the only binary-ingestion surface in this workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or call an undocumented multipart upload method.
+4. The member opens the exact Testagram-labelled draft in Blogger. The web editor supports **Insert image** and **Insert video**; on Android, the official Blogger app can open a post and add an existing photo. The member saves the draft. Blogger's supported interfaces perform binary ingestion: the web editor supports images and videos, and the official Android app supports adding existing photos to posts. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or call an undocumented multipart upload method.
 5. When the member returns to Testagram, the browser checks the owner-scoped upload status. The Worker reconciles uncertain or stale draft creation by the stored post ID or unique marker. A job is not marked verified until the selected Blogger post contains a supported image/video reference that passes provider verification.
 6. Testagram calls Blogger API v3 `posts.list` for the connected blog with the documented lowercase status values `draft`, `live`, or `scheduled`, `view=AUTHOR`, `fetchBodies=false`, `orderBy=updated`, and a bounded page size. It returns post IDs/titles and the opaque page token associated with each page; it does not retrieve all post bodies.
 7. The member selects the exact draft, published post, or scheduled post to synchronize. Testagram revalidates that the selected post ID appears on the exact Blogger page and status returned by the provider, then fetches only that selected post using the documented `posts.get` operation.
@@ -66,7 +67,7 @@ It does **not** prove that Google guarantees long-term media durability, that a 
 - Direct media URLs must use HTTPS on `blogger.googleusercontent.com` or `bp.blogspot.com`; Blogger-native video embeds are separately restricted to HTTPS `www.blogger.com/video.g` URLs with a non-trivial token. Credentials, lookalike hosts, redirects and non-default ports are rejected.
 - The server validates actual origin responses, supported MIME types, binary signatures and byte-range behavior where applicable. A Blogger-looking hostname alone is insufficient.
 - D1 stores ownership, blog association, URL, filename, MIME type, byte count, dimensions/duration where available, and timestamps only. No binary data is stored in D1.
-- Current Testagram local-preview constraints (15 MB per image / 25 MB per video) are UI preview constraints, not Blogger upload limits. Do not represent them as Google's limits.
+- Testagram does not impose an additional byte ceiling on local media selection. It validates a non-empty file and supported MIME type, then lets Blogger's current native editor enforce provider limits. Do not hard-code older community-reported sizes as Google's official limits.
 - Audio and arbitrary document uploads are not supported yet by this Blogger media flow.
 
 ## 7. Regression coverage and live acceptance
@@ -87,7 +88,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ## 3. Existing Media Studio backend contract (frontend is intentionally unchanged)
 
-The production composer in `src/main.tsx` is the contract owner for the current upload experience. Backend changes must preserve its routes, payloads, status semantics and visible workflow. Do not replace the Media Studio, introduce a second composer, or silently reinterpret a local preview as an uploaded asset.
+`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars/covers, post composition, public community discussions, Marketplace product photos, Page logo/cover images and media-library ingestion. Threaded replies keep their threaded interaction pattern but use the shared picker and orchestrator. Private communities reject public Blogger attachments at the Worker boundary. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
 
 | Existing Media Studio action | Backend operation | Required behavior |
 |---|---|---|
@@ -101,18 +102,18 @@ The production composer in `src/main.tsx` is the contract owner for the current 
 
 ### Metadata and file bounds
 
-- The current composer permits JPEG, PNG, GIF, WebP and AVIF photos, up to 10 photos and 15 MB per image.
+- The current composer permits JPEG, PNG, GIF, WebP and AVIF photos, up to 10 verified photos, and MP4/WebM/Ogg videos. Testagram does not add a byte cap; Blogger's native upload flow is authoritative for size acceptance.
 - The upload-session API accepts the image MIME allowlist above and a maximum of 15 MiB per image.
 - Video session metadata accepts MP4, WebM and Ogg, with a maximum of 25 MiB per selected file. This is a draft-preparation metadata bound, not a claim that Testagram transferred those bytes.
 - Session request bodies are bounded to 8 KiB; batch metadata requests are bounded to 64 KiB.
 - Upload-session idempotency keys are owner-scoped and bound to a fingerprint of blog, media kind, MIME, filename, size and alt text. Reusing a key with different metadata returns a conflict.
 - The session endpoint is limited to 15 requests per member per minute; status polling is limited separately. Media-batch verification is limited to 12 requests per member per minute.
 - A batch is committed only after every submitted Blogger media reference has passed provider verification. Duplicate references are idempotently upserted by owner, blog and canonical media URL.
-- These limits must be kept in sync with the existing composer. A change to the UI's accepted formats, per-file limits or selection count requires a matching backend contract and acceptance-test update.
+- These limits must be kept in sync with the existing composer. A change to the UI's accepted formats, per-file limits or selection count requires a matching backend contract and acceptance-test update. Marketplace and Page branding accept only image assets already registered to the authenticated owner in `media_assets`; raw arbitrary URLs are not an alternate upload path.
 
 ### Release acceptance for this page
 
-1. Verify the page still renders the same Media Studio controls and copy; this work does not alter `src/main.tsx` or page styling.
+1. Verify the shared picker in the post/video composer, public community discussion composer, profile avatar/cover editor, Page branding, Marketplace product form and media library. Confirm local preview and draft preparation are never presented as upload success.
 2. Test image and video metadata validation against the actual browser-selected file's MIME and byte size.
 3. Create one Blogger draft per idempotency key, then simulate a lost response and prove reconciliation finds the original post.
 4. Complete the actual binary upload in Blogger's editor, save the draft, return to Testagram and verify status reconciliation.

@@ -128,6 +128,7 @@ test("automatic image MIME discovery verifies Blogger-hosted bytes before regist
 test("legacy plaintext upload stays disabled while Blogger-native public media import remains available", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
+  const picker = readFileSync("src/BloggerMediaPicker.tsx", "utf8");
   const routeStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const routeEnd = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', routeStart);
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
@@ -139,8 +140,9 @@ test("legacy plaintext upload stays disabled while Blogger-native public media i
   assert.ok(!legacyRoute.includes("createBloggerMultipartStream"));
   assert.ok(!composer.includes("xhr.send(item.file)"));
   assert.ok(!composer.includes("uploadLocalMediaToBlogger"));
-  assert.ok(composer.includes("Local preview only — not uploaded"));
-  assert.ok(composer.includes("Import media from Blogger"));
+  assert.ok(picker.includes("Local preview only — not uploaded"));
+  assert.ok(composer.includes("BloggerMediaPicker"));
+  assert.ok(composer.includes("Synchronize Blogger media"));
   assert.ok(composer.includes("/api/media/draft-sync"));
   assert.ok(!composer.includes("ENCRYPTED_MEDIA_PUBLISHING_READY"));
   assert.ok(worker.includes('if(p==="/api/media/upload-status"&&r.method==="GET")'));

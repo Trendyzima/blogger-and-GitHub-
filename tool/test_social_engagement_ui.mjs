@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync("src/main.tsx", "utf8");
 const mediaOrchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
+const mediaPicker = readFileSync("src/BloggerMediaPicker.tsx", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
@@ -198,10 +199,16 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  assert.match(mediaOrchestrator, /\/api\/media\/draft-sync/);
  assert.match(mediaOrchestrator, /\/api\/media\/upload-status\?key=/);
  assert.match(app, /thread-blogger-upload/);
- assert.match(app, /Prepare Blogger draft for file/);
- assert.match(app, /Verify & attach Blogger media/);
- assert.match(app, /file selected here is not transferred to Blogger/);
- assert.match(app, /Select the same file in Blogger/);
+ assert.match(app, /purpose="Threaded reply attachment"/);
+ assert.match(app, /purpose="Threaded reply video"/);
+ assert.doesNotMatch(app, /Synchronize saved draft|Find saved Blogger draft/);
+ assert.match(app, /BloggerMediaPicker/);
+ assert.match(mediaPicker, /Blogger's web editor/);
+ assert.match(mediaPicker, /official Android app/);
+ assert.match(mediaPicker, /prepareBloggerMediaUpload/);
+ assert.match(mediaPicker, /verifyBloggerMediaUpload/);
+ assert.match(mediaPicker, /onSelect\(asset\)/);
+ assert.match(mediaPicker, /Testagram attaches media only after Blogger synchronization, ownership checks and media verification succeed/);
  assert.match(app, /onMediaAssetsRefresh/);
  assert.match(worker, /binaryUploaded:false/);
  assert.match(worker, /binaryTransfer:"native-editor",binaryCopied:false/);

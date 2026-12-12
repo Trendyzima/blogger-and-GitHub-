@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 5f8407c636f2f218664a2bb456ea013823019d81
+          ref: 454983f4f12a5e656db33abb6ec64f529084fcb3
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -151,6 +151,8 @@ jobs:
         run: npm run test:community-discussion-discovery
       - name: Test Marketplace saved products, collections, Q&A and verified reviews
         run: npm run test:marketplace-social-commerce
+      - name: Test Page branding and Blogger media ownership
+        run: npm run test:pages-branding
       - name: Test community event creation, visibility, capacity and RSVPs
         run: npm run test:community-events
       - name: Test notification center search and activity filters

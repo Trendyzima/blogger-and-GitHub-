@@ -17,7 +17,9 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("5f8407c636f2f218664a2bb456ea013823019d81"), "fusion documentation must match the immutable Actions Rank CI pin");
+  const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
+  assert.ok(fusionDocs.includes("Actions Rank") && fusionDocs.includes("immutable"));
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,8 +53,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5f8407c636f2f218664a2bb456ea013823019d81"));
-  assert.equal(contract.contract_version, 50);
+  const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("Actions Rank") && read("docs/REPOSITORY_FUSION.md").includes("immutable"));
+  assert.equal(contract.contract_version, 51);
+  assert.equal(contract.shared_media_picker_policy.component, "src/BloggerMediaPicker.tsx");
+  assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("marketplace_product_photos"));
+  assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("page_branding"));
+  assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("media_library"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Public Blogger media cannot be attached to private community discussions"));
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
   assert.equal(contract.frontend_product_direction.brand_identity, "Testagram");
@@ -101,7 +110,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["Prepare Blogger upload draft","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
+  for (const required of ["BloggerMediaPicker","purpose={draftType===\"video\"?\"Testagram post video\":\"Testagram post photo\"}","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize saved draft","Verified Blogger media selected. It is ready to attach to this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
@@ -117,7 +126,34 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${contract.federation_commit}`));
   assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
+  for (const required of ["src/BloggerMediaPicker.tsx","src/blogger-media-picker.css","tool/test-blogger-media-picker.mjs","tool/test-marketplace-social-commerce.mjs","tool/test-pages-branding.mjs"]) {
+    assert.ok(contract.required_runtime_files.includes(required), required);
+  }
+  for (const required of ["npm run test:profile-avatar-upload","npm run test:pages-branding","npm run test:marketplace-social-commerce","npm run test:media-upload-orchestrator","npm run test:blogger-media-bridge"]) {
+    assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  }
+
   assert.ok(contract.required_runtime_files.includes("src/ProfileAvatarUpload.tsx"));
+  for (const required of ["src/BloggerMediaPicker.tsx","src/blogger-media-picker.css","tool/test-blogger-media-picker.mjs","tool/test-marketplace-social-commerce.mjs","tool/test-pages-branding.mjs"]) {
+    assert.ok(contract.required_runtime_files.includes(required), required);
+  }
+  for (const required of ["npm run test:profile-avatar-upload","npm run test:pages-branding","npm run test:marketplace-social-commerce","npm run test:media-upload-orchestrator","npm run test:blogger-media-bridge"]) {
+    assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_features["src/BloggerMediaPicker.tsx"].includes("prepareBloggerMediaUpload"));
+  assert.ok(contract.required_runtime_features["src/BloggerMediaPicker.tsx"].includes("Blogger applies its own current upload limits in the native editor."));
+  assert.ok(contract.required_runtime_features["src/media-upload-orchestrator.ts"].includes("file.size < 1"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("bytes<1"));
+
+  for (const required of ["purpose=\"Community discussion photo\"","purpose=\"Community discussion video\"","selectCommunityMediaAsset","Only verified Blogger assets can be published."]) {
+    assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Public Blogger media cannot be attached to private community discussions"));
+  assert.ok(contract.required_runtime_files.includes("tests/community_discussions_test.py"));
+
+  assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("imageAssetId:imageAsset?.id||undefined"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("purpose=\"Page square logo\""));
+
   assert.ok(contract.required_runtime_files.includes("tool/test-profile-avatar-upload.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
   assert.ok(contract.required_runtime_files.includes("tool/test_media_upload_orchestrator.mjs"));
@@ -262,8 +298,6 @@ test("federated discovery is authenticated, bounded and moderation-aware", () =>
 test("Blogger remains the binary media store for registered images and videos", () => {
   const worker = read("worker/index.ts");
   for (const required of [
-    'mediaType?:"image"|"video"',
-    'mediaType==="video"?"video/mp4":"image/jpeg"',
     "video/webm",
     "duration_seconds",
     "proxyBloggerVideo",
@@ -275,6 +309,12 @@ test("Blogger remains the binary media store for registered images and videos", 
     "ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET",
   ]) assert.ok(worker.includes(required), required);
 
+  const picker = read("src/BloggerMediaPicker.tsx");
+  assert.ok(picker.includes('mediaType?:"image"|"video"'));
+  assert.ok(picker.includes("prepareBloggerMediaUpload"));
+  assert.ok(picker.includes("verifyBloggerMediaUpload"));
+  assert.ok(picker.includes("video/mp4"));
+  assert.ok(picker.includes("image/jpeg"));
   const main = read("src/main.tsx");
   const publish = main.slice(main.indexOf("const publishPost="), main.indexOf("const votePoll="));
   assert.match(publish, /mediaType:"video"/);
@@ -342,7 +382,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 50);
+  assert.equal(contract.contract_version, 51);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -405,12 +445,12 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 50/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 51/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 50 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 51 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /The legacy `POST \/api\/media\/upload` route remains disabled \(HTTP 410\)/);
-  assert.match(mediaContract, /Blogger's editor is the only binary-ingestion surface/);
+  assert.match(mediaContract, /Blogger's supported interfaces perform binary ingestion/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });

@@ -1,28 +1,11 @@
-import React from "react";
-import { prepareBloggerMediaUpload, verifyBloggerMediaUpload, type PreparedBloggerMediaUpload, type BloggerMediaUploadProgress } from "./media-upload-orchestrator";
-type ConnectedBlog={blog_id:string;name:string;url:string;role:string};
-type Props={apiBase:string;blogs:ConnectedBlog[];currentAvatarUrl:string;onSelect:(url:string)=>void};
-const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif","image/webp","image/avif"]);
-const MAX_IMAGE_BYTES=15*1024*1024;
+import { BloggerMediaPicker, type BloggerConnectedBlog } from "./BloggerMediaPicker";
+import type { BloggerMediaAsset } from "./media-upload-orchestrator";
+type Props={apiBase:string;blogs:BloggerConnectedBlog[];currentAvatarUrl:string;onSelect:(asset:BloggerMediaAsset)=>void};
 export function ProfileAvatarUpload({apiBase,blogs,currentAvatarUrl,onSelect}:Props){
- const inputRef=React.useRef<HTMLInputElement|null>(null);
- const [file,setFile]=React.useState<File|null>(null),[previewUrl,setPreviewUrl]=React.useState(""),[blogId,setBlogId]=React.useState(""),[pending,setPending]=React.useState<PreparedBloggerMediaUpload|null>(null),[busy,setBusy]=React.useState(false),[message,setMessage]=React.useState(""),[progress,setProgress]=React.useState<BloggerMediaUploadProgress|null>(null);
- const imageBlogs=blogs.filter(blog=>/^\d{5,30}$/.test(String(blog.blog_id||"")));
- React.useEffect(()=>{if(!imageBlogs.length){setBlogId("");return}if(!imageBlogs.some(blog=>blog.blog_id===blogId))setBlogId(imageBlogs[0].blog_id)},[imageBlogs,blogId]);
- React.useEffect(()=>{if(!file){setPreviewUrl("");return}const url=URL.createObjectURL(file);setPreviewUrl(url);return()=>URL.revokeObjectURL(url)},[file]);
- const chooseFile=(next:File|null)=>{setMessage("");setProgress(null);setPending(null);if(!next){setFile(null);return}if(!IMAGE_TYPES.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage("Choose a JPEG, PNG, GIF, WebP or AVIF image. HEIC photos must first be exported as JPEG.");return}if(next.size<1||next.size>MAX_IMAGE_BYTES){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage("Profile photos must be between 1 byte and 15 MB.");return}setFile(next)};
- const prepare=async()=>{if(!file||!blogId||busy)return;setBusy(true);try{const next=await prepareBloggerMediaUpload({apiBase,blogId,file,altText:"Testagram profile avatar",onProgress:setProgress});setPending(next);setMessage("Blogger draft ready. Open it, insert this photo using Blogger's editor, save the draft, then return here to verify.")}catch(error){setMessage(error instanceof Error?error.message:"The Blogger upload session could not be prepared")}finally{setBusy(false)}};
- const verify=async()=>{if(!pending||busy)return;setBusy(true);try{const asset=await verifyBloggerMediaUpload(apiBase,pending,setProgress);onSelect(asset.media_url);setMessage("Verified Blogger-hosted photo selected. Save your profile changes to publish it.");setPending(null);setFile(null);setProgress(null)}catch(error){setMessage(error instanceof Error?error.message:"Blogger image verification failed")}finally{setBusy(false)}};
- return <section className="profile-avatar-upload" aria-busy={busy}>
-  <div className="profile-avatar-upload-head"><div><b>Upload from your device</b><p>Select a photo from your phone gallery or computer. JPEG, PNG, GIF, WebP and AVIF · up to 15 MB.</p></div><button type="button" onClick={()=>inputRef.current?.click()} disabled={busy||!!pending}>Choose photo</button></div>
-  <input ref={inputRef} className="profile-avatar-file-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" onChange={event=>chooseFile(event.currentTarget.files?.[0]||null)} aria-label="Choose a profile photo from your device"/>
-  {(previewUrl||currentAvatarUrl)&&<div className="profile-avatar-upload-preview"><div className="profile-avatar-upload-circle">{previewUrl?<img src={previewUrl} alt="Local profile photo preview"/>:<img src={currentAvatarUrl} alt="Current profile photo"/>}</div><div><b>{file?file.name:"Current profile photo"}</b><small>{file?(file.size/1024/1024).toFixed(2)+" MB · local preview":"Current saved avatar"}</small>{file&&!pending&&<button type="button" className="profile-asset-reset" onClick={()=>chooseFile(null)} disabled={busy}>Remove selection</button>}</div></div>}
-  {imageBlogs.length>0&&<label className="profile-avatar-blog-select">Store this photo in your connected Blogger blog<select value={blogId} onChange={event=>{setBlogId(event.target.value);setPending(null);setMessage("");setProgress(null)}} disabled={busy||!!pending}>{imageBlogs.map(blog=><option key={blog.blog_id} value={blog.blog_id}>{blog.name||"Connected Blogger blog"} · {blog.blog_id}</option>)}</select></label>}
-  {!imageBlogs.length&&<p className="profile-avatar-upload-note">Connect a Blogger blog in Settings → Blogger before uploading a profile photo. Blogger remains the permanent media host.</p>}
-  {file&&!pending&&<button type="button" className="profile-avatar-primary" onClick={()=>void prepare()} disabled={busy||!imageBlogs.length}>{busy?"Preparing…":"Prepare Blogger upload →"}</button>}
-  {pending&&<div className="profile-avatar-upload-steps"><ol><li>Open the Blogger editor and insert the same photo from your device.</li><li>Save the Blogger post as a draft.</li><li>Return here and verify the saved Blogger media before selecting it as your avatar.</li></ol><a href={pending.editUrl} target="_blank" rel="noopener noreferrer">Open Blogger draft ↗</a><button type="button" className="profile-avatar-primary" onClick={()=>void verify()} disabled={busy}>{busy?"Verifying…":"Verify Blogger photo"}</button></div>}
-  {busy&&progress&&<div className="profile-avatar-upload-progress" role="status">{progress.message}</div>}
-  {message&&<p className="profile-avatar-upload-message" role="status">{message}</p>}
-  <p className="profile-avatar-upload-footnote">Testagram prepares and verifies the upload; Blogger's editor performs the actual binary upload. Testagram stores only ownership, metadata and the verified Blogger media URL. The previous avatar remains active until you save your profile.</p>
+ return <section className="profile-avatar-upload">
+  <div className="profile-avatar-upload-head"><div><b>Profile photo</b><p>Choose a photo from your phone gallery or computer. Your existing profile photo remains active until you save your changes.</p></div></div>
+  {currentAvatarUrl&&<div className="profile-avatar-upload-preview"><div className="profile-avatar-upload-circle"><img src={currentAvatarUrl} alt="Current selected profile photo"/></div><div><b>Current selected photo</b><small>Existing profile photo</small></div></div>}
+  <BloggerMediaPicker apiBase={apiBase} blogs={blogs} purpose="Profile avatar" mediaType="image" onSelect={onSelect}/>
+  <p className="profile-avatar-upload-footnote">Testagram uses the same Blogger media workflow as profile covers, posts, replies, the media library, Marketplace and Pages. Blogger performs native file ingestion; Testagram verifies ownership and the final Blogger-hosted media before selecting it.</p>
  </section>;
 }
