@@ -245,6 +245,7 @@ function App(){
   }
   const scan=(root:ParentNode)=>{
    if(root instanceof HTMLVideoElement)prepare(root);
+   if(root instanceof HTMLSourceElement){const parent=root.closest("video");if(parent)prepare(parent)}
    root.querySelectorAll?.("video").forEach(video=>prepare(video as HTMLVideoElement));
    if(!observer)syncAll();
   };
@@ -252,9 +253,10 @@ function App(){
   const mutations=new MutationObserver(records=>{
    for(const record of records){
     if(record.type==="attributes"&&record.target instanceof HTMLVideoElement)prepare(record.target);
+    if(record.type==="attributes"&&record.target instanceof HTMLSourceElement){const parent=record.target.closest("video");if(parent)prepare(parent)}
     for(const node of Array.from(record.addedNodes))if(node instanceof Element)scan(node);
    }
-   if(!observer)syncAll();
+   syncAll();
   });
   mutations.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["src"]});
   const onVisibility=()=>syncAll();
