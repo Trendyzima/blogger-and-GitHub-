@@ -153,7 +153,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
           INSERT INTO answer_votes VALUES('a1','viewer',1),('a2','viewer',1),('a3','viewer',1);
           INSERT INTO community_question_links VALUES('private-q','private-room');
         """)
-        common = ("viewer","viewer","","%","%","%","viewer","viewer","viewer")
+        common = ("viewer","viewer","","","%","%","%","%","viewer","viewer","viewer")
         first = db.execute(query, (*common, 3)).fetchall()
         self.assertEqual([row[0] for row in first], ["q1","q2","q4"])
         first_page, has_more = first[:2], len(first) > 2
@@ -233,7 +233,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         page_route = self.worker[self.worker.index('if(p==="/api/pages"&&r.method==="GET")'):self.worker.index('if(p==="/api/pages"&&r.method==="POST")')]
         self.assertIn("AS is_following", page_route)
         self.assertIn("page_follows f WHERE f.page_id=p.id AND f.user_id=?", page_route)
-        self.assertIn(".bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null)", page_route)
+        self.assertIn(".bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null,slug,slug)", page_route)
         self.assertIn("pagesData.pages.some(page => Number(page.is_following) !== 0)", self.deploy)
 
     def test_gemini_semantic_topics_feed_trending_velocity_uses_source_scoped_cache_keys(self):
