@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `5e1719b4e5b79dd8bcea36116213ec6c66edbfe4` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `5df9e90a18a0430aa8c54256459521002f04639b` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -30,19 +30,19 @@ The main CI checks out both companion repositories at reviewed immutable commits
 No production deployment, DNS change, secret rotation, or broad federation activation is implied by a passing CI run. Those require their own explicit production checks. Blogger remains binary media authority; D1 stores metadata only. No R2 media migration or competing database is introduced.
 
 
-## Unified all-user feature directory (Actions Rank contract v47)
+## Unified all-user feature directory (Actions Rank contract v49)
 
-The main Testagram frontend now renders the complete feature directory from one typed registry in both the desktop left rail and navigation drawer. The same route handler serves both surfaces; the compact mobile bar is a quick-access strip that opens the same directory. Public For You ranking is available to anonymous visitors, while follows, saved items, watch history and explicit preference feedback are optional account-level signals. The regression suite checks the shared navigation and public visitor ranking. Moderation remains role-gated and private content remains protected. Actions Rank v47 verifies these requirements as a read-only companion; the main Testagram repository remains the sole production runtime.
+The main Testagram frontend now renders the complete feature directory from one typed registry in both the desktop left rail and navigation drawer. The same route handler serves both surfaces; the compact mobile bar is a quick-access strip that opens the same directory. Public For You ranking is available to anonymous visitors, while follows, saved items, watch history and explicit preference feedback are optional account-level signals. The regression suite checks the shared navigation and public visitor ranking. Moderation remains role-gated and private content remains protected. Actions Rank v49 verifies these requirements as a read-only companion; the main Testagram repository remains the sole production runtime.
 
-## X.com-first frontend and deep-link integration (Actions Rank v47)
+## X.com-first frontend and deep-link integration (Actions Rank v49)
 
 Testagram's primary product reference is X.com: Home is a conversation-first timeline with a prominent composer, For You and Following controls, compact public posts and the full reply/repost/like/bookmark/quote interaction loop. Trending and suggested creators support the timeline in the side rail. Large cross-platform discovery modules live in Explore rather than preceding the Home composer.
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v47 at `5e1719b4e5b79dd8bcea36116213ec6c66edbfe4`. That contract verifies the global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v49 at `5df9e90a18a0430aa8c54256459521002f04639b`. That contract verifies the global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
-Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
+Version 49 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
 ## Unified search and federated deep-link bridge
 
@@ -52,3 +52,10 @@ Federated search is scoped to the signed-in member's accepted remote follows. Ea
 
 The federation package remains pinned at `ad2fa04d94897084be670b368a9fe9d1d58b6120` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together.
 
+
+
+## Shared Blogger media orchestration (Actions Rank contract v49)
+
+The authoritative runtime now centralizes metadata-only Blogger upload-session preparation and verification for profile avatars, post composition and threaded replies in `src/media-upload-orchestrator.ts`. The Worker remains responsible for connected-blog ownership, idempotent session records, exact post synchronization, provider media verification and D1 metadata. D1 and Cloudflare do not store the media binary.
+
+**Important provider limitation:** Blogger API v3 `posts.insert` documents a JSON Post resource, `blogId` and optional `isDraft`; it does not document a binary media-upload operation. The current editor handoff is therefore not an in-app upload and conflicts with the backend-only navigation requirement above. It is a known acceptance gap, not a completed production upload experience. Do not use undocumented multipart calls or private Blogger editor endpoints. Direct local-file-to-Blogger ingestion remains blocked until Google documents a supported in-app upload path or the product requirement changes.
