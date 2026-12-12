@@ -115,7 +115,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   }
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
   const orchestratorFeatures = contract.required_runtime_features["src/media-upload-orchestrator.ts"];
-  for (const required of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","/api/media/upload-session","/api/media/draft-sync","/api/media/upload-status?key=","metadata only","owned, verified"]) {
+  for (const required of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","/api/media/upload","/api/media/upload-session","/api/media/draft-sync","/api/media/upload-status?key=","owned, verified Blogger-hosted asset"]) {
     assert.ok(orchestratorFeatures.includes(required), required);
   }
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:media-upload-orchestrator"));
@@ -153,8 +153,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tool/test-profile-avatar-upload.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
   assert.ok(contract.required_runtime_files.includes("tool/test_media_upload_orchestrator.mjs"));
-  assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Blogger-native-editor");
-  assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, false);
+  assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
+  assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
   assert.equal(contract.profile_avatar_media_policy.storage_provider, "blogger");
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:media-upload-orchestrator"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.tsx"));
@@ -319,7 +319,7 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.match(main, /Your registered Blogger media/);
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
-  assert.match(mediaDocs, /Blogger is the canonical binary store/);
+  assert.match(mediaDocs, /Blogger remains the canonical binary host/);
   assert.match(mediaDocs, /Cloudflare Worker.*byte-range requests/);
   assert.doesNotMatch(mediaDocs, /playback redirects to Blogger|Video delivery redirects to the original Blogger URL/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
@@ -449,7 +449,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
   assert.match(mediaContract, /Mail2Blogger/);
-  assert.match(mediaContract, /Video ingestion remains editor-mediated/);
+  assert.match(mediaContract, /Videos remain on the Blogger-editor path/);
   assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
