@@ -800,6 +800,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
         COALESCE(NULLIF(o.canonical_url,''),o.object_id) AS url,
         o.content_text AS title,
         o.published_at AS published,
+        o.attachments_json,
+        a.avatar_url,
         COALESCE(NULLIF(a.display_name,''),NULLIF(a.preferred_username,''),a.domain) AS author,
         a.preferred_username,
         a.domain,
@@ -848,6 +850,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
         const title = String(row.title || "");
         const labels = [...new Set(Array.from(title.matchAll(/#([A-Za-z0-9_]{2,64})/g), (match) => String(match[1] || "").toLowerCase()).filter(Boolean))].slice(0,12);
         const username = String(row.preferred_username || "unknown").replace(/^@+/, "");
+        let avatarUrl = "";
+        if (row.avatar_url) { try { avatarUrl = safeRemoteUrl(String(row.avatar_url), "remote actor avatar"); } catch { avatarUrl = ""; } }
+        let rawAttachments:any[] = [];
+        try { rawAttachments = JSON.parse(String(row.attachments_json || "[]")); } catch { rawAttachments = []; }
+        const attachments = attachmentRefs({ attachment: rawAttachments }).map((item:any) => ({ ...item, storage:"remote-reference", importRequired:true }));
         return [{
           id: String(row.id || remoteUrl),
           title,
@@ -856,6 +863,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
           personalized: !!Number(row.personalized),
           source: "federation" as const,
           actorUrl: remoteActorUrl,
+          avatarUrl,
+          attachments,
           author: String(row.author || username || domain),
           handle: "@"+username+"@"+domain,
           url: remoteUrl
