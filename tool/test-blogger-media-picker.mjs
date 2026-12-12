@@ -37,7 +37,8 @@ test("shared picker keeps Blogger-native media instructions and responsive contr
  assert.match(picker,/asset\.mime_type\.split\("\/"\)\[0\]!==mediaType/);
  assert.match(css,/\.blogger-media-picker/);
  assert.match(css,/@media\(max-width:520px\)/);
- assert.match(picker,/aria-busy=\{busy\}/);\n assert.ok(picker.includes("Blogger remains the permanent media host"));
+ assert.match(picker,/aria-busy=\{busy\}/);
+ assert.ok(picker.includes("Blogger remains the permanent media host"));
  assert.doesNotMatch(picker,/window\.open/,"the picker must not force a new browser window");
 });
 test("Marketplace product images use verified Blogger media asset IDs",()=>{
