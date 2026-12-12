@@ -31,6 +31,7 @@ assert.ok(federationRuntime.includes('const objectId = (url.searchParams.get("ob
 assert.ok(federationRuntime.includes("AND (?='' OR o.object_id=?)"), "Federation feed must resolve the requested remote object without depending on the first timeline page");
 assert.ok(federationRuntime.includes("o.visibility='public' AND a.disabled=0"), "Exact remote-object lookup must recheck public visibility and active actor status");
 assert.ok(federationPanel.includes('"objectId="+encodeURIComponent(focusObjectId)'), "Federation detail navigation must request the exact remote object");
+assert.ok(app.includes('a.findIndex(q=>(q.url||q.key)===(p.url||p.key))===i'), "Page and community posts without external URLs must remain distinct search results");
 assert.ok(app.includes('p.source==="community"&&p.communityId'), "Community discussions must route to their owning community");
 assert.ok(app.includes('p.source==="page"&&p.pageSlug'), "Page updates must route to their owning Page");
 
