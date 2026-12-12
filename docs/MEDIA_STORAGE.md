@@ -15,7 +15,7 @@ Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable 
 
 The authenticated **POST `/api/media/upload`** route accepts a bounded local image upload, verifies the signed-in member, connected Blogger blog, Gmail identity and required `gmail.send` scope, then sends the image through the member-authorized Mail2Blogger workflow. The source image is bounded to 12 MB and the delivered image to 3 MB. Testagram records only the verified Blogger asset reference and upload reconciliation metadata; Blogger remains the binary host.
 
-The authenticated **POST `/api/media/batch`** route accepts only existing, owner- and blog-bound media asset IDs. The legacy **POST `/api/media`** direct Blogger URL registration route returns **HTTP 410**; callers cannot register arbitrary public URLs as owned assets. Video ingestion remains on the Blogger-editor path; videos on the Blogger-editor path must be synchronized and verified before attachment. Audio and arbitrary document uploads are not supported yet.
+The authenticated **POST `/api/media/batch`** route accepts only existing, owner- and blog-bound media asset IDs. The legacy **POST `/api/media`** direct Blogger URL registration route returns **HTTP 410**; callers cannot register arbitrary public URLs as owned assets. Video ingestion remains through Blogger's editor; videos on the Blogger-editor path must be synchronized and verified before attachment. Audio and arbitrary document uploads are not supported yet.
 
 Private-message attachments are intentionally excluded. Public Blogger URLs are never used as private-message delivery, and private-community discussions reject public Blogger media until a genuinely private, authorization-checked storage and delivery system exists.
 
