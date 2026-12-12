@@ -260,7 +260,7 @@ test("Blogger media attachment batches accept only owner-scoped verified asset I
   assert.ok(route.includes("item.assetId"));
   assert.ok(route.includes("A selected media asset is not owned by this account or Blogger blog"));
   assert.ok(route.includes("a.owner_id=? AND a.blog_id=? AND a.storage_provider='blogger'"));
-  assert.ok(route.includes("return json({registered:assetIds.length,assetIds,media:assets},200)"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
   assert.doesNotMatch(route,/item\.mediaUrl|verifyBloggerMediaReference|INSERT INTO media_assets/);
 });
 
@@ -383,7 +383,7 @@ test("raw Blogger URL registration is disabled and media batches cannot mint own
   const route=worker.slice(start,end);
   assert.ok(route.includes("item.assetId"));
   assert.ok(route.includes("A selected media asset is not owned by this account or Blogger blog"));
-  assert.ok(route.includes("return json({registered:assetIds.length,assetIds,media:assets},200)"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
   assert.doesNotMatch(route,/INSERT INTO media_assets|mediaUrl|verifyBloggerMediaReference/);
   const direct=worker.indexOf('if(p==="/api/media"&&r.method==="POST"){');
   const directEnd=worker.indexOf('if(p==="/media/proxy"&&r.method==="GET")',direct);
