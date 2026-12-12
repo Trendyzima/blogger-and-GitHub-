@@ -383,6 +383,11 @@ try {
   await exerciseExploreCategories(desktop, "desktop");
   await exercisePageExperience(desktop, "desktop");
   await exerciseModerationCenter(browser, "desktop");
+  await desktop.evaluate(() => { location.hash = "#/saved"; window.scrollTo(0, 0); });
+  await desktop.getByText("Nothing saved yet").waitFor({ timeout: 10000 });
+  await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await desktop.locator("article.post-card[data-testagram-post]").first().waitFor({ timeout: 10000 });
+  assert.equal(await desktop.getByText("Nothing saved yet").count(), 0, "Direct Home navigation must leave the Saved view behind");
 
   await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
   await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });
