@@ -481,7 +481,8 @@ React.useEffect(()=>{
     if(!library.ok)throw Error(libraryData.error||"Verified Blogger media could not be loaded into the library");
     if(!active)return;
     setMediaAssets(libraryData.media||[]);
-    setBloggerDraftStatus(verified.length+" Blogger media file(s) verified automatically and added to your media library.");
+    for(const item of verified){if(item.media?.mime_type?.startsWith("image/"))setDraftSelectedImages(current=>[...new Set([...current,item.media.media_url])].slice(0,10));else if(item.media?.mime_type?.startsWith("video/"))setDraftVideoUrl(item.media.media_url)}
+    setBloggerDraftStatus(verified.length+" Blogger media file(s) verified automatically and selected for your post.");
    }
    if(failed.length&&active)setBloggerDraftStatus(failed.length+" Blogger upload session(s) failed. Review the file and prepare a new draft if needed.");
    const settled=new Set([...verified,...failed].map(item=>item.itemId));
