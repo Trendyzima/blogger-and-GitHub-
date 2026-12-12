@@ -26,7 +26,7 @@
     "test:creator-ledger-studio": "node --experimental-strip-types tool/test_creator_ledger_studio.mjs && node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v",
     "test:community-discussion-discovery": "node tool/test_community_discussion_discovery.mjs",
     "test:notification-center-discovery": "node tool/test_notification_center_discovery.mjs",
-    "test:direct-message-center": "node tool/test_direct_message_center.mjs",
+    "test:direct-message-center": "node tool/test_direct_message_center.mjs && node tool/test_direct_message_media.mjs",
     "test:explore-studio": "node tool/test_explore_studio.mjs",
     "test:hashtag-discovery": "node tool/test_hashtag_discovery.mjs",
     "test:marketplace-social-commerce": "node tool/test-marketplace-social-commerce.mjs && python3 -m unittest tests.marketplace_social_commerce_test -v && node tool/test_marketplace_blogger_media.mjs",
