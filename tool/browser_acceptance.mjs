@@ -209,6 +209,14 @@ try {
   });
   assert.ok(desktopHomeHierarchy.composerTop < desktopHomeHierarchy.firstPostTop, "Desktop Home composer must precede the public timeline");
   assert.equal(desktopHomeHierarchy.discoveryOnHome, false, "Large discovery panels must not interrupt the primary Home timeline");
+  await desktop.locator(".home-feature-mosaic").waitFor({ timeout: 10000 });
+  assert.equal(await desktop.locator(".home-feature-group").count(), 4, "Home should organize destinations into four clear feature families");
+  assert.ok(await desktop.locator(".home-feature-tile").count() >= 24, "Home mosaic should expose the unified product destinations");
+  await desktop.locator(".home-feature-tile").filter({ hasText: "Search everything" }).click();
+  await desktop.waitForFunction(() => location.hash.startsWith("#/search"), null, { timeout: 10000 });
+  await desktop.evaluate(() => { location.hash = "#/home"; });
+  await desktop.locator(".home-feature-mosaic").waitFor({ timeout: 10000 });
+  await desktop.screenshot({ path: path.join(out, "desktop-home-feature-mosaic.png"), fullPage: true });
   const desktopMetrics = await desktop.evaluate(() => {
     const grid = document.querySelector(".page-grid");
     return {
@@ -357,6 +365,11 @@ try {
   await installFixtures(mobile);
   await mobile.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
   await mobile.locator(".app-shell").waitFor({ timeout: 30000 });
+  await mobile.locator(".home-feature-mosaic").waitFor({ timeout: 10000 });
+  const mobileFeatureMetrics = await mobile.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columns: getComputedStyle(document.querySelector(".home-feature-mosaic-groups")).gridTemplateColumns.split(" ").length }));
+  assert.ok(mobileFeatureMetrics.width <= mobileFeatureMetrics.viewport + 1, "Mobile Home feature mosaic must not overflow horizontally");
+  assert.equal(mobileFeatureMetrics.columns, 1, "Mobile feature families should stack into a clean single column");
+  await mobile.screenshot({ path: path.join(out, "mobile-home-feature-mosaic.png"), fullPage: true });
   await mobile.locator("article.post-card[data-testagram-post]").nth(6).waitFor({ timeout: 15000 });
   const mobileHomeHierarchy = await mobile.evaluate(() => {
     const composer = document.querySelector(".composer");
