@@ -1,4 +1,4 @@
-import { APP_ROUTES, type AppPage } from "./app-navigation";
+import { APP_ROUTES, type AppPage } from "./app-navigation.ts";
 
 export type TestagramDeepLinkTarget = {
   page: AppPage;
