@@ -80,7 +80,7 @@ img, video, iframe { max-width: 100%; }
 .app-shell .post-card .testagram-quote-card{min-width:0;overflow-wrap:anywhere}
 .app-shell .post-card .testagram-quote-card button{border:0;background:transparent;color:var(--accent,#365fe8);text-align:left;font:inherit;font-weight:800;cursor:pointer}
 .app-shell .post-card .video-caption{display:block;margin-top:5px;color:var(--muted,#788397);font-size:11px;line-height:1.45}
-.app-shell .post-card .post-menu{width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:transparent;color:var(--muted,#667085)}
+.app-shell .post-card .post-menu{width:44px;height:44px;flex:0 0 38px;border-radius:50%;background:transparent;color:var(--muted,#667085)}
 .app-shell .post-card .post-menu:hover{background:var(--soft,#f2f5fa)}
 @media(max-width:640px){
  .app-shell .post-card{border-radius:14px}
@@ -372,7 +372,7 @@ img, video, iframe { max-width: 100%; }
 .app-shell .conversation-thread-meta,.app-shell .comment-row>div>small{font-family:inherit;font-size:13px!important;line-height:1.5}
 .app-shell .thread-compose-label{font-family:inherit;font-size:14px!important;line-height:1.4}
 .app-shell .thread-reply-reaction-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:7px 0 5px}
-.app-shell .thread-reply-reaction-chip,.app-shell .thread-reply-react-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:5px 9px;border:1px solid var(--tg-line,#e2e8f0);border-radius:999px;background:var(--tg-surface-2,#f5f7fa);color:var(--tg-text,#273247);font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer}
+.app-shell .thread-reply-reaction-chip,.app-shell .thread-reply-react-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:6px 10px;border:1px solid var(--tg-line,#e2e8f0);border-radius:999px;background:var(--tg-surface-2,#f5f7fa);color:var(--tg-text,#273247);font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer}
 .app-shell .thread-reply-reaction-chip.selected,.app-shell .thread-reply-reaction-picker button.selected{border-color:var(--tg-accent,#315ee7);background:var(--tg-surface-2,#eef2ff);color:var(--tg-accent,#315ee7)}
 .app-shell .thread-reply-reaction-chip span{font-variant-numeric:tabular-nums}
 .app-shell .thread-reply-reaction-picker{display:flex;flex-wrap:wrap;gap:7px;padding:8px;margin:3px 0 8px;border:1px solid var(--tg-line,#e2e8f0);border-radius:14px;background:var(--tg-surface,#fff);width:max-content;max-width:100%}
