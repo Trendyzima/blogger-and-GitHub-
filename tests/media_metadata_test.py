@@ -86,6 +86,9 @@ class BloggerMediaImportUpsertTests(unittest.TestCase):
         self.assertEqual(row["duration_seconds"], 123.5)
         self.assertEqual(row["storage_provider"], "blogger")
 
+    def test_verified_import_updates_known_metadata_without_replacing_asset_identity(self):
+        self.test_existing_media_metadata_is_updated_without_replacing_asset_identity()
+
     def test_missing_metadata_does_not_erase_existing_values(self):
         self.insert(
             asset_id="med_original", filename="Blogger video",
