@@ -491,4 +491,7 @@ test("media ownership is bound to a currently connected Blogger blog across shar
  assert.ok(worker.includes("resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)"));
  assert.ok(read("src/main.tsx").includes("BloggerMediaLibraryUploader"));
  assert.ok(read("src/BloggerMediaLibraryUploader.tsx").includes("prepareBloggerMediaUpload"));
+ const uploader=read("src/BloggerMediaLibraryUploader.tsx");
+ assert.ok(uploader.includes("await verify(prepared, true)"),"image upload must verify while retaining the active busy state");
+ assert.ok(uploader.includes("busy && !busyAlready"),"manual verification must reject concurrent attempts without blocking the upload-owned verification");
 });
