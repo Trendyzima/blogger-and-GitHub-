@@ -362,3 +362,20 @@ img, video, iframe { max-width: 100%; }
  .app-shell .conversation-reply-media{gap:6px}
  .app-shell .conversation-reply-media-item img,.app-shell .conversation-reply-media-item video,.app-shell .conversation-reply-media-item iframe{min-height:105px}
 }
+
+
+/* Unified, readable typography and per-reply reaction controls. */
+.app-shell .comment-row>div>p,
+.app-shell .conversation-thread-content>p,
+.app-shell .thread-compose textarea{font-family:inherit;font-size:16px!important;line-height:1.65;font-weight:400;letter-spacing:normal}
+.app-shell .conversation-thread-content>b,.app-shell .comment-row>div>b{font-family:inherit;font-size:14px!important;line-height:1.4;font-weight:750;letter-spacing:normal}
+.app-shell .conversation-thread-meta,.app-shell .comment-row>div>small{font-family:inherit;font-size:13px!important;line-height:1.5}
+.app-shell .thread-compose-label{font-family:inherit;font-size:14px!important;line-height:1.4}
+.app-shell .thread-reply-reaction-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:7px 0 5px}
+.app-shell .thread-reply-reaction-chip,.app-shell .thread-reply-react-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:5px 9px;border:1px solid var(--tg-line,#e2e8f0);border-radius:999px;background:var(--tg-surface-2,#f5f7fa);color:var(--tg-text,#273247);font:600 13px/1.2 inherit;cursor:pointer}
+.app-shell .thread-reply-reaction-chip.selected,.app-shell .thread-reply-reaction-picker button.selected{border-color:var(--tg-accent,#315ee7);background:color-mix(in srgb,var(--tg-accent,#315ee7) 10%,var(--tg-surface,#fff));color:var(--tg-accent,#315ee7)}
+.app-shell .thread-reply-reaction-chip span{font-variant-numeric:tabular-nums}
+.app-shell .thread-reply-reaction-picker{display:flex;flex-wrap:wrap;gap:7px;padding:8px;margin:3px 0 8px;border:1px solid var(--tg-line,#e2e8f0);border-radius:14px;background:var(--tg-surface,#fff);width:max-content;max-width:100%}
+.app-shell .thread-reply-reaction-picker button{display:grid;place-items:center;width:38px;height:38px;border:1px solid transparent;border-radius:11px;background:var(--tg-surface-2,#f5f7fa);font-size:20px;cursor:pointer}
+.app-shell .thread-reply-reaction-chip:focus-visible,.app-shell .thread-reply-react-trigger:focus-visible,.app-shell .thread-reply-reaction-picker button:focus-visible{outline:2px solid var(--tg-accent,#315ee7);outline-offset:2px}
+@media(max-width:640px){.app-shell .comment-row>div>p,.app-shell .conversation-thread-content>p,.app-shell .thread-compose textarea{font-size:16px!important}.app-shell .conversation-thread-meta,.app-shell .comment-row>div>small{font-size:13px!important}}
