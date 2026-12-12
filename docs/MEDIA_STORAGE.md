@@ -1,6 +1,6 @@
 # Blogger media storage and ingestion contract
 
-**Status:** Direct in-app image ingestion is implemented on the Mail2Blogger path in the current feature branch. Real Google-account/Blogger acceptance and production OAuth configuration are still required. Video ingestion remains through Blogger's editor.
+**Status:** Direct in-app image ingestion is implemented on the authenticated Mail2Blogger path. Real Google-account/Blogger acceptance and production OAuth configuration are still required. Videos remain on the Blogger-editor path.
 **Scope:** Public posts, profile avatars/covers, threaded replies, public community discussions, Pages, Marketplace product photos and the Blogger media library. Private-message attachments remain outside public Blogger storage; private-community media is blocked until private storage exists.
 
 ## 1. Storage authority and provider boundaries
@@ -10,6 +10,14 @@ Blogger remains the canonical binary host for public images and videos. Testagra
 Blogger API v3 `posts.insert` remains a JSON post/draft operation; Testagram does not assume it accepts raw media bytes. Video files continue to use a clearly labelled Blogger draft and the Blogger editor's documented Insert video workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or use undocumented upload URLs.
 
 Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only. It does not store image/video bytes. The Cloudflare Worker remains the bounded delivery gateway for registered Blogger media, forwarding byte-range video requests and returning no-store media responses. Registered media delivery disables Cloudflare edge/Cache API storage for these binaries. Do not introduce R2, a second binary host, or another storage provider into this flow. The Worker may temporarily hold a tightly bounded request in memory while constructing a small Gmail MIME message; this is transport, not persistent media storage.
+
+## In-app upload contract
+
+The authenticated **POST \`/api/media/upload\`** route accepts a bounded local image upload, verifies the signed-in member, connected Blogger blog, Gmail identity and required \`gmail.send\` scope, then sends the image through the member-authorized Mail2Blogger workflow. The source image is bounded to 12 MB and the delivered image to 3 MB. Testagram records only the verified Blogger asset reference and upload reconciliation metadata; Blogger remains the binary host.
+
+The authenticated **POST \`/api/media/batch\`** route accepts only existing, owner- and blog-bound media asset IDs. The legacy **POST \`/api/media\`** direct Blogger URL registration route returns **HTTP 410**; callers cannot register arbitrary public URLs as owned assets. Videos stay on the Blogger-editor path and must be synchronized and verified before attachment. Audio and arbitrary document uploads are not supported yet.
+
+Private-message attachments are intentionally excluded. Public Blogger URLs are never used as private-message delivery, and private-community discussions reject public Blogger media until a genuinely private, authorization-checked storage and delivery system exists.
 
 Official references:
 - [Blogger Help — Use email to post to your blog](https://support.google.com/blogger/answer/154172)
