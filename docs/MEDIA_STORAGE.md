@@ -84,6 +84,7 @@ Private-message attachments must not use public Blogger media. Federated media r
 - `GET /api/media/blogger-drafts?blogId=…&status=draft|live|scheduled`: lists bounded Blogger post metadata for the selected connected blog.
 - `POST /api/media/draft-sync`: revalidates the selected post and synchronizes supported Blogger-hosted media references.
 - `GET /api/media?blogId=…`: returns the signed-in owner's registered media metadata for the selected blog.
+- `POST /api/media`: disabled (HTTP 410); clients cannot register arbitrary URLs. Media must arrive through the supported ingestion/synchronization workflow.
 
 The upload ledger records the ingestion method, provider marker/message/post identifiers, request fingerprint, MIME type, filename, byte count, owner, blog and status. The encrypted Mail2Blogger address and Gmail refresh token are stored separately from the media metadata. No binary bytes are stored in D1.
 
