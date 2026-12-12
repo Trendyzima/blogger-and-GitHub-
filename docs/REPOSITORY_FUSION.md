@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `6557c737243b8d2bd6d5dd0c58055dcce954d3b0` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `6557c737243b8d2bd6d5dd0c58055dcce954d3b0` and asserts its ownership boundaries, including the shared Blogger media orchestrator and picker used by profile avatars, post composition, threaded replies, Marketplace product photos and Page branding. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v50 at `6557c737243b8d2bd6d5dd0c58055dcce954d3b0`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v50 at `6557c737243b8d2bd6d5dd0c58055dcce954d3b0`. That contract verifies the shared Blogger media orchestrator and shared media picker across profile, Marketplace and Page surfaces, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -56,7 +56,7 @@ The federation package remains pinned at `845a0148a90252cfb4e792d5593f1216403711
 
 ## Shared Blogger media orchestration (Actions Rank contract v50)
 
-The authoritative runtime uses one shared client orchestrator for profile avatars, post composition and threaded replies. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private or encrypted media is never pushed through public Blogger storage or federation.
+The authoritative runtime uses one shared client orchestrator for profile avatars, post composition, threaded replies, Marketplace product photos and Page branding. The shared `BloggerMediaPicker` powers profile, Marketplace and Page image selection; composer and reply interfaces retain their feature-specific interaction models. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Marketplace and Page APIs resolve asset IDs against the authenticated owner's registered Blogger media rather than trusting arbitrary URLs. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private-message attachments remain a separate privacy workstream and are not stored in Blogger's public media library. Federated media remains attributed to and served by its originating server; it is not re-uploaded to Blogger.
 
 
 ## Blogger media upload acceptance boundary
