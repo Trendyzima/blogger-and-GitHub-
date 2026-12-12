@@ -7,26 +7,39 @@ const orchestrator=readFileSync(new URL("../src/media-upload-orchestrator.ts",im
 const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url),"utf8");
 const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
 const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
-test("shared picker uses the common Blogger preparation and verification contract",()=>{
- for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Draft ID:","Verify and select media","Blogger's web editor","official Android app","local preview","onSelect(asset)"]) assert.ok(picker.includes(token),token);
+test("shared picker uploads images through Mail2Blogger and verifies before selection",()=>{
+ for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Upload image to Blogger","Prepare Blogger video draft","Check upload status","onSelect(asset)","deliveryMode===\"mail2blogger\"","deliveryMode===\"blogger_editor\""]) assert.ok(picker.includes(token),token);
  assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
- assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"local bytes must not be sent by this UI");
- assert.match(orchestrator,/metadata only/);
- assert.ok(picker.includes('blog=>/^\\d{5,30}$/'),"connected Blogger blog IDs must be validated as digits");
- assert.ok(orchestrator.includes('statusData.uploadStatus !== "verified"'));
- assert.ok(orchestrator.includes("item.blog_id === pending.blogId"));
- assert.ok(orchestrator.includes("item.mime_type.startsWith(pending.mediaType"));
- assert.ok(orchestrator.includes("/^https:"));
+ assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"the picker must use the shared orchestrator");
+ assert.ok(picker.includes("image/jpeg,image/png,image/gif"));
+ assert.ok(picker.includes("12*1024*1024"));
+ assert.ok(picker.includes("25*1024*1024"));
+ assert.ok(!picker.includes("image/webp")&&!picker.includes("image/avif"));
+ assert.ok(orchestrator.includes('base + "/api/media/upload"'));
+ assert.ok(orchestrator.includes('deliveryMode: "mail2blogger"'));
+ assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
+ assert.ok(orchestrator.includes("/api/media/upload-status?key="));
+ assert.ok(orchestrator.includes("owned, verified Blogger-hosted asset"));
+ assert.ok(picker.includes("eligibleBlogs=React.useMemo(()=>blogs.filter(blog=>/^\\d{5,30}$/"));
 });
-test("shared picker keeps Blogger-native media instructions and responsive controls",()=>{
+test("images auto-verify while videos retain the supported Blogger editor handoff",()=>{
+ assert.ok(picker.includes("await verify(result)"));
+ assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
+ assert.ok(picker.includes("Open this draft in Blogger"));
+ assert.ok(picker.includes("No video bytes have been uploaded yet"));
+ assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
+ assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+ assert.ok(worker.includes("Direct Blogger URL registration is disabled"));
+});
+test("shared picker keeps responsive and accessible controls",()=>{
  assert.match(picker,/mediaType==="image"/);
  assert.match(picker,/mediaType==="video"/);
  assert.match(picker,/asset\.mime_type\.split\("\/"\)\[0\]!==mediaType/);
  assert.match(css,/\.blogger-media-picker/);
  assert.match(css,/@media\(max-width:520px\)/);
- assert.doesNotMatch(picker,/href=.*blogger\.com|window\.open/,"the picker must not force navigation away from Testagram");
+ assert.match(picker,/aria-busy=\{busy\}/);
+ assert.doesNotMatch(picker,/window\.open/,"the picker must not force a new browser window");
 });
-
 test("Marketplace product images use verified Blogger media asset IDs",()=>{
  assert.match(marketplace,/BloggerMediaPicker/);
  assert.ok(marketplace.includes("imageAssetId:imageAsset?.id"));
