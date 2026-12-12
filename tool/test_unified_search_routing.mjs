@@ -29,6 +29,7 @@ assert.ok(app.includes('p.source==="Fediverse"&&p.objectId'), "Federated results
 assert.ok(worker.includes("trust.local_user_id=? AND trust.remote_actor_url=o.actor_url"), "Federated search must only expose remote actors accepted by the signed-in member");
 assert.ok(federationRuntime.includes('const objectId = (url.searchParams.get("objectId") || "").trim().slice(0,2048)'), "Federation feed must accept a bounded exact object ID");
 assert.ok(federationRuntime.includes("AND (?='' OR o.object_id=?)"), "Federation feed must resolve the requested remote object without depending on the first timeline page");
+assert.ok(federationRuntime.includes("o.visibility='public' AND a.disabled=0"), "Exact remote-object lookup must recheck public visibility and active actor status");
 assert.ok(federationPanel.includes('"objectId="+encodeURIComponent(focusObjectId)'), "Federation detail navigation must request the exact remote object");
 assert.ok(app.includes('p.source==="community"&&p.communityId'), "Community discussions must route to their owning community");
 assert.ok(app.includes('p.source==="page"&&p.pageSlug'), "Page updates must route to their owning Page");
