@@ -336,6 +336,8 @@ CREATE TABLE IF NOT EXISTS media_upload_jobs(
  status TEXT NOT NULL CHECK(status IN ('uploading','verifying','verified','failed','unknown')),
  provider_post_id TEXT,
  provider_marker TEXT,
+ ingestion_method TEXT NOT NULL DEFAULT 'blogger_editor' CHECK(ingestion_method IN ('blogger_editor','mail2blogger')),
+ provider_message_id TEXT,
  media_kind TEXT,
  mime_type TEXT,
  filename TEXT,
