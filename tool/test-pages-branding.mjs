@@ -19,7 +19,7 @@ assert.match(experience, /page\.cover_url\?\{backgroundImage:/, "Page publicatio
 assert.match(experienceCss, /\.page-experience-cover\{[^}]*background-size:cover/, "Page cover artwork must use a responsive cover surface");
 assert.match(app, /pg\.cover_url&&<img className="pages-card-cover-image"/, "Discovery cards must render saved cover artwork as a safe image element");
 assert.match(worker, /resolveOwnedPageImage=async\(assetId\?:string,legacyUrl\?:string\)/, "The Worker must resolve Page branding through owner-scoped media assets");
-assert.match(worker, /image\.protocol!==\"https:\"\|\|image\.username\|\|image\.password\|\|image\.href\.length>2048/, "Branding URLs must be HTTPS, credential-free and bounded");
+assert.match(worker, /resolveOwnedBloggerImage\(e,me\.id,assetId,legacyUrl\)/, "Page branding must use the shared owner-verified Blogger image resolver");
 assert.match(worker, /avatar_url:avatarUrl,cover_url:coverUrl/, "The create response must return the persisted Page branding");
 assert.match(worker, /Page logos and covers must be selected from your own verified connected Blogger media library/, "Unregistered or another member’s branding images must be rejected");
 assert.match(css, /\.pages-branding-fields/, "Page branding controls must have a designed surface");
