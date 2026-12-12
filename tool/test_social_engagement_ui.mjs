@@ -138,3 +138,34 @@ test("aggregate engagement cache keys include per-post D1 revisions", () => {
   assert.match(worker, /invalidateFeedEngagementCounts\(e,/);
   assert.match(schema, /feed_engagement_versions/);
 });
+
+
+test("reply threads prevent duplicate writes, stale pagination and silent load failures", () => {
+  assert.match(app, /submitLock=React\.useRef\(false\)/);
+  assert.match(app, /loadLock=React\.useRef\(false\)/);
+  assert.match(app, /requestRevision=React\.useRef\(0\)/);
+  assert.match(app, /setLoadError/);
+  assert.match(app, /Try again/);
+  assert.match(app, /cache:"no-store"/);
+  assert.match(app, /incoming\.filter\(item=>!seen\.has\(item\.id\)\)/);
+  assert.match(app, /deletedCount=Math\.max\(1,Number\(data\.deletedCount\)\|\|1\)/);
+  assert.match(worker, /deletedCount:\(descendants\.results\|\|\[\]\)\.length\|\|1/);
+});
+
+test("comment dialog guards overlapping requests and serializes comment creation", () => {
+  assert.match(app, /commentRequestRevision=React\.useRef\(0\)/);
+  assert.match(app, /commentSubmitLock=React\.useRef\(false\)/);
+  assert.match(app, /revision!==commentRequestRevision\.current/);
+  assert.match(app, /commentLoading&&/);
+  assert.match(app, /commentLoadError&&/);
+  assert.match(app, /const closeComments=\(\)=>\{commentRequestRevision\.current\+\+/);
+});
+
+test("reply thread typography and social counts remain readable on mobile", () => {
+  assert.match(styles, /conversation-thread-content>p\{[^}]*font-size:15px/s);
+  assert.match(styles, /conversation-thread-meta\{[^}]*font-size:12\.5px/s);
+  assert.match(styles, /thread-compose textarea\{[^}]*font-size:16px/s);
+  assert.match(styles, /post-action-count\{font-size:13\.5px!important/);
+  assert.match(styles, /comment-row>div>p\{font-size:15px/);
+  assert.match(styles, /thread-reply-action/);
+});
