@@ -91,6 +91,8 @@ test("post action rows expose reply, like, repost, bookmark and quote counts", (
   assert.match(app, /quoteCountState\[p\.url\]/);
   assert.match(app, /reactionState\[p\.url\]\?\.count/);
   assert.match(app, /repostState\[p\.url\]\?\.count/);
+  assert.match(app, /post-action-count.*toLocaleString/);
+  assert.match(app, /setCommentCountState\(current=>\(\{\.\.\.current,\.\.\.comments\}\)\)/);
   assert.match(schema, /idx_saved_posts_post/);
 });
 
