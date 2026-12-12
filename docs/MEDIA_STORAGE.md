@@ -9,7 +9,7 @@ Blogger remains the canonical binary host for public images and videos. Testagra
 
 Blogger API v3 `posts.insert` remains a JSON post/draft operation; Testagram does not assume it accepts raw media bytes. Video files continue to use a clearly labelled Blogger draft and the Blogger editor's documented Insert video workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or use undocumented upload URLs.
 
-Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only. It does not store image/video bytes. The Cloudflare Worker remains the bounded delivery gateway for registered Blogger media, forwarding byte-range video requests and returning no-store media responses. Do not introduce R2, a second binary host, or another storage provider into this flow. The Worker may temporarily hold a tightly bounded request in memory while constructing a small Gmail MIME message; this is transport, not persistent media storage.
+Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only. It does not store image/video bytes. The Cloudflare Worker remains the bounded delivery gateway for registered Blogger media, forwarding byte-range video requests and returning no-store media responses. Registered media delivery disables Cloudflare edge/Cache API storage for these binaries. Do not introduce R2, a second binary host, or another storage provider into this flow. The Worker may temporarily hold a tightly bounded request in memory while constructing a small Gmail MIME message; this is transport, not persistent media storage.
 
 Official references:
 - [Blogger Help — Use email to post to your blog](https://support.google.com/blogger/answer/154172)
