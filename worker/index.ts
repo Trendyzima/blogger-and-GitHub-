@@ -226,9 +226,9 @@ async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:stri
  const url=(legacyUrl||"").trim();if(!assetId&&!url)return null;
  const base="SELECT a.media_url FROM media_assets a JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%'";
  const row=assetId
-  ?await db.prepare(base+" AND a.id=? AND (?='' OR a.media_url=?) LIMIT 1").bind(ownerId,assetId,url,url).first<{media_url:string}>()
+  ?await db.prepare(base+" AND a.id=? AND (?='' OR a.media_url=?) LIMIT 1").bind(ownerId,assetId,url,url).first()
   :await db.prepare(base+" AND a.media_url=? LIMIT 1").bind(ownerId,url).first<{media_url:string}>();
- return row?.media_url||null;
+ return (row as {media_url:string}|null)?.media_url||null;
 }
 async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
