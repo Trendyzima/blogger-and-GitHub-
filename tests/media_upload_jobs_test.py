@@ -216,7 +216,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("deliveryMode: \"blogger_editor\"", orchestrator)
         self.assertIn("writePending(result,purpose,ownerId)", picker)
         self.assertIn("autoVerifyKey.current", picker)
-        self.assertIn("Synchronize Blogger media", ui)
+        self.assertIn("Synchronize selected draft", ui)\n        self.assertIn("Synchronize selected published post", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
         self.assertIn("/api/media/draft-sync", orchestrator)
         self.assertIn("Verified Blogger media selected. It is ready to attach to this post.", ui)
