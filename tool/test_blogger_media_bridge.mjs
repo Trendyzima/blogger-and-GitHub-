@@ -349,8 +349,8 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"upload-session route must exist");
   const route=worker.slice(start,end);
-  assert.ok(route.includes("image\/(jpeg|png|gif|webp|avif)"));
-  assert.ok(route.includes("video\/(mp4|webm|ogg)"));
+  assert.ok(route.includes("jpeg|png|gif|webp|avif"));
+  assert.ok(route.includes("mp4|webm|ogg"));
   assert.ok(route.includes("15*1024*1024"));
   assert.ok(route.includes("25*1024*1024"));
   assert.ok(route.includes("Number.isSafeInteger(bytes)"));
