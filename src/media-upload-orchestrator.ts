@@ -45,6 +45,26 @@ function createIdempotencyKey() {
     Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, "0")).join("");
   return "tg_" + id;
 }
+
+const idempotencyKeysByFile = new WeakMap<File, Map<string, string>>();
+
+/**
+ * Reuse one key for retries of the same immutable File, Blogger blog and alt
+ * text. A different file or changed request metadata receives a new key.
+ */
+export function getBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
+  let scopedKeys = idempotencyKeysByFile.get(file);
+  if (!scopedKeys) {
+    scopedKeys = new Map<string, string>();
+    idempotencyKeysByFile.set(file, scopedKeys);
+  }
+  const scope = JSON.stringify([blogId, altText]);
+  const existing = scopedKeys.get(scope);
+  if (existing) return existing;
+  const key = createIdempotencyKey();
+  scopedKeys.set(scope, key);
+  return key;
+}
 async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
 }
@@ -59,7 +79,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const mediaType = validateLocalFile(options.file);
   if (!/^\d{5,30}$/.test(options.blogId)) throw new TypeError("Choose a valid connected Blogger blog.");
   options.onProgress?.({ phase: "preparing", message: "Preparing a secure Blogger upload session…" });
-  const key = createIdempotencyKey();
+  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const base = options.apiBase.replace(/\/+$/, "");
   const response = await fetch(base + "/api/media/upload-session", {
     method: "POST",

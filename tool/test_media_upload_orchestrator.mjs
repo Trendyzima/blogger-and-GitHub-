@@ -1,3 +1,4 @@
+import { getBloggerMediaIdempotencyKey } from "../src/media-upload-orchestrator.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -28,3 +29,12 @@ assert.match(main, /const prepared=await prepareBloggerMediaUpload/);
 assert.match(main, /verifyBloggerMediaUpload\(API_BASE,prepared\)/);
 assert.match(main, /Prepare Blogger upload draft/);
 console.log("Shared Blogger media preparation and verification orchestration contract passed.");
+
+const retryFile = {};
+const firstRetryKey = getBloggerMediaIdempotencyKey(retryFile, "123456789", "avatar");
+assert.equal(getBloggerMediaIdempotencyKey(retryFile, "123456789", "avatar"), firstRetryKey);
+assert.notEqual(getBloggerMediaIdempotencyKey(retryFile, "987654321", "avatar"), firstRetryKey);
+assert.notEqual(getBloggerMediaIdempotencyKey(retryFile, "123456789", "reply"), firstRetryKey);
+assert.notEqual(getBloggerMediaIdempotencyKey({}, "123456789", "avatar"), firstRetryKey);
+assert.match(main, /replyUploadAttempt/);
+assert.match(main, /Retry same file safely/);
