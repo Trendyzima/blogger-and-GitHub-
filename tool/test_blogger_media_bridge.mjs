@@ -357,9 +357,10 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   const route=worker.slice(start,end);
   assert.ok(route.includes("jpeg|png|gif|webp|avif"));
   assert.ok(route.includes("mp4|webm|ogg"));
-  assert.ok(route.includes("15*1024*1024"));
-  assert.ok(!route.includes("25*1024*1024"));
-  assert.ok(!route.includes("maxBytes"));
+  assert.ok(route.includes('const maxBytes=mediaKind==="image"?15*1024*1024:25*1024*1024;'));
+  assert.ok(route.includes("bytes>maxBytes"));
+  assert.ok(picker.includes("const VIDEO_LIMIT=25*1024*1024"));
+  assert.ok(picker.includes("next.size>VIDEO_LIMIT"));
   assert.ok(route.includes("Number.isSafeInteger(bytes)"));
   assert.ok(route.includes("request_fingerprint"));
   assert.ok(route.includes("idempotencyKey"));
