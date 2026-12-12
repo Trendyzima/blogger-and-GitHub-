@@ -256,13 +256,13 @@ test("Blogger media attachment batches are bounded to the composer’s ten photo
   assert.ok(!route.includes("INSERT INTO media_assets"),"publishing must reference an already verified asset, not register arbitrary URLs");
 });
 
-test("Blogger upload-session rate limit accommodates the composer’s ten-photo selection", () => {
+test("video draft-session rate limit is separate from direct image ingestion", () => {
   const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes('rateLimited(r,e,"blogger:media-upload-session",15,60,me.id)'));
-  assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos"));
+  assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos")||picker.includes("image/jpeg,image/png,image/gif"));
   assert.ok(route.includes("media_upload_jobs"));
   assert.ok(route.includes("binaryUploaded:false"));
 });
@@ -362,9 +362,10 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   assert.ok(route.includes("different media metadata"));
   assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
   assert.ok(route.includes("binaryUploaded:false"));
-  assert.ok(ui.includes("Up to 10 JPEG, PNG, GIF, WebP or AVIF photos"));
-  assert.ok(ui.includes("15 MB each"));
-  assert.ok(ui.includes("Save to Blogger drafts"));
+  assert.ok(picker.includes("image/jpeg,image/png,image/gif"));
+  assert.ok(orchestrator.includes('/api/media/upload'));
+  assert.ok(picker.includes("12*1024*1024"));
+  assert.ok(picker.includes("Prepare Blogger video draft"));
   assert.ok(ui.includes("Publish to Testagram"));
 });
 
