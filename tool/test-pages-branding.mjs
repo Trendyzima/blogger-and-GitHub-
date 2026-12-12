@@ -18,7 +18,7 @@ assert.match(experience,/page\.cover_url\?\{backgroundImage:/);
 assert.match(experienceCss,/\.page-experience-cover\{[^}]*background-size:cover/);
 assert.match(app,/pg\.cover_url&&<img className="pages-card-cover-image"/);
 assert.match(worker,/resolveOwnedPageImage=async\(assetId\?:string,legacyUrl\?:string\)/);
-assert.match(worker,/Page branding images must be verified Blogger-hosted images owned by your connected account/);
+assert.match(worker,/Page branding images must be selected from your own verified Blogger media library./);
 assert.match(worker,/storage_provider='blogger'/);
 assert.match(css,/\.pages-branding-fields/);
 assert.match(css,/\.pages-profile-cover-image\{position:absolute;inset:0;width:100%;height:100%;object-fit:cover/);
