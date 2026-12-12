@@ -234,3 +234,106 @@
  :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-video video,
  :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-image-grid img{max-height:145px}
 }
+
+/* Unified For You timeline: every post uses the full feed width and one shared card rhythm.
+   Keep the live mixed inventory and media-specific rendering, but never tile posts side-by-side. */
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:row;grid-auto-rows:auto;
+  align-items:stretch;gap:0;padding:0;min-width:0;width:100%;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card:nth-of-type(n){
+  grid-column:1 / -1;grid-row:auto;width:100%;min-width:0;min-height:0;margin:0;padding:16px;
+  border:0;border-bottom:1px solid var(--tg-line,#e7e9ec);border-radius:0;box-shadow:none;
+  transform:none;overflow:visible;background:var(--tg-surface,#fff);
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card:hover{
+  transform:none;box-shadow:none;background:var(--tg-surface,#fff);
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-top{display:flex;align-items:center;gap:10px;min-width:0}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-byline{flex:1;min-width:0}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card h3,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-copy,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .federated-post-content{
+  margin:8px 0 12px;max-width:none;font-size:15px;line-height:1.58;overflow-wrap:anywhere;
+  -webkit-line-clamp:unset;display:block;overflow:visible;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-image-grid,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-video,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-link-preview,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .federated-discovery-attachments,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  width:100%;max-width:100%;margin-left:0;margin-right:0;min-width:0;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-image-grid img,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-video video,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .federated-discovery-attachment img,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .federated-discovery-attachment video{max-width:100%}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:4px;padding-top:8px;margin-top:8px;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{
+  flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.federated-post-card .federated-post-content{color:var(--tg-text,#17232b)}
+@media(max-width:760px){
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]{grid-template-columns:minmax(0,1fr);gap:0;padding:0}
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card,
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card:nth-of-type(n){grid-column:1/-1;width:100%;padding:14px 12px;border-radius:0}
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-copy,
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .federated-post-content{font-size:15px;line-height:1.55}
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{gap:2px}
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{padding-inline:3px}
+}
+
+
+/* The unified card must constrain its own intrinsic content, not just its grid track. */
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card *{
+  box-sizing:border-box;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-top,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-byline,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  min-width:0;max-width:100%;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  flex-wrap:wrap;justify-content:space-between;align-items:center;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{
+  flex:1 1 112px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-avatar-button{
+  flex:0 0 44px;min-width:0;max-width:44px;overflow:hidden;
+}
+@media(max-width:760px){
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+ .app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{flex:1 1 0;white-space:normal}
+}
+
+
+/* The social refresh stylesheet adds a legacy 52px author-column indent to
+   action rows. In the unified full-width timeline the row already starts at
+   the card content edge; retaining that indent makes a 100%-wide row overflow. */
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions{
+  box-sizing:border-box!important;
+  display:flex!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  margin:12px 0 0!important;
+  padding:8px 0 0!important;
+  flex-wrap:nowrap!important;
+  gap:clamp(4px,1.2vw,12px)!important;
+}
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>button,
+.app-shell :is(.main-feed[data-page="home"],.main-feed[data-page="posts"]) .posts-list[data-layout="mosaic"]>.post-card .post-actions>a{
+  box-sizing:border-box!important;
+  flex:1 1 0!important;
+  min-width:0!important;
+  max-width:100%!important;
+  padding-inline:2px!important;
+}

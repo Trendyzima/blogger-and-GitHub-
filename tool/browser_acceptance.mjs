@@ -298,11 +298,22 @@ try {
   const desktopMosaic = await desktop.evaluate(() => {
     const grid=document.querySelector(".posts-list[data-layout='mosaic']");
     const cards=grid?[...grid.querySelectorAll(":scope > article.post-card")]:[];
-    return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,width:grid?.getBoundingClientRect().width||0,first:cards[0]?.getBoundingClientRect().width||0,second:cards[1]?.getBoundingClientRect().width||0};
+    const widths=cards.slice(0,7).map(card=>card.getBoundingClientRect().width);
+    return {
+      columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,
+      width:grid?.getBoundingClientRect().width||0,
+      widths,
+      cardCount:cards.length,
+      cardOverflows:cards.slice(0,7).filter(card=>card.scrollWidth>card.clientWidth+1).map(card=>({id:card.dataset.testagramPost,width:card.clientWidth,scrollWidth:card.scrollWidth})),
+      overflow:grid?grid.scrollWidth>grid.clientWidth+1:false,overflowNodes:grid?[...grid.querySelectorAll("*")].map(node=>({tag:node.tagName,cls:typeof node.className==="string"?node.className:"",width:Math.round(node.getBoundingClientRect().width),scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,overflow:node.scrollWidth>node.clientWidth+1})).filter(item=>item.overflow||item.width>grid.getBoundingClientRect().width+2).slice(0,20):[]
+    };
   });
-  assert.equal(desktopMosaic.columns,12,"Desktop Home should render the live twelve-track mosaic");
-  assert.ok(desktopMosaic.first>desktopMosaic.second,"Desktop mosaic should vary real post tile widths");
-  assert.ok(desktopMosaic.width<=desktopMetrics.viewport,"Desktop live mosaic must stay inside the feed column");
+  assert.equal(desktopMosaic.columns,1,"Desktop Home should render one full-width post column");
+  assert.ok(desktopMosaic.cardCount>=7,"Desktop unified timeline should retain the real mixed post inventory");
+  assert.ok(desktopMosaic.width>0 && desktopMosaic.width<=desktopMetrics.viewport,"Desktop live feed must stay inside the feed column");
+  assert.equal(desktopMosaic.overflow,false,"Desktop unified feed must not overflow horizontally: "+JSON.stringify(desktopMosaic.overflowNodes));
+  assert.equal(desktopMosaic.cardOverflows.length,0,"Every desktop post card must contain its content without horizontal overflow: "+JSON.stringify(desktopMosaic.cardOverflows));
+  assert.ok(desktopMosaic.widths.every(width=>Math.abs(width-desktopMosaic.width)<=2),"Every desktop post must occupy the same full feed width");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
   await exerciseExploreCategories(desktop, "desktop");
@@ -472,8 +483,9 @@ try {
     const second=grid?.querySelector(":scope > article.post-card:nth-of-type(2)");
     return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,width:grid?.getBoundingClientRect().width||0,second:second?.getBoundingClientRect().width||0};
   });
-  assert.equal(mobileMosaic.columns,6,"A 390px phone should keep the live mosaic in a two-column layout");
-  assert.ok(mobileMosaic.second>0&&mobileMosaic.second<mobileMosaic.width*.7,"Phone mosaic tiles should use real half-width cards rather than collapsing into a plain list");
+  assert.equal(mobileMosaic.columns,1,"A 390px phone should render the unified live feed as one full-width column");
+  assert.ok(mobileMosaic.second>0&&mobileMosaic.second>=mobileMosaic.width*.95,"Phone feed posts should occupy the full available row width");
+  assert.ok(mobileMosaic.width<=mobileMetrics.viewport+1,"Phone feed container must not exceed the viewport width");
   await mobile.screenshot({ path: path.join(out, "mobile-390x844.png"), fullPage: true });
   await exerciseDiscoveryMosaics(mobile, "mobile");
   await mobile.locator(".menu-toggle").click();
