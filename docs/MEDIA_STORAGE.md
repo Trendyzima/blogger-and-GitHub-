@@ -12,7 +12,7 @@ Google documents `posts.insert` as accepting a Blogger `Post` resource. Its meth
 Official references:
 - [Blogger posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert)
 - [Blogger API discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest)
-- [Blogger Help: Add images & videos to your blog](https://support.google.com/blogger/answer/41641)
+- [Blogger Help: Add images & videos to your blog](https://support.google.com/blogger/answer/41641)\n- [Blogger Help: Use the Blogger mobile app on Android](https://support.google.com/blogger/answer/9484964)
 - [Blogger Help: manage images and videos](https://support.google.com/blogger/answer/41641)
 - [Blogger Help: updates to image storage and unsupported legacy URLs](https://support.google.com/blogger/answer/13656070)
 
@@ -21,7 +21,7 @@ Official references:
 1. The member connects a Blogger blog through Testagram's Google authorization flow. The selected blog must be recorded in `connected_blogs` for that signed-in Testagram member.
 2. The member selects an image or video in Testagram. The browser file picker creates a local preview only. **Prepare Blogger upload draft** sends bounded metadata (blog ID, filename, MIME type, byte count and an idempotency key) to Testagram; it does not send the file bytes.
 3. Testagram verifies ownership of the connected blog, reserves an owner-scoped upload job in D1, and creates a clearly labelled Blogger draft using the documented JSON `posts.insert` operation with `isDraft=true`. The unique marker and idempotency key allow recovery if the API response is lost. Reusing a key with different metadata is rejected.
-4. The member opens the connected blog in Blogger, finds the Testagram-labelled draft, uses Blogger's own **Insert image** or **Insert video** editor control to upload the actual file, and saves the draft. Blogger's editor is the only binary-ingestion surface in this workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or call an undocumented multipart upload method.
+4. The member opens the exact Testagram-labelled draft in Blogger. The web editor supports **Insert image** and **Insert video**; on Android, the official Blogger app can open a post and add an existing photo. The member saves the draft. Blogger's editor is the only binary-ingestion surface in this workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or call an undocumented multipart upload method.
 5. When the member returns to Testagram, the browser checks the owner-scoped upload status. The Worker reconciles uncertain or stale draft creation by the stored post ID or unique marker. A job is not marked verified until the selected Blogger post contains a supported image/video reference that passes provider verification.
 6. Testagram calls Blogger API v3 `posts.list` for the connected blog with the documented lowercase status values `draft`, `live`, or `scheduled`, `view=AUTHOR`, `fetchBodies=false`, `orderBy=updated`, and a bounded page size. It returns post IDs/titles and the opaque page token associated with each page; it does not retrieve all post bodies.
 7. The member selects the exact draft, published post, or scheduled post to synchronize. Testagram revalidates that the selected post ID appears on the exact Blogger page and status returned by the provider, then fetches only that selected post using the documented `posts.get` operation.
