@@ -91,7 +91,7 @@ test("shared composer sends images through Mail2Blogger and keeps videos editor-
  assert.ok(picker.includes("Upload image to Blogger"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
- assert.ok(picker.includes("Open this draft in Blogger"));
+ assert.ok(picker.includes("Open Blogger separately"));
  assert.ok(picker.includes("writePending(result,purpose,ownerId)"));
  assert.ok(picker.includes("readPending(ownerId,blogId,purpose,mediaType)"));
  assert.ok(orchestrator.includes('/api/media/upload'));
