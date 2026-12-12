@@ -207,7 +207,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    setReplyUploadAttempt(null);
    setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.editUrl});
    setSelectedBloggerPostId(prepared.postId);
-   setBloggerUploadMessage("Draft ready. Open this exact Blogger draft, insert the same file using Blogger’s Insert image/video control, save it, then return and verify it.");
+   setBloggerUploadMessage("Draft ready. Open this exact Blogger draft, insert the same file using Blogger’s Insert image/video control (or add an existing photo in the Android app), save it, then return and verify it.");
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger upload could not be prepared")}
   finally{setBloggerUploadBusy(false);if(replyMediaInput.current)replyMediaInput.current.value=""}
  };
