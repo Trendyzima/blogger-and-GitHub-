@@ -54,7 +54,7 @@ Blogger may optimize or compress uploaded images; Testagram verifies the resulti
 3. Save the draft, return to Testagram and verify/synchronize the exact post.
 4. Existing Blogger drafts, published posts and scheduled posts can also be imported through the explicit draft-sync workflow, subject to connected-blog ownership checks.
 
-**Import versus ingestion boundary:** Draft synchronization for an existing Blogger draft is an import/registration step, not an upload operation. Direct local-image ingestion is a separate Mail2Blogger workflow; Gmail acceptance alone never registers an asset.
+**Import versus ingestion boundary:** Draft synchronization is an import/registration step, not an upload operation, when importing an existing Blogger draft. Direct local-image ingestion is a separate Mail2Blogger workflow; Gmail acceptance alone never registers an asset. Direct local-image ingestion is a separate Mail2Blogger workflow; Gmail acceptance alone never registers an asset.
 
 ## Shared orchestration and reliability
 
