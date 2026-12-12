@@ -198,7 +198,7 @@ function App(){
   const syncAll=()=>{
    let focused:HTMLVideoElement|null=null,bestRatio=0;
    for(const video of managed){
-    if(!video.isConnected){observer?.unobserve(video);visibleRatios.delete(video);managed.delete(video);continue}
+    if(!video.isConnected){pauseManaged(video);observer?.unobserve(video);visibleRatios.delete(video);managed.delete(video);continue}
     const ratio=observer?(visibleRatios.get(video)||0):visibleRatio(video);
     if(ratio>bestRatio){bestRatio=ratio;focused=video}
    }
