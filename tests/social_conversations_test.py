@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "worker" / "schema.sql"
 MIGRATION = ROOT / "worker" / "migrations" / "20261208_recursive_social_comment_replies.sql"
+MEDIA_MIGRATION = ROOT / "worker" / "migrations" / "20261212_social_comment_reply_media.sql"
 
 
 class SocialConversationSchemaTests(unittest.TestCase):
@@ -117,6 +118,16 @@ class SocialConversationSchemaTests(unittest.TestCase):
         self.assertIn("feed_engagement_versions", tables)
         self.assertIn("social_comment_replies_parent_root_insert", triggers)
         self.assertIn("social_comment_replies_parent_root_update", triggers)
+
+    def test_reply_media_and_reaction_migration_is_idempotent(self):
+        migration = MEDIA_MIGRATION.read_text()
+        self.db.executescript(migration)
+        self.db.executescript(migration)
+        tables = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertIn("social_comment_reply_media", tables)
+        self.assertIn("social_comment_reply_reactions", tables)
+        indexes = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        self.assertIn("idx_social_comment_reply_reactions_reply", indexes)
 
     def test_reply_reactions_are_unique_per_member_changeable_and_cascade(self):
         self.add_reply("reaction-target")
