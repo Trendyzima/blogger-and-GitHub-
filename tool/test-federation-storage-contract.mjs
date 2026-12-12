@@ -24,7 +24,7 @@ assert.match(federation, /FROM federation_objects o JOIN federation_remote_actor
 assert.match(federation, /storage:"remote-reference",importRequired:true/, 'remote attachments must retain origin and import-required provenance');
 assert.match(settings, /REMOTE MEDIA · Origin-hosted preview · Not yet imported into Blogger/, 'UI must distinguish remote previews from Blogger-imported media');
 assert.match(settings, /Cloudflare R2 and D1 are not media-binary destinations/, 'UI must clearly state the Blogger-only binary policy');
-assert.match(mediaDocs, /Cloudflare edge and Cache API storage are disabled/, 'media architecture documentation must prohibit edge storage');
+assert.match(mediaDocs, /Registered media delivery disables Cloudflare edge\/Cache API storage for these binaries/i, 'media architecture documentation must prohibit edge storage');
 assert.match(scalingDocs, /Registered Blogger images \| `no-store`/i, 'cache policy must exclude registered media binaries');
 assert.match(ingestionDocs, /(?:Do not stage media binaries|No permanent binary staging) in Cloudflare Cache API, R2, (?:D1, Worker temporary objects|Worker temporary objects, D1)/, 'future upload bridge must not stage media binaries in Cloudflare');
 console.log('Federation ingestion and Blogger-only media storage contract passed.');
