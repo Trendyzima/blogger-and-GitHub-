@@ -15,7 +15,7 @@ test("Mail2Blogger accepts only the member's Blogger email-to-post address", () 
   assert.equal(normalizeMail2BloggerAddress("member@gmail.com"), null);
   assert.equal(normalizeMail2BloggerAddress("blogger.com"), null);
   assert.equal(normalizeMail2BloggerAddress("member@blogger.com"), null);
-  assert.equal(normalizeMail2BloggerAddress("member.secretword@blogger.com\\r\\nBcc:evil@example.com"), null);
+  assert.equal(normalizeMail2BloggerAddress("member.secretword@blogger.com\r\nBcc:evil@example.com"), null);
 });
 
 test("MIME message includes a Blogger Mail2Blogger image attachment and unique draft marker", () => {
@@ -35,8 +35,22 @@ test("MIME message includes a Blogger Mail2Blogger image attachment and unique d
   assert.ok(message.includes("Content-Disposition: attachment; filename=\"profile.png\""));
   assert.ok(message.includes("iVBORw0KGgo="));
   assert.ok(message.includes("#end"));
-  assert.ok(message.includes("\\r\\n"));
+  assert.ok(message.includes("\r\n"));
   assert.ok(!message.includes("Bcc:"));
+});
+
+test("large attachment base64 survives chunk boundaries without padding corruption", () => {
+  const large = new Uint8Array(80_000);
+  large.set(png);
+  large.fill(0x5a, png.length);
+  const raw = buildMail2BloggerRawMessage({
+    to: "member.secretword@blogger.com", marker, filename: "large.png", mimeType: "image/png", bytes: large
+  });
+  const message = Buffer.from(raw, "base64url").toString("utf8");
+  const boundary = "--testagram_" + marker;
+  const attachmentPart = message.split(boundary)[2];
+  const payload = attachmentPart.split("\r\n\r\n")[1].split("\r\n--")[0].replace(/\r\n/g, "");
+  assert.deepEqual(Buffer.from(payload, "base64"), Buffer.from(large));
 });
 
 test("Mail2Blogger message builder rejects unsupported media, bad signatures and unsafe markers", () => {
@@ -49,10 +63,10 @@ test("Mail2Blogger message builder rejects unsupported media, bad signatures and
 });
 
 test("attachment filenames are bounded and cannot inject MIME headers", () => {
-  const safe = safeMailAttachmentFilename('../avatar"\\r\\nBcc:evil.png');
+  const safe = safeMailAttachmentFilename('../avatar"\r\nBcc:evil.png');
   assert.ok(safe.length <= 120);
-  assert.ok(!safe.includes("\\r"));
-  assert.ok(!safe.includes("\\n"));
+  assert.ok(!safe.includes("\r"));
+  assert.ok(!safe.includes("\n"));
   assert.ok(!safe.includes('"'));
   assert.ok(!safe.includes("/"));
 });
