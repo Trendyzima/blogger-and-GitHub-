@@ -1445,7 +1445,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const title=(b.title||"").trim(),body=(b.body||"").trim(),topics=(b.topics||"").split(",").map(x=>x.trim().replace(/^#/,"")).filter(Boolean).slice(0,8).join(",");
   if(!b.communityId||title.length<12||title.length>240||body.length>5000)return json({error:"Community, question title (12–240 characters) and optional details (up to 5,000) are required"},400);
   if(!generalAudienceTextAllowed(title+" "+body))return json({error:"This question is not allowed on Testagram’s general-audience platform"},400);
-  const c=await e.DB.prepare("SELECT id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
+  const c=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();if(!c)return json({error:"Community not found"},404);
+  if(c.privacy==="private"&&mediaAssetIds.length)return json({error:"Private community attachments cannot use public Blogger media. Private media uploads are not supported yet."},409);
   const member=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();if(!member)return json({error:"Join this community before asking a question"},403);
   const settings=await e.DB.prepare("SELECT allow_questions FROM community_settings WHERE community_id=?").bind(b.communityId).first<any>();if(settings?.allow_questions===0)return json({error:"Questions are currently disabled by this community"},403);
   const id=rnd(16);await e.DB.prepare("INSERT INTO questions(id,user_id,title,body,topics) VALUES(?,?,?,?,?)").bind(id,me.id,title,body,topics).run();
