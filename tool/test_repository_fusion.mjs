@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "845a0148a90252cfb4e792d5593f121640371142";
+const federationCommit = "270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -234,7 +234,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0"));
   assert.ok(contract.required_runtime_files.includes("tests/media_metadata_test.py"));
   assert.ok(contract.required_scaling_files.includes("worker/index.ts") && read("worker/index.ts").includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET"));
-  assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
+  assert.ok(contract.required_runtime_features["tests/media_metadata_test.py"].includes("test_verified_import_updates_known_metadata_without_replacing_asset_identity"));
   assert.ok(contract.required_runtime_files.includes("src/quality-polish.css"));
   assert.ok(contract.required_runtime_files.includes("tool/test_internal_post_navigation.mjs"));
   assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
