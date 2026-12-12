@@ -18,6 +18,9 @@ export type PreparedBloggerMediaUpload = {
   mediaType: "image" | "video";
   editUrl: string;
   dashboardUrl: string;
+  deliveryMode: "mail2blogger" | "blogger_editor";
+  file?: File;
+  altText?: string;
 };
 export type PrepareBloggerMediaOptions = {
   apiBase: string;
@@ -26,17 +29,17 @@ export type PrepareBloggerMediaOptions = {
   altText?: string;
   onProgress?: (progress: BloggerMediaUploadProgress) => void;
 };
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
-const IMAGE_LIMIT = 15 * 1024 * 1024;
+const IMAGE_LIMIT = 12 * 1024 * 1024;
 const VIDEO_LIMIT = 25 * 1024 * 1024;
 type ApiPayload = { error?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null };
 function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type) ? "image" : VIDEO_TYPES.has(file.type) ? "video" : null;
-  if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg file.");
+  if (!mediaType) throw new TypeError("Choose a JPEG, PNG or GIF, MP4, WebM or Ogg file.");
   const limit = mediaType === "image" ? IMAGE_LIMIT : VIDEO_LIMIT;
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit) {
-    throw new RangeError(mediaType === "image" ? "Images must be 15 MB or smaller." : "Videos must be 25 MB or smaller.");
+    throw new RangeError(mediaType === "image" ? "Images must be 12 MB or smaller." : "Videos must be 25 MB or smaller.");
   }
   return mediaType;
 }
@@ -48,42 +51,103 @@ function createIdempotencyKey() {
 
 const idempotencyKeysByFile = new WeakMap<File, Map<string, string>>();
 
+function idempotencyScope(file: File, blogId: string, altText: string): string {
+  return JSON.stringify([blogId, altText, file.name, file.size, file.lastModified, file.type]);
+}
+function idempotencyStorageKey(file: File, blogId: string, altText: string): string {
+  return "testagram:blogger-upload:v1:" + encodeURIComponent(idempotencyScope(file, blogId, altText));
+}
+function readStoredIdempotencyKey(storageKey: string): string {
+  try {
+    if (typeof sessionStorage === "undefined") return "";
+    const value = sessionStorage.getItem(storageKey) || "";
+    return /^tg_[A-Za-z0-9_-]{24,64}$/.test(value) ? value : "";
+  } catch { return ""; }
+}
+function writeStoredIdempotencyKey(storageKey: string, value: string): void {
+  try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem(storageKey, value); } catch { /* private browsing: retain in memory */ }
+}
+
 /**
- * Reuse one key for retries of the same immutable File, Blogger blog and alt
- * text. A different file or changed request metadata receives a new key.
+ * Reuse one key for the same local file metadata, connected blog and alt text
+ * across retries and page reloads in the same tab. The server fingerprints
+ * actual bytes and rejects metadata collisions rather than treating them as
+ * the same upload.
  */
 export function getBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
+  const scope = idempotencyScope(file, blogId, altText);
+  const storageKey = idempotencyStorageKey(file, blogId, altText);
+  const stored = readStoredIdempotencyKey(storageKey);
   let scopedKeys = idempotencyKeysByFile.get(file);
   if (!scopedKeys) {
     scopedKeys = new Map<string, string>();
     idempotencyKeysByFile.set(file, scopedKeys);
   }
-  const scope = JSON.stringify([blogId, altText]);
+  if (stored) {
+    scopedKeys.set(scope, stored);
+    return stored;
+  }
   const existing = scopedKeys.get(scope);
   if (existing) return existing;
   const key = createIdempotencyKey();
   scopedKeys.set(scope, key);
+  writeStoredIdempotencyKey(storageKey, key);
   return key;
+}
+
+export function rotateBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
+  const scope = idempotencyScope(file, blogId, altText);
+  const scopedKeys = idempotencyKeysByFile.get(file);
+  if (scopedKeys) scopedKeys.delete(scope);
+  try { if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(idempotencyStorageKey(file, blogId, altText)); } catch { /* private browsing: memory fallback */ }
+  return getBloggerMediaIdempotencyKey(file, blogId, altText);
 }
 async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
 }
 /**
- * Starts the supported Blogger-native upload workflow.
- *
- * Blogger API v3's posts.insert discovery entry does not declare media upload
- * support. This function intentionally sends metadata only; the member uploads
- * the selected file in Blogger's own editor, then returns to Testagram to verify it.
+ * Sends images directly to Blogger through its documented Mail2Blogger
+ * email-post feature. Videos remain on the native Blogger-editor route because
+ * Google's public Mail2Blogger guidance documents image attachments only.
  */
 export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOptions): Promise<PreparedBloggerMediaUpload> {
   const mediaType = validateLocalFile(options.file);
   if (!/^\d{5,30}$/.test(options.blogId)) throw new TypeError("Choose a valid connected Blogger blog.");
-  options.onProgress?.({ phase: "preparing", message: "Preparing a secure Blogger upload session…" });
-  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+  options.onProgress?.({ phase: "preparing", message: mediaType === "image" ? "Preparing a direct Blogger image upload…" : "Preparing a Blogger video upload session…" });
+  let key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const base = options.apiBase.replace(/\/+$/, "");
+
+  if (mediaType === "image") {
+    const form = new FormData();
+    form.set("blogId", options.blogId);
+    form.set("idempotencyKey", key);
+    form.set("altText", options.altText || "");
+    form.set("file", options.file, options.file.name);
+    let response = await fetch(base + "/api/media/upload", {
+      method: "POST", credentials: "include", body: form,
+    });
+    let data = await readJson(response);
+    if (response.status === 409 && (data as any).retryable === true) {
+      key = rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+      form.set("idempotencyKey", key);
+      response = await fetch(base + "/api/media/upload", { method: "POST", credentials: "include", body: form });
+      data = await readJson(response);
+    }
+    if (!response.ok) {
+      if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+      throw new Error(data.error || "Direct Blogger image upload could not be started.");
+    }
+    if (!data.uploadId) throw new Error("Blogger did not return an upload receipt. Check upload status before retrying.");
+    options.onProgress?.({ phase: "awaiting_blogger", message: "Image sent through Blogger's official email-post feature. Waiting for Blogger to save its draft…" });
+    return {
+      key, uploadId: data.uploadId, blogId: options.blogId, postId: "",
+      filename: options.file.name, mediaType, editUrl: "", dashboardUrl: "",
+      deliveryMode: "mail2blogger", file: options.file, altText: options.altText || "",
+    };
+  }
+
   const response = await fetch(base + "/api/media/upload-session", {
-    method: "POST",
-    credentials: "include",
+    method: "POST", credentials: "include",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       blogId: options.blogId, idempotencyKey: key, mediaType, mimeType: options.file.type,
@@ -93,12 +157,13 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const data = await readJson(response);
   if (!response.ok) throw new Error(data.error || "Blogger upload session could not be prepared.");
   if (!data.uploadId || !data.postId || !data.dashboardUrl) throw new Error(data.error || "Blogger did not confirm the upload draft. Check Blogger drafts before retrying.");
-  options.onProgress?.({ phase: "awaiting_blogger", message: "Upload session ready. Complete the file upload in Blogger's editor." });
+  options.onProgress?.({ phase: "awaiting_blogger", message: "Video draft ready. Complete the video upload in Blogger's editor." });
   return {
     key, uploadId: data.uploadId, blogId: options.blogId, postId: String(data.postId),
     filename: options.file.name, mediaType,
     editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(String(data.postId)),
     dashboardUrl: data.dashboardUrl,
+    deliveryMode: "blogger_editor", file: options.file, altText: options.altText || "",
   };
 }
 /**
@@ -112,6 +177,37 @@ export async function verifyBloggerMediaUpload(
 ): Promise<BloggerMediaAsset> {
   const base = apiBase.replace(/\/+$/, "");
   onProgress?.({ phase: "verifying", message: "Checking Blogger storage and verifying the saved media…" });
+
+  if (pending.deliveryMode === "mail2blogger" || !pending.postId) {
+    let verified: BloggerMediaAsset | null = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const response = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(pending.key), {
+        credentials: "include", cache: "no-store",
+      });
+      const data = await readJson(response);
+      if (response.status === 429) { await new Promise(resolve => setTimeout(resolve, 2500)); continue; }
+      if (!response.ok && response.status !== 404) throw new Error(data.error || "Blogger image upload status could not be checked.");
+      if (data.uploadStatus === "failed") {
+        if (pending.file) rotateBloggerMediaIdempotencyKey(pending.file, pending.blogId, pending.altText || "");
+        if (data.errorCode === "mail2blogger_published_immediately") throw new Error("Blogger published this email instead of saving a draft. Remove or revert that post in Blogger, change Post using email to Save emails as draft posts, then retry with a new upload.");
+        throw new Error(data.error || "Blogger did not accept this image upload. Check your Mail2Blogger settings before retrying.");
+      }
+      if (data.uploadStatus === "verified" && data.media?.id) { verified = data.media; break; }
+      if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 2500));
+    }
+    if (!verified) throw new Error("Blogger is still processing this image. Wait a little, then check again. Do not send the same image again while this upload is pending.");
+    const libraryResponse = await fetch(base + "/api/media?blogId=" + encodeURIComponent(pending.blogId), {
+      credentials: "include", cache: "no-store",
+    });
+    const libraryData = await readJson(libraryResponse);
+    if (!libraryResponse.ok) throw new Error(libraryData.error || "The verified Blogger media library could not be refreshed.");
+    const library = Array.isArray((libraryData as any).media) ? (libraryData as any).media as BloggerMediaAsset[] : [];
+    const asset = library.find(item => item.id === verified!.id && item.blog_id === pending.blogId &&
+      item.mime_type.startsWith("image/") && /^https:\/\//i.test(item.media_url));
+    if (!asset) throw new Error("Blogger verified the upload, but the exact owned image is not visible in the media library yet.");
+    return asset;
+  }
+
   const syncResponse = await fetch(base + "/api/media/draft-sync", {
     method: "POST", credentials: "include", headers: { "content-type": "application/json" },
     body: JSON.stringify({ blogId: pending.blogId, postId: pending.postId, status: "DRAFT" }),
