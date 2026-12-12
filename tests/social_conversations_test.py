@@ -118,6 +118,34 @@ class SocialConversationSchemaTests(unittest.TestCase):
         self.assertIn("social_comment_replies_parent_root_insert", triggers)
         self.assertIn("social_comment_replies_parent_root_update", triggers)
 
+    def test_reply_reactions_are_unique_per_member_changeable_and_cascade(self):
+        self.add_reply("reaction-target")
+        self.db.execute(
+            "INSERT INTO social_comment_reply_reactions(reply_id,user_id,reaction) VALUES(?,?,?)",
+            ("reaction-target", "u1", "heart"),
+        )
+        self.db.execute(
+            "INSERT INTO social_comment_reply_reactions(reply_id,user_id,reaction) VALUES(?,?,?) "
+            "ON CONFLICT(reply_id,user_id) DO UPDATE SET reaction=excluded.reaction,updated_at=CURRENT_TIMESTAMP",
+            ("reaction-target", "u1", "fire"),
+        )
+        self.db.execute(
+            "INSERT INTO social_comment_reply_reactions(reply_id,user_id,reaction) VALUES(?,?,?)",
+            ("reaction-target", "u2", "laugh"),
+        )
+        rows = self.db.execute(
+            "SELECT reaction,COUNT(*) AS count FROM social_comment_reply_reactions "
+            "WHERE reply_id=? GROUP BY reaction ORDER BY reaction",
+            ("reaction-target",),
+        ).fetchall()
+        self.assertEqual({row["reaction"]: row["count"] for row in rows}, {"fire": 1, "laugh": 1})
+        self.db.execute("DELETE FROM social_comment_replies WHERE id=?", ("reaction-target",))
+        remaining = self.db.execute(
+            "SELECT COUNT(*) FROM social_comment_reply_reactions WHERE reply_id=?",
+            ("reaction-target",),
+        ).fetchone()[0]
+        self.assertEqual(remaining, 0)
+
     def test_feed_engagement_versions_increment_for_cache_invalidation(self):
         self.db.execute("INSERT INTO feed_engagement_versions(post_key,version) VALUES('post:one',1)")
         self.db.execute("INSERT INTO feed_engagement_versions(post_key,version) VALUES('post:one',1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP")
