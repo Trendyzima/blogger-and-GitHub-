@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildMail2BloggerRawMessage,
+  normalizeMail2BloggerAddress,
+  safeMailAttachmentFilename,
+  MAIL2BLOGGER_IMAGE_MAX_BYTES
+} from "../worker/blogger-mail2blogger.ts";
+
+const png = Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+const marker = "testagram-upload-0123456789abcdef0123";
+
+test("Mail2Blogger accepts only the member's Blogger email-to-post address", () => {
+  assert.equal(normalizeMail2BloggerAddress("  member.secretword@blogger.com "), "member.secretword@blogger.com");
+  assert.equal(normalizeMail2BloggerAddress("member@gmail.com"), null);
+  assert.equal(normalizeMail2BloggerAddress("blogger.com"), null);
+  assert.equal(normalizeMail2BloggerAddress("member@blogger.com"), null);
+  assert.equal(normalizeMail2BloggerAddress("member.secretword@blogger.com\\r\\nBcc:evil@example.com"), null);
+});
+
+test("MIME message includes a Blogger Mail2Blogger image attachment and unique draft marker", () => {
+  const raw = buildMail2BloggerRawMessage({
+    to: "member.secretword@blogger.com",
+    marker,
+    filename: "profile.png",
+    mimeType: "image/png",
+    bytes: png
+  });
+  assert.match(raw, /^[A-Za-z0-9_-]+$/);
+  const message = Buffer.from(raw, "base64url").toString("utf8");
+  assert.ok(message.includes("To: member.secretword@blogger.com"));
+  assert.ok(message.includes("Subject: Testagram upload " + marker));
+  assert.ok(message.includes("Content-Type: multipart/mixed"));
+  assert.ok(message.includes("Content-Type: image/png; name=\"profile.png\""));
+  assert.ok(message.includes("Content-Disposition: attachment; filename=\"profile.png\""));
+  assert.ok(message.includes("iVBORw0KGgo="));
+  assert.ok(message.includes("#end"));
+  assert.ok(message.includes("\\r\\n"));
+  assert.ok(!message.includes("Bcc:"));
+});
+
+test("Mail2Blogger message builder rejects unsupported media, bad signatures and unsafe markers", () => {
+  const base = { to:"member.secretword@blogger.com", marker, filename:"x.png", mimeType:"image/png", bytes:png };
+  assert.throws(() => buildMail2BloggerRawMessage({...base, mimeType:"video/mp4"}), /images only/);
+  assert.throws(() => buildMail2BloggerRawMessage({...base, bytes:Uint8Array.from([0,1,2,3])}), /bytes do not match/);
+  assert.throws(() => buildMail2BloggerRawMessage({...base, marker:"bad-marker"}), /marker/);
+  assert.throws(() => buildMail2BloggerRawMessage({...base, to:"attacker@example.com"}), /Blogger Post using email/);
+  assert.throws(() => buildMail2BloggerRawMessage({...base, bytes:new Uint8Array(MAIL2BLOGGER_IMAGE_MAX_BYTES+1)}), /15 MB/);
+});
+
+test("attachment filenames are bounded and cannot inject MIME headers", () => {
+  const safe = safeMailAttachmentFilename('../avatar"\\r\\nBcc:evil.png');
+  assert.ok(safe.length <= 120);
+  assert.ok(!safe.includes("\\r"));
+  assert.ok(!safe.includes("\\n"));
+  assert.ok(!safe.includes('"'));
+  assert.ok(!safe.includes("/"));
+});
