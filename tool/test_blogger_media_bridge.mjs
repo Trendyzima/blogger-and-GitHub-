@@ -277,7 +277,7 @@ test("upload reconciliation verifies Blogger-transformed media rather than assum
   const end=worker.indexOf("function bloggerCommentText(",start+1);
   const helper=worker.slice(start,end);
   assert.ok(helper.includes('verifyBloggerMediaReference(candidate,kind as "image"|"video","auto",null)'));
-  assert.ok(helper.includes("storedBytes=verified?.bytes??null"));
+  assert.ok(helper.includes("storedBytes=verified.bytes??null"));
   assert.ok(!helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes))'));
   assert.ok(helper.includes("readBoundedResponseBytes(response,1024*1024)"), "provider response bodies must be bounded while streaming");
   assert.ok(helper.includes("provider_blog_identity_mismatch"), "a matching media URL cannot verify against another Blogger blog");
