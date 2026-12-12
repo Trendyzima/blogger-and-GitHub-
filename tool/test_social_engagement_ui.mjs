@@ -34,6 +34,9 @@ test("homepage engagement hydration uses URL-safe small batches and preserves su
   assert.match(app, /posts\.map\(p=>p\.url\)/);
   assert.match(app, /pending\.length>=20/);
   assert.match(app, /url\.length>7000/);
+  assert.match(app, /offset\+=4/);
+  assert.match(app, /Promise\.allSettled/);
+  assert.match(app, /fillMissing\(data\.comments,0\)/);
   assert.match(app, /revisionSnapshot/);
   assert.match(app, /keepUnchanged\(data\.reactions\)/);
   assert.match(app, /markEngagementMutation\(p\.url\)/);
