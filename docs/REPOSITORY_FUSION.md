@@ -54,7 +54,7 @@ The federation package remains pinned at `845a0148a90252cfb4e792d5593f1216403711
 
 
 
-## Shared Blogger media orchestration (Actions Rank contract v50)
+## Shared Blogger media orchestration (Actions Rank contract v51)
 
 The authoritative runtime uses one shared client orchestrator for profile avatars/covers, post composition, threaded replies, media-library ingestion, Marketplace product photos and Page branding. The shared `BloggerMediaPicker` powers profile, Marketplace and Page image selection; composer and reply interfaces retain their feature-specific interaction models. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Marketplace, Page and profile APIs resolve asset IDs against the authenticated owner's registered Blogger media rather than trusting arbitrary URLs. Post attachment batches accept only existing owner-scoped media asset IDs; direct URL registration is disabled. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private-message attachments remain a separate privacy workstream and are not stored in Blogger's public media library. Federated media remains attributed to and served by its originating server; it is not re-uploaded to Blogger.
 
