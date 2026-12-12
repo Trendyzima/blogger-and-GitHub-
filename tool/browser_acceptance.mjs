@@ -483,8 +483,9 @@ try {
     const second=grid?.querySelector(":scope > article.post-card:nth-of-type(2)");
     return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(" ").length:0,width:grid?.getBoundingClientRect().width||0,second:second?.getBoundingClientRect().width||0};
   });
-  assert.equal(mobileMosaic.columns,6,"A 390px phone should keep the live mosaic in a two-column layout");
-  assert.ok(mobileMosaic.second>0&&mobileMosaic.second<mobileMosaic.width*.7,"Phone mosaic tiles should use real half-width cards rather than collapsing into a plain list");
+  assert.equal(mobileMosaic.columns,1,"A 390px phone should render the unified live feed as one full-width column");
+  assert.ok(mobileMosaic.second>0&&mobileMosaic.second>=mobileMosaic.width*.95,"Phone feed posts should occupy the full available row width");
+  assert.ok(mobileMosaic.width<=mobileMetrics.viewport+1,"Phone feed container must not exceed the viewport width");
   await mobile.screenshot({ path: path.join(out, "mobile-390x844.png"), fullPage: true });
   await exerciseDiscoveryMosaics(mobile, "mobile");
   await mobile.locator(".menu-toggle").click();
