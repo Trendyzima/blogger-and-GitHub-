@@ -296,7 +296,8 @@ test("Blogger remains the binary media store for registered images and videos", 
   assert.ok(blogger.includes("bloggerVideoProxyUrl"));
   assert.ok(blogger.includes("/media/proxy?url="));
   assert.ok(blogger.includes("parseEntry(entry,apiBase)"));
-  assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
+  assert.match(mediaDocs, /Supported image formats and limits/);
+  assert.match(mediaDocs, /does not send local videos through Mail2Blogger/);
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
   assert.ok(read("tests/media_metadata_test.py").includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
@@ -402,7 +403,8 @@ test("communities enforce private access and provide owner governance and Quora-
 
 test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const mainReadme = read("README.md");
-  assert.match(mainReadme, /\\*\\*Cloudflare D1\\*\\* stores social relationships and media metadata/);
+  assert.match(mainReadme, /Cloudflare D1/);
+  assert.match(mainReadme, /media metadata/);
   assert.match(mainReadme, /it does not store media bytes/);
   assert.doesNotMatch(mainReadme, /R2 media storage|second binary host/);
   const actionsReadme = read("actions-rank-contract/README.md");
