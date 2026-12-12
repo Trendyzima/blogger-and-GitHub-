@@ -25,7 +25,7 @@ test("shared picker uploads images through Mail2Blogger and verifies before sele
 test("images auto-verify while videos retain the supported Blogger editor handoff",()=>{
  assert.ok(picker.includes("await verify(result)"));
  assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
- assert.ok(picker.includes("Open this draft in Blogger"));
+ assert.ok(picker.includes("Open Blogger separately"));
  assert.ok(picker.includes("No video bytes have been uploaded yet"));
  assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
  assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
