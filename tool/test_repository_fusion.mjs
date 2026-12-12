@@ -118,6 +118,16 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("src/ProfileAvatarUpload.tsx"));
+  for (const required of ["src/BloggerMediaPicker.tsx","src/blogger-media-picker.css","tool/test-blogger-media-picker.mjs","tool/test-marketplace-social-commerce.mjs","tool/test-pages-branding.mjs"]) {
+    assert.ok(contract.required_runtime_files.includes(required), required);
+  }
+  for (const required of ["npm run test:profile-avatar-upload","npm run test:pages-branding","npm run test:marketplace-social-commerce","npm run test:media-upload-orchestrator","npm run test:blogger-media-bridge"]) {
+    assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  }
+  assert.ok(contract.required_runtime_features["src/BloggerMediaPicker.tsx"].includes("prepareBloggerMediaUpload"));
+  assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("imageAssetId:imageAsset?.id||undefined"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("purpose=\"Page square logo\""));
+
   assert.ok(contract.required_runtime_files.includes("tool/test-profile-avatar-upload.mjs"));
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
   assert.ok(contract.required_runtime_files.includes("tool/test_media_upload_orchestrator.mjs"));
