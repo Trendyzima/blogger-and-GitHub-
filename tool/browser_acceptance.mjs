@@ -519,7 +519,8 @@ try {
   assert.equal(await mobile.locator(".settings-hub-categories button").count(), 1, "Mobile settings search should filter categories");
   const profilePrivacy = mobile.locator(".settings-hub-categories button", { hasText: "Profile privacy" });
   await profilePrivacy.click();
-  await mobile.locator("#settings-privacy").waitFor({ state: "visible" });
+  await mobile.locator("#settings-privacy").waitFor({ state: "attached" });
+  await mobile.waitForFunction(() => { const target = document.querySelector("#settings-privacy"); if (!target) return false; const rect = target.getBoundingClientRect(); return rect.bottom > 0 && rect.top < window.innerHeight; }, { timeout: 10000 });
   assert.equal(await mobile.locator("#settings-privacy input[type=checkbox]").count(), 1, "Profile privacy navigation must reach the real privacy control");
   const darkTheme = mobile.locator(".settings-theme-options").getByRole("button", { name: /Dark/ });
   await darkTheme.click();
