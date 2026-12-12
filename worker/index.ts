@@ -2841,7 +2841,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const fingerprint=await digest(JSON.stringify([me.id,blogId,idempotencyKey,"image",mimeType,filename,file.size,altText,contentHash]));
   const existing=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes,provider_message_id FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(existing){
-   if(existing.blog_id!==blogId||existing.request_fingerprint!==fingerprint)return json({error:"This upload idempotency key was already used for different image bytes or metadata. Keep the original key for retries."},409);
+   if(existing.blog_id!==blogId||existing.request_fingerprint!==fingerprint)return json({error:"This upload idempotency key was already used for different image bytes or metadata. Testagram will rotate the key for this distinct file.",retryable:true},409);
    return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":"processing_blogger_email",postId:existing.provider_post_id||null,errorCode:existing.error_code||null,provider:"blogger-mail2blogger",emailDelivery:existing.provider_message_id?"accepted":"unknown",idempotent:true},existing.status==="verified"?200:202);
   }
   let mailToken:string;try{mailToken=await mail2bloggerAccessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Gmail authorization failed"},412)}
