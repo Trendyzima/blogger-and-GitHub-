@@ -2643,7 +2643,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)=>resolveOwnedBloggerImage(e,me.id,assetId,legacyUrl);
   const imageRequested=!!(b.imageAssetId||b.imageUrl?.trim());
   const imageUrl=imageRequested?await resolveOwnedPageImage(b.imageAssetId,b.imageUrl):null;
-  if(imageRequested&&!imageUrl)return json({error:"Select a product photo from your own verified Blogger media library."},403);
+  if(imageRequested&&!imageUrl)return json({error:"Select a verified Blogger-hosted product photo from your media library; it must belong to your connected account."},403);
   if(!generalAudienceTextAllowed([title,description,category].join(" ")))return json({error:"This listing does not meet Testagram's general-audience rules."},400);
   const id="prd_"+rnd(16);await e.DB.prepare("INSERT INTO market_products(id,seller_id,title,description,category,price_kes,stock,image_url,status) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,me.id,title,description,category,price,stock,imageUrl,stock>0?"active":"sold_out").run();
   return json({product:{id,seller_id:me.id,title,description,category,price_kes:price,stock,image_url:imageUrl,status:stock>0?"active":"sold_out",seller_name:me.display_name}},201);
@@ -3049,7 +3049,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const assets=rows.results||[];
   if(assets.length!==assetIds.length)return json({error:"A selected media asset is not owned by this account or Blogger blog"},403);
   for(let index=0;index<items.length;index++){const asset=assets[index],expected=items[index].mediaType;if(expected==="image"&&!String(asset.mime_type).startsWith("image/")||expected==="video"&&!String(asset.mime_type).startsWith("video/"))return json({error:"Selected media type does not match the verified Blogger asset"},415)}
-  return json({registered:assetIds.length,assetIds,media:assets},200);
+  return json({registered:assetIds.length,assetIds},200);
  }
  if(p==="/api/media"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const blogId=u.searchParams.get("blogId");const rows=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds,created_at FROM media_assets WHERE owner_id=? AND (? IS NULL OR blog_id=?) ORDER BY created_at DESC LIMIT 200").bind(me.id,blogId,blogId).all();return json({media:rows.results||[]})}
  if(p==="/api/media"&&r.method==="POST"){
