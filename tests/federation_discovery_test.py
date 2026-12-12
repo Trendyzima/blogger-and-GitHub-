@@ -27,10 +27,12 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE federation_objects (
                 object_id TEXT, canonical_url TEXT, content_text TEXT, published_at TEXT,
-                actor_url TEXT, deleted INTEGER, visibility TEXT, in_reply_to TEXT
+                actor_url TEXT, deleted INTEGER, visibility TEXT, in_reply_to TEXT,
+                attachments_json TEXT DEFAULT '[]'
             );
             CREATE TABLE federation_remote_actors (
-                actor_url TEXT, display_name TEXT, preferred_username TEXT, domain TEXT, disabled INTEGER
+                actor_url TEXT, display_name TEXT, preferred_username TEXT, domain TEXT, disabled INTEGER,
+                avatar_url TEXT
             );
             CREATE TABLE federation_follows (
                 local_user_id TEXT, remote_actor_url TEXT, direction TEXT, status TEXT
@@ -46,8 +48,8 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
     def add_actor(self, actor_id, domain, *, followed_by="someone", personalized=False, disabled=0):
         actor_url = f"https://{domain}/users/{actor_id}"
         self.db.execute(
-            "INSERT INTO federation_remote_actors VALUES (?,?,?,?,?)",
-            (actor_url, actor_id.title(), actor_id, domain, disabled),
+            "INSERT INTO federation_remote_actors(actor_url,display_name,preferred_username,domain,disabled,avatar_url) VALUES (?,?,?,?,?,?)",
+            (actor_url, actor_id.title(), actor_id, domain, disabled, f"https://{domain}/avatar.png"),
         )
         if followed_by:
             self.db.execute(
@@ -67,8 +69,8 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         canonical = domain_url if domain_url is not None else f"https://posts.example/{object_id}"
         text = text or f"Useful public post {object_id} with enough content for discovery #Testagram"
         self.db.execute(
-            "INSERT INTO federation_objects VALUES (?,?,?,?,?,?,?,?)",
-            (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to),
+            "INSERT INTO federation_objects(object_id,canonical_url,content_text,published_at,actor_url,deleted,visibility,in_reply_to,attachments_json) VALUES (?,?,?,?,?,?,?,?,?)",
+            (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to, "[]"),
         )
 
     def run_query(self, limit=100, offset=0):
