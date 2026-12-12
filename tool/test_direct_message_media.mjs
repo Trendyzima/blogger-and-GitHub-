@@ -15,6 +15,8 @@ test("direct-message media schema binds attachments to owned Blogger assets", ()
   assert.match(migration, /FOREIGN KEY\(owner_id,blog_id,media_asset_id\) REFERENCES media_assets\(owner_id,blog_id,id\)/);
   assert.match(migration, /REFERENCES direct_messages\(id\) ON DELETE CASCADE/);
   assert.match(migration, /position BETWEEN 0 AND 3/);
+  assert.match(migration, /trg_direct_message_media_sender_ownership/);
+  assert.match(migration, /NEW.owner_id/);
 });
 
 test("message API validates and returns only sender-owned verified media", () => {
