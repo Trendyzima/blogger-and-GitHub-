@@ -49,7 +49,7 @@ export function extractBloggerMediaReferences(content: string): BloggerMediaRefe
   while ((match = tags.exec(content))) {
     const tag = match[1].toLowerCase();
     const source = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[2]);
-    const url = source?.[1] ?? source?.[2] ?? source?.[3] ?? "";
+    const url = (source?.[1] ?? source?.[2] ?? source?.[3] ?? "").replace(/&amp;/gi, "&");
     if (!url || seen.has(url)) continue;
     seen.add(url);
     references.push({ url, mediaType: tag === "img" ? "image" : "video", nativeEmbed: tag === "iframe" });
