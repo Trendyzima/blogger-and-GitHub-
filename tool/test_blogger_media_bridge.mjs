@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { discoverBloggerDraftMedia } from "../worker/blogger-media-bridge.ts";
+import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "../worker/blogger-media-bridge.ts";
 import { extractBloggerMediaReferences } from "../worker/publishing.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
@@ -276,12 +276,14 @@ test("upload reconciliation verifies Blogger-transformed media rather than assum
   const start=worker.indexOf("async function reconcileMediaUploadJob(");
   const end=worker.indexOf("function bloggerCommentText(",start+1);
   const helper=worker.slice(start,end);
-  assert.ok(helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video","auto",null)'));
-  assert.ok(helper.includes("storedBytes=verified?.bytes??null"));
+  assert.ok(helper.includes('verifyBloggerMediaReference(candidate,kind as "image"|"video","auto",null)'));
+  assert.ok(helper.includes("storedBytes=verified.bytes??null"));
   assert.ok(!helper.includes('verifyBloggerMediaReference(rawUrl,kind as "image"|"video",mime,Number(job.bytes))'));
   assert.ok(helper.includes("readBoundedResponseBytes(response,1024*1024)"), "provider response bodies must be bounded while streaming");
   assert.ok(helper.includes("provider_blog_identity_mismatch"), "a matching media URL cannot verify against another Blogger blog");
   assert.ok(helper.includes("provider_post_identity_mismatch"), "a fetched post must match the stored Blogger post ID");
+  assert.ok(helper.includes("verifyBloggerNativeVideoEmbed(nativeVideoUrl.href)"), "native Blogger video players must be fetched and verified");
+  assert.ok(helper.includes("candidates.urls.length!==1"), "ambiguous media must not verify an upload job");
   assert.ok(helper.includes("!Array.isArray(post.labels)||!post.labels.includes(marker)"), "the exact Testagram marker must be present before a job can be verified");
   assert.ok(worker.includes('row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload"'));
 });
@@ -417,4 +419,61 @@ test("post publishing rejects unregistered or cross-blog media before calling Bl
   assert.ok(route.indexOf("extractBloggerMediaReferences(b.content)")<route.indexOf("fetch(bloggerApiUrl"));
   assert.ok(ui.includes('fetch(API_BASE+"/api/media/batch"'));
   assert.ok(ui.includes('fetch(API_BASE+"/api/posts"'));
+});
+
+test("upload reconciliation selects one image src and ignores responsive srcset variants", () => {
+  const src = "https://blogger.googleusercontent.com/img/a/photo.jpg";
+  const result = discoverBloggerUploadCandidates(
+    '<img src="' + src + '" srcset="' + src + ' 1x, https://blogger.googleusercontent.com/img/a/photo-small.jpg 2x"/>',
+    [{url: src}],
+    "image",
+  );
+  assert.deepEqual(result, {urls:[src],truncated:false});
+});
+
+test("upload reconciliation refuses multiple independent images or videos", () => {
+  const images = discoverBloggerUploadCandidates([
+    '<img src="https://blogger.googleusercontent.com/img/a/one.jpg"/>',
+    '<img src="https://blogger.googleusercontent.com/img/a/two.jpg"/>',
+  ].join(""), [], "image");
+  assert.equal(images.urls.length, 2);
+  const videos = discoverBloggerUploadCandidates([
+    '<video src="https://blogger.googleusercontent.com/video/a/one.mp4"></video>',
+    '<video src="https://blogger.googleusercontent.com/video/a/two.mp4"></video>',
+  ].join(""), [], "video");
+  assert.equal(videos.urls.length, 2);
+});
+
+test("upload reconciliation recognizes one native Blogger video and rejects truncated content", () => {
+  const native = "https://www.blogger.com/video.g?token=abcdef1234567890";
+  assert.deepEqual(
+    discoverBloggerUploadCandidates('<iframe src="' + native + '"></iframe>', [], "video"),
+    {urls:[native],truncated:false},
+  );
+  assert.deepEqual(
+    discoverBloggerUploadCandidates("x".repeat(1_000_001), [], "image"),
+    {urls:[],truncated:true},
+  );
+});
+
+test("upload job reconciliation refuses ambiguous media and verifies native video playback", () => {
+  const start=worker.indexOf("async function reconcileMediaUploadJob(");
+  const end=worker.indexOf("function bloggerCommentText(",start+1);
+  assert.ok(start>=0&&end>start);
+  const helper=worker.slice(start,end);
+  assert.ok(helper.includes("discoverBloggerUploadCandidates"));
+  assert.ok(helper.includes("candidates.urls.length!==1"));
+  assert.ok(helper.includes("provider_media_ambiguous"));
+  assert.ok(helper.includes("verifyBloggerNativeVideoEmbed(nativeVideoUrl.href)"));
+});
+
+test("draft-sync only verifies a pending upload job against its unique exact Blogger media URL", () => {
+  const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
+  assert.ok(start>=0&&end>start);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("discoverBloggerUploadCandidates(String(post.content||\"\")"));
+  assert.ok(route.includes("candidates.urls.length===1"));
+  assert.ok(route.includes("item.media_url===candidateUrl"));
+  assert.ok(route.includes("provider_media_ambiguous"));
 });
