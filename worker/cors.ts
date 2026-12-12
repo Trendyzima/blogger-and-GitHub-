@@ -65,7 +65,11 @@ export function corsHeaders(request: Request, configuredOrigin: string): Headers
 export function withCorsResponse(response: Response, request: Request, configuredOrigin: string): Response {
   const headers = new Headers(response.headers);
   const policy = corsHeaders(request, configuredOrigin);
-  for (const [name, value] of policy) headers.set(name, value);
-  if (request.headers.has("Origin")) appendVary(headers, ["Origin"]);
+  for (const [name, value] of policy) {
+    if (name.toLowerCase() !== "vary") headers.set(name, value);
+  }
+  const policyVary = (policy.get("vary") || "").split(",").map(value => value.trim()).filter(Boolean);
+  if (request.headers.has("Origin")) appendVary(headers, ["Origin", ...policyVary]);
+  else if (policyVary.length) appendVary(headers, policyVary);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
