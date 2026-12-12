@@ -35,13 +35,19 @@ test("direct-message Worker accepts and stores text only, with server-side encry
   assert.doesNotMatch(route, /media_assets|media_url|mediaAssetId|attachment|upload-session|key_envelope/i);
 });
 
-test("public plaintext media upload remains disabled", () => {
+test("public image upload uses bounded, owner-authorized Mail2Blogger delivery rather than an undocumented Blogger upload API", () => {
   const start = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const end = worker.indexOf('if(p==="/api/media/upload-status"', start + 1);
-  assert.ok(start >= 0 && end > start, "legacy upload route must remain bounded and present");
+  assert.ok(start >= 0 && end > start, "media upload route must remain bounded and present");
   const route = worker.slice(start, end);
-  assert.match(route, /return json\(\{error:.*\},410\)/);
-  assert.match(route, /Plaintext media uploads are disabled/);
+  assert.match(route, /readBoundedRequestBody\(r,MAIL2BLOGGER_IMAGE_MAX_BYTES/);
+  assert.match(route, /bloggerMediaSignatureMatches\(mimeType/);
+  assert.match(route, /connected_blogs WHERE blog_id=\? AND user_id=\?/);
+  assert.match(route, /blogger_mail2blogger_settings WHERE user_id=\? AND blog_id=\?/);
+  assert.match(route, /gmail\.send/);
+  assert.match(route, /gmail\.googleapis\.com\/upload\/gmail\/v1\/messages\/send|gmail\.googleapis\.com\/upload\/gmail\/v1\/users\/me\/messages\/send/);
+  assert.doesNotMatch(route, /blogger\.googleapis\.com\/upload/);
+  assert.doesNotMatch(route, /verifyBloggerMediaReference/);
 });
 
 test("device and encryption primitives are not mistaken for a complete DM attachment protocol", () => {
