@@ -91,15 +91,19 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(orchestrator.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("verifyBloggerMediaUpload"));
   assert.ok(ui.includes("Prepare Blogger upload draft"));
-  assert.ok(ui.includes("Continue in Blogger"));
-  assert.ok(ui.includes("Open this Blogger draft"));
-  assert.ok(ui.includes("prepared.postId"));
-  assert.ok(ui.includes("entry.postId"));
-  assert.ok(ui.includes('/^\\d{5,30}$/'), "pending draft links must validate Blogger numeric IDs");
-  assert.ok(ui.includes('href={"https://www.blogger.com/blog/post/edit/"+encodeURIComponent(entry.blogId)+"/"+encodeURIComponent(String(entry.postId))}'), "pending draft links must use the fixed Blogger editor origin");
-  assert.ok(ui.includes("Blogger’s app also supports adding existing photos"));
-  assert.ok(ui.includes("Blogger’s web editor (or the Android app for photos)"));
-
+  assert.ok(ui.includes("Local preview only — not uploaded"));
+  assert.ok(ui.includes("Pending Blogger drafts"));
+  assert.ok(ui.includes("Draft ID"));
+  assert.ok(ui.includes("Blogger performs binary ingestion through its own supported editor"));
+  assert.ok(ui.includes("On Android, open the Blogger app"));
+  assert.ok(ui.includes("For videos, use Blogger’s web editor"));
+  assert.ok(ui.includes("Synchronize Blogger media"));
+  assert.ok(ui.includes("Testagram discovers and verifies Blogger-hosted media references"));
+  assert.doesNotMatch(ui, /https:\\/\\/(?:draft\\.)?blogger\\.com\\/(?:blog\\/post\\/edit|blog\\/posts|mediamanager)/,
+    "the media composer must not force navigation to Blogger pages");
+  assert.doesNotMatch(ui, /Open this Blogger draft|Open Blogger dashboard|Open selected Blogger blog|Manage Blogger images/);
+  assert.ok(ui.includes("Blogger’s web editor (or the Android app for photos)") || ui.includes("On Android, open the Blogger app"));
+  assert.ok(ui.includes("Prepare Blogger upload draft"));
   assert.ok(orchestrator.includes("/api/media/upload-session"));
   assert.ok(ui.includes("Import media from Blogger"));
   assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
