@@ -2584,7 +2584,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
   if(p==="/api/media/upload-session"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"blogger:media-upload-session",8,60,me.id))return json({error:"Blogger upload-session creation is temporarily rate limited"},429);
+  if(await rateLimited(r,e,"blogger:media-upload-session",15,60,me.id))return json({error:"Blogger upload-session creation is temporarily rate limited"},429);
   let body:any;try{const bytes=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Blogger upload-session request"},400)}
   const blogId=typeof body?.blogId==="string"?body.blogId.trim():"",idempotencyKey=typeof body?.idempotencyKey==="string"?body.idempotencyKey:"";
   const mediaKind=body?.mediaType==="video"?"video":body?.mediaType==="image"?"image":"",mimeType=typeof body?.mimeType==="string"?body.mimeType.trim().toLowerCase():"";
