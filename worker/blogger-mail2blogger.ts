@@ -1,4 +1,4 @@
-import { bloggerMediaSignatureMatches } from "./blogger-media";
+import { bloggerMediaSignatureMatches } from "./blogger-media.ts";
 
 export const MAIL2BLOGGER_IMAGE_MAX_BYTES = 3 * 1024 * 1024;
 const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif"]);
