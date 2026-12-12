@@ -69,9 +69,10 @@ assert.ok(search.includes("lower(q.title)=lower(?)"), "Exact question phrases mu
 assert.ok(search.includes("JOIN blogger_public_posts bp ON bp.post_key=b.post_key AND bp.owner_id=b.owner_id AND bp.blog_id=b.blog_id"), "Blogger search must only index records present in the public-post index with matching ownership and blog identity");
 assert.ok(search.includes("bp.content_html LIKE ?") && search.includes("bp.labels_json LIKE ?"), "Blogger search must match published story content and labels, not only titles");
 assert.ok(search.includes("bp.published_at DESC"), "Blogger results must be ordered by publication freshness rather than local owner-record creation");
-for (const token of ["privateProfiles", "federatedPosts", "communities", "questions", "answers", "pages", "media", "user_blocks", "privacy='public'"]) {
+for (const token of ["federatedPosts", "communities", "questions", "answers", "pages", "media", "user_blocks", "privacy='public'"]) {
   assert.ok(search.includes(token), `Unified search must preserve visibility-aware ${token} coverage`);
 }
+assert.ok(!search.includes("privateProfiles"), "Search must not return a directory of private or blocked profile identifiers to the browser");
 assert.match(search, /p\.status='active'/, "Search must only return active Pages");
 
 assert.ok(worker.includes("JOIN blogger_public_posts bp ON bp.post_key=b.post_key"), "Blogger search must resolve through the public published-post index, not ownership metadata alone");
