@@ -422,7 +422,7 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
- if(r.method==="OPTIONS")return new Response(null,{status:204,headers:Object.fromEntries(corsHeaders(r,e.APP_ORIGIN))});
+ if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
  if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"";if(p!=="/api/market/payments/callback"&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
