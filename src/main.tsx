@@ -143,10 +143,11 @@ function formatVideoTime(value:number){if(!Number.isFinite(value)||value<0)retur
 function timeAgo(value:string){const d=new Date(value);if(Number.isNaN(d.getTime()))return "Recently";const m=Math.max(1,Math.floor((Date.now()-d.getTime())/60000));if(m<60)return m+"m";if(m<1440)return Math.floor(m/60)+"h";if(m<10080)return Math.floor(m/1440)+"d";return d.toLocaleDateString();}
 function excerpt(html:string){const n=document.createElement("div");n.innerHTML=html;n.querySelectorAll("script,style,iframe,object,embed,noscript,svg,form,ins,.adsbygoogle,[id*=ad-container],[class*=ad-container],[class*=advert]").forEach(el=>el.remove());return(n.textContent||"").replace(/var\s+adConfig\s*=.*?(?:document\.write|VideoSlider\.init)[\s\S]*?(?=\s[A-Z][a-z]{2,}\s+[A-Z]|$)/gi," ").replace(/(?:window\.AdProvider|Shoutcast Hosting|Radio Server Hosting)[\s\S]{0,500}/gi," ").replace(/\s+/g," ").trim()}
 type ConversationReplyMedia={id:string;blog_id:string;media_url:string;filename:string;mime_type:string;bytes:number|null;alt_text:string;width?:number|null;height?:number|null;duration_seconds?:number|null};
-type ConversationReply={id:string;parent_comment_id:string;parent_reply_id?:string|null;body:string;created_at:string;user_id:string;display_name:string;avatar_url:string|null;replies_count:number;media?:ConversationReplyMedia[]};
+type ConversationReply={id:string;parent_comment_id:string;parent_reply_id?:string|null;body:string;created_at:string;user_id:string;display_name:string;avatar_url:string|null;replies_count:number;media?:ConversationReplyMedia[];reactions?:Array<{reaction:string;count:number;mine:boolean}>;myReaction?:string|null};
+const REPLY_REACTIONS=[{id:"heart",emoji:"❤️",label:"Love"},{id:"laugh",emoji:"😂",label:"Funny"},{id:"wow",emoji:"😮",label:"Wow"},{id:"sad",emoji:"😢",label:"Sad"},{id:"angry",emoji:"😡",label:"Angry"},{id:"fire",emoji:"🔥",label:"Fire"},{id:"clap",emoji:"👏",label:"Applause"},{id:"pray",emoji:"🙏",label:"Support"}] as const;
 function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=0,accountUserId,mediaAssets,mediaLibraryLoading,onSignIn,onNotice,onHashtag,onMention,onReport,onRootReplyCountChange}:{rootCommentId:string;parentReplyId?:string;directCount:number;depth?:number;accountUserId?:string;mediaAssets:ConversationReplyMedia[];mediaLibraryLoading:boolean;onSignIn:()=>void;onNotice:(message:string)=>void;onReport:(replyId:string)=>void;onHashtag:(tag:string)=>void;onMention:(handle:string)=>void;onRootReplyCountChange:(rootId:string,delta:number)=>void}){
  const [expanded,setExpanded]=React.useState(false),[loaded,setLoaded]=React.useState(false),[loading,setLoading]=React.useState(false),[loadError,setLoadError]=React.useState(""),[items,setItems]=React.useState<ConversationReply[]>([]),[hasMore,setHasMore]=React.useState(false),[cursor,setCursor]=React.useState<{createdAt:string;id:string}|null>(null),[draft,setDraft]=React.useState(""),[busy,setBusy]=React.useState(false),[replying,setReplying]=React.useState(false),[deleting,setDeleting]=React.useState(""),[mediaPickerOpen,setMediaPickerOpen]=React.useState(false),[selectedMediaIds,setSelectedMediaIds]=React.useState<string[]>([]);
- const [count,setCount]=React.useState(directCount);
+ const [count,setCount]=React.useState(directCount),[reactionPickerFor,setReactionPickerFor]=React.useState(""),[reactionBusy,setReactionBusy]=React.useState("");
  const loadLock=React.useRef(false),submitLock=React.useRef(false),requestRevision=React.useRef(0);
  React.useEffect(()=>setCount(directCount),[directCount]);
  React.useEffect(()=>()=>{requestRevision.current++},[]);
@@ -193,6 +194,15 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
   }catch(error){onNotice(error instanceof Error?error.message:"Reply could not be posted")}
   finally{submitLock.current=false;setBusy(false)}
  };
+ const setReplyReaction=async(replyId:string,reaction:string|null)=>{
+  if(!accountUserId){onSignIn();return}if(reactionBusy)return;setReactionBusy(replyId);
+  try{
+   const response=await fetch(API_BASE+"/api/comment-reply-reactions",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({replyId,reaction})});
+   const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Reaction could not be saved");
+   setItems(previous=>previous.map(item=>item.id===replyId?{...item,reactions:Array.isArray(data.reactions)?data.reactions:[],myReaction:data.myReaction||null}:item));
+  }catch(error){onNotice(error instanceof Error?error.message:"Reaction could not be saved")}
+  finally{setReactionBusy("")}
+ };
  const remove=async(replyId:string)=>{
   if(!accountUserId||deleting)return;
   setDeleting(replyId);
@@ -230,6 +240,11 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
      <b>{item.display_name||"Testagram member"}</b>
      {item.body&&<p><RichText value={item.body} onHashtag={onHashtag} onMention={onMention}/></p>}
      {!!item.media?.length&&<div className={"conversation-reply-media"+(item.media.length===1?" single":"")} aria-label="Reply attachments">{item.media.map(asset=>{const video=asset.mime_type.startsWith("video/"),nativeVideo=asset.mime_type==="video/x-blogger-embed";return <figure className={"conversation-reply-media-item "+(video?"is-video":"is-image")} key={asset.id}>{video?(nativeVideo?<iframe src={asset.media_url} title={asset.filename||"Blogger video attachment"} loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/>:<video src={"/media/"+asset.id} controls playsInline preload="metadata" aria-label={asset.alt_text||asset.filename||"Reply video"}/>):<img src={"/media/"+asset.id} alt={asset.alt_text||asset.filename||"Reply image"} loading="lazy" decoding="async"/>}<figcaption>{asset.alt_text||asset.filename||(video?"Video attachment":"Image attachment")}</figcaption></figure>})}</div>}
+     <div className="thread-reply-reaction-row" aria-label="Reply reactions">
+      {(item.reactions||[]).filter(reaction=>reaction.count>0).map(reaction=>{const option=REPLY_REACTIONS.find(entry=>entry.id===reaction.reaction);if(!option)return null;return <button type="button" key={reaction.reaction} className={"thread-reply-reaction-chip"+(reaction.mine?" selected":"")} aria-label={option.label+" reaction, "+reaction.count+" total"} aria-pressed={reaction.mine} disabled={reactionBusy===item.id} onClick={()=>setReplyReaction(item.id,reaction.mine?null:reaction.reaction)}>{option.emoji}<span>{reaction.count}</span></button>})}
+      <button type="button" className="thread-reply-react-trigger" aria-expanded={reactionPickerFor===item.id} onClick={()=>setReactionPickerFor(value=>value===item.id?"":item.id)} disabled={!!reactionBusy}>{reactionBusy===item.id?"Saving…":"React"}</button>
+     </div>
+     {reactionPickerFor===item.id&&<div className="thread-reply-reaction-picker" role="group" aria-label="Choose a reply reaction">{REPLY_REACTIONS.map(option=><button type="button" key={option.id} title={option.label} aria-label={option.label} aria-pressed={item.myReaction===option.id} className={item.myReaction===option.id?"selected":""} disabled={reactionBusy===item.id} onClick={()=>{void setReplyReaction(item.id,item.myReaction===option.id?null:option.id);setReactionPickerFor("")}}>{option.emoji}</button>)}</div>}
      <div className="conversation-thread-meta"><time dateTime={item.created_at} title={timestamp(item.created_at)}>{timeAgo(item.created_at)} · {timestamp(item.created_at)}</time>
       {item.user_id===accountUserId&&<button type="button" disabled={!!deleting} onClick={()=>void remove(item.id)}>{deleting===item.id?"Deleting…":"Delete"}</button>}
       <button type="button" onClick={()=>onReport(item.id)}>Report</button>
