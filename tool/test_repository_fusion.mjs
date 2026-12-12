@@ -117,6 +117,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${contract.federation_commit}`));
   assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
+  for (const required of ["src/BloggerMediaPicker.tsx","src/blogger-media-picker.css","tool/test-blogger-media-picker.mjs","tool/test-marketplace-social-commerce.mjs","tool/test-pages-branding.mjs"]) {
+    assert.ok(contract.required_runtime_files.includes(required), required);
+  }
+  for (const required of ["npm run test:profile-avatar-upload","npm run test:pages-branding","npm run test:marketplace-social-commerce","npm run test:media-upload-orchestrator","npm run test:blogger-media-bridge"]) {
+    assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
+  }
+
   assert.ok(contract.required_runtime_files.includes("src/ProfileAvatarUpload.tsx"));
   for (const required of ["src/BloggerMediaPicker.tsx","src/blogger-media-picker.css","tool/test-blogger-media-picker.mjs","tool/test-marketplace-social-commerce.mjs","tool/test-pages-branding.mjs"]) {
     assert.ok(contract.required_runtime_files.includes(required), required);
@@ -356,7 +363,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 50);
+  assert.equal(contract.contract_version, 51);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
