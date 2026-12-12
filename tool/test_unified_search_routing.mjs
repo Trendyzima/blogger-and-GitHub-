@@ -50,6 +50,8 @@ assert.ok(worker.includes('needle=(u.searchParams.get("q")||"").trim().replace(/
 assert.ok(worker.includes("SELECT p.labels_json FROM blogger_public_posts"), "Topic search must index public Blogger labels");
 assert.ok(worker.includes("FROM federation_objects o JOIN federation_remote_actors a"), "Topic search must include eligible federated public posts");
 assert.ok(worker.includes("const withinOneEdit="), "Topic search must tolerate a one-character typo in sufficiently long topic terms");
+assert.ok(worker.includes('rateLimited(r,e,"topic-search",45,60)'), "Topic search must be rate-limited while the client debounces keystrokes");
+assert.ok(worker.includes("if(needle.length<2)return json({topics:[]})"), "Topic search must short-circuit undersized queries");
 assert.ok(app.includes("searchApiTopics.some((item:any)=>item.name.toLocaleLowerCase()===topic.toLocaleLowerCase())"), "The client must retain server-ranked typo-tolerant topic matches");
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /buildTestagramHash\(\{page:"pages",params:\{slug:p\.slug,tab:"overview"\}\}/, "Selecting a Page search result must deep-link to that Page by canonical slug");
