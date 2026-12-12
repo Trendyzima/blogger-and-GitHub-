@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v51 at `265f07c1ba550a65284a950d4d56c4e1c9e876a6`. That contract verifies the shared Blogger media orchestrator and shared media picker across profile, composer, public community, media library, Marketplace and Page surfaces, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v51 at `86d417118ec6b8ce9805cba47d4f69cde4e0d5f8`. That contract verifies the shared Blogger media orchestrator and shared media picker across profile, composer, public community, media library, Marketplace and Page surfaces, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
