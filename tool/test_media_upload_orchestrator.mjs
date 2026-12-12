@@ -45,4 +45,4 @@ assert.notEqual(getBloggerMediaIdempotencyKey(retryFile, "987654321", "avatar"),
 assert.notEqual(getBloggerMediaIdempotencyKey(retryFile, "123456789", "reply"), firstRetryKey);
 assert.notEqual(getBloggerMediaIdempotencyKey({}, "123456789", "avatar"), firstRetryKey);
 assert.match(main, /BloggerMediaPicker/);
-assert.match(main, /Retry same file safely/);
+assert.match(main, /Find saved Blogger draft/);
