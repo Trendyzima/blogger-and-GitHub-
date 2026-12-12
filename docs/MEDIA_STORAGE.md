@@ -1,7 +1,7 @@
 # Blogger media storage and publishing contract
 
 **Status:** Blogger-native public media import and idempotent upload-draft preparation are implemented; real authenticated Blogger acceptance is still required. Testagram does not transmit selected file bytes to Blogger API v3.  
-**Scope:** Public Testagram posts, profile/page branding and Marketplace product photos. Private-message attachment encryption is a separate workstream; private attachments must not be placed in Blogger's public media store.
+**Scope:** Public Testagram posts, profile avatar/cover, Page branding, Marketplace product photos and the registered media library. Private-message attachment encryption is a separate workstream; private attachments must not be placed in Blogger's public media store.
 
 ## 1. Storage authority
 
@@ -88,7 +88,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ## 3. Existing Media Studio backend contract (frontend is intentionally unchanged)
 
-`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars, Marketplace product photos and Page logo/cover images. The post composer and threaded replies keep their existing interaction patterns but must use the same orchestrator. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
+`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars/covers, Marketplace product photos, Page logo/cover images and media-library ingestion. The post composer and threaded replies keep their existing interaction patterns but must use the same orchestrator. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
 
 | Existing Media Studio action | Backend operation | Required behavior |
 |---|---|---|
