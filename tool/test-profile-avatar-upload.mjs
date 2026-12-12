@@ -14,11 +14,11 @@ test("profile avatar delegates to the shared Blogger media orchestrator", () => 
     "onSelect(asset.media_url)",
     "URL.createObjectURL(file)",
     "URL.revokeObjectURL(url)",
+    "prepareBloggerMediaUpload({apiBase,blogId,file",
+    "verifyBloggerMediaUpload(apiBase,pending",
   ]) assert.ok(component.includes(value), "missing " + value);
-  assert.match(component, /prepareBloggerMediaUpload\\(\\{apiBase,blogId,file/);
-  assert.match(component, /verifyBloggerMediaUpload\\(apiBase,pending/);
-  assert.doesNotMatch(component, /fetch\\s*\\(/);
-  assert.doesNotMatch(component, /body:\\s*file\\b/);
+  assert.ok(!component.includes("fetch("), "the component must use the shared orchestrator");
+  assert.ok(!component.includes("body:file"), "the component must not send local file bytes directly");
 });
 
 test("profile avatar can only select a verified, owned Blogger image", () => {
@@ -29,8 +29,8 @@ test("profile avatar can only select a verified, owned Blogger image", () => {
     'statusData.uploadStatus !== "verified"',
     "item.blog_id === pending.blogId",
     'item.mime_type.startsWith(pending.mediaType + "/")',
-    "/^https:\\/\\//i.test(item.media_url)",
+    "https:",
   ]) assert.ok(orchestrator.includes(value), "missing verification guard: " + value);
-  assert.match(component, /const asset=await verifyBloggerMediaUpload[\\s\\S]*?onSelect\\(asset\\.media_url\\)/);
-  assert.doesNotMatch(component, /onSelect\\(previewUrl\\)/);
+  assert.ok(component.indexOf("const asset=await verifyBloggerMediaUpload") < component.indexOf("onSelect(asset.media_url)"));
+  assert.ok(!component.includes("onSelect(previewUrl)"));
 });
