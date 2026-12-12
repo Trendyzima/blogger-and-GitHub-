@@ -361,6 +361,7 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   assert.ok(route.includes("mp4|webm|ogg"));
   assert.ok(route.includes('const maxBytes=mediaKind==="image"?15*1024*1024:Number.MAX_SAFE_INTEGER;'));
   assert.ok(route.includes("bytes>maxBytes"));
+  assert.ok(route.includes("Number.MAX_SAFE_INTEGER"),"video draft metadata must not inherit an arbitrary Testagram byte ceiling");
   assert.ok(!picker.includes("VIDEO_LIMIT"));
   assert.ok(!picker.includes("25*1024*1024"));
   assert.ok(route.includes("Number.isSafeInteger(bytes)"));
