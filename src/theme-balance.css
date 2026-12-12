@@ -1,0 +1,55 @@
+/* Testagram balanced visual system. Final cascade layer; original brand stays intact. */
+:root{color-scheme:light;--tg-font-ui:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--tg-radius-control:12px;--tg-radius-card:18px;--tg-radius-panel:20px}
+html,body,#root{min-height:100%}html,body{background:#f4f7fb}
+body{margin:0;font-family:var(--tg-font-ui);font-size:16px;color:#17243a;-webkit-font-smoothing:antialiased}
+.app-shell{--tg-bg:#f4f7fb;--tg-surface:#fff;--tg-surface-2:#f7f9fc;--tg-surface-3:#edf2f8;--tg-text:#17243a;--tg-muted:#63748b;--tg-line:#e2e8f0;--tg-accent:#1769aa;--tg-accent-strong:#14598f;--tg-accent-soft:#eaf4fc;--tg-success:#147d5a;--tg-danger:#c83f58;--tg-focus:0 0 0 3px rgba(23,105,170,.18);--tg-shadow-sm:0 2px 10px rgba(21,43,75,.045);--tg-shadow-md:0 10px 28px rgba(21,43,75,.075);--tg-shadow-lg:0 22px 56px rgba(21,43,75,.12);min-height:100vh;color:var(--tg-text);background:var(--tg-bg);font-family:var(--tg-font-ui);font-size:15px;-webkit-font-smoothing:antialiased}
+.app-shell[data-theme="dark"]{color-scheme:dark;--tg-bg:#0e1726;--tg-surface:#142033;--tg-surface-2:#1a2a40;--tg-surface-3:#223650;--tg-text:#edf3fc;--tg-muted:#a9b8cc;--tg-line:#2b3c54;--tg-accent:#91caff;--tg-accent-strong:#b7dcff;--tg-accent-soft:#1d3853;--tg-success:#69d3ad;--tg-danger:#ff91a3;--tg-focus:0 0 0 3px rgba(145,202,255,.22);--tg-shadow-sm:0 3px 14px rgba(0,0,0,.18);--tg-shadow-md:0 12px 32px rgba(0,0,0,.24);--tg-shadow-lg:0 24px 64px rgba(0,0,0,.34)}
+html[data-theme="dark"],body[data-theme="dark"],body:has(.app-shell[data-theme="dark"]){color-scheme:dark;background:#0e1726;color:#edf3fc}
+html[data-theme="light"],body[data-theme="light"],body:has(.app-shell[data-theme="light"]){color-scheme:light;background:#f4f7fb;color:#17243a}
+.app-shell :where(h1,h2,h3,h4,h5,h6){color:var(--tg-text);font-family:var(--tg-font-ui);letter-spacing:-.025em;line-height:1.25;text-wrap:balance}
+.app-shell :where(p,li){color:inherit;line-height:1.62}
+.app-shell :where(small,time,.muted,.eyebrow,.helper-text,.form-hint){color:var(--tg-muted)}
+.app-shell :where(button,input,textarea,select){font-family:var(--tg-font-ui)}
+.app-shell :where(input,textarea,select,.searchbox,.search-field-wrap){color:var(--tg-text);border-color:var(--tg-line)}
+.app-shell :where(input,textarea,select)::placeholder{color:var(--tg-muted);opacity:1}
+.app-shell :where(input,textarea,select,button,a,[tabindex]):focus-visible{outline:2px solid var(--tg-accent);outline-offset:3px}
+.app-shell :where(.topbar,.sidebar-drawer,.drawer-head,.mobile-nav,.notification-popover,.notification-center){color:var(--tg-text);background:color-mix(in srgb,var(--tg-surface) 96%,transparent);border-color:var(--tg-line)}
+.app-shell .topbar{box-shadow:0 1px 0 var(--tg-line);backdrop-filter:saturate(160%) blur(18px)}
+.app-shell .brand{color:var(--tg-text)}
+.app-shell :where(.searchbox,.search-field-wrap){color:var(--tg-muted);background:var(--tg-surface-2);border:1px solid var(--tg-line);border-radius:999px;box-shadow:none}
+.app-shell :where(.searchbox,.search-field-wrap):focus-within{border-color:var(--tg-accent);box-shadow:var(--tg-focus)}
+.app-shell :where(.searchbox,.search-field-wrap) input{color:var(--tg-text);background:transparent}
+.app-shell :where(.searchbox,.search-field-wrap) input::placeholder{color:var(--tg-muted)}
+.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.profile-studio-card,.profile-portfolio-card,.profile-gallery-panel,.creator-portfolio-panel,.creator-analytics,.follow-request-panel,.notification-preferences,.mute-controls,.market-product,.market-form,.market-orders,.monetization-card,.page-create-form,.profile-edit-form,.media-asset-card,.curation-card,.federated-post-card,.dm-thread-list,.comment-row,.comment-list,.notification-row,.video-history-panel,.video-history-row,.community-thread-panel,.community-manage-panel,.community-question-panel,.related-question-panel,.hashtag-directory,.empty-state,.search-result-groups>div,.search-media-item,.home-discovery-module,.home-discovery-rhythm,.home-discovery-studio){color:var(--tg-text);background-color:var(--tg-surface);border-color:var(--tg-line);box-shadow:var(--tg-shadow-sm)}
+.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.profile-studio-card,.profile-portfolio-card,.profile-gallery-panel,.creator-portfolio-panel,.creator-analytics,.market-product,.market-form,.market-orders,.monetization-card,.page-create-form,.profile-edit-form,.media-asset-card,.curation-card,.federated-post-card,.dm-thread-list,.comment-list,.notification-row,.community-thread-panel,.community-manage-panel,.community-question-panel,.related-question-panel,.search-media-item){border-radius:var(--tg-radius-card)}
+.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.community-page-card,.member-card,.people-panel,.profile-studio-card,.market-product,.media-asset-card,.search-media-item){border-width:1px;border-style:solid}
+.app-shell .posts-list>.post-card{box-shadow:none}
+.app-shell :where(.post-byline,.post-copy,.post-detail-copy,.community-card p,.question-card p,.answer-card p,.pages-discovery-card p,.member-card p,.profile-portfolio-card p,.notification-row p){color:var(--tg-text)}
+.app-shell :where(.post-byline small,.post-card small,.post-copy time,.community-card small,.question-card small,.answer-card small,.member-card small,.profile-portfolio-card small){color:var(--tg-muted)}
+.app-shell :where(.feed-toolbar,.feed-controls,.feed-tabs,.topic-chips,.home-category-tabs,.profile-tabs,.community-tabs,.page-tabs,.member-profile-tabs,.profile-content-tabs){color:var(--tg-text);border-color:var(--tg-line)}
+.app-shell :where(.feed-tabs,.home-category-tabs,.profile-tabs,.community-tabs,.page-tabs,.member-profile-tabs,.profile-content-tabs){background:color-mix(in srgb,var(--tg-surface) 96%,transparent)}
+.app-shell :where(.feed-tabs button,.home-category-tabs button,.profile-tabs button,.community-tabs button,.page-tabs button,.member-profile-tabs button,.profile-content-tabs button){color:var(--tg-muted);border-color:transparent}
+.app-shell :where(.feed-tabs button.selected,.home-category-tabs button.selected,.profile-tabs button[aria-current=page],.community-tabs button[aria-current=page],.page-tabs button[aria-current=page],.member-profile-tabs button.active,.profile-content-tabs button.selected){color:var(--tg-accent-strong);border-color:var(--tg-accent)}
+.app-shell :where(.topic-chips button,.feed-controls button,.post-actions button,.post-detail-actions button,.directory-pagination button,.search-summary button,.post-tags button,.market-tabs button){border-color:var(--tg-line)}
+.app-shell :where(.topic-chips button.selected,.feed-tabs button.selected,.feed-controls button.active,.market-tabs button.active){color:var(--tg-accent-strong);background:var(--tg-accent-soft);border-color:color-mix(in srgb,var(--tg-accent) 48%,var(--tg-line))}
+.app-shell :where(.create-top,.drawer-create,.primary-button,.settings-action,.composer-button,.hero-cta,.member-follow,.profile-follow-button){color:#fff;background:var(--tg-accent);border-color:var(--tg-accent);box-shadow:none}
+.app-shell[data-theme="dark"] :where(.create-top,.drawer-create,.primary-button,.settings-action,.composer-button,.hero-cta,.member-follow,.profile-follow-button){color:#10243a}
+.app-shell :where(.create-top,.drawer-create,.primary-button,.settings-action,.composer-button,.hero-cta,.member-follow,.profile-follow-button):hover{background:var(--tg-accent-strong);border-color:var(--tg-accent-strong)}
+.app-shell :where(.post-actions button:hover,.feed-tabs button:hover,.topic-chips button:hover,.profile-tabs button:hover,.community-tabs button:hover,.page-tabs button:hover,.directory-pagination button:hover,.search-summary button:hover){color:var(--tg-accent-strong);background:var(--tg-accent-soft);border-color:var(--tg-accent)}
+.app-shell :where(.post-actions button.action-on,.post-actions button.selected){color:var(--tg-accent-strong);background:var(--tg-accent-soft)}
+.app-shell .post-actions button.like-action.action-on{color:#d93663;background:#fff0f4}
+.app-shell[data-theme="dark"] .post-actions button.like-action.action-on{color:#ff9bb1;background:#432538}
+.app-shell :where(.post-media,.post-video,.post-gallery,.post-image-grid,.post-image-tile,.media-grid>a,.media-grid>button){background:var(--tg-surface-2);border-color:var(--tg-line)}
+.app-shell :where(.post-video video,.video-player video,.autoplay-video-shell video){background:#0b1220}
+.app-shell :where(.modal-panel,.compose-modal,.account-modal,.post-detail-panel,.dialog-panel,.popover-panel,.menu-panel){color:var(--tg-text);background:var(--tg-surface);border-color:var(--tg-line);box-shadow:var(--tg-shadow-lg)}
+.app-shell :where(.notice,.status-success,.success-message){color:var(--tg-success);background:color-mix(in srgb,var(--tg-success) 10%,var(--tg-surface));border-color:color-mix(in srgb,var(--tg-success) 28%,var(--tg-line))}
+.app-shell :where(.error,.status-error,.error-message){color:var(--tg-danger)}
+.app-shell .mobile-nav{border:1px solid var(--tg-line);box-shadow:var(--tg-shadow-md);backdrop-filter:saturate(160%) blur(18px)}
+.app-shell .mobile-nav :where(button,a){color:var(--tg-muted)}
+.app-shell .mobile-nav :where(button.active,a.active){color:var(--tg-accent-strong);background:var(--tg-accent-soft)}
+.app-shell[data-theme="dark"] :where(.search-page-intro,.hero-panel,.rail-promo,.drawer-bottom){color:#fff}
+.app-shell[data-theme="dark"] :where(.search-page-intro,.hero-panel) :where(h1,h2,h3,p){color:inherit}
+.app-shell[data-theme="dark"] :where(.community-cover,.member-cover){filter:brightness(.84)}
+.app-shell :where(img,video,iframe){max-width:100%}
+@media(max-width:760px){.app-shell{width:100%;min-width:0;overflow-x:clip}.app-shell .topbar{min-height:56px;height:56px;padding-inline:12px;gap:10px}.app-shell .page-grid,.app-shell .main-feed{min-width:0}.app-shell .mobile-nav{background:color-mix(in srgb,var(--tg-surface) 96%,transparent)}.app-shell :where(.post-card,.composer,.stories-panel,.side-panel,.community-card,.directory-panel,.question-card,.answer-card,.pages-discovery-card,.member-card){border-radius:16px}}
+@media(prefers-reduced-motion:reduce){.app-shell,.app-shell *{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
