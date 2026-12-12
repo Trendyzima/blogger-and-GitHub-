@@ -145,7 +145,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertNotIn("stableUploadIdentity", ui)
         self.assertNotIn("/api/media/upload-status?fingerprint=", ui)
         self.assertNotIn("uploadLocalMediaToBlogger", ui)
-        self.assertIn("Local preview only — not uploaded", ui)
+        self.assertIn("purpose={draftType===\\\"video\\\"?\\\"Testagram post video\\\":\\\"Testagram post photo\\\"}", ui)
         self.assertIn("Blogger performs binary ingestion through its own supported editor.", ui)
         self.assertIn("Pending Blogger drafts", ui)
         self.assertIn("BloggerMediaPicker", ui)
@@ -157,7 +157,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("Synchronize Blogger media", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
         self.assertIn("/api/media/draft-sync", ui)
-        self.assertIn("This file is only a local preview and has not been uploaded.", ui)
+        self.assertIn("Verified Blogger media selected. It is ready to attach to this post.", ui)
 
     def test_worker_does_not_retain_an_active_plaintext_upload_or_provider_multipart_path(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
