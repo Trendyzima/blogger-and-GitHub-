@@ -802,6 +802,18 @@ CREATE TABLE IF NOT EXISTS federation_local_objects(
 CREATE INDEX IF NOT EXISTS idx_federation_local_objects_user ON federation_local_objects(user_id,published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_federation_local_objects_post ON federation_local_objects(post_key,object_id,canonical_url);
 
+-- Remote boosts of locally authored Blogger posts are separate from boosts of
+-- remote federation_objects because the target row belongs to federation_local_objects.
+CREATE TABLE IF NOT EXISTS federation_remote_local_announces(
+ activity_id TEXT PRIMARY KEY,
+ actor_url TEXT NOT NULL REFERENCES federation_remote_actors(actor_url) ON DELETE CASCADE,
+ object_id TEXT NOT NULL REFERENCES federation_local_objects(object_id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(actor_url,object_id)
+);
+CREATE INDEX IF NOT EXISTS idx_federation_remote_local_announces_object ON federation_remote_local_announces(object_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_federation_remote_local_announces_actor ON federation_remote_local_announces(actor_url,created_at DESC);
+
 
 -- Federated replies and interactions are metadata only; Blogger remains the canonical post/media store.
 CREATE TABLE IF NOT EXISTS federation_local_replies(
