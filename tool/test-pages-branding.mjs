@@ -18,7 +18,7 @@ assert.match(experience,/page\.cover_url\?\{backgroundImage:/);
 assert.match(experienceCss,/\.page-experience-cover\{[^}]*background-size:cover/);
 assert.match(app,/pg\.cover_url&&<img className="pages-card-cover-image"/);
 assert.match(worker,/resolveOwnedPageImage=async\(assetId\?:string,legacyUrl\?:string\)/);
-assert.match(worker,/Page branding images must be verified Blogger-hosted images owned by your connected account/);
+assert.match(worker,/Page branding images must be selected from your own verified Blogger media library/);
 assert.match(worker,/storage_provider='blogger'/);
 assert.match(worker,/resolveOwnedBloggerImageAsset\(e\.DB,me\.id,assetId,legacyUrl\)/, "Page branding must use the shared owner resolver");
 assert.match(worker,/JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id/, "Page branding must verify the Blogger blog is still connected to the authenticated owner");
