@@ -123,8 +123,9 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
  assert.ok(worker.includes('},501)'));
- assert.ok(main.includes("Local preview only — not uploaded"));
- assert.ok(main.includes("This file is only a local preview and has not been uploaded."));
+ assert.ok(main.includes("BloggerMediaPicker"));
+ assert.ok(main.includes("Testagram post video"));
+ assert.ok(main.includes("Verified Blogger media selected. It is ready to attach to this post."));
  assert.ok(main.includes("Synchronize Blogger media"));
  for(const forbidden of ["https://draft.blogger.com/blog/posts/","https://www.blogger.com/mediamanager","https://www.blogger.com/blog/post/edit/"]) assert.ok(!main.includes(forbidden),"Testagram video composer must not force Blogger page navigation: "+forbidden);
  assert.ok(main.includes("/api/media/blogger-drafts?blogId="));
