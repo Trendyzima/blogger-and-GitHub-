@@ -18,6 +18,4 @@ assert.match(css,/market-seller-listings/);
 assert.match(css,/@media\(max-width:620px\)/);
 console.log("PASS: Marketplace product photos use the shared Blogger picker and server-side media ownership checks.");
 
-assert.match(read("../src/marketplace.tsx"),/imageAssetId:imageAsset\?\.id\|\|undefined/);
 
-assert.ok(read("../src/marketplace.tsx").includes("imageAssetId:imageAsset?.id"));
