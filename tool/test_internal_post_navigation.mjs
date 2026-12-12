@@ -30,7 +30,7 @@ test('post details, quotes and media previews stay inside Testagram',()=>{
  assert.match(main,/Viewing inside Testagram/);
 });
 test('search, curation, history and federation-owned posts use internal navigation',()=>{
- assert.match(main,/className="deep-search-item" key=\{p\.key\} onClick=\{\(\)=>void openPostByKey/);
+ assert.match(main,/className="deep-search-item" key=\{p\.key\} onClick=\{\(\)=>\{if\(p\.source==="Fediverse"/);\n assert.match(main,/else void openPostByKey\(p\.url\|\|""\)/);\n assert.match(main,/p\.source==="community"&&p\.communityId/);\n assert.match(main,/p\.source==="page"&&p\.pageSlug/);
  assert.match(curation,/onOpenPost\(p\)/);
  assert.doesNotMatch(curation,/href=\{p\.url\}/);
  assert.match(federation,/onClick=\{\(\)=>onOpenPostByKey\(p\.canonical_url\)\}/);
