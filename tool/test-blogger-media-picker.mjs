@@ -13,7 +13,7 @@ test("shared picker uploads images through Mail2Blogger and verifies before sele
  assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"the picker must use the shared orchestrator");
  assert.ok(picker.includes("image/jpeg,image/png,image/gif"));
  assert.ok(picker.includes("12*1024*1024"));
- assert.ok(picker.includes("25*1024*1024"));
+ assert.ok(!picker.includes("25*1024*1024"));
  assert.ok(!picker.includes("image/webp")&&!picker.includes("image/avif"));
  assert.ok(orchestrator.includes('base + "/api/media/upload"'));
  assert.ok(orchestrator.includes('deliveryMode: "mail2blogger"'));
