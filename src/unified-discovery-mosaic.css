@@ -295,3 +295,31 @@
 .app-shell .search-summary-actions .search-refresh-button{border-color:color-mix(in srgb,var(--tg-accent) 35%,var(--tg-line));background:color-mix(in srgb,var(--tg-accent) 8%,var(--tg-surface))}
 .app-shell .search-summary-actions button:hover:not(:disabled){border-color:var(--tg-accent);color:var(--tg-accent)}
 .app-shell .search-summary-actions button:disabled{opacity:.5;cursor:wait}
+
+/* Unified Search: local instant suggestions and category-scoped result mosaics. */
+.app-shell .search-input-shell{position:relative;z-index:12;min-width:0}
+.app-shell .search-suggestions{position:absolute;z-index:30;top:calc(100% + 7px);left:0;right:0;display:grid;gap:2px;padding:7px;border:1px solid var(--tg-line);border-radius:15px;background:var(--tg-surface);box-shadow:var(--tg-shadow-md)}
+.app-shell .search-suggestion{display:grid;grid-template-columns:66px minmax(0,1fr);gap:2px 10px;align-items:center;width:100%;min-height:45px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--tg-text);text-align:left}
+.app-shell .search-suggestion:hover,.app-shell .search-suggestion:focus-visible{background:var(--tg-surface-2)}
+.app-shell .search-suggestion-kind{grid-row:span 2;color:var(--tg-muted);font-size:9px;font-weight:850;text-transform:uppercase;letter-spacing:.07em}
+.app-shell .search-suggestion b{overflow:hidden;color:var(--tg-text);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.app-shell .search-suggestion small{color:var(--tg-muted);font-size:10px}
+.app-shell .search-scope-tabs{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:9px 0 4px;scrollbar-width:none}
+.app-shell .search-scope-tabs::-webkit-scrollbar{display:none}
+.app-shell .search-scope-tabs button{flex:0 0 auto;min-height:33px;padding:6px 12px;border:1px solid var(--tg-line);border-radius:999px;background:var(--tg-surface);color:var(--tg-muted);font-size:11px;font-weight:800}
+.app-shell .search-scope-tabs button.is-active{border-color:var(--tg-accent);background:var(--tg-accent);color:#fff}
+.app-shell .search-deep-results[data-scope="people"] .search-result-groups>div:not(:nth-child(1)),
+.app-shell .search-deep-results[data-scope="posts"] .search-result-groups>div:not(:nth-child(2)),
+.app-shell .search-deep-results[data-scope="topics"] .search-result-groups>div:not(:nth-child(3)),
+.app-shell .search-deep-results[data-scope="communities"] .search-result-groups>div:not(:nth-child(4)),
+.app-shell .search-deep-results[data-scope="pages"] .search-result-groups>div:not(:nth-child(7)){display:none}
+.app-shell .search-deep-results[data-scope="questions"] .search-result-groups>div:not(:nth-child(5)):not(:nth-child(6)){display:none}
+.app-shell .search-deep-results[data-scope="media"] .search-result-groups{display:none}
+.app-shell .search-deep-results:not([data-scope="all"]):not([data-scope="media"]) .search-media-results{display:none}
+.app-shell[data-theme="dark"] .search-suggestions{border-color:var(--tg-line);background:var(--tg-surface)}
+.app-shell[data-theme="dark"] .search-suggestion:hover,.app-shell[data-theme="dark"] .search-suggestion:focus-visible{background:var(--tg-surface-2)}
+.app-shell[data-theme="dark"] .search-suggestion b{color:var(--tg-text)}
+@media(max-width:720px){
+  .app-shell .search-suggestions{top:calc(100% + 5px);max-height:48vh;overflow-y:auto}
+  .app-shell .search-scope-tabs{margin-inline:-2px;padding-inline:2px}
+}

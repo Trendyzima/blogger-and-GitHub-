@@ -3,6 +3,13 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+assert.match(app, /searchSuggestions/, "Search should derive instant suggestions from loaded public topics, creators and posts");
+assert.ok(app.includes('role="listbox"'), "Instant search suggestions must expose a listbox to assistive technology");
+assert.ok(app.includes('aria-autocomplete="list"'), "Unified Search input must announce list autocomplete");
+assert.match(app, /search-scope-tabs/, "Unified Search must expose category filters");
+assert.ok(app.includes('data-scope={searchScope}'), "Search result filtering must be reflected in the result surface");
+assert.match(app, /searchScopeHasResults/, "Empty states must respect the active search category");
+
 
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /window\.location\.hash="#\/pages\?slug="\+encodeURIComponent\(p\.slug\)\+"&tab=overview"/, "Selecting a Page search result must deep-link to that Page");

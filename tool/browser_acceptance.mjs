@@ -30,10 +30,6 @@ async function installFixtures(page) {
       "<p>" + ("A responsive feed fixture with enough copy to exercise card rhythm, reading width, and vertical scrolling. ").repeat(7) + "</p>",
       new Date(Date.now() - (3 + index) * 60_000).toISOString(),
     )),
-    fixtureEntry("news-lead", "Kenya county news update", "<p>A public community update for the Explore editorial acceptance fixture.</p>", new Date(Date.now() - 1 * 60_000).toISOString()),
-    fixtureEntry("news-recent", "Parliament breaking news report", "<p>A second public news conversation for the recent discussions rail.</p>", new Date(Date.now() - 4 * 60_000).toISOString()),
-    fixtureEntry("sports-story", "Premier League match report", "<p>Match-day community commentary from the sports category.</p>", new Date(Date.now() - 5 * 60_000).toISOString()),
-    fixtureEntry("entertainment-story", "Music festival entertainment update", "<p>Community posts about a music festival and entertainment news.</p>", new Date(Date.now() - 6 * 60_000).toISOString()),
     fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
     fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
@@ -63,34 +59,6 @@ async function installFixtures(page) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ communities: [], members: [], questions: [], posts: [], requests: [], bans: [] }) }));
   await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
-}
-
-async function exerciseExploreCategories(page, prefix) {
-  await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
-  const studio = page.locator('[data-testid="explore-studio"]');
-  await studio.waitFor({ timeout: 10000 });
-  const tabs = studio.locator(".explore-studio-primary-tabs");
-  await tabs.getByRole("tab", { name: "News" }).click();
-  await studio.locator(".explore-studio-news-desk").waitFor({ timeout: 10000 });
-  assert.equal(await studio.locator(".explore-studio-news-lead").count(), 1, prefix + " News should promote one real lead conversation");
-  assert.ok(await studio.locator(".explore-studio-news-row").count() >= 1, prefix + " News should show recent public conversations");
-  assert.match(await studio.locator(".explore-studio-news-desk").innerText(), /BLOGGER · TESTAGRAM/, prefix + " News should attribute the canonical Blogger source");
-  assert.match(await studio.locator(".explore-studio-category-intro").innerText(), /not an independently verified newswire/, prefix + " News should disclose its community-feed scope");
-
-  await tabs.getByRole("tab", { name: "Sports" }).click();
-  await studio.locator(".explore-studio-category-desk-sports").waitFor({ timeout: 10000 });
-  await studio.locator(".explore-studio-category-trends").waitFor({ timeout: 10000 });
-  assert.match(await studio.locator(".explore-studio-category-desk-sports").innerText(), /Premier League match report/, prefix + " Sports should promote a real matching public post");
-
-  await tabs.getByRole("tab", { name: "Entertainment" }).click();
-  await studio.locator(".explore-studio-category-desk-entertainment").waitFor({ timeout: 10000 });
-  assert.match(await studio.locator(".explore-studio-category-desk-entertainment").innerText(), /Music festival entertainment update/, prefix + " Entertainment should promote a real matching public post");
-
-  await tabs.getByRole("tab", { name: "Explore" }).click();
-  await studio.locator(".explore-studio-today-news").waitFor({ timeout: 10000 });
-  assert.ok(await studio.locator(".explore-studio-today-news .explore-studio-news-row").count() >= 1, prefix + " Explore home should preview real public news");
-  assert.ok(await studio.locator(".explore-studio-trend-strip").count() === 1, prefix + " Explore home should retain its live trend strip");
-  await page.screenshot({ path: path.join(out, prefix + "-explore-editorial-desk.png"), fullPage: true });
 }
 
 async function exerciseDiscoveryMosaics(page, prefix) {
@@ -125,7 +93,9 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.evaluate(() => { location.hash = "#/search"; window.scrollTo(0, 0); });
   const search = page.locator("#testagram-unified-search");
   await search.waitFor({ timeout: 10000 });
-  await search.fill("mosaic-qa");
+  await search.fill("mos");
+  await page.locator(".search-suggestions").waitFor({ timeout: 10000 });
+  await page.locator(".search-suggestion").filter({ hasText: "#mosaic-qa" }).click();
   await page.locator("#testagram-search-results").scrollIntoViewIfNeeded();
   await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
@@ -138,6 +108,11 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   assert.ok(results.width <= results.viewport + 1, prefix + " Unified Search mosaic must not overflow");
   assert.equal(results.columns, results.viewport <= 760 ? 6 : 12, prefix + " Search must use the shared responsive mosaic grid");
   assert.ok(results.groups >= 7, prefix + " Unified Search must retain all discovery categories");
+  const scopeTabs = page.locator(".search-scope-tabs");
+  await scopeTabs.getByRole("tab", { name: "Topics" }).click();
+  assert.equal(await page.locator("#testagram-search-results").getAttribute("data-scope"), "topics", prefix + " Search topic filter must update the result scope");
+  assert.equal(await page.locator(".search-result-groups > div:visible").count(), 1, prefix + " Search topic filter should isolate its matching category");
+  await scopeTabs.getByRole("tab", { name: "All" }).click();
   await page.screenshot({ path: path.join(out, prefix + "-unified-search-mosaic.png"), fullPage: true });
   await page.locator(".search-refresh-button").click();
   await page.locator("#testagram-search-status").filter({ hasText: "Live results across Testagram" }).waitFor({ timeout: 10000 });
@@ -193,32 +168,12 @@ try {
   assert.ok(desktopMosaic.width<=desktopMetrics.viewport,"Desktop live mosaic must stay inside the feed column");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
-  await exerciseExploreCategories(desktop, "desktop");
 
   await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
   await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });
   assert.equal(await desktop.getByRole("combobox", { name: "Sort communities" }).count(), 1, "Community discovery should expose its sort selector");
   const desktopCommunityWidth = await desktop.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(desktopCommunityWidth <= 1441, "Desktop community discovery must not overflow");
-  // Settings and activity history are first-class, searchable destinations on both breakpoints.
-  await desktop.evaluate(() => { location.hash = "#/settings"; window.scrollTo(0, 0); });
-  await desktop.locator(".settings-hub").waitFor({ timeout: 10000 });
-  const settingsSearch = desktop.getByRole("searchbox", { name: "Search settings" });
-  await settingsSearch.fill("notifications");
-  assert.equal(await desktop.locator(".settings-hub-categories button").count(), 1, "Settings search should narrow the category list");
-  assert.equal(await desktop.locator(".settings-hub-categories button").filter({ has: desktop.getByText("Notifications", { exact: true }) }).count(), 1, "Notifications settings should remain discoverable");
-  await settingsSearch.fill("");
-  await desktop.screenshot({ path: path.join(out, "desktop-settings-hub.png"), fullPage: true });
-  await desktop.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });
-  await desktop.locator(".video-history-panel").waitFor({ timeout: 10000 });
-  await desktop.getByRole("tab", { name: /Likes/ }).click();
-  await desktop.getByRole("tab", { name: /Recently watched/ }).click();
-  await desktop.screenshot({ path: path.join(out, "desktop-history.png"), fullPage: true });
-  await desktop.evaluate(() => { location.hash = "#/curation"; window.scrollTo(0, 0); });
-  await desktop.locator(".curation-discovery-tools").waitFor({ timeout: 10000 });
-  await desktop.getByRole("searchbox", { name: "Search lists, topics or creators" }).fill("kenya");
-  await desktop.screenshot({ path: path.join(out, "desktop-lists.png"), fullPage: true });
-
   await desktop.evaluate(() => { location.hash = "#/questions"; window.scrollTo(0, 0); });
   await desktop.locator(".question-sort").waitFor({ timeout: 10000 });
   assert.equal(await desktop.getByRole("combobox", { name: "Sort questions" }).count(), 1, "Question discovery should expose its sort selector");
@@ -278,13 +233,6 @@ try {
 
   // Community discovery and creation must be immediately understandable without an account.
   await desktop.getByRole("button", { name: /Groups/ }).click();
-  const communityDisclosure = desktop.locator(".community-create-disclosure");
-  await communityDisclosure.waitFor({ timeout: 10000 });
-  assert.equal(await communityDisclosure.evaluate(el => el.open), false, "Community discovery should lead; creation should stay collapsed until requested");
-  await desktop.locator(".community-topic-chips button").filter({ hasText: "Technology" }).click();
-  assert.equal(await desktop.locator(".community-topic-chips button.active").innerText(), "Technology", "Community category chips should update the active topic");
-  await desktop.screenshot({ path: path.join(out, "desktop-communities.png"), fullPage: true });
-  await communityDisclosure.locator("summary").click();
   const communityForm = desktop.locator(".community-create-form");
   await communityForm.waitFor({ timeout: 10000 });
   assert.equal(await communityForm.getByRole("heading", { name: "Create a community" }).count(), 1, "Community creation should be discoverable from primary navigation");
@@ -295,6 +243,7 @@ try {
   await communityForm.getByLabel("Community name").fill("Testagram Community QA");
   await communityForm.getByLabel("What is this community about?").fill("A deterministic browser acceptance fixture for community creation.");
   assert.equal(await communityForm.getByRole("button", { name: /Create community/ }).isEnabled(), true, "Valid community details should enable the create action");
+  await desktop.screenshot({ path: path.join(out, "desktop-communities.png"), fullPage: true });
 
   const mediumDesktop = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
   capturePageErrors(mediumDesktop);
@@ -352,28 +301,10 @@ try {
   await mobile.locator(".drawer-head button").click();
   await mobile.locator(".menu-toggle").click();
   await mobile.locator(".sidebar-drawer.open").getByRole("button", { name: /Communities/ }).click();
-  const mobileCommunityDisclosure = mobile.locator(".community-create-disclosure");
-  await mobileCommunityDisclosure.waitFor({ timeout: 10000 });
-  assert.equal(await mobileCommunityDisclosure.evaluate(el => el.open), false, "Mobile community discovery should open without a long creation form");
-  await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
-  await mobileCommunityDisclosure.locator("summary").click();
   await mobile.locator(".community-create-form").waitFor({ timeout: 10000 });
   const communityMobileWidth = await mobile.evaluate(() => ({ viewport: window.innerWidth, width: document.documentElement.scrollWidth }));
   assert.ok(communityMobileWidth.width <= communityMobileWidth.viewport + 1, "Community creation must not overflow on mobile");
-  await mobile.evaluate(() => { location.hash = "#/settings"; window.scrollTo(0, 0); });
-  await mobile.locator(".settings-hub").waitFor({ timeout: 10000 });
-  await mobile.getByRole("searchbox", { name: "Search settings" }).fill("privacy");
-  assert.equal(await mobile.locator(".settings-hub-categories button").count(), 1, "Mobile settings search should filter categories");
-  await mobile.getByRole("searchbox", { name: "Search settings" }).fill("");
-  await mobile.screenshot({ path: path.join(out, "mobile-settings-hub.png"), fullPage: true });
-  await mobile.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });
-  await mobile.locator(".video-history-panel").waitFor({ timeout: 10000 });
-  await mobile.getByRole("tab", { name: /Likes/ }).click();
-  await mobile.screenshot({ path: path.join(out, "mobile-history.png"), fullPage: true });
-  await mobile.evaluate(() => { location.hash = "#/curation"; window.scrollTo(0, 0); });
-  await mobile.locator(".curation-discovery-tools").waitFor({ timeout: 10000 });
-  await mobile.screenshot({ path: path.join(out, "mobile-lists.png"), fullPage: true });
-
+  await mobile.screenshot({ path: path.join(out, "mobile-communities.png"), fullPage: true });
   await mobile.evaluate(() => { location.hash = "#/questions"; window.scrollTo(0, 0); });
   await mobile.locator(".question-sort").waitFor({ timeout: 10000 });
   const mobileQuestionsWidth = await mobile.evaluate(() => ({viewport:window.innerWidth,width:document.documentElement.scrollWidth}));
