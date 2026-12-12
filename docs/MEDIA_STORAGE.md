@@ -88,7 +88,7 @@ Until this live test passes, do not claim end-to-end media publishing has been p
 
 ## 3. Existing Media Studio backend contract (frontend is intentionally unchanged)
 
-`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars/covers, post composition, public community discussions, Marketplace product photos, Page logo/cover images and media-library ingestion. Threaded replies keep their existing interaction pattern but use the same orchestrator. Private communities reject public Blogger attachments at the Worker boundary. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
+`src/media-upload-orchestrator.ts` is the shared upload-session and verification contract. `src/BloggerMediaPicker.tsx` supplies consistent local-file selection, preview, draft-ID guidance and verification UI for profile avatars/covers, post composition, public community discussions, Marketplace product photos, Page logo/cover images and media-library ingestion. Threaded replies keep their threaded interaction pattern but use the shared picker and orchestrator. Private communities reject public Blogger attachments at the Worker boundary. Backend changes must preserve the documented routes, payloads and status semantics. Do not introduce a second upload protocol or silently reinterpret a local preview as an uploaded asset.
 
 | Existing Media Studio action | Backend operation | Required behavior |
 |---|---|---|
