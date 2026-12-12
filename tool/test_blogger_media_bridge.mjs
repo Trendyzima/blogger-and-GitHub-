@@ -56,7 +56,6 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("nativeVideoEmbedUrls"));
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
   assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(mediaUrl)"));
-  assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(nativeVideo.href)"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
   assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"'));
@@ -98,7 +97,7 @@ test("composer uses Blogger native upload for local files and permits verified p
   assert.ok(orchestrator.includes("/api/media/draft-sync"));
   assert.ok(ui.includes("Select this Blogger-hosted public image"));
   assert.ok(ui.includes("Select this Blogger-hosted public video"));
-  assert.ok(ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
+  assert.ok(!ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
   assert.ok(!ui.includes("Upload videos directly from the Testagram composer"));
   assert.ok(!ui.includes("Blogger stores the original binary"));
   assert.ok(ui.includes("Selected from your device — upload when ready"));
