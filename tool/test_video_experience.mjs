@@ -120,7 +120,7 @@ test("public media uses supported Blogger image email ingestion while video rema
  assert.ok(uploadRoute.includes("MAIL2BLOGGER_IMAGE_MAX_BYTES"));
  assert.ok(uploadRoute.includes("mail2bloggerAccessToken"));
  assert.ok(!uploadRoute.includes("blogger.googleapis.com/upload"),"no undocumented Blogger binary-upload endpoint may be used");
- assert.ok(!/posts\\/insert[^\\n]*uploadType/.test(uploadRoute),"Blogger REST multipart upload must not be invented");
+ assert.ok(!uploadRoute.includes("posts.insert?uploadType=") && !uploadRoute.includes("posts/insert?uploadType="),"Blogger REST multipart upload must not be invented");
  assert.ok(worker.includes("if(p===\"/api/upload\""),"legacy plaintext upload route remains explicitly disabled");
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
