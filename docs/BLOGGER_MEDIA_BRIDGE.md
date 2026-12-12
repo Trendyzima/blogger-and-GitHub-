@@ -18,7 +18,7 @@ Blogger officially supports creating posts by email and attaching images to thos
 2. The member chooses **Save emails as draft posts**, not immediate publication, and creates a secret Blogger email-to-post address.
 3. The member separately authorizes Testagram to send email using the Google \`gmail.send\` OAuth scope.
 4. Testagram stores the Mail2Blogger address encrypted with the existing AES-GCM application encryption key. The address is never returned to the browser after saving.
-5. The browser sends the selected local image as multipart form data to Testagram. The Worker bounds the request, checks the declared MIME type against the actual file signature, checks ownership of the connected Blogger blog, and enforces an 8 MB direct-ingestion limit.
+5. The browser sends the selected local image as multipart form data to Testagram. The Worker bounds the request, checks the declared MIME type against the actual file signature, checks ownership of the connected Blogger blog, and enforces an 12 MB direct-ingestion limit.
 6. The Worker sends a MIME email with the image attachment through the official Gmail API \`users.messages.send\` method. The recipient is restricted to the saved \`@blogger.com\` address for that member and blog.
 7. The email subject contains a unique Testagram marker. Testagram searches the connected blog's drafts for exactly one matching post, adds the marker as a Blogger label through the Blogger API, and then fetches that exact post.
 8. The shared media verifier accepts the asset only after it discovers one unambiguous Blogger-hosted image URL and verifies the provider response, MIME type, image signature and connected-blog ownership. D1 stores metadata and ownership, never the image bytes.
@@ -68,9 +68,9 @@ Blogger may optimize or compress uploaded images; Testagram verifies the resulti
 
 ## Current operational limits
 
-- Direct in-app Mail2Blogger ingestion: JPEG, PNG, GIF, WebP and AVIF images up to 8 MB each.
+- Direct in-app Mail2Blogger ingestion: JPEG, PNG, GIF, WebP and AVIF images up to 12 MB each.
 - Direct in-app video ingestion: not enabled; use Blogger's native editor.
-- The 8 MB image limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
+- The 12 MB image limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
 - Gmail API sending requires the Gmail API to be enabled for the Google Cloud project and the OAuth client to be authorized for the \`gmail.send\` scope. Google OAuth consent and verification requirements apply before the feature can be used broadly by external members.
 - Testagram cannot verify Blogger's draft-mode setting via Blogger API. It requires the member's explicit attestation and detects, but cannot prevent, an incorrectly configured immediate-publication setting.
 - Blogger's editor remains the supported video ingestion surface; do not use undocumented Blogger editor endpoints, replay browser cookies, or claim a generic multipart Blogger REST upload.
@@ -127,9 +127,9 @@ The current native-editor bridge does **not** perform visual sexual-content dete
 
 ## Important limits
 
-- Direct in-app Mail2Blogger ingestion supports JPEG, PNG, GIF, WebP and AVIF images up to 8 MB each.
+- Direct in-app Mail2Blogger ingestion supports JPEG, PNG, GIF, WebP and AVIF images up to 12 MB each.
 - Direct in-app video ingestion is not enabled. Videos use Blogger's native editor.
-- The 8 MB limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
+- The 12 MB limit is a Testagram Worker/MIME-memory safety limit, not a Google/Blogger published file-size limit.
 - Gmail API sending requires the Gmail API to be enabled in the Google Cloud project and the OAuth client to be authorized for \`gmail.send\`. Google OAuth consent and verification requirements apply before broad external use.
 - The Mail2Blogger address is a posting secret. The app encrypts it and does not return it to clients, but the member must protect and rotate it if exposed.
 - Testagram cannot read Blogger's Post using email draft/publication preference through Blogger API. The member must confirm **Save emails as draft posts**. If Blogger publishes unexpectedly, the app detects the live post but cannot promise it was never public.
