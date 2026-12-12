@@ -34,14 +34,12 @@ export type PrepareBloggerMediaOptions = {
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 12 * 1024 * 1024;
-const VIDEO_LIMIT = 25 * 1024 * 1024;
 type ApiPayload = { error?: string; errorCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
 function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type) ? "image" : VIDEO_TYPES.has(file.type) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG or GIF, MP4, WebM or Ogg file.");
-  const limit = mediaType === "image" ? IMAGE_LIMIT : VIDEO_LIMIT;
-  if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit) {
-    throw new RangeError(mediaType === "image" ? "Images must be 12 MB or smaller." : "Videos must be 25 MB or smaller.");
+  if (!Number.isSafeInteger(file.size) || file.size < 1 || (mediaType === "image" && file.size > IMAGE_LIMIT)) {
+    throw new RangeError(mediaType === "image" ? "Images must be 12 MB or smaller." : "Choose a non-empty video file.");
   }
   return mediaType;
 }
