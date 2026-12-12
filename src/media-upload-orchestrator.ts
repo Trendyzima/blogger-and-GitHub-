@@ -49,28 +49,56 @@ function createIdempotencyKey() {
 
 const idempotencyKeysByFile = new WeakMap<File, Map<string, string>>();
 
-/**
- * Reuse one key for retries of the same immutable File, Blogger blog and alt
- * text. A different file or changed request metadata receives a new key.
- */
-export function rotateBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
-  const scopedKeys = idempotencyKeysByFile.get(file);
-  if (scopedKeys) scopedKeys.delete(JSON.stringify([blogId, altText]));
-  return getBloggerMediaIdempotencyKey(file, blogId, altText);
+function idempotencyScope(file: File, blogId: string, altText: string): string {
+  return JSON.stringify([blogId, altText, file.name, file.size, file.lastModified, file.type]);
+}
+function idempotencyStorageKey(file: File, blogId: string, altText: string): string {
+  return "testagram:blogger-upload:v1:" + encodeURIComponent(idempotencyScope(file, blogId, altText));
+}
+function readStoredIdempotencyKey(storageKey: string): string {
+  try {
+    if (typeof sessionStorage === "undefined") return "";
+    const value = sessionStorage.getItem(storageKey) || "";
+    return /^tg_[A-Za-z0-9_-]{24,64}$/.test(value) ? value : "";
+  } catch { return ""; }
+}
+function writeStoredIdempotencyKey(storageKey: string, value: string): void {
+  try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem(storageKey, value); } catch { /* private browsing: retain in memory */ }
 }
 
+/**
+ * Reuse one key for the same local file metadata, connected blog and alt text
+ * across retries and page reloads in the same tab. The server fingerprints
+ * actual bytes and rejects metadata collisions rather than treating them as
+ * the same upload.
+ */
 export function getBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
+  const scope = idempotencyScope(file, blogId, altText);
+  const storageKey = idempotencyStorageKey(file, blogId, altText);
+  const stored = readStoredIdempotencyKey(storageKey);
   let scopedKeys = idempotencyKeysByFile.get(file);
   if (!scopedKeys) {
     scopedKeys = new Map<string, string>();
     idempotencyKeysByFile.set(file, scopedKeys);
   }
-  const scope = JSON.stringify([blogId, altText]);
+  if (stored) {
+    scopedKeys.set(scope, stored);
+    return stored;
+  }
   const existing = scopedKeys.get(scope);
   if (existing) return existing;
   const key = createIdempotencyKey();
   scopedKeys.set(scope, key);
+  writeStoredIdempotencyKey(storageKey, key);
   return key;
+}
+
+export function rotateBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
+  const scope = idempotencyScope(file, blogId, altText);
+  const scopedKeys = idempotencyKeysByFile.get(file);
+  if (scopedKeys) scopedKeys.delete(scope);
+  try { if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(idempotencyStorageKey(file, blogId, altText)); } catch { /* private browsing: memory fallback */ }
+  return getBloggerMediaIdempotencyKey(file, blogId, altText);
 }
 async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
