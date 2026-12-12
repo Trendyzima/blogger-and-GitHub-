@@ -128,7 +128,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["BloggerMediaPicker","purpose={draftType===\"video\"?\"Testagram post video\":\"Testagram post photo\"}","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize saved draft","Verified Blogger media selected. It is ready to attach to this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
+  for (const required of ["BloggerMediaPicker","purpose={draftType===\"video\"?\"Testagram post video\":\"Testagram post photo\"}","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize selected scheduled post","Verified Blogger media selected. It is ready to attach to this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
@@ -348,7 +348,7 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger remains the canonical binary host/);
-  assert.match(mediaDocs, /Cloudflare Worker.*byte-range requests/);
+  assert.match(mediaDocs, /Cloudflare Worker.*byte-range video requests/);
   assert.doesNotMatch(mediaDocs, /playback redirects to Blogger|Video delivery redirects to the original Blogger URL/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
   assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
