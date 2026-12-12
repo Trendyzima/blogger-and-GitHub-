@@ -2831,7 +2831,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const existing=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes,provider_message_id FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(existing){
    if(existing.blog_id!==blogId||existing.request_fingerprint!==fingerprint)return json({error:"This upload idempotency key was already used for different image bytes or metadata. Keep the original key for retries."},409);
-   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":"processing_blogger_email",postId:existing.provider_post_id||null,errorCode:existing.error_code||null,provider:"blogger-mail2blogger",binaryUploaded:true,idempotent:true},existing.status==="verified"?200:202);
+   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":"processing_blogger_email",postId:existing.provider_post_id||null,errorCode:existing.error_code||null,provider:"blogger-mail2blogger",emailDelivery:existing.provider_message_id?"accepted":"unknown",idempotent:true},existing.status==="verified"?200:202);
   }
   let mailToken:string;try{mailToken=await mail2bloggerAccessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Gmail authorization failed"},412)}
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
@@ -2854,10 +2854,10 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const sentData=await sent.json() as {id?:string};
    if(!sentData?.id){
     await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_receipt_missing',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
-    return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",binaryUploaded:true},202);
+    return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",emailDelivery:"unknown"},202);
    }
    await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_message_id=?,error_code='mail2blogger_email_sent_waiting_draft',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(String(sentData.id).slice(0,255),uploadId,me.id).run();
-   return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",binaryUploaded:true,postId:null},202);
+   return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",emailAccepted:true,postId:null},202);
   }catch(error){
    await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_outcome_unknown',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uploadId,me.id).run();
    console.warn("Mail2Blogger delivery outcome requires reconciliation",error instanceof Error?error.name:"unknown");
