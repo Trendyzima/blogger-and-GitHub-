@@ -210,7 +210,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||"Blogger upload could not be prepared");
    const postId=typeof data.postId==="string"?data.postId:null;
-   const dashboardUrl=typeof data.dashboardUrl==="string"?data.dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId);
+   const dashboardUrl="https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId);
    setPendingBloggerUpload({key,filename:file.name,mediaType,postId,dashboardUrl});
    if(postId)setSelectedBloggerPostId(postId);
    setBloggerUploadMessage("Blogger draft prepared. Open Blogger, insert this file with its native image/video control, save the draft, then return here to verify and attach it. Testagram has not uploaded the file bytes.");
@@ -225,7 +225,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Blogger drafts could not be loaded");
    const posts=Array.isArray(data.posts)?data.posts:[];setBloggerDrafts(posts);
    const preferred=pendingBloggerUpload?.postId||selectedBloggerPostId;
-   setSelectedBloggerPostId(preferred&&posts.some((post:any)=>post.id===preferred)?preferred:posts[0]?.id||"");
+   setSelectedBloggerPostId(preferred||posts[0]?.id||"");
    setBloggerUploadMessage(posts.length?"Choose the draft containing your newly uploaded media, then verify it.":"No Blogger drafts were found. Save the media draft in Blogger and try again.");
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger drafts could not be loaded")}
   finally{setBloggerDraftBusy(false)}
