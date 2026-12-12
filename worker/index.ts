@@ -6,6 +6,7 @@ import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
+import { buildMail2BloggerRawMessage, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 interface Env {
@@ -20,6 +21,8 @@ type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:
 type CachedBloggerToken={value:string;expiresAt:number};
 const bloggerTokenCache=new Map<string,CachedBloggerToken>();
 const bloggerTokenRefreshes=new Map<string,Promise<string>>();
+const mailTokenCache=new Map<string,CachedBloggerToken>();
+const mailTokenRefreshes=new Map<string,Promise<string>>();
 const publicFeedRefreshes=new Map<string,Promise<Response>>();
 async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,upstreamUrl:string):Promise<Response>{
  const key=freshKey.url,existing=publicFeedRefreshes.get(key);if(existing)return existing;
@@ -251,6 +254,24 @@ async function accessToken(userId:string,e:Env){
  try{return await refreshPromise}finally{if(bloggerTokenRefreshes.get(userId)===refreshPromise)bloggerTokenRefreshes.delete(userId)}
 }
 
+async function mail2bloggerAccessToken(userId:string,e:Env){
+ const now=Date.now(),cached=mailTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
+ const inFlight=mailTokenRefreshes.get(userId);if(inFlight)return inFlight;
+ const refreshPromise=(async()=>{
+  const row=await e.DB.prepare("SELECT encrypted_refresh_token,granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string;granted_scopes:string}>();
+  if(!row||!String(row.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send"))throw Error("Authorize Gmail sending for Blogger image uploads in Settings first");
+  const refresh=await decrypt(row.encrypted_refresh_token,e);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
+  const data=await response.json() as {access_token?:string;expires_in?:number;error?:string};
+  if(!response.ok||!data.access_token)throw Error("Gmail authorization expired. Reconnect Gmail for Blogger image uploads"+(data.error?": "+data.error:""));
+  const lifetime=Math.max(60,Math.min(Number(data.expires_in)||3600,3600));
+  mailTokenCache.set(userId,{value:data.access_token,expiresAt:Date.now()+lifetime*1000});
+  if(mailTokenCache.size>3000){for(const [key,value] of mailTokenCache){if(value.expiresAt<=Date.now()||mailTokenCache.size>2500)mailTokenCache.delete(key);if(mailTokenCache.size<=2500)break}}
+  return data.access_token;
+ })();
+ mailTokenRefreshes.set(userId,refreshPromise);
+ try{return await refreshPromise}finally{if(mailTokenRefreshes.get(userId)===refreshPromise)mailTokenRefreshes.delete(userId)}
+}
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
 async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any){
  if(!job.provider_marker||!job.media_kind||!job.mime_type||!job.filename||!Number(job.bytes))return {uploadStatus:"unknown",reason:"reconciliation_metadata_missing"};
@@ -452,7 +473,42 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const cookie="flixnet_blogger_oauth="+state+"."+verifier+"."+me.id+"; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600";
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
+ if(p==="/auth/blogger/mail2blogger/start"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before authorizing Blogger image delivery"},401);
+  if(await rateLimited(r,e,"blogger:mail2blogger-oauth-start",5,600,me.id))return json({error:"Gmail authorization is temporarily rate limited. Try again shortly."},429);
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/gmail.send",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  const cookie="flixnet_mail2blogger_oauth="+state+"."+verifier+"."+me.id+"; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600";
+  return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
+ }
  if(p==="/auth/google/callback"){
+  const mailCookie=getCookie(r,"flixnet_mail2blogger_oauth")||"";
+  if(mailCookie){
+   const [saved,verifier,expectedUserId]=mailCookie.split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"",me=await current(r,e);
+   const clearCookie="flixnet_mail2blogger_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0";
+   const redirect=(status:string)=>new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?mail2blogger="+status,"set-cookie":clearCookie}});
+   if(!me||!saved||saved!==state||!verifier||expectedUserId!==me.id||!code)return redirect("authorization_required");
+   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
+   const tokens=await tokenResponse.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
+   if(!tokenResponse.ok||!tokens.access_token||!tokens.id_token)return redirect("authorization_failed");
+   const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tokens.id_token),{signal:AbortSignal.timeout(8000)});
+   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string}:null;
+   const issuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
+   if(!identity||identity.sub!==me.google_sub||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000))return redirect("account_mismatch");
+   const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokens.access_token),{signal:AbortSignal.timeout(8000)});
+   const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
+   const grantedScopes=String(accessInfo?.scope||tokens.scope||"");
+   if(!grantedScopes.split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return redirect("scope_missing");
+   let refreshToken=tokens.refresh_token;
+   if(!refreshToken){
+    const existing=await e.DB.prepare("SELECT encrypted_refresh_token FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
+    if(existing)refreshToken=await decrypt(existing.encrypted_refresh_token,e);
+   }
+   if(!refreshToken)return redirect("refresh_token_missing");
+   await e.DB.prepare("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e),grantedScopes).run();
+   mailTokenCache.delete(me.id);
+   return redirect("authorized");
+  }
   const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")||"";
   if(bloggerCookie){
    const [saved,verifier,expectedUserId]=bloggerCookie.split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"",me=await current(r,e);
