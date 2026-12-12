@@ -24,7 +24,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,mediaType="image",onSe
   const [busy,setBusy]=React.useState(false);
   const [message,setMessage]=React.useState("");
   const [progress,setProgress]=React.useState<BloggerMediaUploadProgress|null>(null);
-  const eligibleBlogs=React.useMemo(()=>blogs.filter(blog=>/^\\d{5,30}$/.test(String(blog.blog_id||""))),[blogs]);
+  const eligibleBlogs=React.useMemo(()=>blogs.filter(blog=>/^\d{5,30}$/.test(String(blog.blog_id||""))),[blogs]);
 
   React.useEffect(()=>{
     if(!eligibleBlogs.length){setBlogId("");return}
