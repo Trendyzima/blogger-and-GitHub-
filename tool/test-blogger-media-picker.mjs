@@ -35,6 +35,8 @@ test("Marketplace product images use verified Blogger media asset IDs",()=>{
 test("Page logo and cover use verified Blogger media asset IDs",()=>{
  assert.match(main,/purpose="Page square logo"/);
  assert.match(main,/purpose="Page cover image"/);
+ assert.match(main,/purpose="Threaded reply attachment"/);
+ assert.match(main,/purpose="Threaded reply video"/);
  assert.match(main,/avatarMediaAssetId:pageAvatarMediaAssetId/);
  assert.match(main,/coverMediaAssetId:pageCoverMediaAssetId/);
 });
