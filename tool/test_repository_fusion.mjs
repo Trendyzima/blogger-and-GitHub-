@@ -375,3 +375,22 @@ test("communities enforce private access and provide owner governance and Quora-
     "Make moderator", "Ask question"
   ]) assert.ok(app.includes(contract), contract);
 });
+
+
+test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+  const mainReadme = read("README.md");
+  assert.match(mainReadme, /upload-session route creates an owner-scoped, idempotent Blogger draft and D1 lifecycle record using metadata only/i);
+  assert.match(mainReadme, /legacy `POST \/api\/media\/upload` endpoint remains disabled \(HTTP 410\)/);
+  assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
+  const actionsReadme = read("actions-rank-contract/README.md");
+  assert.match(actionsReadme, /two-minute community feed mixer/i);
+  assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 47/i);
+  const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
+  assert.match(actionsGuide, /version 47 machine-readable ownership contract/);
+  assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
+  const mediaContract = read("docs/MEDIA_STORAGE.md");
+  assert.match(mediaContract, /The legacy `POST \/api\/media\/upload` route remains disabled \(HTTP 410\)/);
+  assert.match(mediaContract, /Blogger's editor is the only binary-ingestion surface/);
+  assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
+});
