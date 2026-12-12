@@ -47,3 +47,22 @@ assert.match(main, /Retry same file safely/);
 const rotatedRetryKey = rotateBloggerMediaIdempotencyKey(retryFile, "123456789", "avatar");
 assert.notEqual(rotatedRetryKey, firstRetryKey);
 assert.equal(getBloggerMediaIdempotencyKey(retryFile, "123456789", "avatar"), rotatedRetryKey);
+
+const sessionValues = new Map();
+Object.defineProperty(globalThis, "sessionStorage", {
+  configurable: true,
+  value: {
+    getItem: key => sessionValues.get(key) ?? null,
+    setItem: (key, value) => sessionValues.set(key, value),
+    removeItem: key => sessionValues.delete(key)
+  }
+});
+const fileAcrossReloadA = { name: "same.png", size: 1024, lastModified: 1700000000000, type: "image/png" };
+const fileAcrossReloadB = { name: "same.png", size: 1024, lastModified: 1700000000000, type: "image/png" };
+const persistentKey = getBloggerMediaIdempotencyKey(fileAcrossReloadA, "123456789", "avatar");
+assert.equal(getBloggerMediaIdempotencyKey(fileAcrossReloadB, "123456789", "avatar"), persistentKey);
+const rotatedPersistentKey = rotateBloggerMediaIdempotencyKey(fileAcrossReloadA, "123456789", "avatar");
+assert.notEqual(rotatedPersistentKey, persistentKey);
+const fileAcrossReloadC = { name: "same.png", size: 1024, lastModified: 1700000000000, type: "image/png" };
+assert.equal(getBloggerMediaIdempotencyKey(fileAcrossReloadC, "123456789", "avatar"), rotatedPersistentKey);
+delete globalThis.sessionStorage;
