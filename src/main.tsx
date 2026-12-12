@@ -207,7 +207,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    setReplyUploadAttempt(null);
    setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.editUrl});
    setSelectedBloggerPostId(prepared.postId);
-   setBloggerUploadMessage("Draft ready. Open this exact Blogger draft, insert the same file using Blogger’s Insert image/video control (or add an existing photo in the Android app), save it, then return and verify it.");
+   setBloggerUploadMessage("Draft ready. Open Blogger separately and find draft ID "+prepared.postId+". Use Blogger’s Insert image/video control (or add an existing photo in the Android app), save it, then return and verify it.");
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger upload could not be prepared")}
   finally{setBloggerUploadBusy(false);if(replyMediaInput.current)replyMediaInput.current.value=""}
  };
@@ -301,7 +301,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
      <input ref={replyMediaInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/webm,video/ogg" hidden onChange={event=>void prepareBloggerReplyMedia(event.currentTarget.files?.[0]||null)}/>
      <div className="thread-blogger-upload-actions"><button type="button" className="thread-attach-action" onClick={()=>replyMediaInput.current?.click()} disabled={bloggerUploadBusy||!!pendingBloggerUpload||selectedMediaIds.length>=4}>{bloggerUploadBusy?"Preparing…":"Prepare Blogger draft for file"}</button><button type="button" className="thread-attach-action" onClick={()=>void loadBloggerReplyDrafts()} disabled={bloggerDraftBusy||!blogId}>{bloggerDraftBusy?"Loading…":"Find saved Blogger draft"}</button></div>
      {replyUploadAttempt&&!pendingBloggerUpload&&<button type="button" className="thread-attach-action" onClick={()=>void prepareBloggerReplyMedia(replyUploadAttempt.file)} disabled={bloggerUploadBusy||bloggerDraftBusy}>Retry same file safely</button>}
-     {pendingBloggerUpload&&<div className="thread-blogger-pending"><b>{pendingBloggerUpload.filename}</b><span>{pendingBloggerUpload.mediaType==="video"?"Video":"Image"} · Draft ready; file still needs uploading in Blogger</span><a href={pendingBloggerUpload.dashboardUrl} target="_blank" rel="noopener noreferrer">Open this Blogger draft ↗</a></div>}
+     {pendingBloggerUpload&&<div className="thread-blogger-pending"><b>{pendingBloggerUpload.filename}</b><span>{pendingBloggerUpload.mediaType==="video"?"Video":"Image"} · Draft ready; file still needs uploading in Blogger</span><span>Draft ID {pendingBloggerUpload.postId}. Open Blogger separately to find this draft.</span></div>}
      {bloggerDrafts.length>0&&<label className="thread-blogger-draft-select">Saved Blogger draft<select value={selectedBloggerPostId} onChange={event=>setSelectedBloggerPostId(event.currentTarget.value)}>{bloggerDrafts.map(post=><option key={post.id} value={post.id}>{post.title}</option>)}</select></label>}
      <button type="button" className="thread-blogger-verify" onClick={()=>void verifyAndAttachBloggerReplyMedia()} disabled={bloggerDraftBusy||!selectedBloggerPostId||selectedMediaIds.length>=4}>{bloggerDraftBusy?"Verifying…":"Verify & attach Blogger media"}</button>
      {bloggerUploadMessage&&<p className="thread-blogger-upload-status" role="status">{bloggerUploadMessage}</p>}
