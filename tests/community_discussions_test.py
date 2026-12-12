@@ -57,6 +57,8 @@ class CommunityDiscussionTests(unittest.TestCase):
         self.assertIn("REFERENCES media_assets(id) ON DELETE CASCADE", SCHEMA)
         self.assertIn("mediaAssetIds?:string[]", WORKER)
         self.assertIn("storage_provider='blogger'", WORKER)
+        self.assertIn("publishStatements", WORKER)
+        self.assertIn("await e.DB.batch(publishStatements)", WORKER)
         self.assertIn("Choose up to four valid media assets", WORKER)
         self.assertIn("media_json", WORKER)
         self.assertIn("communitySelectedMediaIds", FRONTEND)
