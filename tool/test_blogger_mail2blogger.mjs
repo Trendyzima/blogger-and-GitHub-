@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   buildMail2BloggerRawMessage,
   normalizeMail2BloggerAddress,
@@ -69,4 +70,46 @@ test("attachment filenames are bounded and cannot inject MIME headers", () => {
   assert.ok(!safe.includes("\n"));
   assert.ok(!safe.includes('"'));
   assert.ok(!safe.includes("/"));
+});
+
+
+test("Worker scopes Gmail sending to the authenticated member and encrypts both secrets", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.match(worker, /https:\/\/www\.googleapis\.com\/auth\/gmail\.send/);
+  assert.match(worker, /identity\.sub!==me\.google_sub/);
+  assert.match(worker, /encrypt\(refreshToken,e\)/);
+  assert.match(worker, /encrypt\(address,e\)/);
+  assert.match(worker, /DELETE FROM blogger_mail_credentials WHERE user_id=\?/);
+  const settingsRoute = worker.slice(worker.indexOf('if(p==="/api/media/mail2blogger-settings"'), worker.indexOf('if(p==="/api/media/upload-session"'));
+  const getRoute = settingsRoute.slice(settingsRoute.indexOf('if(r.method==="GET"){'), settingsRoute.indexOf('if(r.method==="PUT"){'));
+  assert.match(getRoute, /configured:!!settings/);
+  assert.doesNotMatch(getRoute, /encrypted_email_address|emailAddress:/);
+});
+
+test("Worker bounds local images, validates signatures and never treats email acceptance as verification", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const uploadStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+  const uploadEnd = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', uploadStart);
+  const route = worker.slice(uploadStart, uploadEnd);
+  assert.match(route, /readBoundedRequestBody/);
+  assert.match(route, /file\.arrayBuffer\(\)/);
+  assert.match(route, /bloggerMediaSignatureMatches/);
+  assert.match(route, /MAIL2BLOGGER_IMAGE_MAX_BYTES/);
+  assert.match(route, /gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\/send/);
+  assert.match(route, /emailAccepted:true/);
+  assert.doesNotMatch(route, /binaryUploaded:true/);
+  assert.doesNotMatch(route, /video\/mp4|video\/webm|video\/ogg/);
+});
+
+test("Mail2Blogger reconciliation requires one exact draft marker and detects accidental immediate publication", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const start = worker.indexOf("async function reconcileMail2BloggerUploadJob");
+  const end = worker.indexOf("function bloggerCommentText", start);
+  const helper = worker.slice(start, end);
+  assert.match(helper, /Testagram upload \"\+marker/);
+  assert.match(helper, /drafts\.length>1/);
+  assert.match(helper, /published\.length===1/);
+  assert.match(helper, /mail2blogger_published_immediately/);
+  assert.match(helper, /reconcileMediaUploadJob/);
+  assert.match(helper, /status:'unknown'/);
 });
