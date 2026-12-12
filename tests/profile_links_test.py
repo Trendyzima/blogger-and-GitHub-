@@ -34,9 +34,11 @@ class ProfileLinksSchemaTest(unittest.TestCase):
     def test_profile_avatar_write_is_limited_to_owned_uploaded_images(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         self.assertIn("Profile photos and covers must be selected from your verified Blogger image library.", worker)
-        self.assertIn("JOIN connected_blogs cb ON cb.blog_id=ma.blog_id AND cb.user_id=ma.owner_id", worker)
-        self.assertIn("ma.owner_id=? AND ma.media_url=? AND ma.mime_type LIKE 'image/%' AND ma.storage_provider='blogger'", worker)
-        self.assertIn("ma.id=? AND ma.owner_id=? AND ma.mime_type LIKE 'image/%' AND ma.storage_provider='blogger'", worker)
+        self.assertIn("JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id", worker)
+        self.assertIn("a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%'", worker)
+        self.assertIn("AND a.media_url=? LIMIT 1", worker)
+        self.assertIn("AND a.id=? AND (?='' OR a.media_url=?) LIMIT 1", worker)
+        self.assertIn("resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl||previousUrl)", worker)
         self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", worker)
 
     def test_effective_avatar_flows_into_authenticated_actions_and_federated_actor(self):
