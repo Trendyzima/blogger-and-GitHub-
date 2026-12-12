@@ -242,7 +242,8 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425"));
   assert.ok(ui.includes("!!mediaUploadBusyId"));
   assert.ok(orchestrator.includes('/api/media/upload-session'));
-  assert.ok(ui.includes("Prepare Blogger upload draft"));
+  assert.ok(ui.includes("Upload image to Blogger"));
+   assert.ok(ui.includes("Prepare Blogger video draft"));
   assert.ok(ui.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("Blogger's editor"));
   assert.ok(!orchestrator.includes("xhr.send"));
