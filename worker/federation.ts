@@ -1053,6 +1053,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
       SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,o.attachments_json,
         a.display_name,a.preferred_username,a.domain,
         EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+        (SELECT COUNT(*) FROM federation_remote_likes l WHERE l.object_id=o.object_id)+(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
+        (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public') AS replies,
+        (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)+(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,
         ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
         ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
         ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
@@ -1064,13 +1069,13 @@ export async function handleFederationRequest(request: Request, env: FederationE
         AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
     )
-    SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,limit).all<any>();
+    SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
       let rawAttachments:any[]=[];try{rawAttachments=JSON.parse(String(x.attachments_json||"[]"))}catch{}
       const attachments=attachmentRefs({attachment:rawAttachments}).map((item:any)=>({...item,storage:"remote-reference",importRequired:true}));
-      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,attachments};
+      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,objectId:x.object_id,likes:Number(x.likes||0),replies:Number(x.replies||0),reposts:Number(x.reposts||0),liked:!!x.liked,boosted:!!x.boosted,attachments};
     });
     return json({posts});
   }
