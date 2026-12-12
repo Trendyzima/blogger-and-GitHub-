@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `5e1719b4e5b79dd8bcea36116213ec6c66edbfe4` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `5df9e90a18a0430aa8c54256459521002f04639b` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v47 at `5e1719b4e5b79dd8bcea36116213ec6c66edbfe4`. That contract verifies the global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v49 at `5df9e90a18a0430aa8c54256459521002f04639b`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -52,3 +52,8 @@ Federated search is scoped to the signed-in member's accepted remote follows. Ea
 
 The federation package remains pinned at `ad2fa04d94897084be670b368a9fe9d1d58b6120` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together.
 
+
+
+## Shared Blogger media orchestration (Actions Rank contract v49)
+
+The authoritative runtime uses one shared client orchestrator for profile avatars, post composition and threaded replies. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private or encrypted media is never pushed through public Blogger storage or federation.
