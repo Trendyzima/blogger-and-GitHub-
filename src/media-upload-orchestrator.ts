@@ -53,6 +53,12 @@ const idempotencyKeysByFile = new WeakMap<File, Map<string, string>>();
  * Reuse one key for retries of the same immutable File, Blogger blog and alt
  * text. A different file or changed request metadata receives a new key.
  */
+export function rotateBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
+  const scopedKeys = idempotencyKeysByFile.get(file);
+  if (scopedKeys) scopedKeys.delete(JSON.stringify([blogId, altText]));
+  return getBloggerMediaIdempotencyKey(file, blogId, altText);
+}
+
 export function getBloggerMediaIdempotencyKey(file: File, blogId: string, altText = ""): string {
   let scopedKeys = idempotencyKeysByFile.get(file);
   if (!scopedKeys) {
@@ -91,7 +97,10 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
       method: "POST", credentials: "include", body: form,
     });
     const data = await readJson(response);
-    if (!response.ok) throw new Error(data.error || "Direct Blogger image upload could not be started.");
+    if (!response.ok) {
+      if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+      throw new Error(data.error || "Direct Blogger image upload could not be started.");
+    }
     if (!data.uploadId) throw new Error("Blogger did not return an upload receipt. Check upload status before retrying.");
     options.onProgress?.({ phase: "awaiting_blogger", message: "Image sent through Blogger's official email-post feature. Waiting for Blogger to save its draft…" });
     return {
