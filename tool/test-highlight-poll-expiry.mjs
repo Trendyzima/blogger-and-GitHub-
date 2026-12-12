@@ -14,6 +14,7 @@ assert.match(pollUi,/poll\.endsAt\*1000<=now/,"poll UI must close itself at the 
 assert.match(pollUi,/setInterval\(\(\)=>setNow\(Date\.now\(\)\),15000\)/,"poll UI must refresh expiry state without waiting for feed refresh");
 assert.match(pollUi,/setTimeout\(\(\)=>setNow\(Date\.now\(\)\),Math\.min\(remaining,2147483647\)\)/,"poll UI must schedule a deadline transition as well as countdown refreshes");
 assert.match(worker,/durationDays===undefined\?7:b\.durationDays/,"legacy clients may omit duration, but supplied durations are validated");
+assert.ok(worker.includes("CAST(strftime("),"poll creation and read paths must use the database clock");
 assert.match(worker,/Poll duration must be a whole number of days from 1 to 30/,"invalid poll durations must be rejected rather than silently replaced");
 assert.match(worker,/ends_at>CAST\(strftime\('%s','now'\) AS INTEGER\)/,"vote write must enforce expiry against the database clock");
 assert.match(worker,/INSERT INTO poll_votes\(id,poll_id,option_id,user_id\) SELECT/,"vote acceptance must be conditional in the write statement to prevent expiry races");
