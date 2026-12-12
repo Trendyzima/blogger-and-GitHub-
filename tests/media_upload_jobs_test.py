@@ -52,6 +52,51 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertTrue({"blogger_mail_credentials", "blogger_mail2blogger_settings"}.issubset(tables))
         fresh.close()
 
+    def test_mail2blogger_credentials_and_addresses_are_encrypted_at_rest(self):
+        credential_columns = {row[1] for row in self.db.execute("PRAGMA table_info(blogger_mail_credentials)")}
+        settings_columns = {row[1] for row in self.db.execute("PRAGMA table_info(blogger_mail2blogger_settings)")}
+        self.assertIn("encrypted_refresh_token", credential_columns)
+        self.assertNotIn("refresh_token", credential_columns)
+        self.assertIn("encrypted_email_address", settings_columns)
+        self.assertNotIn("email_address", settings_columns)
+        self.assertIn("draft_mode_confirmed_at", settings_columns)
+        self.db.execute(
+            "INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?)",
+            ("usr_media", "ciphertext-refresh-token", "https://www.googleapis.com/auth/gmail.send"),
+        )
+        self.db.execute(
+            "INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP)",
+            ("usr_media", "1234567890123456789", "ciphertext-mail2blogger-address"),
+        )
+        self.assertEqual(self.db.execute("SELECT encrypted_refresh_token FROM blogger_mail_credentials WHERE user_id='usr_media'").fetchone()[0], "ciphertext-refresh-token")
+        self.assertEqual(self.db.execute("SELECT encrypted_email_address FROM blogger_mail2blogger_settings WHERE user_id='usr_media'").fetchone()[0], "ciphertext-mail2blogger-address")
+
+    def test_media_upload_jobs_include_mail2blogger_reconciliation_fields(self):
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"ingestion_method", "provider_message_id", "provider_marker", "request_fingerprint"}.issubset(columns))
+        self.insert_job()
+        self.db.execute(
+            "UPDATE media_upload_jobs SET ingestion_method='mail2blogger',provider_message_id='gmail-message-id',provider_marker='testagram-upload-marker' WHERE id='mup_upload-key-00000001'"
+        )
+        row = self.db.execute("SELECT ingestion_method,provider_message_id,provider_marker FROM media_upload_jobs WHERE id='mup_upload-key-00000001'").fetchone()
+        self.assertEqual(row, ("mail2blogger", "gmail-message-id", "testagram-upload-marker"))
+
+    def test_mail2blogger_migration_is_repeatable(self):
+        migration = (ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8")
+        self.db.executescript(migration)
+        self.db.executescript(migration)
+        self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blogger_mail_credentials'").fetchone())
+        self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blogger_mail2blogger_settings'").fetchone())
+
+    def test_legacy_upload_jobs_gain_mail2blogger_columns(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.execute("CREATE TABLE media_upload_jobs(id TEXT PRIMARY KEY,owner_id TEXT,media_identity_id TEXT,blog_id TEXT,idempotency_key TEXT,request_fingerprint TEXT,status TEXT)")
+        migration = (ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8")
+        legacy.executescript(migration)
+        columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
+        self.assertTrue({"ingestion_method", "provider_message_id", "provider_marker"}.issubset(columns))
+        legacy.close()
+
     def test_db_init_and_deploy_apply_upload_unique_guards_after_schema(self):
         package = (ROOT / "package.json").read_text(encoding="utf-8")
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
@@ -125,6 +170,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
     def test_migration_is_repeatable(self):
         self.db.executescript((ROOT / "worker" / "migrations" / "20261209_blogger_media_upload_jobs.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
+        self.db.executescript((ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger.sql").read_text(encoding="utf-8"))
         self.assertIsNotNone(self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='media_upload_jobs'").fetchone())
 
     def test_reconciliation_metadata_migration_adds_provider_marker_and_original_file_details(self):
