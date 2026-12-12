@@ -840,7 +840,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
           +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
         (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public')
           +(SELECT COUNT(*) FROM federation_local_replies local_reply WHERE local_reply.post_key IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id))) AS replies,
-        (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)
+        (SELECT COUNT(DISTINCT announce.actor_url) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)
           +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
         EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
         EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,
