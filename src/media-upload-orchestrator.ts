@@ -33,7 +33,7 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 12 * 1024 * 1024;
 const VIDEO_LIMIT = 25 * 1024 * 1024;
-type ApiPayload = { error?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null };
+type ApiPayload = { error?: string; errorCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
 function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type) ? "image" : VIDEO_TYPES.has(file.type) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG or GIF, MP4, WebM or Ogg file.");
