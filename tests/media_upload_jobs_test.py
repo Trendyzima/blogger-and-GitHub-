@@ -90,7 +90,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
     def test_legacy_upload_jobs_gain_mail2blogger_columns(self):
         legacy = sqlite3.connect(":memory:")
-        legacy.execute("CREATE TABLE media_upload_jobs(id TEXT PRIMARY KEY,owner_id TEXT,media_identity_id TEXT,blog_id TEXT,idempotency_key TEXT,request_fingerprint TEXT,status TEXT)")
+        legacy.execute("CREATE TABLE media_upload_jobs(id TEXT PRIMARY KEY,owner_id TEXT,media_identity_id TEXT,blog_id TEXT,idempotency_key TEXT,request_fingerprint TEXT,provider_marker TEXT,status TEXT)")
         migration = (ROOT / "worker" / "migrations" / "20261212_blogger_mail2blogger_job_columns.sql").read_text(encoding="utf-8")
         legacy.executescript(migration)
         columns = {row[1] for row in legacy.execute("PRAGMA table_info(media_upload_jobs)")}
