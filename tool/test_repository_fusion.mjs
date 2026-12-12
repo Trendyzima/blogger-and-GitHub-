@@ -105,7 +105,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["Prepare Blogger upload draft","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
+  for (const required of ["BloggerMediaPicker","purpose={draftType===\"video\"?\"Testagram post video\":\"Testagram post photo\"}","Verified Blogger media selected. It is ready to attach to this post.","setMediaAssets(current=>[asset,...current.filter(item=>item.id!==asset.id)])"]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
