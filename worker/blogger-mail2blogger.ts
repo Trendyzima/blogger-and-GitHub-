@@ -1,6 +1,6 @@
 import { bloggerMediaSignatureMatches } from "./blogger-media";
 
-export const MAIL2BLOGGER_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+export const MAIL2BLOGGER_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 
 export function normalizeMail2BloggerAddress(value: unknown): string | null {
@@ -33,17 +33,19 @@ function base64(bytes: Uint8Array): string {
   return output;
 }
 
-function base64Url(bytes: Uint8Array): string {
-  return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
 function wrapBase64(value: string): string {
   const lines: string[] = [];
   for (let index = 0; index < value.length; index += 76) lines.push(value.slice(index, index + 76));
   return lines.join("\r\n");
 }
 
-export function buildMail2BloggerRawMessage(input: {
+/**
+ * Builds an RFC 822 MIME email for Gmail's documented upload URI
+ * (/upload/gmail/v1/users/me/messages/send?uploadType=media).
+ * The MIME attachment is then delivered to Blogger's official Mail2Blogger
+ * address; this is not a Blogger REST binary-upload endpoint.
+ */
+export function buildMail2BloggerMimeMessage(input: {
   to: string;
   marker: string;
   filename: string;
@@ -57,7 +59,7 @@ export function buildMail2BloggerRawMessage(input: {
   if (!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker)) throw new TypeError("Invalid Testagram upload marker");
   if (!IMAGE_MIMES.has(mimeType)) throw new TypeError("Mail2Blogger in-app ingestion currently supports images only");
   if (!(input.bytes instanceof Uint8Array) || input.bytes.length < 1 || input.bytes.length > MAIL2BLOGGER_IMAGE_MAX_BYTES) {
-    throw new RangeError("Blogger email image attachments must be between 1 byte and 8 MB");
+    throw new RangeError("Blogger email image attachments must be between 1 byte and 12 MB");
   }
   if (!bloggerMediaSignatureMatches(mimeType, input.bytes.subarray(0, 64))) {
     throw new TypeError("The image bytes do not match the declared file type");
@@ -67,7 +69,7 @@ export function buildMail2BloggerRawMessage(input: {
   const boundary = "testagram_" + marker;
   const subject = "Testagram upload " + marker;
   const attachment = wrapBase64(base64(input.bytes));
-  const message = [
+  return [
     "To: " + to,
     "Subject: " + subject,
     "MIME-Version: 1.0",
@@ -88,5 +90,4 @@ export function buildMail2BloggerRawMessage(input: {
     "--" + boundary + "--",
     ""
   ].join("\r\n");
-  return base64Url(new TextEncoder().encode(message));
 }
