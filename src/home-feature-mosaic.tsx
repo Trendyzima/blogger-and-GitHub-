@@ -71,7 +71,7 @@ export function HomeFeatureMosaic({ onNavigate, isModerator = false }: {
   const featureCount = visibleGroups.reduce((count, group) => count + group.features.length, 0);
   return <section className="home-feature-mosaic" aria-labelledby="home-feature-mosaic-title">
     <header className="home-feature-mosaic-heading">
-      <div><span className="home-feature-mosaic-kicker">YOUR TESTAGRAM · ONE CONNECTED WORLD</span><h2 id="home-feature-mosaic-title">Find your next space</h2><p>Everything you can do on Testagram, thoughtfully organized in one place.</p></div>
+      <div><span className="home-feature-mosaic-kicker">YOUR TESTAGRAM · ONE CONNECTED WORLD</span><h2 id="home-feature-mosaic-title">Find your next space</h2><p>A focused starting point for fresh creators, topics and conversations.</p></div>
       <span className="home-feature-mosaic-count">{featureCount} destinations</span>
     </header>
     <div className="home-feature-mosaic-groups">
