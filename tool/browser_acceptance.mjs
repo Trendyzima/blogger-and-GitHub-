@@ -190,6 +190,7 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.locator(".search-suggestion").filter({ hasText: "#mosaic-qa" }).click();
   await page.locator("#testagram-search-results").scrollIntoViewIfNeeded();
   await page.locator(".search-result-groups").waitFor({ timeout: 10000 });
+  await page.locator('[data-search-category="posts"] .deep-search-item').filter({ hasText: "Mosaic search post" }).waitFor({ timeout: 10000 });
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).waitFor({ timeout: 10000 });
   const results = await page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
