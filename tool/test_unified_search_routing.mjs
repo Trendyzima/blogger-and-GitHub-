@@ -17,9 +17,15 @@ assert.ok(app.includes("questionId:q.id,title:q.title"), "Question results must 
 assert.ok(app.includes("answerId:a.id"), "Answer results must link to their exact answer within its question");
 assert.ok(app.includes("mediaId:m.id"), "Media results must be addressable and restore their preview from the search URL");
 assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must expose stable anchors for answer deep links");
+assert.ok(app.includes("data-community-post-id={p.id}"), "Community discussion results must scroll to the exact discussion");
+assert.ok(app.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
+assert.ok(app.includes('p.source==="Fediverse"&&p.objectId'), "Federated results must route to their exact remote object, not the Blogger post loader");
+assert.ok(app.includes('p.source==="community"&&p.communityId'), "Community discussions must route to their owning community");
+assert.ok(app.includes('p.source==="page"&&p.pageSlug'), "Page updates must route to their owning Page");
+
 
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
-assert.match(app, /window\.location\.hash="#\/pages\?slug="\+encodeURIComponent\(p\.slug\)\+"&tab=overview"/, "Selecting a Page search result must deep-link to that Page");
+assert.match(app, /buildTestagramHash\(\{page:"pages",params:\{slug:p\.slug,tab:"overview"\}\}/, "Selecting a Page search result must deep-link to that Page by canonical slug");
 assert.match(app, /if\(page!=="pages"\)return;const params=new URLSearchParams\(location\.hash\.split\("\?"\)\[1\]\|\|""\);const slug=params\.get\("slug"\)/, "Page deep links must resolve from the route slug");
 assert.match(app, /profile\\.is_blocked\\|\\|\\(profile\\.is_private\\&\\&!profile\\.is_following\\)/, "Locally loaded search results must exclude blocked and unauthorized private authors");
 
@@ -32,4 +38,6 @@ for (const token of ["privateProfiles", "federatedPosts", "communities", "questi
 }
 assert.match(search, /p\.status='active'/, "Search must only return active Pages");
 
+assert.ok(worker.includes("sp.slug AS page_slug"), "Page discussion search results must carry their canonical Page slug");
+assert.ok(worker.includes("JOIN social_pages sp ON sp.id=p.page_id"), "Page discussion search results must resolve through their owning Page");
 console.log("Unified search routing and privacy contract passed.");
