@@ -91,7 +91,7 @@ test("Blogger images use documented Mail2Blogger ingestion while video remains e
   assert.ok(legacyUploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
   assert.ok(!legacyUploadRoute.includes("blogger.googleapis.com/upload"));
   assert.ok(!legacyUploadRoute.includes("binaryUploaded:true"));
-  assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
+  assert.ok(mediaDocs.includes("Blogger remains the canonical binary host"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only."));
 });
 
