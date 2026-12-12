@@ -225,5 +225,8 @@ federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
 worker_runtime = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
 assert "parentReplyId?: string" in federation_runtime
 assert "inReplyTo: directParentObjectId" in federation_runtime
-assert "publishLocalReply(e,me.id,id,rootId,body,b.parentReplyId)" in worker_runtime
+assert "publishLocalReply(e,me.id,id,rootId,body,b.parentReplyId,federationAttachments)" in worker_runtime
+assert "attachment:attachments.slice(0,4)" in federation_runtime
+assert "mediaType:asset.mime_type" in worker_runtime
+assert "video/x-blogger-embed" in worker_runtime
 assert "write:comment-replies" in worker_runtime
