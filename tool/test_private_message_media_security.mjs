@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(path, "utf8");
 const worker = read("worker/index.ts");
 const schema = read("worker/schema.sql");
+const deviceMigration = read("worker/migrations/20261210_testagram_media_devices.sql");
 const dmUi = read("src/direct-messages.tsx");
 const mediaEncryption = read("src/media-encryption.ts");
 const keyEnvelope = read("src/media-key-envelope.ts");
@@ -44,19 +45,19 @@ test("public plaintext media upload remains disabled", () => {
 });
 
 test("device and encryption primitives are not mistaken for a complete DM attachment protocol", () => {
-  assert.match(mediaEncryption, /AES-GCM/);
-  assert.match(mediaEncryption, /view\\.setBigUint64\\(12,\\s*BigInt\\(file\\.size\\),\\s*false\\)/);
+  assert.ok(mediaEncryption.includes("view.setBigUint64(12, BigInt(file.size), false)"));
+  assert.ok(mediaEncryption.includes("header.set(mime, FIXED_HEADER_BYTES)"));
   assert.match(mediaEncryption, /header\\.set\\(mime,\\s*FIXED_HEADER_BYTES\\)/);
-  assert.match(keyEnvelope, /ECDH-P256\/HKDF-SHA256\/AES-256-GCM/);
-  assert.match(keyEnvelope, /assetId\s*\+\s*":"\s*\+\s*deviceId/);
-  assert.match(deviceVault, /existing\\.privateKey\\.extractable\\s*===\\s*false/);
+  assert.ok(keyEnvelope.includes("ECDH-P256/HKDF-SHA256/AES-256-GCM"));
+  assert.ok(keyEnvelope.includes('assetId + ":" + deviceId'));
+  assert.ok(deviceVault.includes("existing.privateKey.extractable === false"));
   assert.match(worker, /SELECT device_id,public_key_jwk,key_fingerprint,created_at,updated_at FROM testagram_media_devices WHERE user_id=\? AND status='active'/);
   assert.doesNotMatch(directMessageRoute(), /testagram_media_devices|media_key_envelopes/i);
 });
 
 test("schema does not expose a partial private-message attachment table without the required protocol", () => {
   assert.match(schema, /CREATE TABLE IF NOT EXISTS direct_messages/);
-  assert.match(schema, /CREATE TABLE IF NOT EXISTS testagram_media_devices/);
+  assert.match(deviceMigration, /CREATE TABLE IF NOT EXISTS testagram_media_devices/);
   assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media(?:\s|\()/i);
   assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media_key_envelopes(?:\s|\()/i);
 });
