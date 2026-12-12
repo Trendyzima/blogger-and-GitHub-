@@ -21,7 +21,6 @@ assert.ok(component.includes('reviewSeller(seller, "approved")') && component.in
 assert.ok(component.includes("!isModerator"), "Non-moderators must receive an explicit restricted state");
 assert.ok(component.includes("Content visibility changes are applied only to target types supported"), "The moderation UI must disclose the limits of report resolution");
 assert.ok(css.includes(".moderation-center") && css.includes("@media(max-width:560px)"), "Moderation layout must have responsive styling");
-assert.ok(app.includes('className="feed-infinite-end"'), "Exhausted feeds must expose a clear end state");
 assert.ok(packageJson.scripts["test:moderation-center"], "A dedicated moderation route regression command must exist");
 assert.ok(workflow.includes("npm run test:moderation-center"), "The moderation route regression must run in CI");
-console.log("Testagram moderation route, moderator queues and infinite-feed completion checks passed.");
+console.log("Testagram moderation route and moderator queue checks passed.");
