@@ -7,7 +7,7 @@ const orchestrator=readFileSync(new URL("../src/media-upload-orchestrator.ts",im
 const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url),"utf8");
 const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
 const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
-test("shared picker uploads images through Mail2Blogger and verifies before selection",()=>{
+test("shared picker uses the common Blogger preparation and verification contract",()=>{
  for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Upload image to Blogger","Prepare Blogger video draft","Check upload status","onSelect(asset)","deliveryMode===\"mail2blogger\"","deliveryMode===\"blogger_editor\""]) assert.ok(picker.includes(token),token);
  assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
  assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"the picker must use the shared orchestrator");
@@ -31,13 +31,13 @@ test("images auto-verify while videos retain the supported Blogger editor handof
  assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
  assert.ok(worker.includes("Direct Blogger URL registration is disabled"));
 });
-test("shared picker keeps responsive and accessible controls",()=>{
+test("shared picker keeps Blogger-native media instructions and responsive controls",()=>{
  assert.match(picker,/mediaType==="image"/);
  assert.match(picker,/mediaType==="video"/);
  assert.match(picker,/asset\.mime_type\.split\("\/"\)\[0\]!==mediaType/);
  assert.match(css,/\.blogger-media-picker/);
  assert.match(css,/@media\(max-width:520px\)/);
- assert.match(picker,/aria-busy=\{busy\}/);
+ assert.match(picker,/aria-busy=\{busy\}/);\n assert.ok(picker.includes("Blogger remains the permanent media host"));
  assert.doesNotMatch(picker,/window\.open/,"the picker must not force a new browser window");
 });
 test("Marketplace product images use verified Blogger media asset IDs",()=>{
