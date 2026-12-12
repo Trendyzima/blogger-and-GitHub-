@@ -194,6 +194,9 @@ test("nested social replies support ordered, owner-verified Blogger media attach
 test("nested reply reactions are persisted per member and exposed with aggregate counts", () => {
  assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_reactions/);
  assert.match(schema, /PRIMARY KEY\(reply_id,user_id\)/);
+ assert.match(worker, /write:comment-reply-reactions/);
+ assert.match(worker, /user_blocks/);
+ assert.match(app, /aria-pressed=\{reaction\.mine\}/);
  assert.match(worker, /api\/comment-reply-reactions/);
  assert.match(worker, /ON CONFLICT\(reply_id,user_id\) DO UPDATE/);
  assert.match(worker, /reactionsByReply/);
