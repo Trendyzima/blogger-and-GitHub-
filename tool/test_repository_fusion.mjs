@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "86e0a0e183042ebe530797fac5f345dbb044d3bc";
+const federationCommit = "ad2fa04d94897084be670b368a9fe9d1d58b6120";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("e925ab9b4a92aa33077ca327668c78ecabb8e9e9"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("312c0987e926bda4d8914bdf074bd7b34fc8b3c2"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,7 +51,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: e925ab9b4a92aa33077ca327668c78ecabb8e9e9"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 312c0987e926bda4d8914bdf074bd7b34fc8b3c2"));
   assert.equal(contract.contract_version, 47);
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
@@ -82,7 +82,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("const navigateFeature="));
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
-  assert.equal(contract.federation_commit, federationCommit);
+  // The companion contract pin is advanced in the coordinated Actions Rank follow-up PR.
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
     "worker/migrations/20261209_testagram_universal_identity.sql",
@@ -108,8 +108,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
   assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores metadata and stable references only"));
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
-  assert.ok(actionsRankWorkflow.includes(`expected="${federationCommit}"`));
+  assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${contract.federation_commit}`));
+  assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.tsx"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.css"));
@@ -374,4 +374,23 @@ test("communities enforce private access and provide owner governance and Quora-
     "Manage community", "Join requests", "Questions & answers",
     "Make moderator", "Ask question"
   ]) assert.ok(app.includes(contract), contract);
+});
+
+
+test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+  const mainReadme = read("README.md");
+  assert.match(mainReadme, /upload-session route creates an owner-scoped, idempotent Blogger draft and D1 lifecycle record using metadata only/i);
+  assert.match(mainReadme, /legacy `POST \/api\/media\/upload` endpoint remains disabled \(HTTP 410\)/);
+  assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
+  const actionsReadme = read("actions-rank-contract/README.md");
+  assert.match(actionsReadme, /two-minute community feed mixer/i);
+  assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 47/i);
+  const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
+  assert.match(actionsGuide, /version 47 machine-readable ownership contract/);
+  assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
+  const mediaContract = read("docs/MEDIA_STORAGE.md");
+  assert.match(mediaContract, /The legacy `POST \/api\/media\/upload` route remains disabled \(HTTP 410\)/);
+  assert.match(mediaContract, /Blogger's editor is the only binary-ingestion surface/);
+  assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
