@@ -34,7 +34,8 @@ test("images auto-verify while videos retain the supported Blogger editor handof
 });
 test("shared picker keeps Blogger-native media instructions and responsive controls",()=>{
  assert.match(picker,/mediaType==="image"/);
- assert.match(picker,/mediaType==="video"/);
+ assert.ok(picker.includes('const VIDEO_TYPES=new Set(["video/mp4","video/webm","video/ogg"])'));
+ assert.ok(picker.includes('mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES'));
  assert.match(picker,/asset\.mime_type\.split\("\/"\)\[0\]!==mediaType/);
  assert.match(css,/\.blogger-media-picker/);
  assert.match(css,/@media\(max-width:520px\)/);
@@ -60,9 +61,11 @@ test("Community discussions use the shared picker and protect private communitie
  assert.match(main,/purpose="Community discussion photo"/);
  assert.match(main,/purpose="Community discussion video"/);
  assert.match(main,/selectCommunityMediaAsset/);
- assert.match(main,/Private communities cannot attach public Blogger media/);
  assert.match(worker,/Public Blogger media cannot be attached to private community discussions/);
- assert.match(worker,/SELECT id,privacy FROM communities WHERE id=\? AND status='active'/);
+ assert.ok(worker.includes('c.privacy==="private"&&mediaAssetIds.length'));
+ assert.ok(worker.includes('const mediaUnavailable=c.privacy==="private"&&parsed.length>0'));
+ assert.ok(worker.includes("media:mediaUnavailable?[]:parsed"));
+ assert.ok(worker.includes('c.privacy==="private"&&!member'));
 });
 test("Profile cover and post composer share the same verified Blogger picker",()=>{
  assert.match(main,/purpose="Profile cover image"/);
