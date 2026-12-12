@@ -132,7 +132,7 @@ jobs:
       - name: Test profile editing, trends, hashtags, mentions and suggested people
         run: npm run test:profile-discovery
       - name: Test social composer media studio and upload safety
-        run: node --test tool/test_composer_media_studio.mjs
+        run: npm run test:composer-media-studio
       - name: Test Blogger media URL, binary signature and range verification
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
