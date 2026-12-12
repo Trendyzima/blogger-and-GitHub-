@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("312c0987e926bda4d8914bdf074bd7b34fc8b3c2"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("5e1719b4e5b79dd8bcea36116213ec6c66edbfe4"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,7 +51,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 312c0987e926bda4d8914bdf074bd7b34fc8b3c2"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5e1719b4e5b79dd8bcea36116213ec6c66edbfe4"));
   assert.equal(contract.contract_version, 47);
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
@@ -82,7 +82,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("const navigateFeature="));
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
-  // The companion contract pin is advanced in the coordinated Actions Rank follow-up PR.
+  assert.equal(contract.federation_commit, federationCommit);
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
     "worker/migrations/20261209_testagram_universal_identity.sql",
