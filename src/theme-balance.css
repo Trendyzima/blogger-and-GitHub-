@@ -64,3 +64,12 @@ html[data-theme="light"],body[data-theme="light"],body:has(.app-shell[data-theme
     min-height:40px;
   }
 }
+
+/* Settings hub: clear section hierarchy, visible selection and small-screen controls. */
+.app-shell .settings-appearance{scroll-margin-top:92px}
+.app-shell .settings-theme-options{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.app-shell .settings-theme-options button{min-height:44px;padding:10px 18px;border:1px solid var(--tg-line);border-radius:12px;background:var(--tg-surface-2);color:var(--tg-text);font:inherit;font-weight:700;cursor:pointer}
+.app-shell .settings-theme-options button.selected{border-color:var(--tg-accent);background:var(--tg-accent-soft);box-shadow:0 0 0 2px color-mix(in srgb,var(--tg-accent) 22%,transparent);color:var(--tg-text)}
+.app-shell .settings-theme-options button:focus-visible{outline:3px solid var(--tg-accent);outline-offset:3px}
+.app-shell .settings-hub [id^="settings-"]{scroll-margin-top:92px}
+@media(max-width:560px){.app-shell .settings-theme-options{display:grid;grid-template-columns:1fr 1fr}.app-shell .settings-theme-options button{width:100%;min-height:48px}}
