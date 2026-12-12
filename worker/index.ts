@@ -1,5 +1,5 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
-import { validateBloggerPostInput } from "./publishing";
+import { extractBloggerMediaReferences, validateBloggerPostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
@@ -710,6 +710,29 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
   if(!generalAudienceTextAllowed([b.title,b.content,...b.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(b.blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);
+  const mediaReferences=extractBloggerMediaReferences(b.content);
+  if(mediaReferences.length>11)return json({error:"A post can attach at most 10 photos and one video"},400);
+  if(mediaReferences.length){
+   const mediaUrls=mediaReferences.map(item=>item.url),marks=mediaUrls.map(()=>"?").join(",");
+   const registered=await e.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+marks+")").bind(me.id,b.blogId,...mediaUrls).all<{media_url:string;mime_type:string}>();
+   const assets=new Map((registered.results||[]).map(item=>[item.media_url,item.mime_type]));
+   if(assets.size!==mediaReferences.length)return json({error:"Every attached image or video must first be imported and verified from this connected Blogger blog"},422);
+   for(const reference of mediaReferences){
+    const mime=assets.get(reference.url)||"";
+    if(reference.mediaType==="image"&&!mime.startsWith("image/"))return json({error:"An attached image does not match its registered Blogger media type"},422);
+    if(reference.mediaType==="video"&&mime!==BLOGGER_NATIVE_VIDEO_MIME&&!mime.startsWith("video/"))return json({error:"An attached video does not match its registered Blogger media type"},422);
+    try{
+     if(reference.nativeEmbed){
+      if(reference.mediaType!=="video"||mime!==BLOGGER_NATIVE_VIDEO_MIME)throw new Error("Unregistered Blogger video embed");
+      const native=parseBloggerNativeVideoEmbedUrl(reference.url);
+      if(!native)throw new Error("Invalid Blogger video embed");
+      await verifyBloggerNativeVideoEmbed(native.href);
+     }else{
+      await verifyBloggerMediaReference(reference.url,reference.mediaType,"auto",null);
+     }
+    }catch(error){return json({error:error instanceof Error?error.message:"A registered Blogger media reference could not be verified"},422)}
+   }
+  }
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
   const payloadHash=await digest(JSON.stringify(b)),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
