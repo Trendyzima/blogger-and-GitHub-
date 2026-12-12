@@ -82,8 +82,8 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   };
 }
 /**
- * Synchronizes the selected Blogger post and returns only an owned, verified
- * Blogger-hosted asset. A local preview or a prepared draft is never an asset.
+ * Synchronizes the selected Blogger post and returns only an owned, verified Blogger-hosted asset.
+ * A local preview or a prepared draft is never an asset.
  */
 export async function verifyBloggerMediaUpload(
   apiBase: string,
