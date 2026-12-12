@@ -402,7 +402,7 @@ test("communities enforce private access and provide owner governance and Quora-
 
 test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const mainReadme = read("README.md");
-  assert.match(mainReadme, /Cloudflare D1.*stores social relationships and media metadata/);
+  assert.match(mainReadme, /\\*\\*Cloudflare D1\\*\\* stores social relationships and media metadata/);
   assert.match(mainReadme, /it does not store media bytes/);
   assert.doesNotMatch(mainReadme, /R2 media storage|second binary host/);
   const actionsReadme = read("actions-rank-contract/README.md");
