@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(path, "utf8");
+const worker = read("worker/index.ts");
+const schema = read("worker/schema.sql");
+const dmUi = read("src/direct-messages.tsx");
+const mediaEncryption = read("src/media-encryption.ts");
+const keyEnvelope = read("src/media-key-envelope.ts");
+const deviceVault = read("src/media-device-vault.ts");
+const design = read("docs/PRIVATE_MESSAGE_MEDIA_SECURITY.md");
+
+function directMessageRoute() {
+  const start = worker.indexOf('if(p==="/api/messages"&&(r.method==="GET"||r.method==="POST")){');
+  const end = worker.indexOf('if(p==="/api/search"', start + 1);
+  assert.ok(start >= 0, "direct-message route must exist");
+  assert.ok(end > start, "direct-message route must have a bounded body");
+  return worker.slice(start, end);
+}
+
+test("direct-message UI remains text-only until private attachment delivery is implemented", () => {
+  assert.match(dmUi, /type ThreadMessage\s*=\s*\{[^}]*body:string/s);
+  assert.doesNotMatch(dmUi, /mediaAssetId|media_asset_id|media_url|attachmentUrl|attachmentId/);
+  assert.doesNotMatch(dmUi, /type=["']file["']/i);
+  assert.match(dmUi, /New messages are encrypted at rest/);
+});
+
+test("direct-message Worker accepts and stores text only, with server-side encryption at rest", () => {
+  const route = directMessageRoute();
+  assert.match(route, /const b=await r\.json\(\) as \{toUserId\?:string;body\?:string\}/);
+  assert.match(route, /const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/);
+  assert.match(route, /INSERT INTO direct_messages\(id,sender_id,recipient_id,body\)/);
+  assert.doesNotMatch(route, /media_assets|media_url|mediaAssetId|attachment|upload-session|key_envelope/i);
+});
+
+test("public plaintext media upload remains disabled", () => {
+  const start = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
+  const end = worker.indexOf('if(p==="/api/media/upload-status"', start + 1);
+  assert.ok(start >= 0 && end > start, "legacy upload route must remain bounded and present");
+  const route = worker.slice(start, end);
+  assert.match(route, /return json\(\{error:.*\},410\)/);
+  assert.match(route, /Plaintext media uploads are disabled/);
+});
+
+test("device and encryption primitives are not mistaken for a complete DM attachment protocol", () => {
+  assert.match(mediaEncryption, /AES-GCM/);
+  assert.match(mediaEncryption, /view\.setBigUint64\(12,BigInt\(file\.size\),false\)/);
+  assert.match(mediaEncryption, /header\.set\(mime,FIXED_HEADER_BYTES\)/);
+  assert.match(keyEnvelope, /ECDH-P256\/HKDF-SHA256\/AES-256-GCM/);
+  assert.match(keyEnvelope, /assetId\s*\+\s*":"\s*\+\s*deviceId/);
+  assert.match(deviceVault, /existing\.privateKey\.extractable===false/);
+  assert.match(worker, /SELECT device_id,public_key_jwk,key_fingerprint,created_at,updated_at FROM testagram_media_devices WHERE user_id=\? AND status='active'/);
+  assert.doesNotMatch(directMessageRoute(), /testagram_media_devices|media_key_envelopes/i);
+});
+
+test("schema does not expose a partial private-message attachment table without the required protocol", () => {
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS direct_messages/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS testagram_media_devices/);
+  assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media(?:\s|\()/i);
+  assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS direct_message_media_key_envelopes(?:\s|\()/i);
+});
+
+test("security design documents the storage, key-binding and release blockers", () => {
+  assert.match(design, /byte-preserving ciphertext object store/i);
+  assert.match(design, /conversation ID, message ID, attachment ID/i);
+  assert.match(design, /Blogger image optimization/i);
+  assert.match(design, /No alternate permanent object store/i);
+  assert.match(design, /copied link/i);
+  assert.match(design, /text-only direct messaging/i);
+});
