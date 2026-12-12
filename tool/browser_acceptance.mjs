@@ -242,6 +242,8 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".media-preview-modal").waitFor({ timeout: 15000 });
   assert.equal(await page.locator(".media-preview-modal header b").textContent(), selectedMediaTitle, prefix + " Refresh must restore the exact selected media preview");
+  await page.getByRole("button", { name: "Close media preview" }).click();
+  await page.locator(".media-preview-modal").waitFor({ state: "detached", timeout: 10000 });
   await page.locator(".search-scope-tabs").getByRole("tab", { name: "All" }).click();
 
   await page.locator(".search-result-groups > div").nth(2).getByRole("button", { name: /#mosaic-qa/ }).click();
