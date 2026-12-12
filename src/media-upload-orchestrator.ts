@@ -29,15 +29,12 @@ export type PrepareBloggerMediaOptions = {
 };
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
-const IMAGE_LIMIT = 15 * 1024 * 1024;
-const VIDEO_LIMIT = 25 * 1024 * 1024;
 type ApiPayload = { error?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; media?: BloggerMediaAsset | null };
 function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type) ? "image" : VIDEO_TYPES.has(file.type) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP, AVIF, MP4, WebM or Ogg file.");
-  const limit = mediaType === "image" ? IMAGE_LIMIT : VIDEO_LIMIT;
-  if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit) {
-    throw new RangeError(mediaType === "image" ? "Images must be 15 MB or smaller." : "Videos must be 25 MB or smaller.");
+  if (!Number.isSafeInteger(file.size) || file.size < 1) {
+    throw new RangeError("Choose a non-empty media file. Blogger applies its own current upload limits in the native editor.");
   }
   return mediaType;
 }
