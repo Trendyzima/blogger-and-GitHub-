@@ -28,6 +28,10 @@ assert.match(main, /import \{ prepareBloggerMediaUpload, verifyBloggerMediaUploa
 assert.match(main, /const prepared=await prepareBloggerMediaUpload/);
 assert.match(main, /verifyBloggerMediaUpload\(API_BASE,prepared\)/);
 assert.match(main, /Prepare Blogger upload draft/);
+assert.match(main, /assetId:asset.id/);
+assert.match(worker, /A selected media asset is not owned by this account or Blogger blog/);
+assert.match(worker, /Direct Blogger URL registration is disabled/);
+assert.match(worker, /avatarMediaAssetId\?:string;coverMediaAssetId\?:string/);
 console.log("Shared Blogger media preparation and verification orchestration contract passed.");
 
 const retryFile = {};
