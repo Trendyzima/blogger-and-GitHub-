@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 const federationPanel = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 assert.match(app, /searchSuggestions/, "Search should derive instant suggestions from loaded public topics, creators and posts");
@@ -21,6 +22,9 @@ assert.ok(app.includes("mediaId:m.id"), "Media results must be addressable and r
 assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must expose stable anchors for answer deep links");
 assert.ok(app.includes("data-community-post-id={p.id}"), "Community discussion results must scroll to the exact discussion");
 assert.ok(app.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
+assert.ok(app.includes('encodeURIComponent(focusObjectId)'), "Federation panel must request the exact remote object when opened from search");
+assert.ok(federationWorker.includes('objectId = (url.searchParams.get("objectId") || "")'), "Federation feed must support exact remote-object lookup");
+assert.ok(federationWorker.includes("(?='' OR o.object_id=?)"), "Exact remote-object lookup must retain public, moderation and block visibility checks");
 assert.ok(app.includes('p.source==="Fediverse"&&p.objectId'), "Federated results must route to their exact remote object, not the Blogger post loader");
 assert.ok(worker.includes("trust.local_user_id=? AND trust.remote_actor_url=o.actor_url"), "Federated search must only expose remote actors accepted by the signed-in member");
 assert.ok(federationRuntime.includes('const objectId = (url.searchParams.get("objectId") || "").trim().slice(0,2048)'), "Federation feed must accept a bounded exact object ID");
