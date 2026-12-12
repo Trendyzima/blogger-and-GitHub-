@@ -327,7 +327,6 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
   return items.slice(0,7);
  },[query,labels,posts,visibleFederatedDiscoveryPosts]);
  const searchNeedle=query.toLocaleLowerCase().trim();
- const searchLocalPostMatches:typeof posts=[];
  const searchFederatedPostMatches=(searchResults?.federatedPosts||[]).filter((post:any)=>!mutedKeywords.some(word=>word.trim().length>1&&(post.title||"").toLocaleLowerCase().includes(word.toLocaleLowerCase())));
  const searchTopicMatches=Array.from(new Map([...labels.slice(1),...publicTopicTrends.map(topic=>topic.tag),...searchApiTopics.map(topic=>topic.name),...posts.flatMap(post=>post.labels),...visibleFederatedDiscoveryPosts.flatMap(post=>post.labels||[])].filter(topic=>topic.toLocaleLowerCase().includes(searchNeedle.replace(/^#/,""))||searchApiTopics.some((item:any)=>item.name.toLocaleLowerCase()===topic.toLocaleLowerCase())).map(topic=>[topic.toLocaleLowerCase(),topic])).values());
  const searchScopeHasResults=!!searchResults&&(
