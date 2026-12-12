@@ -55,7 +55,7 @@
     "test:theme-balance": "node tool/test-theme-balance.mjs",
     "test:settings-hub": "node tool/test-settings-hub.mjs",
     "test:moderation-center": "node tool/test-moderation-center.mjs",
-    "test:profile-avatar-upload": "node --test tool/test-profile-avatar-upload.mjs",
+    "test:profile-avatar-upload": "node --test tool/test-profile-avatar-upload.mjs tool/test-blogger-media-picker.mjs",
     "test:media-upload-orchestrator": "node --experimental-strip-types tool/test_media_upload_orchestrator.mjs && node --experimental-strip-types --test tool/test_blogger_media_streaming.mjs"
   },
   "dependencies": {
