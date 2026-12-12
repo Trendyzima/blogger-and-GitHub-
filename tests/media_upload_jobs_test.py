@@ -154,7 +154,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("/api/media/upload-session", orchestrator)
         self.assertIn("prepareBloggerMediaUpload", orchestrator)
         self.assertIn("verifyBloggerMediaUpload", orchestrator)
-        self.assertIn("Import media from Blogger", ui)
+        self.assertIn("Synchronize Blogger media", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
         self.assertIn("/api/media/draft-sync", ui)
         self.assertIn("This file is only a local preview and has not been uploaded.", ui)
