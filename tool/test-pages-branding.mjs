@@ -20,6 +20,7 @@ assert.match(app,/pg\.cover_url&&<img className="pages-card-cover-image"/);
 assert.match(worker,/resolveOwnedPageImage=async\(assetId\?:string,legacyUrl\?:string\)/);
 assert.match(worker,/Page branding images must be verified Blogger-hosted images owned by your connected account/);
 assert.match(worker,/storage_provider='blogger'/);
+assert.match(worker,/JOIN connected_blogs cb ON cb.blog_id=ma.blog_id AND cb.user_id=ma.owner_id/, "Page branding must verify the Blogger blog is still connected to the authenticated owner");
 assert.match(css,/\.pages-branding-fields/);
 assert.match(css,/\.pages-profile-cover-image\{position:absolute;inset:0;width:100%;height:100%;object-fit:cover/);
 assert.match(css,/@media\(max-width:560px\)/);
