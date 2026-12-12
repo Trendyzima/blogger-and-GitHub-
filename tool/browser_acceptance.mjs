@@ -304,13 +304,13 @@ try {
       width:grid?.getBoundingClientRect().width||0,
       widths,
       cardCount:cards.length,
-      overflow:grid?grid.scrollWidth>grid.clientWidth+1:false
+      overflow:grid?grid.scrollWidth>grid.clientWidth+1:false,overflowNodes:grid?[...grid.querySelectorAll("*")].map(node=>({tag:node.tagName,cls:typeof node.className==="string"?node.className:"",width:Math.round(node.getBoundingClientRect().width),scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,overflow:node.scrollWidth>node.clientWidth+1})).filter(item=>item.overflow||item.width>grid.getBoundingClientRect().width+2).slice(0,20):[]
     };
   });
   assert.equal(desktopMosaic.columns,1,"Desktop Home should render one full-width post column");
   assert.ok(desktopMosaic.cardCount>=7,"Desktop unified timeline should retain the real mixed post inventory");
   assert.ok(desktopMosaic.width>0 && desktopMosaic.width<=desktopMetrics.viewport,"Desktop live feed must stay inside the feed column");
-  assert.equal(desktopMosaic.overflow,false,"Desktop unified feed must not overflow horizontally");
+  assert.equal(desktopMosaic.overflow,false,"Desktop unified feed must not overflow horizontally: "+JSON.stringify(desktopMosaic.overflowNodes));
   assert.ok(desktopMosaic.widths.every(width=>Math.abs(width-desktopMosaic.width)<=2),"Every desktop post must occupy the same full feed width");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
