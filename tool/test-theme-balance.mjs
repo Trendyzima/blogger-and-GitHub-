@@ -6,7 +6,8 @@ const theme = readFileSync(new URL("../src/theme-balance.css", import.meta.url),
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 assert.match(app, /import "\.\/theme-balance\.css";/, "Balanced theme must be imported by the production app");
-assert.ok(app.lastIndexOf('import "./theme-balance.css";') > app.lastIndexOf('.css";'), "Balanced theme must be the final CSS cascade layer");
+const cssImports = [...app.matchAll(/import "\.\/[^"]+\.css";/g)].map(match => match[0]);
+assert.equal(cssImports.at(-1), 'import "./theme-balance.css";', "Balanced theme must be the final CSS cascade layer");
 assert.match(theme, /--tg-bg:#f4f7fb/, "Light mode must use the calm neutral canvas");
 assert.match(theme, /--tg-surface:#fff/, "Light mode must use clean white surfaces");
 assert.match(theme, /--tg-accent:#1769aa/, "Light mode must retain a clear Testagram blue accent");
