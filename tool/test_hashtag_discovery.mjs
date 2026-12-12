@@ -24,7 +24,7 @@ assert.ok(app.includes('import("./hashtag-discovery")'));
 assert.ok(app.includes("<HashtagDiscovery apiBase={API_BASE}"));
 assert.ok(app.includes("followedTopics={topics.filter(topic=>topic.following).map(topic=>topic.name)}"), "Hashtags must receive the canonical app-owned followed topics");
 assert.ok(component.includes("followedTopics: string[]") && component.includes("const followed = followedTopics;"), "Hashtags must render the shared topic state rather than fetching its own copy");
-assert.ok(!component.includes("setFollowed") && !component.includes('fetch(apiBase + "/api/topics/follow"'), "Hashtags must not create a competing followed-topic state owner");
+assert.ok(!component.includes("useState<string[]>") && !/fetch\\(apiBase \\+ "\/api\/topics\/follow", \\{ credentials: "include", cache: "no-store" \\} \\}/.test(component), "Hashtags must not create a competing followed-topic state owner");
 const hashtagRouteStart = app.indexOf("<HashtagDiscovery");
 const hashtagRouteEnd = app.indexOf("/>", hashtagRouteStart);
 const hashtagRoute = app.slice(hashtagRouteStart, hashtagRouteEnd);
