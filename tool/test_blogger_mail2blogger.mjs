@@ -95,7 +95,7 @@ test("Worker bounds local images, validates signatures and never treats email ac
   assert.match(route, /file\.arrayBuffer\(\)/);
   assert.match(route, /bloggerMediaSignatureMatches/);
   assert.match(route, /MAIL2BLOGGER_IMAGE_MAX_BYTES/);
-  assert.match(route, /gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\/send/);
+  assert.match(route, /gmail\.googleapis\.com\/upload\/gmail\/v1\/users\/me\/messages\/send\?uploadType=media/);
   assert.match(route, /emailAccepted:true/);
   assert.doesNotMatch(route, /binaryUploaded:true/);
   assert.doesNotMatch(route, /video\/mp4|video\/webm|video\/ogg/);
