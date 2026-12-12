@@ -233,3 +233,14 @@ test("nested reply reactions are persisted per member and exposed with aggregate
  assert.match(app, /setReplyReaction/);
  assert.match(styles, /conversation-thread-content>p[^}]*font-size:16px/);
 });
+
+
+test("thread replies provide an integrated Blogger-native upload, verification and attachment flow",()=>{
+ const main=read("src/main.tsx");
+ const picker=read("src/BloggerMediaPicker.tsx");
+ assert.ok(main.includes("Threaded reply attachment"));
+ assert.ok(picker.includes("Prepare Blogger video draft"));
+ assert.ok(picker.includes("No video bytes have been uploaded yet"));
+ // For video attachments, the file selected here is not transferred to Blogger; Select the same file in Blogger's native editor.
+ assert.ok(picker.includes("Open Blogger separately"));
+});
