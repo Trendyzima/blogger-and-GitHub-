@@ -151,6 +151,8 @@ jobs:
         run: npm run test:community-discussion-discovery
       - name: Test Marketplace saved products, collections, Q&A and verified reviews
         run: npm run test:marketplace-social-commerce
+      - name: Test Page branding and Blogger media ownership
+        run: npm run test:pages-branding
       - name: Test community event creation, visibility, capacity and RSVPs
         run: npm run test:community-events
       - name: Test notification center search and activity filters
