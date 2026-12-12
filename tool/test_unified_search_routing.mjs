@@ -9,6 +9,14 @@ assert.ok(app.includes('aria-autocomplete="list"'), "Unified Search input must a
 assert.match(app, /search-scope-tabs/, "Unified Search must expose category filters");
 assert.ok(app.includes('data-scope={searchScope}'), "Search result filtering must be reflected in the result surface");
 assert.match(app, /searchScopeHasResults/, "Empty states must respect the active search category");
+assert.ok(app.includes('pageFromHash()==="search"?(parseTestagramHash(location.hash).params.get("q")||"")'), "Search query must restore from a shared search URL");
+assert.ok(app.includes('params.get("scope")||"all"'), "Search category must restore from a shared search URL");
+assert.ok(app.includes('window.history.replaceState(null,"",next)'), "Typing and changing category must keep the current search URL shareable without adding history entries");
+assert.ok(app.includes("communityId:c.id"), "Community results must open a stable community-ID deep link");
+assert.ok(app.includes("questionId:q.id,title:q.title"), "Question results must open a stable question deep link");
+assert.ok(app.includes("answerId:a.id"), "Answer results must link to their exact answer within its question");
+assert.ok(app.includes("mediaId:m.id"), "Media results must be addressable and restore their preview from the search URL");
+assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must expose stable anchors for answer deep links");
 
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /window\.location\.hash="#\/pages\?slug="\+encodeURIComponent\(p\.slug\)\+"&tab=overview"/, "Selecting a Page search result must deep-link to that Page");
