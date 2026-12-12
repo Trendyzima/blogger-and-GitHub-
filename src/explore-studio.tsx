@@ -46,8 +46,8 @@ type Mode = "for-you" | "fresh" | "visual" | "conversations";
 type ExploreCategory = "explore" | "news" | "sports" | "entertainment";
 
 const categoryTerms: Record<Exclude<ExploreCategory, "explore">, RegExp> = {
-  news: /\b(news|breaking|politic|government|election|court|parliament|county|president|minister|report|update)\b/i,
-  sports: /\b(sport|football|soccer|premier league|arsenal|chelsea|manchester|liverpool|basketball|rugby|athletics|cricket|tournament|match|player)\b/i,
+  news: /\b(news|breaking|politics?|government|election|court|parliament|county|president|minister|report|update)\b/i,
+  sports: /\b(sport|football|soccer|premier[\s_-]*league|arsenal|chelsea|manchester|liverpool|mancity|basketball|rugby|athletics|cricket|tournament|match|player)\b/i,
   entertainment: /\b(entertainment|music|artist|celebrity|film|movie|series|gaming|game awards|concert|festival|actor|actress)\b/i,
 };
 
@@ -78,6 +78,14 @@ function discoveryEntrySource(entry: DiscoveryEntry) {
 }
 function discoveryEntryHasVideo(entry: DiscoveryEntry) {
   return entry.source === "blogger" ? Boolean(entry.post.video) : remoteMedia(entry.post).some(item => item.kind === "video");
+}
+function discoveryEntryText(entry: DiscoveryEntry) {
+  return entry.source === "blogger"
+    ? [entry.post.title, entry.post.author, entry.post.html, ...(entry.post.labels || [])].join(" ")
+    : [entry.post.title, entry.post.author, entry.post.handle, ...(entry.post.labels || [])].join(" ");
+}
+function discoveryEntryKey(entry: DiscoveryEntry) {
+  return entry.source + ":" + entry.post.url;
 }
 
 
@@ -150,9 +158,29 @@ export function ExploreStudio({
       : category === "entertainment"
         ? { eyebrow: "CULTURE & ENTERTAINMENT", title: "What people are watching, making and sharing", description: "Find music, film, gaming and creator conversations with original publisher attribution." }
         : null;
-  const newsLead = category === "news" ? visibleEntries[0] : undefined;
-  const newsRecent = category === "news" ? visibleEntries.slice(1, 5) : [];
-  const gridEntries = category === "news" ? visibleEntries.slice(5) : visibleEntries;
+  const categorySpotlight = category !== "explore";
+  const spotlightLead = categorySpotlight ? visibleEntries[0] : undefined;
+  const spotlightRecent = categorySpotlight ? visibleEntries.slice(1, 4) : [];
+  const todayNewsEntries = category === "explore" && mode === "for-you"
+    ? [...visibleEntries]
+        .filter(entry => categoryTerms.news.test(normalize(discoveryEntryText(entry))))
+        .sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""))
+        .slice(0, 3)
+    : [];
+  const todayNewsKeys = new Set(todayNewsEntries.map(discoveryEntryKey));
+  const categoryTrends = categorySpotlight
+    ? trends.filter(trend => categoryTerms[category].test(trend.tag) || categoryTerms[category].test(normalize(trend.tag))).slice(0, 8)
+    : [];
+  const gridEntries = categorySpotlight
+    ? visibleEntries.slice(4)
+    : todayNewsEntries.length
+      ? visibleEntries.filter(entry => !todayNewsKeys.has(discoveryEntryKey(entry)))
+      : visibleEntries;
+  const categoryDesk = category === "news"
+    ? { kicker: "LEAD STORY", title: "In the conversation now", recentKicker: "LATEST DISCUSSIONS", recentTitle: "More from the community" }
+    : category === "sports"
+      ? { kicker: "MATCHDAY SPOTLIGHT", title: "The sports conversation", recentKicker: "LATEST MATCH TALK", recentTitle: "More from the stands" }
+      : { kicker: "CULTURE SPOTLIGHT", title: "The story people are sharing", recentKicker: "LATEST CULTURE TALK", recentTitle: "More from the community" };
   const openDiscoveryEntry = (entry: DiscoveryEntry) => {
     if (entry.source === "blogger") onOpenPost(entry.post);
     else {
@@ -206,7 +234,7 @@ export function ExploreStudio({
       </label>
 
       <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
-        <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => setCategory("explore")}>Explore</button>
+        <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => { setCategory("explore"); setMode("for-you"); }}>Explore</button>
         <button type="button" onClick={() => onNavigate("trending")}>↗ Trending</button>
         <button type="button" role="tab" aria-selected={category === "news"} className={category === "news" ? "is-active" : ""} onClick={() => { setCategory("news"); setMode("fresh"); }}>News</button>
         <button type="button" role="tab" aria-selected={category === "sports"} className={category === "sports" ? "is-active" : ""} onClick={() => { setCategory("sports"); setMode("fresh"); }}>Sports</button>
@@ -238,18 +266,31 @@ export function ExploreStudio({
         <div><span className="eyebrow">{categoryIntro.eyebrow}</span><h3>{categoryIntro.title}</h3><p>{categoryIntro.description}</p></div>
         <span className="explore-studio-category-count">{visibleEntries.length.toLocaleString()} public posts in this loaded window</span>
       </section>}
-      {category === "news" && mode !== "conversations" && newsLead && <section className="explore-studio-news-desk" aria-label="Featured public story and recent conversations">
-        <div className="explore-studio-news-heading"><div><span className="eyebrow">LEAD STORY</span><h3>In the conversation now</h3></div><span>Original sources preserved</span></div>
-        <button type="button" className="explore-studio-news-lead" onClick={() => openDiscoveryEntry(newsLead)}>
-          {discoveryEntryImage(newsLead) ? <img src={discoveryEntryImage(newsLead)} alt="" loading="lazy" decoding="async" referrerPolicy={newsLead.source === "federation" ? "no-referrer" : undefined}/> : <span className="explore-studio-news-placeholder">{discoveryEntryHasVideo(newsLead) ? "▶ VIDEO STORY" : "TESTAGRAM COMMUNITY"}</span>}
-          <span className="explore-studio-news-lead-copy"><small>{discoveryEntrySource(newsLead)} · {discoveryEntryTime(newsLead)}</small><b>{discoveryEntryTitle(newsLead)}</b><span>{discoveryEntryAuthor(newsLead)} · Open original conversation →</span></span>
+      {todayNewsEntries.length > 0 && <section className="explore-studio-today-news" aria-label="Today's public news conversations">
+        <div className="explore-studio-news-heading"><div><span className="eyebrow">WHAT'S HAPPENING</span><h3>Today’s news</h3></div><button type="button" onClick={() => { setCategory("news"); setMode("fresh"); }}>See all news →</button></div>
+        <div className="explore-studio-today-news-list">
+          {todayNewsEntries.map((entry) => <button type="button" className="explore-studio-news-row" key={discoveryEntryKey(entry)} onClick={() => openDiscoveryEntry(entry)}>
+            {discoveryEntryImage(entry) ? <img src={discoveryEntryImage(entry)} alt="" loading="lazy" decoding="async" referrerPolicy={entry.source === "federation" ? "no-referrer" : undefined}/> : <span className="explore-studio-news-row-placeholder">{discoveryEntryHasVideo(entry) ? "▶" : "T"}</span>}
+            <span><b>{discoveryEntryTitle(entry)}</b><small>{discoveryEntryAuthor(entry)} · {discoveryEntryTime(entry)} · {discoveryEntrySource(entry)}</small></span><i aria-hidden="true">↗</i>
+          </button>)}
+        </div>
+      </section>}
+      {categorySpotlight && mode !== "conversations" && spotlightLead && <section className={"explore-studio-news-desk explore-studio-category-desk explore-studio-category-desk-" + category} aria-label={category + " featured public conversations"}>
+        <div className="explore-studio-news-heading"><div><span className="eyebrow">{categoryDesk.kicker}</span><h3>{categoryDesk.title}</h3></div><span>Original sources preserved</span></div>
+        <button type="button" className="explore-studio-news-lead" onClick={() => openDiscoveryEntry(spotlightLead)}>
+          {discoveryEntryImage(spotlightLead) ? <img src={discoveryEntryImage(spotlightLead)} alt="" loading="lazy" decoding="async" referrerPolicy={spotlightLead.source === "federation" ? "no-referrer" : undefined}/> : <span className="explore-studio-news-placeholder">{discoveryEntryHasVideo(spotlightLead) ? "▶ VIDEO STORY" : "TESTAGRAM COMMUNITY"}</span>}
+          <span className="explore-studio-news-lead-copy"><small>{discoveryEntrySource(spotlightLead)} · {discoveryEntryTime(spotlightLead)}</small><b>{discoveryEntryTitle(spotlightLead)}</b><span>{discoveryEntryAuthor(spotlightLead)} · Open original conversation →</span></span>
         </button>
-        {newsRecent.length > 0 && <div className="explore-studio-news-recent"><div className="explore-studio-news-heading"><div><span className="eyebrow">LATEST DISCUSSIONS</span><h3>More from the community</h3></div></div>
-          {newsRecent.map((entry) => <button type="button" className="explore-studio-news-row" key={entry.source + ":" + entry.post.url} onClick={() => openDiscoveryEntry(entry)}>
+        {spotlightRecent.length > 0 && <div className="explore-studio-news-recent"><div className="explore-studio-news-heading"><div><span className="eyebrow">{categoryDesk.recentKicker}</span><h3>{categoryDesk.recentTitle}</h3></div></div>
+          {spotlightRecent.map((entry) => <button type="button" className="explore-studio-news-row" key={discoveryEntryKey(entry)} onClick={() => openDiscoveryEntry(entry)}>
             {discoveryEntryImage(entry) ? <img src={discoveryEntryImage(entry)} alt="" loading="lazy" decoding="async" referrerPolicy={entry.source === "federation" ? "no-referrer" : undefined}/> : <span className="explore-studio-news-row-placeholder">{discoveryEntryHasVideo(entry) ? "▶" : "T"}</span>}
             <span><b>{discoveryEntryTitle(entry)}</b><small>{discoveryEntryAuthor(entry)} · {discoveryEntryTime(entry)}</small><small className="explore-studio-post-source">{discoveryEntrySource(entry)}</small></span><i aria-hidden="true">↗</i>
           </button>)}
         </div>}
+      </section>}
+      {categorySpotlight && mode !== "conversations" && <section className="explore-studio-category-trends" aria-label={"Trending " + category + " topics"}>
+        <div className="explore-studio-news-heading"><div><span className="eyebrow">LIVE TOPIC SIGNALS</span><h3>{category === "sports" ? "Trending in sports" : category === "entertainment" ? "Trending in entertainment" : "News topics gaining attention"}</h3></div><button type="button" onClick={() => onNavigate("trending")}>All trends →</button></div>
+        {categoryTrends.length ? <div className="explore-studio-trend-list">{categoryTrends.map(trend => <button type="button" key={trend.tag} onClick={() => setActiveTopic(trend.tag)}><b>#{trend.tag}</b><small>{Number(trend.count || 0).toLocaleString()} posts{trend.rising ? " · Rising" : trend.emerging ? " · Emerging" : ""}</small></button>)}</div> : <p className="explore-studio-empty">Topic momentum appears here when matching public conversations build.</p>}
       </section>}
       {mode === "for-you" && <section className="explore-studio-trend-strip" aria-label="Trending conversations">
         <div className="explore-studio-subhead"><div><span className="eyebrow">LIVE COMMUNITY SIGNALS</span><h3>Conversations gaining momentum</h3></div><button type="button" onClick={() => onNavigate("trending")}>See all trends →</button></div>

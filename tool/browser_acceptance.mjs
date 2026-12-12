@@ -30,6 +30,10 @@ async function installFixtures(page) {
       "<p>" + ("A responsive feed fixture with enough copy to exercise card rhythm, reading width, and vertical scrolling. ").repeat(7) + "</p>",
       new Date(Date.now() - (3 + index) * 60_000).toISOString(),
     )),
+    fixtureEntry("news-lead", "Kenya county news update", "<p>A public community update for the Explore editorial acceptance fixture.</p>", new Date(Date.now() - 1 * 60_000).toISOString()),
+    fixtureEntry("news-recent", "Parliament breaking news report", "<p>A second public news conversation for the recent discussions rail.</p>", new Date(Date.now() - 4 * 60_000).toISOString()),
+    fixtureEntry("sports-story", "Premier League match report", "<p>Match-day community commentary from the sports category.</p>", new Date(Date.now() - 5 * 60_000).toISOString()),
+    fixtureEntry("entertainment-story", "Music festival entertainment update", "<p>Community posts about a music festival and entertainment news.</p>", new Date(Date.now() - 6 * 60_000).toISOString()),
     fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
     fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
@@ -59,6 +63,34 @@ async function installFixtures(page) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ communities: [], members: [], questions: [], posts: [], requests: [], bans: [] }) }));
   await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
+}
+
+async function exerciseExploreCategories(page, prefix) {
+  await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
+  const studio = page.locator('[data-testid="explore-studio"]');
+  await studio.waitFor({ timeout: 10000 });
+  const tabs = studio.locator(".explore-studio-primary-tabs");
+  await tabs.getByRole("tab", { name: "News" }).click();
+  await studio.locator(".explore-studio-news-desk").waitFor({ timeout: 10000 });
+  assert.equal(await studio.locator(".explore-studio-news-lead").count(), 1, prefix + " News should promote one real lead conversation");
+  assert.ok(await studio.locator(".explore-studio-news-row").count() >= 1, prefix + " News should show recent public conversations");
+  assert.match(await studio.locator(".explore-studio-news-desk").innerText(), /BLOGGER · TESTAGRAM/, prefix + " News should attribute the canonical Blogger source");
+  assert.match(await studio.locator(".explore-studio-category-intro").innerText(), /not an independently verified newswire/, prefix + " News should disclose its community-feed scope");
+
+  await tabs.getByRole("tab", { name: "Sports" }).click();
+  await studio.locator(".explore-studio-category-desk-sports").waitFor({ timeout: 10000 });
+  await studio.locator(".explore-studio-category-trends").waitFor({ timeout: 10000 });
+  assert.match(await studio.locator(".explore-studio-category-desk-sports").innerText(), /Premier League match report/, prefix + " Sports should promote a real matching public post");
+
+  await tabs.getByRole("tab", { name: "Entertainment" }).click();
+  await studio.locator(".explore-studio-category-desk-entertainment").waitFor({ timeout: 10000 });
+  assert.match(await studio.locator(".explore-studio-category-desk-entertainment").innerText(), /Music festival entertainment update/, prefix + " Entertainment should promote a real matching public post");
+
+  await tabs.getByRole("tab", { name: "Explore" }).click();
+  await studio.locator(".explore-studio-today-news").waitFor({ timeout: 10000 });
+  assert.ok(await studio.locator(".explore-studio-today-news .explore-studio-news-row").count() >= 1, prefix + " Explore home should preview real public news");
+  assert.ok(await studio.locator(".explore-studio-trend-strip").count() === 1, prefix + " Explore home should retain its live trend strip");
+  await page.screenshot({ path: path.join(out, prefix + "-explore-editorial-desk.png"), fullPage: true });
 }
 
 async function exerciseDiscoveryMosaics(page, prefix) {
@@ -161,6 +193,7 @@ try {
   assert.ok(desktopMosaic.width<=desktopMetrics.viewport,"Desktop live mosaic must stay inside the feed column");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
+  await exerciseExploreCategories(desktop, "desktop");
 
   await desktop.evaluate(() => { location.hash = "#/communities"; window.scrollTo(0, 0); });
   await desktop.locator(".community-discovery-controls").waitFor({ timeout: 10000 });
