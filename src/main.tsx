@@ -150,7 +150,7 @@ type ConversationReplyMedia={id:string;blog_id:string;media_url:string;filename:
 type ConversationReply={id:string;parent_comment_id:string;parent_reply_id?:string|null;body:string;created_at:string;user_id:string;display_name:string;avatar_url:string|null;replies_count:number;media?:ConversationReplyMedia[];reactions?:Array<{reaction:string;count:number;mine:boolean}>;myReaction?:string|null};
 const REPLY_REACTIONS=[{id:"heart",emoji:"❤️",label:"Love"},{id:"laugh",emoji:"😂",label:"Funny"},{id:"wow",emoji:"😮",label:"Wow"},{id:"sad",emoji:"😢",label:"Sad"},{id:"angry",emoji:"😡",label:"Angry"},{id:"fire",emoji:"🔥",label:"Fire"},{id:"clap",emoji:"👏",label:"Applause"},{id:"pray",emoji:"🙏",label:"Support"}] as const;
 function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=0,accountUserId,mediaAssets,mediaLibraryLoading,blogId,parentAuthorName="the conversation",onMediaAssetsRefresh,onSignIn,onNotice,onHashtag,onMention,onReport,onRootReplyCountChange}:{rootCommentId:string;parentReplyId?:string;directCount:number;depth?:number;accountUserId?:string;mediaAssets:ConversationReplyMedia[];mediaLibraryLoading:boolean;blogId:string;parentAuthorName?:string;onMediaAssetsRefresh:(assets:ConversationReplyMedia[])=>void;onSignIn:()=>void;onNotice:(message:string)=>void;onReport:(replyId:string)=>void;onHashtag:(tag:string)=>void;onMention:(handle:string)=>void;onRootReplyCountChange:(rootId:string,delta:number)=>void}){
- const [expanded,setExpanded]=React.useState(false),[loaded,setLoaded]=React.useState(false),[loading,setLoading]=React.useState(false),[loadError,setLoadError]=React.useState(""),[items,setItems]=React.useState<ConversationReply[]>([]),[hasMore,setHasMore]=React.useState(false),[cursor,setCursor]=React.useState<{createdAt:string;id:string}|null>(null),[draft,setDraft]=React.useState(""),[busy,setBusy]=React.useState(false),[replying,setReplying]=React.useState(false),[deleting,setDeleting]=React.useState(""),[mediaPickerOpen,setMediaPickerOpen]=React.useState(false),[selectedMediaIds,setSelectedMediaIds]=React.useState<string[]>([]),[bloggerUploadBusy,setBloggerUploadBusy]=React.useState(false),[bloggerUploadMessage,setBloggerUploadMessage]=React.useState(""),[replyUploadAttempt,setReplyUploadAttempt]=React.useState<{file:File;blogId:string}|null>(null),[pendingBloggerUpload,setPendingBloggerUpload]=React.useState<{key:string;filename:string;mediaType:"image"|"video";postId:string;dashboardUrl:string;deliveryMode:"mail2blogger"|"blogger_editor"}|null>(null),[bloggerDrafts,setBloggerDrafts]=React.useState<Array<{id:string;title:string;updated:string|null;url:string|null}>>([]),[bloggerDraftBusy,setBloggerDraftBusy]=React.useState(false),[selectedBloggerPostId,setSelectedBloggerPostId]=React.useState(""),replyMediaInput=React.useRef<HTMLInputElement|null>(null);
+ const [expanded,setExpanded]=React.useState(false),[loaded,setLoaded]=React.useState(false),[loading,setLoading]=React.useState(false),[loadError,setLoadError]=React.useState(""),[items,setItems]=React.useState<ConversationReply[]>([]),[hasMore,setHasMore]=React.useState(false),[cursor,setCursor]=React.useState<{createdAt:string;id:string}|null>(null),[draft,setDraft]=React.useState(""),[busy,setBusy]=React.useState(false),[replying,setReplying]=React.useState(false),[deleting,setDeleting]=React.useState(""),[mediaPickerOpen,setMediaPickerOpen]=React.useState(false),[selectedMediaIds,setSelectedMediaIds]=React.useState<string[]>([]),[bloggerUploadBusy,setBloggerUploadBusy]=React.useState(false),[bloggerUploadMessage,setBloggerUploadMessage]=React.useState(""),[replyUploadAttempt,setReplyUploadAttempt]=React.useState<{file:File;blogId:string}|null>(null),[pendingUploadFailed,setPendingUploadFailed]=React.useState(false),[pendingBloggerUpload,setPendingBloggerUpload]=React.useState<{key:string;filename:string;mediaType:"image"|"video";postId:string;dashboardUrl:string;deliveryMode:"mail2blogger"|"blogger_editor";file:File;altText:string}|null>(null),[bloggerDrafts,setBloggerDrafts]=React.useState<Array<{id:string;title:string;updated:string|null;url:string|null}>>([]),[bloggerDraftBusy,setBloggerDraftBusy]=React.useState(false),[selectedBloggerPostId,setSelectedBloggerPostId]=React.useState(""),replyMediaInput=React.useRef<HTMLInputElement|null>(null);
  const [count,setCount]=React.useState(directCount),[reactionPickerFor,setReactionPickerFor]=React.useState(""),[reactionBusy,setReactionBusy]=React.useState("");
  const loadLock=React.useRef(false),submitLock=React.useRef(false),requestRevision=React.useRef(0);
  React.useEffect(()=>setCount(directCount),[directCount]);
@@ -202,12 +202,13 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
   if(!file)return;
   if(!accountUserId){onSignIn();return}
   if(!blogId){setBloggerUploadMessage("Connect a Blogger blog in Settings before preparing an upload.");return}
+  setPendingUploadFailed(false);
   setReplyUploadAttempt(current=>current&&current.file===file&&current.blogId===blogId?current:{file,blogId});
   setBloggerUploadBusy(true);setBloggerUploadMessage("Preparing your Blogger media upload…");
   try{
    const prepared=await prepareBloggerMediaUpload({apiBase:API_BASE,blogId,file,altText:""});
    setReplyUploadAttempt(null);
-   setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.dashboardUrl,deliveryMode:prepared.deliveryMode});
+   setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.dashboardUrl,deliveryMode:prepared.deliveryMode,file,altText:""});
    setSelectedBloggerPostId(prepared.postId);
    setBloggerUploadMessage(prepared.deliveryMode==="mail2blogger"?"Image sent directly to Blogger. Verifying its Blogger-hosted copy…":"Video draft ready. Open Blogger, insert the same file using Insert video, save the draft, then return and verify it.");
    if(prepared.deliveryMode==="mail2blogger")await verifyAndAttachBloggerReplyMedia(prepared);
@@ -234,7 +235,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
   try{
    let uploadedAssetId="";
    if(preparedOverride||pendingBloggerUpload){
-    const prepared:PreparedBloggerMediaUpload=preparedOverride||{key:pendingBloggerUpload!.key,uploadId:"",blogId,postId:pendingBloggerUpload!.postId,filename:pendingBloggerUpload!.filename,mediaType:pendingBloggerUpload!.mediaType,editUrl:pendingBloggerUpload!.dashboardUrl,dashboardUrl:pendingBloggerUpload!.dashboardUrl,deliveryMode:pendingBloggerUpload!.deliveryMode};
+    const prepared:PreparedBloggerMediaUpload=preparedOverride||{key:pendingBloggerUpload!.key,uploadId:"",blogId,postId:pendingBloggerUpload!.postId,filename:pendingBloggerUpload!.filename,mediaType:pendingBloggerUpload!.mediaType,editUrl:pendingBloggerUpload!.dashboardUrl,dashboardUrl:pendingBloggerUpload!.dashboardUrl,deliveryMode:pendingBloggerUpload!.deliveryMode,file:pendingBloggerUpload!.file,altText:pendingBloggerUpload!.altText};
     const asset=await verifyBloggerMediaUpload(API_BASE,prepared);
     uploadedAssetId=asset.id;
    }else{
@@ -248,7 +249,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
     const availableIds=syncedIds.filter(id=>library.some(asset=>asset.id===id));
     if(!availableIds.length)throw Error("No verified image or video was found in that Blogger draft. Upload and save the media in Blogger, then synchronize again.");
     setSelectedMediaIds(current=>[...new Set([...current,...availableIds])].slice(0,4));
-    setPendingBloggerUpload(null);setBloggerUploadMessage("Verified Blogger media is now attached to this reply.");return;
+    setPendingBloggerUpload(null);setPendingUploadFailed(false);setBloggerUploadMessage("Verified Blogger media is now attached to this reply.");return;
    }
    const libraryResponse=await fetch(API_BASE+"/api/media?blogId="+encodeURIComponent(blogId),{credentials:"include",cache:"no-store"});
    const libraryData=await libraryResponse.json().catch(()=>({}));if(!libraryResponse.ok)throw Error(libraryData.error||"The verified Blogger media library could not be refreshed");
@@ -257,7 +258,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    if(!library.some(asset=>asset.id===uploadedAssetId))throw Error("The verified Blogger media reference is not visible in this account's media library yet.");
    setSelectedMediaIds(current=>[...new Set([...current,uploadedAssetId])].slice(0,4));
    setPendingBloggerUpload(null);setBloggerUploadMessage("Verified Blogger media is now attached to this reply.");
-  }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger media could not be verified")}
+  }catch(error){const message=error instanceof Error?error.message:"Blogger media could not be verified";setBloggerUploadMessage(message);if(message.startsWith("Blogger published this email")||message.startsWith("Blogger did not accept this image upload"))setPendingUploadFailed(true)}
   finally{setBloggerDraftBusy(false)}
  };
  const setReplyReaction=async(replyId:string,reaction:string|null)=>{
