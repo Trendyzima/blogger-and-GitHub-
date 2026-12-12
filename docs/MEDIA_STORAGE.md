@@ -29,6 +29,21 @@ Official references:
 9. The composer refreshes the member's Blogger media library. The member selects imported public media and publishes a Testagram post containing the verified Blogger-hosted references. Blogger remains the binary host; Testagram stores metadata and references, not a second copy of the uploaded binary.
 
 The upload-session job is a preparation and reconciliation record, not a binary-upload proxy. The legacy `POST /api/media/upload` route remains disabled (HTTP 410). The browser's local preview must not be treated as uploaded media or published as a verified asset.
+## Google Blogger publishing and media quality requirements
+
+The Testagram composer and media library must follow the documented Blogger product behavior:
+
+- Use Blogger's own editor **Insert image** and **Insert video** controls for device-file ingestion. Do not automate private editor endpoints, scrape authenticated browser cookies, or infer a binary upload API from generic Google client-library upload setters.
+- Keep the connected blog identity explicit. Only offer drafts and media belonging to the authenticated member's connected blog; revalidate the selected post on the exact paginated Blogger response before synchronizing it.
+- Make the handoff obvious and recoverable: explain that local previews are not uploads, link directly to the connected blog's drafts, provide the official Blogger image manager, and provide the Blogger dashboard entry point for video management.
+- Preserve Blogger's image optimization behavior. Do not promise original-byte retention or use Testagram's local preview caps as Blogger upload limits.
+- Respect Blogger's published copyright and content policy. Members must own media or have permission to publish it; Testagram must not imply that a URL being reachable grants reuse rights.
+- Treat Blogger-native video embeds as provider-owned players. Do not rewrite them as MP4 files, proxy them as byte ranges, inject external captions into their iframe, or claim native-player controls are controlled by Testagram.
+- For direct video references, verify actual content type/signature and byte-range behavior before exposing the seekable streaming path. Preserve the origin's range semantics and avoid caching registered media binaries at the edge.
+- Provide clear management paths: images through Blogger Media Manager; videos through Blogger Settings → Manage blog → Videos from your blog. Blogger owner/author permissions remain authoritative.
+
+Official Google guidance: [Add images & videos to your blog](https://support.google.com/blogger/answer/41641), [Blogger posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert), and [Blogger API: Using the API](https://developers.google.com/blogger/docs/3.0/using).
+
 ## 3. Blogger media behavior and management
 
 - **Images:** Blogger says uploaded images may be compressed and optimized for web delivery; it does not currently offer storage of large images in original quality. Do not promise byte-for-byte original image retention. Image management is available through the [Blogger Media Manager](https://www.blogger.com/mediamanager). Google says new images served from `blogger.googleusercontent.com` have non-expiring URLs and are included in Takeout. This is an image-specific statement; do not infer the same durability guarantee for Blogger video URLs. Google also provides a dashboard for unsupported legacy image URLs that may need manual replacement in the Blogger editor.
