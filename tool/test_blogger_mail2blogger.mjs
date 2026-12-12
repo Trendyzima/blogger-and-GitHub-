@@ -59,7 +59,7 @@ test("Mail2Blogger message builder rejects unsupported media, bad signatures and
   assert.throws(() => buildMail2BloggerRawMessage({...base, bytes:Uint8Array.from([0,1,2,3])}), /bytes do not match/);
   assert.throws(() => buildMail2BloggerRawMessage({...base, marker:"bad-marker"}), /marker/);
   assert.throws(() => buildMail2BloggerRawMessage({...base, to:"attacker@example.com"}), /Blogger Post using email/);
-  assert.throws(() => buildMail2BloggerRawMessage({...base, bytes:new Uint8Array(MAIL2BLOGGER_IMAGE_MAX_BYTES+1)}), /15 MB/);
+  assert.throws(() => buildMail2BloggerRawMessage({...base, bytes:new Uint8Array(MAIL2BLOGGER_IMAGE_MAX_BYTES+1)}), /8 MB/);
 });
 
 test("attachment filenames are bounded and cannot inject MIME headers", () => {
