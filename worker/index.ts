@@ -1918,7 +1918,11 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const member=me?await e.DB.prepare("SELECT 1 FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first():null;
   if(c.privacy==="private"&&!member)return json({error:"Join this private community to view its discussions"},403);
   const rows=await e.DB.prepare("SELECT p.id,p.body,p.created_at,u.id AS user_id,u.display_name,u.avatar_url,ps.pinned_at,(SELECT json_group_array(json_object('id',a.id,'media_url',CASE WHEN a.mime_type='video/x-blogger-embed' THEN a.media_url ELSE '/media/'||a.id END,'filename',a.filename,'mime_type',a.mime_type,'alt_text',a.alt_text,'width',a.width,'height',a.height,'duration_seconds',a.duration_seconds)) FROM community_post_media pm JOIN media_assets a ON a.id=pm.media_asset_id WHERE pm.post_id=p.id ORDER BY pm.position) AS media_json FROM community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN community_post_states ps ON ps.post_id=p.id WHERE p.community_id=? AND COALESCE(ps.status,'visible')='visible' AND (?='' OR p.id=?) ORDER BY CASE WHEN ps.pinned_at IS NULL THEN 1 ELSE 0 END,ps.pinned_at DESC,p.created_at DESC LIMIT 100").bind(id,postId,postId).all();
-  const posts=(rows.results||[]).map((row:any)=>({...row,media:typeof row.media_json==='string'?JSON.parse(row.media_json):[]}));
+  const posts=(rows.results||[]).map((row:any)=>{
+   const storedMedia=typeof row.media_json==="string"?JSON.parse(row.media_json):[];
+   const mediaUnavailable=c.privacy==="private"&&storedMedia.length>0;
+   return {...row,media:c.privacy==="private"?[]:storedMedia,mediaUnavailable};
+  });
   return json({posts});
  }
  if(p==="/api/communities/posts"&&r.method==="POST"){
