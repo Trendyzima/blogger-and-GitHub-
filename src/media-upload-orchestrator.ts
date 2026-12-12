@@ -19,6 +19,8 @@ export type PreparedBloggerMediaUpload = {
   editUrl: string;
   dashboardUrl: string;
   deliveryMode: "mail2blogger" | "blogger_editor";
+  file?: File;
+  altText?: string;
 };
 export type PrepareBloggerMediaOptions = {
   apiBase: string;
@@ -140,7 +142,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     return {
       key, uploadId: data.uploadId, blogId: options.blogId, postId: "",
       filename: options.file.name, mediaType, editUrl: "", dashboardUrl: "",
-      deliveryMode: "mail2blogger",
+      deliveryMode: "mail2blogger", file: options.file, altText: options.altText || "",
     };
   }
 
@@ -161,7 +163,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     filename: options.file.name, mediaType,
     editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(String(data.postId)),
     dashboardUrl: data.dashboardUrl,
-    deliveryMode: "blogger_editor",
+    deliveryMode: "blogger_editor", file: options.file, altText: options.altText || "",
   };
 }
 /**
@@ -186,6 +188,7 @@ export async function verifyBloggerMediaUpload(
       if (response.status === 429) { await new Promise(resolve => setTimeout(resolve, 2500)); continue; }
       if (!response.ok && response.status !== 404) throw new Error(data.error || "Blogger image upload status could not be checked.");
       if (data.uploadStatus === "failed") {
+        if (pending.file) rotateBloggerMediaIdempotencyKey(pending.file, pending.blogId, pending.altText || "");
         if (data.errorCode === "mail2blogger_published_immediately") throw new Error("Blogger published this email instead of saving a draft. Remove or revert that post in Blogger, change Post using email to Save emails as draft posts, then retry with a new upload.");
         throw new Error(data.error || "Blogger did not accept this image upload. Check your Mail2Blogger settings before retrying.");
       }
