@@ -69,6 +69,9 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   }
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
   assert.ok(contract.required_runtime_features["src/media-upload-orchestrator.ts"].includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_marketplace_blogger_media.mjs"));
+  assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("imageAssetId:imageAsset?.id||undefined"));
+  assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("Choose an existing Blogger photo"));
   assert.equal(contract.shared_media_picker_policy.component, "src/BloggerMediaPicker.tsx");
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("marketplace_product_photos"));
   assert.ok(contract.universal_media_orchestration_policy.feature_surfaces.includes("page_branding"));
