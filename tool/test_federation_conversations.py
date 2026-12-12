@@ -194,7 +194,7 @@ assert "source_id TEXT PRIMARY KEY" in (ROOT / "worker/schema.sql").read_text(en
 assert 'c.source==="blogger"?" · Blogger"' in (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 
 frontend_source = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
-assert '/api/comments?postKey=\"+encodeURIComponent(p.url),{credentials:\"include\"}' in frontend_source
+assert '/api/comments?postKey=\"+encodeURIComponent(p.url),{credentials:\"include\",cache:\"no-store\"}' in frontend_source
 
 print("Unified conversation persistence, remote reply merge, member blocks, moderator hide without remote deletion, idempotent outbound replies/interactions, and boost Undo passed.")
 
@@ -225,5 +225,8 @@ federation_runtime = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
 worker_runtime = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
 assert "parentReplyId?: string" in federation_runtime
 assert "inReplyTo: directParentObjectId" in federation_runtime
-assert "publishLocalReply(e,me.id,id,rootId,body,b.parentReplyId)" in worker_runtime
+assert "publishLocalReply(e,me.id,id,rootId,body,b.parentReplyId,federationAttachments)" in worker_runtime
+assert "attachment:attachments.slice(0,4)" in federation_runtime
+assert "mediaType:asset.mime_type" in worker_runtime
+assert "video/x-blogger-embed" in worker_runtime
 assert "write:comment-replies" in worker_runtime

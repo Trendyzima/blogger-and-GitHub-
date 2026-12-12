@@ -138,3 +138,71 @@ test("aggregate engagement cache keys include per-post D1 revisions", () => {
   assert.match(worker, /invalidateFeedEngagementCounts\(e,/);
   assert.match(schema, /feed_engagement_versions/);
 });
+
+
+test("reply threads prevent duplicate writes, stale pagination and silent load failures", () => {
+  assert.match(app, /submitLock=React\.useRef\(false\)/);
+  assert.match(app, /loadLock=React\.useRef\(false\)/);
+  assert.match(app, /requestRevision=React\.useRef\(0\)/);
+  assert.match(app, /setLoadError/);
+  assert.match(app, /Try again/);
+  assert.match(app, /cache:"no-store"/);
+  assert.match(app, /incoming\.filter\(item=>!seen\.has\(item\.id\)\)/);
+  assert.match(app, /deletedCount=Math\.max\(1,Number\(data\.deletedCount\)\|\|1\)/);
+  assert.match(worker, /deletedCount:\(descendants\.results\|\|\[\]\)\.length\|\|1/);
+});
+
+test("comment dialog guards overlapping requests and serializes comment creation", () => {
+  assert.match(app, /commentRequestRevision=React\.useRef\(0\)/);
+  assert.match(app, /commentSubmitLock=React\.useRef\(false\)/);
+  assert.match(app, /revision!==commentRequestRevision\.current/);
+  assert.match(app, /commentLoading&&/);
+  assert.match(app, /commentLoadError&&/);
+  assert.match(app, /const closeComments=\(\)=>\{commentRequestRevision\.current\+\+/);
+});
+
+test("reply thread typography and social counts remain readable on mobile", () => {
+  assert.match(styles, /conversation-thread-content>p\{[^}]*font-size:15px/s);
+  assert.match(styles, /conversation-thread-meta\{[^}]*font-size:12\.5px/s);
+  assert.match(styles, /thread-compose textarea\{[^}]*font-size:16px/s);
+  assert.match(styles, /post-action-count\{font-size:13\.5px!important/);
+  assert.match(styles, /comment-row>div>p\{font-size:15px/);
+  assert.match(styles, /thread-reply-action/);
+});
+
+
+test("nested social replies support ordered, owner-verified Blogger media attachments", () => {
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_media/);
+  assert.match(schema, /FOREIGN KEY|REFERENCES social_comment_replies\(id\)/);
+  assert.match(worker, /mediaAssetIds\?:string\[\]/);
+  assert.match(worker, /storage_provider='blogger'/);
+  assert.match(worker, /WHERE owner_id=\? AND storage_provider='blogger'/);
+  assert.match(worker, /One or more selected media items are unavailable or are not yours/);
+  assert.match(worker, /INSERT INTO social_comment_reply_media\(reply_id,media_asset_id,position\)/);
+  assert.match(worker, /ORDER BY rm\.reply_id,rm\.position/);
+  assert.match(worker, /media:mediaByReply\.get\(row\.id\)\|\|\[\]/);
+  assert.match(app, /Your Photos &amp; videos/);
+  assert.match(app, /Choose up to four/);
+  assert.match(app, /mediaAssetIds:selectedMediaIds/);
+  assert.match(app, /conversation-reply-media/);
+  assert.match(app, /thread-media-picker-grid/);
+  assert.match(styles, /conversation-reply-media-item/);
+  assert.match(styles, /thread-media-picker-item\.selected/);
+});
+
+
+test("nested reply reactions are persisted per member and exposed with aggregate counts", () => {
+ assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_reactions/);
+ assert.match(schema, /PRIMARY KEY\(reply_id,user_id\)/);
+ assert.match(worker, /write:comment-reply-reactions/);
+ assert.match(worker, /user_blocks/);
+ assert.match(app, /aria-pressed=\{reaction\.mine\}/);
+ assert.match(worker, /api\/comment-reply-reactions/);
+ assert.match(worker, /ON CONFLICT\(reply_id,user_id\) DO UPDATE/);
+ assert.match(worker, /reactionsByReply/);
+ assert.match(worker, /federation_remote_likes l JOIN federation_local_replies/);
+ assert.match(worker, /DELETE FROM social_comment_reply_reactions WHERE reply_id IN/);
+ assert.match(app, /thread-reply-reaction-picker/);
+ assert.match(app, /setReplyReaction/);
+ assert.match(styles, /conversation-thread-content>p[^}]*font-size:16px/);
+});
