@@ -54,7 +54,6 @@ async function installFixtures(page) {
       answers: [{ id: "qa-search-answer", question_id: "qa-search-question", question_title: "Mosaic search question", title: "A fixture answer", display_name: "Testagram QA" }],
       pages: [{ id: "qa-search-page", slug: "mosaic-page", name: "Mosaic Page", category: "Community", owner_name: "Testagram QA" }],
       media: [{ id: "qa-search-media", media_url: "https://qa-fixture.blogspot.com/images/mosaic-search.jpg", filename: "mosaic-search.jpg", mime_type: "image/jpeg", display_name: "Testagram QA", alt_text: "Mosaic search fixture" }],
-      privateProfiles: [],
     }),
   }));
   await page.route("**/api/public/feed**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: entries, "openSearch$totalResults": { $t: String(entries.length) } } }) }));
