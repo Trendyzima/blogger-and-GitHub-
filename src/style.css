@@ -2747,3 +2747,36 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell .member-profile-page .member-activity-post span{font-size:14px;font-weight:750}
 .app-shell .member-profile-page .member-activity-post img{width:100%;max-height:300px;margin-top:8px;border-radius:14px;object-fit:cover}
 .app-shell .member-profile-page .member-activity-reply{margin:12px 0 0;padding:12px 14px;border-left:3px solid var(--tg-brand);border-radius:0 12px 12px 0;background:var(--tg-surface);color:var(--tg-text);font-size:14px;line-height:1.65;white-space:pre-wrap}
+
+
+/* Social screen parity: discovery lists and mobile-first community directories. */
+.curation-discovery-tools{display:grid;gap:11px;margin:0 0 8px}
+.curation-list-search{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 13px;border:1px solid var(--line,#e4e7ec);border-radius:999px;background:var(--card,#fff);color:var(--muted,#667085)}
+.curation-list-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text,#182230);font:inherit}
+.curation-list-search>button{border:0;background:transparent;color:inherit;font-size:20px}
+.curation-list-filters{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.curation-list-filters::-webkit-scrollbar{display:none}
+.curation-list-filters button{flex:none;padding:8px 14px;border:1px solid var(--line,#e4e7ec);border-radius:999px;background:var(--card,#fff);color:var(--text,#344054);font-size:12px;font-weight:650}
+.curation-list-filters button.active{border-color:#cbd9df;background:#e7eff1;color:#182230}
+.curation-subsection-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:8px 0 0}
+.curation-subsection-title h4{margin:0;font-size:16px}
+.curation-subsection-title span,.curation-section-title p{margin:0;color:var(--muted,#667085);font-size:12px}
+.curation-your-lists-title{padding-top:15px;border-top:1px solid var(--line,#e4e7ec)}
+.curation-discovery-card{position:relative}
+.curation-discovery-card .curation-card-head{padding-right:2px}
+.curation-discovery-card .curation-card-head h3{font-size:17px}
+.curation-discovery-card .curation-card-head small{display:block;margin-top:5px}
+@media(max-width:720px){
+ .curation-hub{gap:13px}
+ .curation-hero{padding:17px;border-radius:16px}
+ .curation-hero h2{font-size:23px}
+ .curation-section-title{align-items:flex-start}
+ .curation-section-title>div{display:grid;gap:4px}
+ .curation-card{padding:14px;border-radius:15px}
+ .curation-card-head{gap:8px}
+ .curation-card-head h3{font-size:16px}
+ .curation-card-actions{display:flex;flex-wrap:wrap}
+ .curation-card-actions button{flex:1;min-height:40px}
+ .curation-list-filters button{min-height:36px}
+ .curation-subsection-title{align-items:flex-start;flex-direction:column;gap:3px}
+}
