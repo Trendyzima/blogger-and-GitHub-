@@ -2751,6 +2751,16 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   await e.DB.prepare("DELETE FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).run();
   return json({blogId,configured:false});
  }
+  if(p==="/api/media/mail2blogger-authorization"&&r.method==="DELETE"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:mail2blogger-disconnect",6,60,me.id))return json({error:"Gmail disconnection is temporarily rate limited"},429);
+  await e.DB.batch([
+   e.DB.prepare("DELETE FROM blogger_mail2blogger_settings WHERE user_id=?").bind(me.id),
+   e.DB.prepare("DELETE FROM blogger_mail_credentials WHERE user_id=?").bind(me.id)
+  ]);
+  mailTokenCache.delete(me.id);mailTokenRefreshes.delete(me.id);
+  return json({gmailAuthorized:false,configured:false,localGrantRemoved:true});
+ }
   if(p==="/api/media/upload-session"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-upload-session",15,60,me.id))return json({error:"Blogger upload-session creation is temporarily rate limited"},429);
