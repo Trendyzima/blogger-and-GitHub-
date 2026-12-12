@@ -61,7 +61,7 @@ export function getBloggerMediaIdempotencyKey(file: File, blogId: string, altTex
   const scope = JSON.stringify([blogId, altText]);
   const existing = scopedKeys.get(scope);
   if (existing) return existing;
-  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+  const key = createIdempotencyKey();
   scopedKeys.set(scope, key);
   return key;
 }
@@ -79,7 +79,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const mediaType = validateLocalFile(options.file);
   if (!/^\d{5,30}$/.test(options.blogId)) throw new TypeError("Choose a valid connected Blogger blog.");
   options.onProgress?.({ phase: "preparing", message: "Preparing a secure Blogger upload session…" });
-  const key = createIdempotencyKey();
+  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const base = options.apiBase.replace(/\/+$/, "");
   const response = await fetch(base + "/api/media/upload-session", {
     method: "POST",
