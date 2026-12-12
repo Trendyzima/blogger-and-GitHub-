@@ -383,7 +383,7 @@ try {
   await exerciseExploreCategories(desktop, "desktop");
   await exercisePageExperience(desktop, "desktop");
   await exerciseModerationCenter(browser, "desktop");
-  await desktop.evaluate(() => { location.hash = "#/saved"; window.scrollTo(0, 0); });
+  await desktop.goto(base + "#/saved", { waitUntil: "domcontentloaded", timeout: 60000 });
   await desktop.getByText("Nothing saved yet").waitFor({ timeout: 10000 });
   await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
   await desktop.locator("article.post-card[data-testagram-post]").first().waitFor({ timeout: 10000 });
