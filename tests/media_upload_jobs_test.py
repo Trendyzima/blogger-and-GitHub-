@@ -164,7 +164,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
         legacy = worker.split('if(p==="/api/upload"', 1)[1].split('if(p==="/api/media/draft-sync"', 1)[0]
-        self.assertIn("Plaintext media uploads are disabled", legacy)
+        self.assertIn("does not document a supported binary media-upload operation", legacy)
+        self.assertIn('uploadMode:"native-blogger-editor"', legacy)
         self.assertIn("},501)", legacy)
         self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", route)
         self.assertIn('"content-type":"message/rfc822"', route)
