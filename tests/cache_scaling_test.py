@@ -45,6 +45,9 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("uniqueImageUrls.map(url=>", self.frontend)
         self.assertIn('mediaItems.push({assetId:asset.id,mediaType:"image"', self.frontend)
         self.assertIn('mediaItems.push({assetId:asset.id,mediaType:"video"', self.frontend)
+        self.assertIn('asset?.alt_text||""', self.frontend)
+        self.assertIn('asset.mime_type.startsWith("image/")', self.frontend)
+        self.assertIn('asset.mime_type.startsWith("video/")', self.frontend)
         self.assertIn("item.blog_id===draftBlogId", self.frontend)
         self.assertIn('"/api/media/batch"', self.frontend)
 
