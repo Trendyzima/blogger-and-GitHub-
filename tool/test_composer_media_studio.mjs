@@ -122,3 +122,17 @@ test("composer can publish photo-only and video-only posts after media verificat
   assert.ok(app.includes('draftType==="video"&&draftVideoUrl.trim()'));
   assert.ok(app.includes('draftType==="video"?"Testagram video":"Testagram photo"'));
 });
+
+
+test("Blogger media handoff links follow Google's supported management surfaces",()=>{
+  assert.ok(app.includes("Open connected Blogger drafts"));
+  assert.ok(app.includes("https://www.blogger.com/mediamanager"));
+  assert.ok(app.includes("Manage Blogger videos in Settings"));
+  assert.ok(app.includes("Blogger may optimize uploaded images"));
+  assert.ok(app.includes("media you own or have permission to publish"));
+  assert.ok(composerCss.includes(".compose-blogger-media-links"));
+  assert.ok(composerCss.includes("@media(max-width:600px)"));
+  assert.ok(mediaDocs.includes("Google Blogger publishing and media quality requirements"));
+  assert.ok(mediaDocs.includes("Do not automate private editor endpoints"));
+  assert.ok(mediaDocs.includes("Blogger-native video embeds as provider-owned players"));
+});
