@@ -26,8 +26,9 @@ test("Marketplace media picker exposes accessible selection and responsive styli
 });
 
 test("Marketplace create and update accept only images from an actively connected seller-owned Blogger blog",()=>{
- const ownershipJoin="JOIN connected_blogs cb ON cb.blog_id=ma.blog_id AND cb.user_id=ma.owner_id";
- assert.ok(worker.includes(ownershipJoin),"Marketplace image resolution must require the Blogger blog to remain connected to its owner");
+ assert.ok(worker.includes("async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:string,legacyUrl?:string)"),"Marketplace must use the shared owner resolver");
+ assert.ok(worker.includes("JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id"),"Marketplace image resolution must require the Blogger blog to remain connected to its owner");
+ assert.ok(worker.includes("imageUrl=await resolveOwnedBloggerImageAsset"));
  assert.ok(worker.includes("imageAssetId?:string"));
  assert.ok(worker.includes("Select a verified Blogger-hosted product photo from your media library"));
 });
