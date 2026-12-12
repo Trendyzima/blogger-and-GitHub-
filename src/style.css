@@ -2873,3 +2873,12 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .community-create-disclosure .community-create-form{margin:0;border:0;border-radius:0;box-shadow:none}
 .community-directory:empty:after{content:"No communities match these filters yet. Try another topic or create the first community.";display:block;padding:24px 14px;text-align:center;color:var(--muted,#667085);border:1px dashed var(--line,#e4e7ec);border-radius:14px}
 @media(max-width:720px){.community-discovery-intro h2{font-size:22px}.community-topic-chips{margin-left:-2px;margin-right:-2px}.community-discovery-feed{margin-top:6px}.community-create-disclosure{margin-top:18px}}
+
+
+.community-post-author{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.community-post-author>img,.community-post-author>span{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover}
+.community-post-author>span{display:grid;place-items:center;background:var(--surface-soft,#edf1f5);color:var(--text,#344054);font-weight:750}
+.community-post-author>div{display:grid;gap:2px;min-width:0}
+.community-post-author b{font-size:13px}
+.community-post-author small{font-size:11px;color:var(--muted,#667085)}
+.community-post-author+small{margin-left:0}
