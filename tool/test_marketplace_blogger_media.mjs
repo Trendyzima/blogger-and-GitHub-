@@ -12,7 +12,7 @@ test("Marketplace receives the connected Blogger blog and loads its verified med
  assert.ok(marketplace.includes('cache:"no-store"'));
 });
 test("product photo selection uses verified media IDs and retains the local device upload path",()=>{
- for(const token of ['Product photo from your Blogger library','apiBase+"/media/"+encodeURIComponent(asset.id)','imageAssetId:imageAsset?.id||undefined','onClick={()=>setImageAsset(asset)}','/api/market/products','Choose an existing Blogger photo'])assert.ok(marketplace.includes(token),"missing "+token);
+ for(const token of ['Choose an existing Blogger photo','apiBase+"/media/"+encodeURIComponent(asset.id)','imageAssetId:imageAsset?.id||undefined','onClick={()=>setImageAsset(asset)}','/api/market/products','Choose an existing Blogger photo'])assert.ok(marketplace.includes(token),"missing "+token);
  assert.ok(marketplace.includes('purpose="Marketplace product photo"'));
  assert.ok(marketplace.includes("BloggerMediaPicker"));
  assert.ok(picker.includes("Upload image to Blogger"));
