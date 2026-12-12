@@ -304,6 +304,7 @@ try {
       width:grid?.getBoundingClientRect().width||0,
       widths,
       cardCount:cards.length,
+      cardOverflows:cards.slice(0,7).filter(card=>card.scrollWidth>card.clientWidth+1).map(card=>({id:card.dataset.testagramPost,width:card.clientWidth,scrollWidth:card.scrollWidth})),
       overflow:grid?grid.scrollWidth>grid.clientWidth+1:false,overflowNodes:grid?[...grid.querySelectorAll("*")].map(node=>({tag:node.tagName,cls:typeof node.className==="string"?node.className:"",width:Math.round(node.getBoundingClientRect().width),scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,overflow:node.scrollWidth>node.clientWidth+1})).filter(item=>item.overflow||item.width>grid.getBoundingClientRect().width+2).slice(0,20):[]
     };
   });
@@ -311,6 +312,7 @@ try {
   assert.ok(desktopMosaic.cardCount>=7,"Desktop unified timeline should retain the real mixed post inventory");
   assert.ok(desktopMosaic.width>0 && desktopMosaic.width<=desktopMetrics.viewport,"Desktop live feed must stay inside the feed column");
   assert.equal(desktopMosaic.overflow,false,"Desktop unified feed must not overflow horizontally: "+JSON.stringify(desktopMosaic.overflowNodes));
+  assert.equal(desktopMosaic.cardOverflows.length,0,"Every desktop post card must contain its content without horizontal overflow: "+JSON.stringify(desktopMosaic.cardOverflows));
   assert.ok(desktopMosaic.widths.every(width=>Math.abs(width-desktopMosaic.width)<=2),"Every desktop post must occupy the same full feed width");
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
