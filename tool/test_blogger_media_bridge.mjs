@@ -109,8 +109,8 @@ test("composer uses Blogger native upload for local files and permits verified p
   const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
   assert.ok(uploadStart>=0 && uploadEnd>uploadStart);
   const uploadRoute=worker.slice(uploadStart,uploadEnd);
-  assert.ok(uploadRoute.includes("buildMail2BloggerRawMessage"));
-  assert.ok(uploadRoute.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
+  assert.ok(uploadRoute.includes("buildMail2BloggerMimeMessage"));
+  assert.ok(uploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
   assert.ok(uploadRoute.includes("ingestion_method"));
   assert.ok(uploadRoute.includes("mail2bloggerAccessToken"));
   assert.ok(ui.includes("Save on this device"));
