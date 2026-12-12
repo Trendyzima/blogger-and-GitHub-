@@ -18,6 +18,7 @@ export type PreparedBloggerMediaUpload = {
   mediaType: "image" | "video";
   editUrl: string;
   dashboardUrl: string;
+  deliveryMode: "mail2blogger" | "blogger_editor";
 };
 export type PrepareBloggerMediaOptions = {
   apiBase: string;
@@ -69,21 +70,39 @@ async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
 }
 /**
- * Starts the supported Blogger-native upload workflow.
- *
- * Blogger API v3's posts.insert discovery entry does not declare media upload
- * support. This function intentionally sends metadata only; the member uploads
- * the selected file in Blogger's own editor, then returns to Testagram to verify it.
+ * Sends images directly to Blogger through its documented Mail2Blogger
+ * email-post feature. Videos remain on the native Blogger-editor route because
+ * Google's public Mail2Blogger guidance documents image attachments only.
  */
 export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOptions): Promise<PreparedBloggerMediaUpload> {
   const mediaType = validateLocalFile(options.file);
   if (!/^\d{5,30}$/.test(options.blogId)) throw new TypeError("Choose a valid connected Blogger blog.");
-  options.onProgress?.({ phase: "preparing", message: "Preparing a secure Blogger upload session…" });
+  options.onProgress?.({ phase: "preparing", message: mediaType === "image" ? "Preparing a direct Blogger image upload…" : "Preparing a Blogger video upload session…" });
   const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const base = options.apiBase.replace(/\/+$/, "");
+
+  if (mediaType === "image") {
+    const form = new FormData();
+    form.set("blogId", options.blogId);
+    form.set("idempotencyKey", key);
+    form.set("altText", options.altText || "");
+    form.set("file", options.file, options.file.name);
+    const response = await fetch(base + "/api/media/upload", {
+      method: "POST", credentials: "include", body: form,
+    });
+    const data = await readJson(response);
+    if (!response.ok) throw new Error(data.error || "Direct Blogger image upload could not be started.");
+    if (!data.uploadId) throw new Error("Blogger did not return an upload receipt. Check upload status before retrying.");
+    options.onProgress?.({ phase: "awaiting_blogger", message: "Image sent through Blogger's official email-post feature. Waiting for Blogger to save its draft…" });
+    return {
+      key, uploadId: data.uploadId, blogId: options.blogId, postId: "",
+      filename: options.file.name, mediaType, editUrl: "", dashboardUrl: "",
+      deliveryMode: "mail2blogger",
+    };
+  }
+
   const response = await fetch(base + "/api/media/upload-session", {
-    method: "POST",
-    credentials: "include",
+    method: "POST", credentials: "include",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       blogId: options.blogId, idempotencyKey: key, mediaType, mimeType: options.file.type,
@@ -93,12 +112,13 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const data = await readJson(response);
   if (!response.ok) throw new Error(data.error || "Blogger upload session could not be prepared.");
   if (!data.uploadId || !data.postId || !data.dashboardUrl) throw new Error(data.error || "Blogger did not confirm the upload draft. Check Blogger drafts before retrying.");
-  options.onProgress?.({ phase: "awaiting_blogger", message: "Upload session ready. Complete the file upload in Blogger's editor." });
+  options.onProgress?.({ phase: "awaiting_blogger", message: "Video draft ready. Complete the video upload in Blogger's editor." });
   return {
     key, uploadId: data.uploadId, blogId: options.blogId, postId: String(data.postId),
     filename: options.file.name, mediaType,
     editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(String(data.postId)),
     dashboardUrl: data.dashboardUrl,
+    deliveryMode: "blogger_editor",
   };
 }
 /**
@@ -112,6 +132,36 @@ export async function verifyBloggerMediaUpload(
 ): Promise<BloggerMediaAsset> {
   const base = apiBase.replace(/\/+$/, "");
   onProgress?.({ phase: "verifying", message: "Checking Blogger storage and verifying the saved media…" });
+
+  if (pending.deliveryMode === "mail2blogger" || !pending.postId) {
+    let verified: BloggerMediaAsset | null = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const response = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(pending.key), {
+        credentials: "include", cache: "no-store",
+      });
+      const data = await readJson(response);
+      if (response.status === 429) { await new Promise(resolve => setTimeout(resolve, 1500)); continue; }
+      if (!response.ok && response.status !== 404) throw new Error(data.error || "Blogger image upload status could not be checked.");
+      if (data.uploadStatus === "failed") {
+        if (data.errorCode === "mail2blogger_published_immediately") throw new Error("Blogger published this email instead of saving a draft. Remove or revert that post in Blogger, change Post using email to Save emails as draft posts, then retry with a new upload.");
+        throw new Error(data.error || "Blogger did not accept this image upload. Check your Mail2Blogger settings before retrying.");
+      }
+      if (data.uploadStatus === "verified" && data.media?.id) { verified = data.media; break; }
+      if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+    if (!verified) throw new Error("Blogger is still processing this image. Wait a little, then check again. Do not send the same image again while this upload is pending.");
+    const libraryResponse = await fetch(base + "/api/media?blogId=" + encodeURIComponent(pending.blogId), {
+      credentials: "include", cache: "no-store",
+    });
+    const libraryData = await readJson(libraryResponse);
+    if (!libraryResponse.ok) throw new Error(libraryData.error || "The verified Blogger media library could not be refreshed.");
+    const library = Array.isArray((libraryData as any).media) ? (libraryData as any).media as BloggerMediaAsset[] : [];
+    const asset = library.find(item => item.id === verified!.id && item.blog_id === pending.blogId &&
+      item.mime_type.startsWith("image/") && /^https:\/\//i.test(item.media_url));
+    if (!asset) throw new Error("Blogger verified the upload, but the exact owned image is not visible in the media library yet.");
+    return asset;
+  }
+
   const syncResponse = await fetch(base + "/api/media/draft-sync", {
     method: "POST", credentials: "include", headers: { "content-type": "application/json" },
     body: JSON.stringify({ blogId: pending.blogId, postId: pending.postId, status: "DRAFT" }),
