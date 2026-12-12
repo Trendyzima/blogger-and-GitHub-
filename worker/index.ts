@@ -2800,8 +2800,69 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   }
  }
   if(p==="/api/media/upload"&&r.method==="POST"){
-  // This legacy endpoint accepts plaintext request bodies. Keep it disabled until the encrypted-ciphertext upload path is integrated.
-  return json({error:"Plaintext media uploads are disabled. Encrypted media publishing is not available yet."},410);
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:mail2blogger-image-upload",5,60,me.id))return json({error:"Blogger image uploads are temporarily rate limited"},429);
+  const contentType=r.headers.get("content-type")||"";
+  if(!/^multipart\/form-data;\s*boundary=/i.test(contentType)){await r.body?.cancel();return json({error:"Send a multipart form with the image file and connected Blogger blog ID."},415)}
+  let form:FormData,fileBytes:Uint8Array;
+  try{
+   const bodyBytes=await readBoundedRequestBody(r,MAIL2BLOGGER_IMAGE_MAX_BYTES+512*1024);
+   form=await new Request("https://testagram-upload.invalid/",{method:"POST",headers:{"content-type":contentType},body:bodyBytes}).formData();
+  }catch{return json({error:"Image upload body is invalid or exceeds the 15 MB limit."},413)}
+  const file=form.get("file"),blogId=String(form.get("blogId")||"").trim(),idempotencyKey=String(form.get("idempotencyKey")||""),altText=String(form.get("altText")||"").trim().slice(0,300);
+  if(!(file instanceof File)||!/^\\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey))return json({error:"Choose an image, a connected Blogger blog and a valid upload idempotency key."},400);
+  const mimeType=String(file.type||"").toLowerCase(),filename=String(file.name||"image").replace(/[\\\\/\\x00-\\x1f\\x7f]/g,"_").slice(0,180);
+  if(!["image/jpeg","image/png","image/gif","image/webp","image/avif"].includes(mimeType))return json({error:"Direct in-app Blogger delivery currently supports JPEG, PNG, GIF, WebP and AVIF images. Use the Blogger editor for videos."},415);
+  if(file.size<1||file.size>MAIL2BLOGGER_IMAGE_MAX_BYTES)return json({error:"Images must be between 1 byte and 15 MB."},413);
+  try{fileBytes=new Uint8Array(await file.arrayBuffer())}catch{return json({error:"The selected image could not be read from this device."},400)}
+  if(fileBytes.byteLength!==file.size||!bloggerMediaSignatureMatches(mimeType,fileBytes.subarray(0,64)))return json({error:"The selected image's actual bytes do not match its declared MIME type."},415);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+  if(!owned)return json({error:"The selected Blogger blog is not connected to this account."},403);
+  const [settings,grant]=await Promise.all([
+   e.DB.prepare("SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).first<{encrypted_email_address:string;draft_mode_confirmed_at:string}>(),
+   e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>()
+  ]);
+  if(!settings?.draft_mode_confirmed_at)return json({error:"Configure Blogger Post using email and confirm Save emails as draft posts in Testagram Settings before uploading."},412);
+  if(!grant||!String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Authorize Gmail sending for direct Blogger image uploads in Testagram Settings."},412);
+  let recipient:string;try{recipient=normalizeMail2BloggerAddress(await decrypt(settings.encrypted_email_address,e))||""}catch{recipient=""}
+  if(!recipient)return json({error:"The saved Blogger email-to-post address could not be decrypted. Reconfigure it in Settings."},503);
+  const contentHash=b64(await crypto.subtle.digest("SHA-256",fileBytes));
+  const fingerprint=await digest(JSON.stringify([me.id,blogId,idempotencyKey,"image",mimeType,filename,file.size,altText,contentHash]));
+  const existing=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes,provider_message_id FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
+  if(existing){
+   if(existing.blog_id!==blogId||existing.request_fingerprint!==fingerprint)return json({error:"This upload idempotency key was already used for different image bytes or metadata. Keep the original key for retries."},409);
+   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":"processing_blogger_email",postId:existing.provider_post_id||null,errorCode:existing.error_code||null,provider:"blogger-mail2blogger",binaryUploaded:true,idempotent:true},existing.status==="verified"?200:202);
+  }
+  let mailToken:string;try{mailToken=await mail2bloggerAccessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Gmail authorization failed"},412)}
+  await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
+  const identity=await e.DB.prepare("SELECT id,status FROM testagram_media_identities WHERE user_id=?").bind(me.id).first<{id:string;status:string}>();
+  if(!identity||identity.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
+  const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
+  await e.DB.prepare("INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,ingestion_method,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,'mail2blogger','image',?,?,?,?,?,'sending_mail2blogger_email')").bind(uploadId,me.id,identity.id,blogId,idempotencyKey,fingerprint,marker,mimeType,filename,file.size,altText).run();
+  let raw:string;try{raw=buildMail2BloggerRawMessage({to:recipient,marker,filename,mimeType,bytes:fileBytes})}catch(error){
+   await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='mail2blogger_message_invalid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
+   return json({error:error instanceof Error?error.message:"Image email could not be prepared."},400);
+  }
+  try{
+   const sent=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{authorization:"Bearer "+mailToken,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({raw}),redirect:"error",signal:AbortSignal.timeout(30000)});
+   if(!sent.ok){
+    await sent.body?.cancel();
+    const uncertain=sent.status===408||sent.status===409||sent.status===425||sent.status===429||sent.status>=500;
+    await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uncertain?"unknown":"failed",uncertain?"mail2blogger_send_outcome_unknown":"gmail_send_rejected_"+sent.status,uploadId,me.id).run();
+    return json({uploadId,uploadStatus:uncertain?"processing_blogger_email":"failed",error:uncertain?"Gmail's response was inconclusive. Testagram will check Blogger drafts before any retry.":"Gmail did not accept the Blogger image email. Check the Gmail authorization and Blogger email-to-post address.",provider:"blogger-mail2blogger"},uncertain?202:502);
+   }
+   const sentData=await sent.json() as {id?:string};
+   if(!sentData?.id){
+    await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_receipt_missing',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,me.id).run();
+    return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",binaryUploaded:true},202);
+   }
+   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_message_id=?,error_code='mail2blogger_email_sent_waiting_draft',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(String(sentData.id).slice(0,255),uploadId,me.id).run();
+   return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",binaryUploaded:true,postId:null},202);
+  }catch(error){
+   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_outcome_unknown',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(uploadId,me.id).run();
+   console.warn("Mail2Blogger delivery outcome requires reconciliation",error instanceof Error?error.name:"unknown");
+   return json({uploadId,uploadStatus:"processing_blogger_email",provider:"blogger-mail2blogger",binaryUploaded:true},202);
+  }
  }
   if(p==="/api/media/upload-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
