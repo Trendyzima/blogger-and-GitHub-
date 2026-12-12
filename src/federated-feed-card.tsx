@@ -40,7 +40,9 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   return (
     <article className="post-card federated-post-card" data-testagram-source="federation" data-testagram-post={post.url}>
       <div className="post-top">
-        <span className="post-avatar federated-post-avatar">F</span>
+        {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
+          ? <img className="post-avatar federated-post-avatar" src={safeHttpsUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+          : <span className="post-avatar federated-post-avatar">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
         <div className="post-byline">
           {actorUrl
             ? <a className="author-profile-link" href={actorUrl} target="_blank" rel="noopener noreferrer">{post.author || "Fediverse member"}</a>
