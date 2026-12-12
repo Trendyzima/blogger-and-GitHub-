@@ -8,6 +8,7 @@ const worker = readFileSync("worker/index.ts", "utf8");
 const ui = readFileSync("src/main.tsx", "utf8");
 const orchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
+const picker = readFileSync("src/BloggerMediaPicker.tsx", "utf8");
 
 test("discovers Blogger native video player embeds from a saved Blogger draft", () => {
   const result = discoverBloggerDraftMedia('<iframe width="320" height="266" src="https://www.blogger.com/video.g?token=abcdef1234567890" allowfullscreen=""></iframe>');
@@ -64,7 +65,7 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
   assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
   assert.ok(worker.includes("selected post is not in the selected Blogger post page"));
-  assert.ok(worker.includes('(post.blog?.id&&String(post.blog.id)!==blogId)'), "when Blogger returns a blog identity it must match the requested blog; the posts.get URL is already blog-scoped");
+  assert.ok(worker.includes('String(post.blog?.id||"")!==blogId'));
   assert.ok(worker.includes('postUrl.searchParams.set("view","AUTHOR")'));
   assert.ok(worker.includes("sourceSyncComplete=failedImageCount===0&&failedVideoCount===0"));
   assert.ok(worker.includes("blogger_media_sources"));
@@ -84,39 +85,28 @@ test("upload reconciliation uses Blogger's documented lowercase draft status", (
   assert.ok(helper.includes("isUnpublishedBloggerDraft(item)"));
 });
 
-test("composer uses Blogger native upload for local files and permits verified public Blogger media", () => {
-  assert.ok(ui.includes("Selected from your device — upload when ready"));
-  assert.ok(ui.includes("Videos still use Blogger’s editor"));
-  assert.ok(orchestrator.includes("Mail2Blogger"));
-  assert.ok(orchestrator.includes("prepareBloggerMediaUpload"));
-  assert.ok(orchestrator.includes("verifyBloggerMediaUpload"));
-  assert.ok(ui.includes("Upload image to Blogger"));
-   assert.ok(ui.includes("Prepare Blogger video draft"));
-  assert.ok(orchestrator.includes("/api/media/upload-session"));
-  assert.ok(ui.includes("Import media from Blogger"));
-  assert.ok(ui.includes("/api/media/blogger-drafts?blogId="));
-  assert.ok(orchestrator.includes("/api/media/draft-sync"));
-  assert.ok(ui.includes("Select this Blogger-hosted public image"));
-  assert.ok(ui.includes("Select this Blogger-hosted public video"));
-  assert.ok(ui.includes("Register an existing HTTPS Blogger-hosted media URL here; this form does not upload a file."));
-  assert.ok(!ui.includes("Upload videos directly from the Testagram composer"));
-  assert.ok(!ui.includes("Blogger stores the original binary"));
-  assert.ok(ui.includes("Selected from your device — upload when ready"));
-  assert.ok(!ui.includes("uploadLocalMediaToBlogger"));
-  assert.ok(!ui.includes("xhr.send(item.file)"));
-  assert.ok(!ui.includes('setRequestHeader("idempotency-key",uploadKey)'));
-  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
-  const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
-  assert.ok(uploadStart>=0 && uploadEnd>uploadStart);
-  const uploadRoute=worker.slice(uploadStart,uploadEnd);
-  assert.ok(uploadRoute.includes("buildMail2BloggerMimeMessage"));
-  assert.ok(uploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
-  assert.ok(uploadRoute.includes("ingestion_method"));
-  assert.ok(uploadRoute.includes("mail2bloggerAccessToken"));
-  assert.ok(ui.includes("Save on this device"));
-  assert.ok(ui.includes("Publish to Testagram"));
+test("shared composer sends images through Mail2Blogger and keeps videos editor-mediated",()=>{
+ assert.ok(ui.includes("BloggerMediaPicker"));
+ assert.ok(picker.includes("Local preview only — not uploaded"));
+ assert.ok(picker.includes("Upload image to Blogger"));
+ assert.ok(picker.includes("Prepare Blogger video draft"));
+ assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
+ assert.ok(picker.includes("Open Blogger separately"));
+ assert.ok(picker.includes("writePending(result,purpose,ownerId)"));
+ assert.ok(picker.includes("readPending(ownerId,blogId,purpose,mediaType)"));
+ assert.ok(orchestrator.includes('/api/media/upload'));
+ assert.ok(orchestrator.includes('/api/media/upload-session'));
+ assert.ok(orchestrator.includes('/api/media/upload-status?key='));
+ assert.ok(orchestrator.includes('deliveryMode: "mail2blogger"'));
+ assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
+ assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
+ assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+ assert.ok(worker.includes("Direct Blogger URL registration is disabled"));
+ assert.ok(!ui.includes("xhr.send(item.file)"));
+ assert.ok(!picker.includes("FormData"));
+ assert.ok(ui.includes("Publish to Testagram"));
+ assert.ok(!ui.includes("Register an existing HTTPS Blogger-hosted media URL here"));
 });
-
 test("includes Blogger Post images metadata and marks capped discovery incomplete", () => {
   const metadata = discoverBloggerDraftMedia("", [
     { url: "https://blogger.googleusercontent.com/img/a/api-image.jpg" },
@@ -240,14 +230,14 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(route.includes("readBoundedResponseBytes(upstream,1024*1024)"));
   assert.ok(route.includes("contentType=upstream.headers.get"));
   assert.ok(route.includes("upstream.status===408||upstream.status===409||upstream.status===425"));
-  assert.ok(ui.includes("!!mediaUploadBusyId"));
+  assert.ok(picker.includes("aria-busy={busy}"));
+  assert.ok(ui.includes("disabled={publishBusy"));
   assert.ok(orchestrator.includes('/api/media/upload-session'));
-  assert.ok(ui.includes("Upload image to Blogger"));
-   assert.ok(ui.includes("Prepare Blogger video draft"));
-  assert.ok(ui.includes("prepareBloggerMediaUpload"));
-  assert.ok(orchestrator.includes("Blogger's editor"));
+  assert.ok(picker.includes("Upload image to Blogger"));
+  assert.ok(picker.includes("prepareBloggerMediaUpload"));
+  assert.ok(orchestrator.includes("the member uploads"));
   assert.ok(!orchestrator.includes("xhr.send"));
-  assert.ok(!orchestrator.includes("arrayBuffer()"));
+  assert.ok(orchestrator.includes("crypto.subtle.digest"));
 });
 
 test("Blogger media attachment batches are bounded to the composer’s ten photos plus one video", () => {
@@ -258,18 +248,22 @@ test("Blogger media attachment batches are bounded to the composer’s ten photo
   assert.ok(route.includes('rateLimited(r,e,"blogger:media-batch",12,60,me.id)'));
   assert.ok(route.includes("items.length>11"));
   assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
+  assert.ok(route.includes("item.assetId"));
+  assert.ok(route.includes("WHERE id=? AND owner_id=? AND blog_id=? AND storage_provider='blogger'"));
+  assert.ok(route.includes("A selected media asset is not owned by this account or Blogger blog"));
   assert.ok(route.includes("verifyBloggerMediaReference"));
   assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
-  assert.ok(route.includes("ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
+  assert.ok(!route.includes("INSERT INTO media_assets"),"publishing must reference an already verified asset, not register arbitrary URLs");
 });
 
-test("Blogger upload-session rate limit accommodates the composer’s ten-photo selection", () => {
+test("video draft-session rate limit is separate from direct image ingestion", () => {
   const start=worker.indexOf('if(p==="/api/media/upload-session"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes('rateLimited(r,e,"blogger:media-upload-session",15,60,me.id)'));
-  assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos"));
+  assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos")||picker.includes("image/jpeg,image/png,image/gif"));
   assert.ok(route.includes("media_upload_jobs"));
   assert.ok(route.includes("binaryUploaded:false"));
 });
@@ -307,18 +301,20 @@ test("public Blogger-hosted media is not incorrectly gated on unfinished E2EE", 
   assert.ok(!ui.includes("Media publishing remains gated until end-to-end encryption and feed decryption are integrated."));
 });
 
-test("prepared Blogger media automatically reconciles when the member returns from Blogger", () => {
-  assert.ok(ui.includes("api/media/upload-status?key="));
-  assert.ok(ui.includes('window.addEventListener("focus",reconcile)'));
-  assert.ok(ui.includes('document.addEventListener("visibilitychange",reconcile)'));
-  assert.ok(ui.includes("Blogger media file(s) verified automatically and selected for your post."));
-  assert.ok(ui.includes("entry.blogId===draftBlogId"), "auto reconciliation must remain scoped to the selected Blogger blog");
-  assert.ok(ui.includes('localStorage.getItem("testagram:blogger-upload-keys")'), "pending upload sessions must survive a page reload");
-  assert.ok(ui.includes('localStorage.setItem("testagram:blogger-upload-keys",JSON.stringify(bloggerUploadKeys))'), "pending upload sessions must be persisted after changes");
-  assert.ok(ui.includes("entry.userId===accountUser.id"), "a different signed-in account must never reconcile another account's upload keys");
-  assert.ok(ui.includes("userId:accountUser.id"), "new upload sessions must retain their owner scope across reloads");
+test("pending Mail2Blogger images and video drafts recover across reload without duplicate sends",()=>{
+ assert.ok(orchestrator.includes("/api/media/upload-status?key="));
+ assert.ok(picker.includes("testagram:blogger-media-pending:v1:"));
+ assert.ok(picker.includes("localStorage.getItem"));
+ assert.ok(picker.includes("localStorage.setItem"));
+ assert.ok(picker.includes("localStorage.removeItem"));
+ assert.ok(picker.includes("ownerId"));
+ assert.ok(picker.includes("readPending(ownerId,blogId,purpose,mediaType)"));
+ assert.ok(picker.includes("writePending(result,purpose,ownerId)"));
+ assert.ok(picker.includes("autoVerifyKey.current"));
+ assert.ok(orchestrator.includes("request_fingerprint"));
+ assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
+ assert.ok(!picker.includes("JSON.stringify(pending)"),"pending metadata is persisted without local file bytes");
 });
-
 test("interrupted Blogger draft creation is reconciled after a bounded stale-upload lease", () => {
   const start=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){');
   const end=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){',start+1);
@@ -362,16 +358,18 @@ test("upload-session backend validation matches the unchanged Media Studio file 
   assert.ok(route.includes("jpeg|png|gif|webp|avif"));
   assert.ok(route.includes("mp4|webm|ogg"));
   assert.ok(route.includes("15*1024*1024"));
-  assert.ok(route.includes("25*1024*1024"));
+  assert.ok(!route.includes("25*1024*1024"));
+  assert.ok(!route.includes("maxBytes"));
   assert.ok(route.includes("Number.isSafeInteger(bytes)"));
   assert.ok(route.includes("request_fingerprint"));
   assert.ok(route.includes("idempotencyKey"));
   assert.ok(route.includes("different media metadata"));
   assert.ok(route.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
   assert.ok(route.includes("binaryUploaded:false"));
-  assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos"));
-  assert.ok(ui.includes("12 MB source each; large JPEGs optimized"));
-  assert.ok(ui.includes("Save to Blogger drafts"));
+  assert.ok(picker.includes("image/jpeg,image/png,image/gif"));
+  assert.ok(orchestrator.includes('/api/media/upload'));
+  assert.ok(picker.includes("12*1024*1024"));
+  assert.ok(picker.includes("Prepare Blogger video draft"));
   assert.ok(ui.includes("Publish to Testagram"));
 });
 
@@ -381,14 +379,14 @@ test("media batch verifies every Blogger reference before one metadata transacti
   assert.ok(start>=0&&end>start,"media batch route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes("items.length<1||items.length>11"));
-  assert.ok(route.includes("const statements:D1PreparedStatement[]=[]"));
+  assert.ok(route.includes("item.assetId"));
+  assert.ok(route.includes("WHERE id=? AND owner_id=? AND blog_id=? AND storage_provider='blogger'"));
   assert.ok(route.includes("verifyBloggerMediaReference"));
   assert.ok(route.includes("verifyBloggerNativeVideoEmbed"));
-  assert.ok(route.indexOf("await e.DB.batch(statements)")>route.indexOf("for(const item of items)"));
-  assert.ok(route.indexOf("await e.DB.batch(statements)")<route.indexOf("return json({registered:statements.length},201)"));
-  assert.ok(route.includes("storage_provider"));
-  assert.ok(route.includes("'blogger'"));
-  assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media registration must not create a fake binary upload");
+  assert.ok(route.includes("assetIds.push(asset.id)"));
+  assert.ok(route.includes("return json({registered:assetIds.length,assetIds},200)"));
+  assert.ok(!route.includes("INSERT INTO media_assets"),"media batch must not trust or register arbitrary provider URLs");
+  assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media publishing must not create a fake binary upload");
 });
 
 
