@@ -189,3 +189,15 @@ test("nested social replies support ordered, owner-verified Blogger media attach
   assert.match(styles, /conversation-reply-media-item/);
   assert.match(styles, /thread-media-picker-item\.selected/);
 });
+
+
+test("nested reply reactions are persisted per member and exposed with aggregate counts", () => {
+ assert.match(schema, /CREATE TABLE IF NOT EXISTS social_comment_reply_reactions/);
+ assert.match(schema, /PRIMARY KEY\(reply_id,user_id\)/);
+ assert.match(worker, /api\/comment-reply-reactions/);
+ assert.match(worker, /ON CONFLICT\(reply_id,user_id\) DO UPDATE/);
+ assert.match(worker, /reactionsByReply/);
+ assert.match(app, /thread-reply-reaction-picker/);
+ assert.match(app, /setReplyReaction/);
+ assert.match(styles, /conversation-thread-content>p[^}]*font-size:16px/);
+});
