@@ -128,7 +128,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("src/marketplace.tsx"));
   assert.ok(contract.required_runtime_files.includes("src/marketplace.css"));
   assert.ok(contract.required_runtime_features["src/marketplace.tsx"].includes("Compare up to three products at a time"));
-  assert.ok(contract.required_runtime_features["src/marketplace.css"].includes("market-compare-grid"));
+  assert.ok(contract.required_runtime_features["src/marketplace.css"].includes(".market-media-picker-grid"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
