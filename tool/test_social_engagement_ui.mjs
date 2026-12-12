@@ -198,10 +198,12 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  assert.match(mediaOrchestrator, /\/api\/media\/draft-sync/);
  assert.match(mediaOrchestrator, /\/api\/media\/upload-status\?key=/);
  assert.match(app, /thread-blogger-upload/);
- assert.match(app, /Prepare Blogger draft for file/);
- assert.match(app, /Verify & attach Blogger media/);
- assert.match(app, /file selected here is not transferred to Blogger/);
- assert.match(app, /Select the same file in Blogger/);
+ assert.match(app, /purpose="Threaded reply attachment"/);
+ assert.match(app, /purpose="Threaded reply video"/);
+ assert.match(app, /Synchronize saved draft/);
+ assert.match(app, /BloggerMediaPicker/);
+ assert.match(app, /Blogger performs binary ingestion/);
+ assert.match(app, /verified, owner-scoped Blogger asset/);
  assert.match(app, /onMediaAssetsRefresh/);
  assert.match(worker, /binaryUploaded:false/);
  assert.match(worker, /binaryTransfer:"native-editor",binaryCopied:false/);
