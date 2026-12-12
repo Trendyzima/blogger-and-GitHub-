@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { discoverBloggerDraftMedia } from "../worker/blogger-media-bridge.ts";
+import { extractBloggerMediaReferences } from "../worker/publishing.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const ui = readFileSync("src/main.tsx", "utf8");
@@ -378,4 +379,36 @@ test("media batch verifies every Blogger reference before one metadata transacti
   assert.ok(route.includes("storage_provider"));
   assert.ok(route.includes("'blogger'"));
   assert.ok(!route.includes("INSERT INTO media_upload_jobs"),"media registration must not create a fake binary upload");
+});
+
+
+test("publishing extracts only Blogger image, direct-video and native-video references", () => {
+  const content = [
+    '<p>Caption</p>',
+    '<img src="https://blogger.googleusercontent.com/img/a/photo.jpg" alt="photo"/>',
+    '<video controls playsinline src="https://blogger.googleusercontent.com/video/a/clip.mp4"><track kind="captions" src="https://captions.example/en.vtt" srclang="en" label="English"/></video>',
+    '<iframe src="https://www.blogger.com/video.g?token=abcdef1234567890" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen=""></iframe>',
+    '<a href="https://blogger.googleusercontent.com/img/a/not-media.jpg">link</a>'
+  ].join("");
+  assert.deepEqual(extractBloggerMediaReferences(content), [
+    {url:"https://blogger.googleusercontent.com/img/a/photo.jpg",mediaType:"image",nativeEmbed:false},
+    {url:"https://blogger.googleusercontent.com/video/a/clip.mp4",mediaType:"video",nativeEmbed:false},
+    {url:"https://www.blogger.com/video.g?token=abcdef1234567890",mediaType:"video",nativeEmbed:true}
+  ]);
+});
+
+test("post publishing rejects unregistered or cross-blog media before calling Blogger", () => {
+  const start=worker.indexOf('if(p==="/api/posts"&&r.method==="POST"){');
+  const end=worker.indexOf('if(p==="/api/quotes"&&r.method==="GET"){',start+1);
+  assert.ok(start>=0&&end>start,"post publishing route must exist");
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("extractBloggerMediaReferences(b.content)"));
+  assert.ok(route.includes("mediaReferences.length>11"));
+  assert.ok(route.includes("FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN"));
+  assert.ok(route.includes("assets.size!==mediaReferences.length"));
+  assert.ok(route.includes("verifyBloggerMediaReference(reference.url,reference.mediaType,\"auto\",null)"));
+  assert.ok(route.includes("verifyBloggerNativeVideoEmbed(native.href)"));
+  assert.ok(route.indexOf("extractBloggerMediaReferences(b.content)")<route.indexOf("fetch(bloggerApiUrl"));
+  assert.ok(ui.includes('fetch(API_BASE+"/api/media/batch"'));
+  assert.ok(ui.includes('fetch(API_BASE+"/api/posts"'));
 });
