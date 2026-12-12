@@ -12,7 +12,8 @@ Google documents `posts.insert` as accepting a Blogger `Post` resource. Its meth
 Official references:
 - [Blogger posts.insert](https://developers.google.com/blogger/docs/3.0/reference/posts/insert)
 - [Blogger API discovery document](https://www.googleapis.com/discovery/v1/apis/blogger/v3/rest)
-- [Blogger Help: Add images & videos to your blog](https://support.google.com/blogger/answer/41641)\n- [Blogger Help: Use the Blogger mobile app on Android](https://support.google.com/blogger/answer/9484964)
+- [Blogger Help: Add images & videos to your blog](https://support.google.com/blogger/answer/41641)
+- [Blogger Help: Use the Blogger mobile app on Android](https://support.google.com/blogger/answer/9484964)
 - [Blogger Help: manage images and videos](https://support.google.com/blogger/answer/41641)
 - [Blogger Help: updates to image storage and unsupported legacy URLs](https://support.google.com/blogger/answer/13656070)
 
