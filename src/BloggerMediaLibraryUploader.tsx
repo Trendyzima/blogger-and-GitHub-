@@ -1,5 +1,5 @@
 import React from "react";
-import { prepareBloggerMediaUpload, verifyBloggerMediaUpload, type PreparedBloggerMediaUpload, type BloggerMediaUploadProgress, type BloggerMediaAsset } from "./media-upload-orchestrator";
+import { prepareBloggerMediaUpload, verifyBloggerMediaUpload, type PreparedBloggerMediaUpload, type BloggerMediaUploadProgress } from "./media-upload-orchestrator";
 
 type ConnectedBlog = { blog_id: string; name: string; url?: string; role?: string };
 export function BloggerMediaLibraryUploader({ apiBase, blogs, onAssets }: {
