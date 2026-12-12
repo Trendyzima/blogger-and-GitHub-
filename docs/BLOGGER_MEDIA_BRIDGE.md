@@ -1,6 +1,6 @@
 # Testagram Blogger Media Bridge
 
-**Status:** Blogger-native media ingestion is the supported public-media path. Testagram can prepare an idempotent Blogger draft upload session, but the member must upload the actual file through Blogger's editor. Testagram-side binary transfer remains disabled. Encrypted binary storage through Blogger API v3 is not established.
+**Status:** Blogger-native media ingestion is the supported public-media path. A shared Testagram media orchestrator now standardizes local-file validation, idempotent draft preparation, Blogger-editor handoff, draft synchronization, upload-status reconciliation and owner-verified media-library attachment across profile avatars, the post composer and threaded replies. The member still uploads the actual file through Blogger's editor; Testagram-side binary transfer remains disabled because the Blogger API v3 discovery contract does not declare `posts.insert` as supporting media upload. Encrypted binary storage through Blogger API v3 is not established.
 
 ## Google-supported boundary
 
@@ -10,6 +10,7 @@ Blogger's own editor supports uploading images and videos from a user's device a
 
 Therefore:
 - Use Blogger's native editor / media manager to ingest public media.
+- Reuse `src/media-upload-orchestrator.ts` for local-file validation, idempotent session preparation, exact post synchronization, status reconciliation and owned-library verification. Feature components must not implement their own upload protocol or treat local preview URLs as stored media.
 - Testagram may call `posts.insert` with `isDraft=true` and a JSON `Post` resource to prepare a clearly labelled upload draft.
 - The upload-session route sends only draft metadata and an instruction paragraph; it never sends the selected file bytes.
 - Use Blogger API v3 for documented post, draft, and metadata operations.
@@ -20,7 +21,7 @@ Therefore:
 ## Implemented member workflow
 
 1. In Testagram's composer, choose the connected Blogger blog.
-2. Select a local preview file and choose **Prepare Blogger upload draft**. Testagram creates a draft through documented `posts.insert` JSON, labels it with a reconciliation marker, and reserves an idempotent upload job. This creates a draft only; it does not transmit the file.
+2. Select a local file in a feature surface and choose **Prepare Blogger upload draft**. The shared orchestrator validates the file metadata, calls the authenticated upload-session route, and receives a marked draft plus an idempotent upload job. This creates a draft only; it does not transmit the file.
 3. Open the connected blog in Blogger. Find the Testagram-labelled draft, use **Insert image** or **Insert video** to upload the file, and save the draft. Blogger's editor is the only binary-ingestion surface in this workflow. Testagram does not automate private Blogger editor endpoints or replay browser cookies.
 4. Return to Testagram and choose **Drafts**, **Published posts**, or **Scheduled posts**. The Worker calls the documented Blogger API v3 `posts.list` operation for the connected blog with `status=draft`, `status=live`, or `status=scheduled`, `view=AUTHOR`, `fetchBodies=false`, `orderBy=updated`, and a bounded page size. It returns post IDs/titles and the opaque page token used for each page; it does not download post bodies during discovery. The selected page token and status are sent back during synchronization so the Worker rechecks the exact page and current post state before fetching the chosen post. Scheduled posts are distinguished from published posts using the documented status where available and the RFC 3339 `published` timestamp when author-level responses omit the admin-only status field.
 5. Select the exact draft, published post, or scheduled post and synchronize it. The Worker verifies that the blog is connected to the signed-in Testagram member, fetches only that selected post with the documented `posts.get` operation, extracts Blogger-hosted image/video references, verifies supported direct media and native video embeds, registers successful references, and maintains the relationship between that selected post and its media. Source timestamps are normalized and compared monotonically so an older overlapping synchronization cannot roll back newer media links or mark them removed.
@@ -28,14 +29,14 @@ Therefore:
 
 Blogger Help states that uploaded images may be compressed/optimized and that original-quality storage is not currently available. Blogger's Help Center describes video upload from the editor and video management through Settings → Manage blog → Videos from your blog. A blog owner can manage all videos uploaded to the blog; a blog author can manage videos they personally uploaded. These Blogger UI permissions remain controlled by Google and the blog's roles.
 
-**Important:** selecting a file in Testagram creates a local preview only. **Prepare Blogger upload draft** creates a Blogger draft and a reconciliation record, but it does not upload the selected file. The member must complete the upload in Blogger's editor. The local preview size checks are Testagram UI constraints, not claims about Blogger's file-size limits.
+**Important:** selecting a file in Testagram creates a local preview only. **Prepare Blogger upload draft** creates a Blogger draft and a reconciliation record, but it does not upload the selected file. The member must complete the upload in Blogger's editor. The shared orchestrator then verifies the exact connected-blog post, upload job and owned media-library entry before a feature can attach the media. The local preview size checks are Testagram UI constraints, not claims about Blogger's file-size limits.
 
 
 ### Upload-session reliability and provider transformations
 
 - The upload-session endpoint is scoped to a connected blog owned by the signed-in member, rate-limited, and requires a per-file idempotency key. Reusing the same key and metadata returns the same job; reusing it for different metadata is rejected with HTTP 409.
 - The Worker records the job before calling Blogger. If the network or Blogger response is ambiguous, it marks the job `unknown` and reconciles by the unique draft label before any retry can create another draft. If the member instead opens and synchronizes that draft first, `draft-sync` joins the selected post to the pending job by its saved post ID or the unique marker label, then marks the job verified only after a matching image/video reference has passed provider verification.
-- The session creates one draft per selected local file. The draft is created with the documented `posts.insert` JSON resource and `isDraft=true`; the member still performs the actual media upload in Blogger.
+- The session creates one draft per selected local file. The draft is created with the documented `posts.insert` JSON resource and `isDraft=true`; the member still performs the actual media upload in Blogger. Profile avatars, post composition and threaded replies call the same `src/media-upload-orchestrator.ts` preparation and verification functions so ownership checks, idempotency and failure messaging remain consistent.
 - Blogger may compress or optimize uploaded images. Reconciliation therefore validates the actual Blogger-served MIME type, signature, and provider byte range/length; it does not compare Blogger's transformed bytes to the original local file size. Provider-reported size is stored when available.
 - The existing multipart stream helper is not wired to the Blogger API. Do not connect it to `posts.insert` unless Google's current discovery contract explicitly adds media-upload support and a non-production compatibility test proves the exact behavior.
 

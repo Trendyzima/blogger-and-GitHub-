@@ -139,6 +139,8 @@ jobs:
         run: npm run test:federation-media
       - name: Test direct Testagram-to-Blogger media upload and recovery
         run: npm run test:blogger-media-bridge
+      - name: Verify shared Blogger media orchestration
+        run: npm run test:media-upload-orchestrator
       - name: Test vertical autoplay video feed and safe Blogger ingestion gate
         run: node --test tool/test_video_experience.mjs
       - name: Test question answer discovery and sorting

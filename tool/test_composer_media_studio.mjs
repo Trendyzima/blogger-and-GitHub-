@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const app = readFileSync("src/main.tsx", "utf8");
+const mediaOrchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
 const composerCss = readFileSync("src/composer-usability.css", "utf8");
 const feedCss = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
@@ -14,7 +15,7 @@ test("composer supports device picker and drag/drop without pretending files wer
   assert.ok(app.includes("Local preview only — not uploaded"));
   assert.ok(app.includes("Blogger’s editor performs the actual file upload."));
   assert.ok(app.includes("Prepare Blogger upload draft"));
-  assert.ok(app.includes("/api/media/upload-session"));
+  assert.ok(mediaOrchestrator.includes("/api/media/upload-session"));
   assert.ok(app.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!app.includes("API_BASE+\"/api/media/upload\""));
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const app = readFileSync("src/main.tsx", "utf8");
+const mediaOrchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
@@ -192,15 +193,15 @@ test("nested social replies support ordered, owner-verified Blogger media attach
 
 
 test("thread replies provide an integrated Blogger-native upload, verification and attachment flow", () => {
- assert.match(app, /\/api\/media\/upload-session/);
+ assert.match(mediaOrchestrator, /\/api\/media\/upload-session/);
  assert.match(app, /\/api\/media\/blogger-drafts\?blogId=/);
- assert.match(app, /\/api\/media\/draft-sync/);
- assert.match(app, /\/api\/media\/upload-status\?key=/);
+ assert.match(mediaOrchestrator, /\/api\/media\/draft-sync/);
+ assert.match(mediaOrchestrator, /\/api\/media\/upload-status\?key=/);
  assert.match(app, /thread-blogger-upload/);
  assert.match(app, /Prepare Blogger draft for file/);
  assert.match(app, /Verify & attach Blogger media/);
  assert.match(app, /file selected here is not transferred to Blogger/);
- assert.match(app, /select the same file again with Blogger/);
+ assert.match(app, /Select the same file in Blogger/);
  assert.match(app, /onMediaAssetsRefresh/);
  assert.match(worker, /binaryUploaded:false/);
  assert.match(worker, /binaryTransfer:"native-editor",binaryCopied:false/);
