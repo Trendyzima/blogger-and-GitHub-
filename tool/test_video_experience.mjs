@@ -114,11 +114,12 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(uploadStart>=0,"legacy media upload route must remain explicit");
  assert.ok(uploadEnd>uploadStart,"media upload route must end before status handling");
  const uploadRoute=worker.slice(uploadStart,uploadEnd);
- assert.ok(uploadRoute.includes("Plaintext media uploads are disabled. Encrypted media publishing is not available yet."));
+ assert.ok(uploadRoute.includes("buildMail2BloggerMimeMessage"));
+ assert.ok(uploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
  assert.ok(uploadRoute.includes("},410);"));
- assert.ok(!uploadRoute.includes("fetch("),"disabled plaintext route must not contact Blogger");
- assert.ok(!uploadRoute.includes("accessToken("),"disabled plaintext route must not obtain a Blogger token");
- assert.ok(!uploadRoute.includes("verifyBloggerMediaReference("),"disabled plaintext route must not verify or register plaintext uploads");
+ assert.ok(uploadRoute.includes("mail2bloggerAccessToken"),"image delivery must use the separately authorized Gmail token");
+ assert.ok(uploadRoute.includes("reconcileMail2BloggerUploadJob")||worker.includes("reconcileMail2BloggerUploadJob"));
+ assert.ok(!uploadRoute.includes("blogger.googleapis.com/upload"),"image bytes must not use an undocumented Blogger REST upload endpoint");
  assert.ok(worker.includes("Blogger API v3 does not document a supported binary media-upload operation"));
  assert.ok(worker.includes('uploadMode:"native-blogger-editor"'));
  assert.ok(worker.includes("probeRequired:true"));
