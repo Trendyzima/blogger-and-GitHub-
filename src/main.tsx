@@ -208,7 +208,8 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    setReplyUploadAttempt(null);
    setPendingBloggerUpload({key:prepared.key,filename:prepared.filename,mediaType:prepared.mediaType,postId:prepared.postId,dashboardUrl:prepared.dashboardUrl,deliveryMode:prepared.deliveryMode});
    setSelectedBloggerPostId(prepared.postId);
-   setBloggerUploadMessage(prepared.deliveryMode==="mail2blogger"?"Image sent directly to Blogger. Check upload status to verify its Blogger-hosted copy.":"Video draft ready. Open Blogger, insert the same file using Insert video, save the draft, then return and verify it.");
+   setBloggerUploadMessage(prepared.deliveryMode==="mail2blogger"?"Image sent directly to Blogger. Verifying its Blogger-hosted copy…":"Video draft ready. Open Blogger, insert the same file using Insert video, save the draft, then return and verify it.");
+   if(prepared.deliveryMode==="mail2blogger")await verifyAndAttachBloggerReplyMedia(prepared);
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger upload could not be prepared")}
   finally{setBloggerUploadBusy(false);if(replyMediaInput.current)replyMediaInput.current.value=""}
  };
@@ -225,14 +226,14 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
   }catch(error){setBloggerUploadMessage(error instanceof Error?error.message:"Blogger drafts could not be loaded")}
   finally{setBloggerDraftBusy(false)}
  };
- const verifyAndAttachBloggerReplyMedia=async()=>{
+ const verifyAndAttachBloggerReplyMedia=async(preparedOverride?:PreparedBloggerMediaUpload)=>{
   if(!blogId||bloggerDraftBusy)return;
-  if(!pendingBloggerUpload&&!selectedBloggerPostId)return;
+  if(!preparedOverride&&!pendingBloggerUpload&&!selectedBloggerPostId)return;
   setBloggerDraftBusy(true);setBloggerUploadMessage("Verifying Blogger media and registering its reference…");
   try{
    let uploadedAssetId="";
-   if(pendingBloggerUpload){
-    const prepared:PreparedBloggerMediaUpload={key:pendingBloggerUpload.key,uploadId:"",blogId,postId:pendingBloggerUpload.postId,filename:pendingBloggerUpload.filename,mediaType:pendingBloggerUpload.mediaType,editUrl:pendingBloggerUpload.dashboardUrl,dashboardUrl:pendingBloggerUpload.dashboardUrl,deliveryMode:pendingBloggerUpload.deliveryMode};
+   if(preparedOverride||pendingBloggerUpload){
+    const prepared:PreparedBloggerMediaUpload=preparedOverride||{key:pendingBloggerUpload!.key,uploadId:"",blogId,postId:pendingBloggerUpload!.postId,filename:pendingBloggerUpload!.filename,mediaType:pendingBloggerUpload!.mediaType,editUrl:pendingBloggerUpload!.dashboardUrl,dashboardUrl:pendingBloggerUpload!.dashboardUrl,deliveryMode:pendingBloggerUpload!.deliveryMode};
     const asset=await verifyBloggerMediaUpload(API_BASE,prepared);
     uploadedAssetId=asset.id;
    }else{
