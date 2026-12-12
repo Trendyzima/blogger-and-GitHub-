@@ -173,7 +173,7 @@ try {
   const settingsSearch = desktop.getByRole("searchbox", { name: "Search settings" });
   await settingsSearch.fill("notifications");
   assert.equal(await desktop.locator(".settings-hub-categories button").count(), 1, "Settings search should narrow the category list");
-  assert.equal(await desktop.getByRole("button", { name: /Notifications/ }).count(), 1, "Notifications settings should remain discoverable");
+  assert.equal(await desktop.locator(".settings-hub-categories button").filter({ has: desktop.getByText("Notifications", { exact: true }) }).count(), 1, "Notifications settings should remain discoverable");
   await settingsSearch.fill("");
   await desktop.screenshot({ path: path.join(out, "desktop-settings-hub.png"), fullPage: true });
   await desktop.evaluate(() => { location.hash = "#/video-history"; window.scrollTo(0, 0); });
