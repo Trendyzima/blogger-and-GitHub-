@@ -19,5 +19,6 @@ assert.match(worker,/Poll duration must be a whole number of days from 1 to 30/,
 assert.match(worker,/ends_at>CAST\(strftime\('%s','now'\) AS INTEGER\)/,"vote write must enforce expiry against the database clock");
 assert.match(worker,/INSERT INTO poll_votes\(id,poll_id,option_id,user_id\) SELECT/,"vote acceptance must be conditional in the write statement to prevent expiry races");
 assert.match(worker,/invalidateFeedEngagementCounts\(e,\[poll\.post_key\]\)/,"poll votes must invalidate feed engagement cache");
+assert.match(worker,/invalidateFeedEngagementCounts\(e,\[postKey\]\)/,"new polls must invalidate cached feed engagement immediately");
 assert.match(worker,/ended=Number\(poll\.endsAt\)<=Math\.floor\(Date\.now\(\)\/1000\)/,"cached poll state must recalculate expiry on every response");
 console.log("Highlight and poll expiry regression checks passed.");
