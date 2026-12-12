@@ -39,6 +39,24 @@ function isBloggerMediaUrl(value: string): boolean {
   }
 }
 
+export type BloggerMediaReference = { url: string; mediaType: "image" | "video"; nativeEmbed: boolean };
+
+export function extractBloggerMediaReferences(content: string): BloggerMediaReference[] {
+  const references: BloggerMediaReference[] = [];
+  const seen = new Set<string>();
+  const tags = /<(img|video|iframe)\\b([^>]*)>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = tags.exec(content))) {
+    const tag = match[1].toLowerCase();
+    const source = /\\bsrc\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(match[2]);
+    const url = source?.[1] ?? source?.[2] ?? source?.[3] ?? "";
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    references.push({ url, mediaType: tag === "img" ? "image" : "video", nativeEmbed: tag === "iframe" });
+  }
+  return references;
+}
+
 function isCaptionLanguageTag(value: string): boolean {
   try { return Intl.getCanonicalLocales(value).length === 1; }
   catch { return false; }
