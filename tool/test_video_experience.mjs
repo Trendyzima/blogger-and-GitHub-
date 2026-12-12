@@ -56,7 +56,7 @@ test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip 
 });
 test("native video elements across every feature surface autoplay muted only while visible",()=>{
  for(const token of [
-  'document.querySelectorAll("video")',
+  'querySelectorAll?.("video")',
   'video.closest(".autoplay-video-shell")',
   'video.muted=true;video.defaultMuted=true;video.setAttribute("muted","")',
   'video.autoplay=true;video.setAttribute("autoplay","")',
