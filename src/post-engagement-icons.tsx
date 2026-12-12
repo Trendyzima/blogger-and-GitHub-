@@ -1,4 +1,3 @@
-import React from "react";
 export type EngagementIconName="reply"|"like"|"repost"|"bookmark"|"quote"|"share";
 const paths:Record<EngagementIconName,string>={
  reply:"M20.25 11.75a7.75 7.75 0 0 1-8 7.75 8.6 8.6 0 0 1-4.1-1.03L3.5 20l1.45-4.02A7.4 7.4 0 0 1 4.25 12c0-4.28 3.58-7.75 8-7.75s8 3.37 8 7.5Z",
