@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `018cf4bb58712b3544beb1e2aea9e4f0890d51e9` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `5e1719b4e5b79dd8bcea36116213ec6c66edbfe4` and asserts its ownership boundaries, including the ranked composer hashtag suggestions wired to the loaded Blogger and visible Fediverse discovery posts. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v47 at `018cf4bb58712b3544beb1e2aea9e4f0890d51e9`. That contract verifies the global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v47 at `5e1719b4e5b79dd8bcea36116213ec6c66edbfe4`. That contract verifies the global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
