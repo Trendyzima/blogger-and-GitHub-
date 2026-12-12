@@ -360,7 +360,7 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(deploy, /SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0/);
-  assert.ok(read("tests/media_metadata_test.py").includes("test_existing_media_metadata_is_updated_without_replacing_asset_identity"));
+  assert.ok(read("tests/media_metadata_test.py").includes("test_verified_import_updates_known_metadata_without_replacing_asset_identity"));
 });
 
 test("public feed CORS preflight and source degradation remain resilient", () => {
