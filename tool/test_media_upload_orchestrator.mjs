@@ -12,6 +12,7 @@ assert.match(orchestrator, /\/api\/media\/draft-sync/);
 assert.match(orchestrator, /\/api\/media\/upload-status\?key=/);
 assert.match(orchestrator, /Blogger's own editor/);
 assert.match(orchestrator, /metadata only/);
+assert.match(orchestrator, /owned, verified Blogger-hosted asset/);
 assert.doesNotMatch(orchestrator, /xhr\.send|arrayBuffer\(\)|readAsDataURL|btoa\(/);
 const uploadStart = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
 const uploadEnd = worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){', uploadStart);

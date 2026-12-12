@@ -17,7 +17,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  assert.ok(fusionDocs.includes("5df9e90a18a0430aa8c54256459521002f04639b"), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(fusionDocs.includes("a0677d1687977d042d5c177f5f0e0360a6fa7c45"), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -51,7 +51,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: 5df9e90a18a0430aa8c54256459521002f04639b"));
+  assert.ok(workflow.includes("repository: Trendyzima/actions-rank\n          ref: a0677d1687977d042d5c177f5f0e0360a6fa7c45"));
   assert.equal(contract.contract_version, 49);
   assert.equal(contract.frontend_product_direction.primary_reference, "X.com");
   assert.equal(contract.frontend_product_direction.secondary_reference, "Bluesky");
@@ -101,9 +101,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["Prepare Blogger upload draft","/api/media/upload-session","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
+  for (const required of ["Prepare Blogger upload draft","/api/media/upload-status?key=","bloggerUploadKeys","Blogger’s editor performs the actual file upload."]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
+  assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
+  const orchestratorFeatures = contract.required_runtime_features["src/media-upload-orchestrator.ts"];
+  for (const required of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","/api/media/upload-session","/api/media/draft-sync","/api/media/upload-status?key=","metadata only","owned, verified"]) {
+    assert.ok(orchestratorFeatures.includes(required), required);
+  }
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:media-upload-orchestrator"));
   assert.ok(contract.required_runtime_files.includes("docs/BLOGGER_MEDIA_BRIDGE.md"));
   assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
   assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores metadata and stable references only"));

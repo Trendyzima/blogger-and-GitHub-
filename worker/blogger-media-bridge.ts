@@ -93,3 +93,49 @@ export function discoverBloggerDraftMedia(content: string, postImages: unknown =
     truncated: metadataTruncated || allImages.length > 10 || allDirectVideos.length > 4 || allNativeVideos.length > 4,
   };
 }
+
+export type BloggerUploadCandidateDiscovery = { urls: string[]; truncated: boolean };
+
+/**
+ * Find the single media reference associated with a one-file upload draft.
+ * Image srcset variants are deliberately ignored in favor of each img's src;
+ * otherwise one photo can look like several different assets. Multiple
+ * independent media references are ambiguous and must never verify one job.
+ */
+export function discoverBloggerUploadCandidates(
+  content: string,
+  postImages: unknown,
+  kind: "image" | "video",
+): BloggerUploadCandidateDiscovery {
+  if (typeof content !== "string" || content.length > 1_000_000) {
+    return { urls: [], truncated: true };
+  }
+  if (kind === "image") {
+    const urls = new Set<string>();
+    const tags = content.match(/<img\b[^>]*>/gi) || [];
+    for (const tag of tags) {
+      const match = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+      const raw = match?.[1] ?? match?.[2] ?? match?.[3];
+      if (!raw) continue;
+      try {
+        const url = new URL(decodeAttribute(raw), "https://www.blogger.com/");
+        if (isBloggerMediaUrl(url)) urls.add(url.href);
+      } catch { /* ignore malformed provider references */ }
+    }
+    const metadataTruncated = Array.isArray(postImages) && postImages.length > 100;
+    if (!urls.size && Array.isArray(postImages)) {
+      for (const item of postImages.slice(0, 100)) {
+        if (!item || typeof item !== "object" || typeof (item as {url?: unknown}).url !== "string") continue;
+        try {
+          const url = new URL((item as {url: string}).url);
+          if (isBloggerMediaUrl(url)) urls.add(url.href);
+        } catch { /* ignore malformed provider metadata */ }
+      }
+    }
+    const all = Array.from(urls);
+    return { urls: all.slice(0, 10), truncated: metadataTruncated || all.length > 10 };
+  }
+  const discovered = discoverBloggerDraftMedia(content);
+  const all = [...discovered.directVideoUrls, ...discovered.nativeVideoEmbedUrls];
+  return { urls: all.slice(0, 8), truncated: discovered.truncated || all.length > 8 };
+}
