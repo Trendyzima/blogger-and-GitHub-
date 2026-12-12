@@ -12,6 +12,7 @@ type Props = {
   posts: SocialPost[];
   federatedPosts: FederatedDiscoveryPost[];
   trends: Trend[];
+  followedTopics: string[];
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
@@ -34,23 +35,13 @@ const extractTags = (value: string) => Array.from(value.matchAll(/(?:^|[^\p{L}\p
 const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; };
 const relative = (value: string) => { const age = Math.max(0, Date.now() - time(value)); if (!time(value)) return "Date unavailable"; const minutes = Math.floor(age / 60000); return minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 86400) + "d ago"; };
 
-export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, posts, federatedPosts, trends, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic, onRefresh, refreshing }: Props) {
+export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, posts, federatedPosts, trends, followedTopics, hasMore, loadingMore, onLoadMore, onOpenCreator, mutedKeywords, onOpenPost, onSelectTopic, onTopicFollowChange, onMuteTopic, onUnmuteTopic, onRefresh, refreshing }: Props) {
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
-  const [followed, setFollowed] = React.useState<string[]>([]);
+  const followed = followedTopics;
   const [busyKey, setBusyKey] = React.useState("");
   const [error, setError] = React.useState("");
   const [showAll, setShowAll] = React.useState(false);
-
-  React.useEffect(() => {
-    let live = true;
-    if (!apiBase || !signedIn) { setFollowed([]); return; }
-    fetch(apiBase + "/api/topics/follow", { credentials: "include", cache: "no-store" })
-      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Followed topics unavailable"); return Array.isArray(data.topics) ? data.topics.map((item: any) => String(item.topic_name || item.topic || "")).filter(Boolean) : []; })
-      .then(names => { if (live) setFollowed(names); })
-      .catch(reason => { if (live) setError(reason instanceof Error ? reason.message : "Could not load followed hashtags"); });
-    return () => { live = false; };
-  }, [apiBase, signedIn]);
 
   const topicItems = React.useMemo(() => {
     const byKey = new Map<string, { name: string; count: number; latest: string; creators: Set<string>; media: number; related: Map<string, number>; recent: number; previous: number }>();
@@ -96,7 +87,6 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
       const isFollowing = followedKeys.has(item.key);
       const response = await fetch(apiBase + "/api/topics/follow", { method: isFollowing ? "DELETE" : "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ topic: item.name }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not update hashtag follow");
-      setFollowed(current => isFollowing ? current.filter(name => keyOf(name) !== item.key) : [...current.filter(name => keyOf(name) !== item.key), item.name]);
       onTopicFollowChange(item.name, !isFollowing);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update hashtag follow"); }
     finally { setBusyKey(""); }
