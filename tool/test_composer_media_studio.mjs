@@ -9,31 +9,33 @@ const feedCss = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const mediaDocs = readFileSync("docs/MEDIA_STORAGE.md", "utf8");
 
-test("composer supports device picker and drag/drop without pretending files were uploaded", () => {
+test("composer supports device selection, direct Blogger image ingestion and editor-only video fallback", () => {
   assert.ok(app.includes("onDragOver={e=>{e.preventDefault();setMediaDragActive(true)}}"));
   assert.ok(app.includes("addLocalMedia(e.dataTransfer.files)"));
-  assert.ok(app.includes("Local preview only — not uploaded"));
-  assert.ok(app.includes("Blogger’s editor performs the actual file upload."));
-  assert.ok(app.includes("Prepare Blogger upload draft"));
+  assert.ok(app.includes("Selected from your device — upload when ready"));
+  assert.ok(app.includes("Upload image to Blogger"));
+  assert.ok(app.includes("Prepare Blogger video draft"));
+  assert.ok(app.includes("Videos still use Blogger’s editor"));
   assert.ok(mediaOrchestrator.includes("/api/media/upload-session"));
   assert.ok(app.includes("This file is only a local preview and has not been uploaded."));
   assert.ok(!app.includes("API_BASE+\"/api/media/upload\""));
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
-  assert.ok(worker.includes("Plaintext media uploads are disabled"));
-  assert.ok(worker.includes("},410)"));
+  assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
+  assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+  assert.ok(worker.includes("emailAccepted:true"));
   assert.ok(app.includes("localMedia.length>0"));
 });
 
 test("media picker enforces explicit MIME types, count and byte limits", () => {
   for (const mime of ["image/jpeg","image/png","image/gif","image/webp","image/avif","video/mp4","video/webm","video/ogg"]) assert.ok(app.includes(mime));
   assert.ok(app.includes("localMedia.length+uniqueFiles.length>10"));
-  assert.ok(app.includes("file.size>15*1024*1024"));
+  assert.ok(app.includes("file.size>12*1024*1024"));
   assert.ok(app.includes("videoFiles[0].size>25*1024*1024"));
   assert.ok(app.includes("50*1024*1024"));
   assert.ok(app.includes("URL.revokeObjectURL"));
 });
 
-test("composer switches media mode safely and does not send local-only files to Blogger", () => {
+test("composer requires selected local files to complete the shared upload workflow before publishing", () => {
   assert.ok(app.includes("switchComposerType="));
   assert.ok(app.includes("!!localMedia.length"));
   assert.ok(app.includes("const clearLocalMedia="));
@@ -80,15 +82,15 @@ test("registered Blogger media is verified against origin bytes, MIME and uncach
   assert.ok(worker.includes("verifyBloggerMediaReference(mediaUrl.href,mediaType,mime"));
 });
 
-test("Blogger-native media remains Blogger-hosted and direct binary upload is disabled", () => {
+test("Blogger images use documented Mail2Blogger ingestion while video remains editor-hosted", () => {
   assert.ok(worker.includes('p==="/api/media/upload"&&r.method==="POST"'));
   const legacyUploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
   const legacyUploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',legacyUploadStart);
   const legacyUploadRoute=worker.slice(legacyUploadStart,legacyUploadEnd);
-  assert.ok(legacyUploadRoute.includes("Plaintext media uploads are disabled"));
-  assert.ok(legacyUploadRoute.includes("},410)"));
-  assert.ok(!legacyUploadRoute.includes("uploadType"));
-  assert.ok(!legacyUploadRoute.includes("createBloggerMultipartStream"));
+  assert.ok(legacyUploadRoute.includes("buildMail2BloggerMimeMessage"));
+  assert.ok(legacyUploadRoute.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
+  assert.ok(!legacyUploadRoute.includes("blogger.googleapis.com/upload"));
+  assert.ok(!legacyUploadRoute.includes("binaryUploaded:true"));
   assert.ok(mediaDocs.includes("Blogger is the canonical binary store"));
   assert.ok(mediaDocs.includes("Cloudflare D1 stores metadata and stable references only"));
 });
