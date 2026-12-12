@@ -31,7 +31,9 @@ assert.ok(homeDiscovery.includes("refreshKey?: number") && homeDiscovery.include
 assert.ok(app.includes("refreshKey={feedMixWindow}"), "Home discovery must consume the shared refresh window");
 assert.ok(app.includes("const videoPostsRef=React.useRef<SocialPost[]>([])"), "Video discovery must retain a live inventory reference");
 assert.ok(app.includes("Date.now()-lastRefresh<115000") && app.includes("refreshVideoInventory"), "The video feed must refresh its real inventory while visible");
-assert.ok(app.includes("setFeedCursor(current=>Math.max(current+fresh.length,r.nextStartIndex))"), "Prepending fresh content must preserve cursor pagination continuity");
+assert.ok(app.includes("setFeedCursor(current=>Math.max(current,r.nextStartIndex))"), "Prepending fresh content must preserve the server pagination cursor and not skip older feed entries");
+assert.ok(app.includes("federatedFeedHasMore") && app.includes("limit=50&offset=0") && app.includes("Promise.allSettled(tasks)"), "Home pagination must append trusted Fediverse batches while preserving successful Blogger pages");
+assert.ok(app.includes("post-card--short") && app.includes("post-card--media") && app.includes("post-card--long"), "Homepage cards must adapt to short social notes, media and long-form posts");
 assert.ok(!explore.includes("visiblePosts"), "Explore must not retain the Blogger-only list rendering");
 
 for (const selector of [

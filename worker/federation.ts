@@ -793,11 +793,15 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     const requestedLimit = Number(url.searchParams.get("limit") || 24);
     const limit = Number.isFinite(requestedLimit) ? Math.min(100,Math.max(1,Math.floor(requestedLimit))) : 24;
+    const requestedOffset = Number(url.searchParams.get("offset") || 0);
+    const offset = Number.isFinite(requestedOffset) ? Math.min(50000,Math.max(0,Math.floor(requestedOffset))) : 0;
     const rows = await env.DB.prepare(`WITH candidates AS (
       SELECT o.object_id AS id,
         COALESCE(NULLIF(o.canonical_url,''),o.object_id) AS url,
         o.content_text AS title,
         o.published_at AS published,
+        o.attachments_json,
+        a.avatar_url,
         COALESCE(NULLIF(a.display_name,''),NULLIF(a.preferred_username,''),a.domain) AS author,
         a.preferred_username,
         a.domain,
@@ -805,6 +809,14 @@ export async function handleFederationRequest(request: Request, env: FederationE
         EXISTS(SELECT 1 FROM federation_follows mine
           WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url
             AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+        (SELECT COUNT(*) FROM federation_remote_likes l WHERE l.object_id=o.object_id)
+          +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
+        (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public')
+          +(SELECT COUNT(*) FROM federation_local_replies local_reply WHERE local_reply.post_key IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id))) AS replies,
+        (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)
+          +(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,
         ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
         ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
         ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id)
@@ -828,8 +840,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
     SELECT * FROM candidates
     WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1
     ORDER BY published DESC,id DESC
-    LIMIT ?`).bind(user.id,user.id,limit).all<any>();
-    const posts = (rows.results || []).flatMap((row) => {
+    LIMIT ? OFFSET ?`).bind(user.id,user.id,user.id,user.id,limit+1,offset).all<any>();
+    const pageRows = rows.results || [];
+    const hasMore = pageRows.length > limit;
+    const posts = pageRows.slice(0,limit).flatMap((row) => {
       try {
         let remoteUrl = "";
         for (const candidate of [row.url,row.id]) {
@@ -844,6 +858,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
         const title = String(row.title || "");
         const labels = [...new Set(Array.from(title.matchAll(/#([A-Za-z0-9_]{2,64})/g), (match) => String(match[1] || "").toLowerCase()).filter(Boolean))].slice(0,12);
         const username = String(row.preferred_username || "unknown").replace(/^@+/, "");
+        let avatarUrl = "";
+        if (row.avatar_url) { try { avatarUrl = safeRemoteUrl(String(row.avatar_url), "remote actor avatar"); } catch { avatarUrl = ""; } }
+        let rawAttachments:any[] = [];
+        try { rawAttachments = JSON.parse(String(row.attachments_json || "[]")); } catch { rawAttachments = []; }
+        const attachments = attachmentRefs({ attachment: rawAttachments }).map((item:any) => ({ ...item, storage:"remote-reference", importRequired:true }));
         return [{
           id: String(row.id || remoteUrl),
           title,
@@ -852,6 +871,14 @@ export async function handleFederationRequest(request: Request, env: FederationE
           personalized: !!Number(row.personalized),
           source: "federation" as const,
           actorUrl: remoteActorUrl,
+          avatarUrl,
+          attachments,
+          objectId: String(row.id || ""),
+          likes: Number(row.likes || 0),
+          replies: Number(row.replies || 0),
+          reposts: Number(row.reposts || 0),
+          liked: !!Number(row.liked),
+          boosted: !!Number(row.boosted),
           author: String(row.author || username || domain),
           handle: "@"+username+"@"+domain,
           url: remoteUrl
@@ -860,7 +887,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         return [];
       }
     });
-    const response = json({ posts, count:posts.length, limit });
+    const response = json({ posts, count:posts.length, limit, offset, hasMore, nextOffset:hasMore?offset+limit:null });
     response.headers.set("cache-control","private, no-store");
     return response;
   }
@@ -1049,6 +1076,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
       SELECT o.object_id,o.actor_url,o.content_text,o.canonical_url,o.published_at,o.attachments_json,
         a.display_name,a.preferred_username,a.domain,
         EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
+        (SELECT COUNT(*) FROM federation_remote_likes l WHERE l.object_id=o.object_id)+(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
+        (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public') AS replies,
+        (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)+(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
+        EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,
         ROW_NUMBER() OVER(PARTITION BY o.actor_url ORDER BY o.published_at DESC,o.object_id) AS actor_rank,
         ROW_NUMBER() OVER(PARTITION BY a.domain ORDER BY o.published_at DESC,o.object_id) AS domain_rank,
         ROW_NUMBER() OVER(PARTITION BY COALESCE(NULLIF(o.canonical_url,''),o.object_id) ORDER BY o.published_at DESC,o.object_id) AS duplicate_rank
@@ -1060,13 +1092,13 @@ export async function handleFederationRequest(request: Request, env: FederationE
         AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
     )
-    SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,limit).all<any>();
+    SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
       let rawAttachments:any[]=[];try{rawAttachments=JSON.parse(String(x.attachments_json||"[]"))}catch{}
       const attachments=attachmentRefs({attachment:rawAttachments}).map((item:any)=>({...item,storage:"remote-reference",importRequired:true}));
-      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,attachments};
+      return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,objectId:x.object_id,likes:Number(x.likes||0),replies:Number(x.replies||0),reposts:Number(x.reposts||0),liked:!!x.liked,boosted:!!x.boosted,attachments};
     });
     return json({posts});
   }

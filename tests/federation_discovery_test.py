@@ -13,7 +13,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         match = re.search(
-            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \?)`\)\.bind\(user\.id,user\.id,limit\)\.all<any>\(\)",
+            r"env\.DB\.prepare\(`(WITH candidates AS \(.*?LIMIT \? OFFSET \?)`\)\.bind\(user\.id,user\.id,user\.id,user\.id,limit\+1,offset\)\.all<any>\(\)",
             source,
             re.DOTALL,
         )
@@ -27,16 +27,22 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE federation_objects (
                 object_id TEXT, canonical_url TEXT, content_text TEXT, published_at TEXT,
-                actor_url TEXT, deleted INTEGER, visibility TEXT, in_reply_to TEXT
+                actor_url TEXT, deleted INTEGER, visibility TEXT, in_reply_to TEXT,
+                attachments_json TEXT DEFAULT '[]'
             );
             CREATE TABLE federation_remote_actors (
-                actor_url TEXT, display_name TEXT, preferred_username TEXT, domain TEXT, disabled INTEGER
+                actor_url TEXT, display_name TEXT, preferred_username TEXT, domain TEXT, disabled INTEGER,
+                avatar_url TEXT
             );
             CREATE TABLE federation_follows (
                 local_user_id TEXT, remote_actor_url TEXT, direction TEXT, status TEXT
             );
             CREATE TABLE federation_moderation (object_id TEXT, action TEXT);
             CREATE TABLE federation_remote_blocks (local_user_id TEXT, actor_url TEXT);
+            CREATE TABLE federation_remote_likes (object_id TEXT, actor_url TEXT, activity_id TEXT);
+            CREATE TABLE federation_remote_announces (activity_id TEXT, actor_url TEXT, object_id TEXT);
+            CREATE TABLE federation_local_interactions (local_user_id TEXT, object_id TEXT, interaction_type TEXT, activity_id TEXT, activity_json TEXT);
+            CREATE TABLE federation_local_replies (id TEXT, object_id TEXT, user_id TEXT, post_key TEXT, activity_json TEXT);
         """)
         self.now = datetime.now(timezone.utc)
 
@@ -46,8 +52,8 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
     def add_actor(self, actor_id, domain, *, followed_by="someone", personalized=False, disabled=0):
         actor_url = f"https://{domain}/users/{actor_id}"
         self.db.execute(
-            "INSERT INTO federation_remote_actors VALUES (?,?,?,?,?)",
-            (actor_url, actor_id.title(), actor_id, domain, disabled),
+            "INSERT INTO federation_remote_actors(actor_url,display_name,preferred_username,domain,disabled,avatar_url) VALUES (?,?,?,?,?,?)",
+            (actor_url, actor_id.title(), actor_id, domain, disabled, f"https://{domain}/avatar.png"),
         )
         if followed_by:
             self.db.execute(
@@ -67,12 +73,13 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         canonical = domain_url if domain_url is not None else f"https://posts.example/{object_id}"
         text = text or f"Useful public post {object_id} with enough content for discovery #Testagram"
         self.db.execute(
-            "INSERT INTO federation_objects VALUES (?,?,?,?,?,?,?,?)",
-            (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to),
+            "INSERT INTO federation_objects(object_id,canonical_url,content_text,published_at,actor_url,deleted,visibility,in_reply_to,attachments_json) VALUES (?,?,?,?,?,?,?,?,?)",
+            (object_id, canonical, text, published, actor_url, deleted, visibility, in_reply_to, "[]"),
         )
 
-    def run_query(self, limit=100):
-        return self.db.execute(self.query_sql_text, ("member-1", "member-1", limit)).fetchall()
+    def run_query(self, limit=100, offset=0):
+        rows = self.db.execute(self.query_sql_text, ("member-1", "member-1", "member-1", "member-1", limit + 1, offset)).fetchall()
+        return rows[:limit]
 
     def test_only_public_recent_root_posts_from_trusted_enabled_actors_are_returned(self):
         good = self.add_actor("good", "good.example", personalized=True)
@@ -110,6 +117,36 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertNotIn("disabled-post", ids)
         good_row = next(row for row in rows if row["id"] == "good-post")
         self.assertEqual(good_row["personalized"], 1)
+
+    def test_discovery_returns_real_remote_and_local_engagement_counts_and_viewer_state(self):
+        actor = self.add_actor("counts", "counts.example", personalized=True)
+        self.add_post("counts-post", actor, domain_url="https://counts.example/posts/1")
+        self.db.executemany(
+            "INSERT INTO federation_remote_likes VALUES (?,?,?)",
+            [("counts-post", actor, "like-1"), ("counts-post", actor, "like-2")],
+        )
+        self.db.executemany(
+            "INSERT INTO federation_remote_announces VALUES (?,?,?)",
+            [("announce-1", actor, "counts-post")],
+        )
+        self.db.executemany(
+            "INSERT INTO federation_local_interactions VALUES (?,?,?,?,?)",
+            [
+                ("member-1", "counts-post", "Like", "local-like", "{}"),
+                ("member-1", "counts-post", "Announce", "local-announce", "{}"),
+            ],
+        )
+        self.add_post("counts-reply", actor, domain_url="https://counts.example/posts/reply",
+                      in_reply_to="https://counts.example/posts/1")
+        self.db.execute("INSERT INTO federation_local_replies VALUES (?,?,?,?,?)", ("local-reply", "https://testagram.site/ap/objects/local-reply", "member-1", "https://counts.example/posts/1", "{}"))
+        row = next(row for row in self.run_query() if row["id"] == "counts-post")
+        self.assertEqual(row["likes"], 3)
+        self.assertEqual(row["replies"], 2)
+        self.assertEqual(row["reposts"], 2)
+        self.assertEqual(row["liked"], 1)
+        self.assertEqual(row["boosted"], 1)
+        self.assertEqual(row["avatar_url"], "https://counts.example/avatar.png")
+        self.assertEqual(row["attachments_json"], "[]")
 
     def test_actor_domain_and_canonical_url_caps_are_enforced(self):
         actor = self.add_actor("busy", "busy.example")
@@ -159,6 +196,21 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
                 published=(self.now - timedelta(minutes=index)).isoformat(),
             )
         self.assertEqual(len(self.run_query(limit=2)), 2)
+
+    def test_offset_pages_are_disjoint_and_preserve_order(self):
+        actor = self.add_actor("paged", "paged.example")
+        for index in range(5):
+            self.add_post(
+                f"paged-{index}", actor,
+                published=(self.now - timedelta(minutes=index)).isoformat(),
+            )
+        first = self.run_query(limit=2, offset=0)
+        second = self.run_query(limit=2, offset=2)
+        self.assertEqual(len(first), 2)
+        self.assertEqual(len(second), 2)
+        self.assertTrue({row["id"] for row in first}.isdisjoint({row["id"] for row in second}))
+        self.assertEqual(first[0]["id"], "paged-0")
+        self.assertEqual(second[0]["id"], "paged-2")
 
 
 if __name__ == "__main__":

@@ -7,9 +7,16 @@ export type FederatedDiscoveryPost = {
   personalized: boolean;
   source: "federation";
   actorUrl: string;
+  avatarUrl?: string;
   author: string;
   handle: string;
   url: string;
+  objectId?: string;
+  likes?: number;
+  replies?: number;
+  reposts?: number;
+  liked?: boolean;
+  boosted?: boolean;
   attachments?: Array<{ type:string; mediaType:string; name?:string; url:string; storage?:string; importRequired?:boolean }>;
 };
 

@@ -135,6 +135,9 @@
   color:#536471!important;font-size:13px!important;font-weight:500!important;line-height:1!important;
   transition:background .16s ease,color .16s ease,transform .16s ease!important;
 }
+.app-shell .post-card .federated-post-actions>a{display:inline-flex!important;flex:1 1 0!important;align-items:center!important;justify-content:center!important;gap:7px!important;min-width:0!important;min-height:40px!important;padding:6px 5px!important;border-radius:999px!important;color:#536471!important;font-size:13px!important;text-decoration:none!important;white-space:nowrap!important}
+.app-shell .post-card .federated-post-actions>a:hover{background:#e8f5fd!important;color:#168bd2!important}
+.app-shell .post-card .federated-post-actions>button.action-on{color:#e0245e!important}
 .app-shell .post-card .post-actions>button:not(.post-more-menu button):hover{
   background:#e8f5fd!important;color:#168bd2!important;
 }
@@ -179,3 +182,12 @@
 @media(prefers-reduced-motion:reduce){
  .app-shell .post-card .post-actions>button{transition:none!important}
 }
+
+/* Balanced homepage cards: short social notes stay compact, while media and longer Blogger stories retain room to breathe in the mixed timeline. */
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--short{padding-bottom:10px}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--short .post-copy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--long .post-copy{-webkit-line-clamp:7}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--media .post-image-grid img{max-height:420px;object-fit:cover}
+.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--video .post-video{max-height:460px}
+.app-shell .post-card .post-action-count{display:inline-flex!important;align-items:center;min-width:1ch;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--short .post-copy{-webkit-line-clamp:5}.app-shell .posts-list[data-layout="mosaic"]>.post-card.post-card--media .post-image-grid img{max-height:300px}}

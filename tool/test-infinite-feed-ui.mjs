@@ -10,12 +10,13 @@ assert.match(app, /rootMargin:"900px 0px"/);
 assert.match(app, /loadBloggerFeedBatch\(30,feedCursor,API_BASE\)/);
 assert.match(app, /new Set\(current\.map\(post=>post\.url\)\)/, "Appended pages must deduplicate by canonical post URL");
 assert.match(app, /setFeedCursor\(r\.nextStartIndex\)/, "Pagination must advance using the server cursor");
+assert.match(app, /setFeedCursor\(current=>Math\.max\(current,r\.nextStartIndex\)\)/, "Refreshing the first page must not advance the append cursor by the number of newly inserted posts");
 assert.match(app, /feed-infinite-retry/, "A failed request must expose a deliberate retry without restoring manual pagination");
-assert.match(app, /feed-infinite-end/, "The feed must expose a terminal end state");
+assert.doesNotMatch(app, /posts\.length>0\?<span className=\\?"feed-infinite-end\\?"/, "The Home feed must remain open-ended instead of claiming the community is caught up");
 assert.doesNotMatch(app, /Load more posts/, "The Home feed must not render the manual Load more posts control");
 assert.match(styles, /feed-infinite-sentinel/);
 assert.match(styles, /prefers-reduced-motion:reduce/);
-console.log("PASS: automatic cursor-based infinite feed, URL deduplication, retry, terminal state and reduced-motion loading UI");
+console.log("PASS: automatic cursor-based infinite feed, URL deduplication, retry, open-ended scrolling and reduced-motion loading UI");
 
 
 // Reels scroll inside their own viewport, so pagination must observe a sentinel inside that same scroll root.
