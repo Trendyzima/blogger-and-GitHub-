@@ -30,6 +30,8 @@ assert.ok(worker.includes('questionId=(u.searchParams.get("questionId")||"")'), 
 assert.ok(worker.includes("AND (?='' OR q.id=?)"), "Exact question lookups must remain inside the visibility-aware question query");
 assert.ok(worker.includes('slug=(u.searchParams.get("slug")||"")'), "Pages API must accept canonical slug lookups");
 assert.ok(app.includes('fetch(API_BASE+"/api/pages?slug="+encodeURIComponent(slug)'), "Page deep links must resolve by canonical slug even when the Page is outside the first directory page");
+assert.ok(app.includes('API_BASE+"/api/topics?q="+encodeURIComponent(query.trim().replace(/^#/,""))'), "Topic search must query the full topic directory instead of only loaded feed labels");
+assert.ok(worker.includes('needle=(u.searchParams.get("q")||"").trim().replace(/^#/,"")'), "Topic directory must support query-filtered lookup");
 assert.match(app, /data-search-result="page"/, "Page search results must be identifiable and keyboard-operable buttons");
 assert.match(app, /buildTestagramHash\(\{page:"pages",params:\{slug:p\.slug,tab:"overview"\}\}/, "Selecting a Page search result must deep-link to that Page by canonical slug");
 assert.match(app, /if\(page!=="pages"\)return;const params=new URLSearchParams\(location\.hash\.split\("\?"\)\[1\]\|\|""\);const slug=params\.get\("slug"\)/, "Page deep links must resolve from the route slug");
