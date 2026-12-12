@@ -112,7 +112,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const mediaType = validateLocalFile(options.file);
   if (!/^\d{5,30}$/.test(options.blogId)) throw new TypeError("Choose a valid connected Blogger blog.");
   options.onProgress?.({ phase: "preparing", message: mediaType === "image" ? "Preparing a direct Blogger image upload…" : "Preparing a Blogger video upload session…" });
-  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+  let key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   const base = options.apiBase.replace(/\/+$/, "");
 
   if (mediaType === "image") {
@@ -121,10 +121,16 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     form.set("idempotencyKey", key);
     form.set("altText", options.altText || "");
     form.set("file", options.file, options.file.name);
-    const response = await fetch(base + "/api/media/upload", {
+    let response = await fetch(base + "/api/media/upload", {
       method: "POST", credentials: "include", body: form,
     });
-    const data = await readJson(response);
+    let data = await readJson(response);
+    if (response.status === 409 && (data as any).retryable === true) {
+      key = rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+      form.set("idempotencyKey", key);
+      response = await fetch(base + "/api/media/upload", { method: "POST", credentials: "include", body: form });
+      data = await readJson(response);
+    }
     if (!response.ok) {
       if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
       throw new Error(data.error || "Direct Blogger image upload could not be started.");
