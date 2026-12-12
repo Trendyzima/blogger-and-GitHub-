@@ -23,7 +23,7 @@ assert.ok(app.includes("mediaId:m.id"), "Media results must be addressable and r
 assert.ok(app.includes("data-answer-id={a.id}"), "Question answer cards must expose stable anchors for answer deep links");
 assert.ok(app.includes("data-community-post-id={p.id}"), "Community discussion results must scroll to the exact discussion");
 assert.ok(pageExperience.includes("data-page-post-id={post.id}"), "Page post results must scroll to the exact Page update");
-assert.ok(app.includes('encodeURIComponent(focusObjectId)'), "Federation panel must request the exact remote object when opened from search");
+assert.ok(federationPanel.includes('"objectId="+encodeURIComponent(focusObjectId)'), "Federation panel must request the exact remote object when opened from search");
 assert.ok(federationWorker.includes('objectId = (url.searchParams.get("objectId") || "")'), "Federation feed must support exact remote-object lookup");
 assert.ok(federationWorker.includes("(?='' OR o.object_id=?)"), "Exact remote-object lookup must retain public, moderation and block visibility checks");
 assert.ok(app.includes('p.source==="Fediverse"&&p.objectId'), "Federated results must route to their exact remote object, not the Blogger post loader");
