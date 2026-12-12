@@ -398,7 +398,7 @@ async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   ];
   return actor;
 }
-async function revokeFederationAccount(env: FederationEnv, userId: string, account: any) {
+async function revokeFederationAccount(env: FederationEnv, userId: string, account: any, invalidateFeedEngagementCounts?: (postKeys:string[])=>Promise<void>) {
   const interactions = await env.DB.prepare("SELECT i.activity_json,a.inbox_url FROM federation_local_interactions i JOIN federation_objects o ON o.object_id=i.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE i.local_user_id=?").bind(userId).all<any>();
   for (const interaction of interactions.results || []) {
     const undo = { "@context":"https://www.w3.org/ns/activitystreams",id:origin(env)+"/ap/activities/undo-"+id(),type:"Undo",actor:account.actor_url,object:JSON.parse(interaction.activity_json),to:[PUBLIC] };
@@ -420,18 +420,21 @@ async function revokeFederationAccount(env: FederationEnv, userId: string, accou
       await enqueue(env,userId,undo,follow.inbox_url);
     } catch { /* malformed legacy follow state is retained for audit; no unsafe activity is emitted */ }
   }
+  const localPostKeys=await env.DB.prepare("SELECT post_key FROM federation_local_objects WHERE user_id=?").bind(userId).all<{post_key:string}>();
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM federation_remote_likes WHERE object_id IN (SELECT object_id FROM federation_local_objects WHERE user_id=?)").bind(userId),
     env.DB.prepare("DELETE FROM federation_local_objects WHERE user_id=?").bind(userId),
     env.DB.prepare("DELETE FROM federation_local_replies WHERE user_id=?").bind(userId),
     env.DB.prepare("UPDATE federation_follows SET status=? ,updated_at=CURRENT_TIMESTAMP WHERE local_user_id=?").bind("undone",userId),
     env.DB.prepare("UPDATE federation_accounts SET enabled=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId)
   ]);
+  await invalidateFeedEngagementCounts?.((localPostKeys.results||[]).map(row=>row.post_key));
 }
-export async function reconcilePrivateFederationAccounts(env: FederationEnv) {
+export async function reconcilePrivateFederationAccounts(env: FederationEnv, invalidateFeedEngagementCounts?: (postKeys:string[])=>Promise<void>) {
   const rows = await env.DB.prepare("SELECT f.user_id FROM federation_accounts f JOIN member_profile_controls c ON c.user_id=f.user_id WHERE f.enabled=1 AND c.is_private=1").all<{user_id:string}>();
   for (const row of rows.results||[]) {
     const account = await localAccount(env,row.user_id);
-    if (account) await revokeFederationAccount(env,row.user_id,account);
+    if (account) await revokeFederationAccount(env,row.user_id,account,invalidateFeedEngagementCounts);
   }
 }
 
@@ -450,7 +453,7 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
       VALUES(?,1,?,?,?,?)`).bind(userId, actor, publicKeyPem, await services.encrypt(privateKeyPem), actor + "#main-key").run();
   } else if (existing) {
     if (enabled) await env.DB.prepare("UPDATE federation_accounts SET enabled=1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId).run();
-    else await revokeFederationAccount(env,userId,existing);
+    else await revokeFederationAccount(env,userId,existing,services.invalidateFeedEngagementCounts);
   }
   return localAccount(env, userId);
 }
