@@ -60,11 +60,14 @@ const GROUPS: FeatureGroup[] = [
   },
 ];
 
+const HOME_GROUPS = GROUPS.filter(group => group.id === "discover");
+const EXPLORER_GROUPS = GROUPS.filter(group => group.id !== "discover");
+
 export function HomeFeatureMosaic({ onNavigate, isModerator = false }: {
   onNavigate: (page: AppPage) => void;
   isModerator?: boolean;
 }) {
-  const visibleGroups = GROUPS.map(group => ({ ...group, features: group.features.filter(feature => feature.page !== "moderation" || isModerator) }));
+  const visibleGroups = HOME_GROUPS.map(group => ({ ...group, features: group.features.filter(feature => feature.page !== "moderation" || isModerator) }));
   const featureCount = visibleGroups.reduce((count, group) => count + group.features.length, 0);
   return <section className="home-feature-mosaic" aria-labelledby="home-feature-mosaic-title">
     <header className="home-feature-mosaic-heading">
@@ -83,6 +86,33 @@ export function HomeFeatureMosaic({ onNavigate, isModerator = false }: {
           </div>
         </section>;
       })}
+    </div>
+  </section>;
+}
+
+
+export function ExploreDestinationDirectory({ onNavigate, isModerator = false }: {
+  onNavigate: (page: AppPage) => void;
+  isModerator?: boolean;
+}) {
+  const groups = EXPLORER_GROUPS.map(group => ({
+    ...group,
+    features: group.features.filter(feature => feature.page !== "moderation" || isModerator),
+  }));
+  return <section className="explore-destination-directory" aria-labelledby="explore-destination-directory-title" data-testid="explore-destination-directory">
+    <header className="explore-destination-heading">
+      <div><span className="home-feature-mosaic-kicker">YOUR TESTAGRAM · ALL DESTINATIONS</span><h3 id="explore-destination-directory-title">Explore all of Testagram</h3><p>Find your people, manage your space and build something new.</p></div>
+      <span className="home-feature-mosaic-count">{groups.reduce((total, group) => total + group.features.length, 0)} destinations</span>
+    </header>
+    <div className="explore-destination-groups">
+      {groups.map(group => <section className="explore-destination-group" key={group.id} aria-labelledby={"explore-destination-group-" + group.id}>
+        <header><div><h4 id={"explore-destination-group-" + group.id}>{group.title}</h4><p>{group.description}</p></div><span>{group.features.length.toString().padStart(2, "0")}</span></header>
+        <div className="home-feature-grid">
+          {group.features.map(feature => <button type="button" className={"home-feature-tile tone-" + feature.tone} key={feature.page} onClick={() => onNavigate(feature.page)} aria-label={feature.label + ": " + feature.detail}>
+            <span className="home-feature-icon" aria-hidden="true">{feature.icon}</span><span className="home-feature-copy"><b>{feature.label}</b><small>{feature.detail}</small></span><span className="home-feature-arrow" aria-hidden="true">↗</span>
+          </button>)}
+        </div>
+      </section>)}
     </div>
   </section>;
 }
