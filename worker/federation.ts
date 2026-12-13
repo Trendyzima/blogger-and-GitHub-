@@ -169,9 +169,14 @@ export function federationRetryDelaySeconds(attempt: number, random: () => numbe
 }
 
 type RemoteFetchSigner = { keyId:string; privateKeyPem:string };
-async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetchSigner): Promise<any> {
+async function fetchJson(
+  urlValue: string,
+  maxBytes = 65536,
+  signer?:RemoteFetchSigner,
+  accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"
+): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
-  const headers = new Headers({ accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json" });
+  const headers = new Headers({ accept });
   if (signer) {
     // Mastodon instances with Authorized Fetch require signed GET requests for
     // actor documents. Sign the empty GET body with the requesting Testagram actor.
@@ -265,7 +270,7 @@ async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Prom
   if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"),undefined,signer);
   const domain = handle.split("@")[1];
   const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + handle);
-  const document = await fetchJson(webfingerUrl, 32768);
+  const document = await fetchJson(webfingerUrl, 32768, undefined, "application/jrd+json, application/json");
   const links = Array.isArray(document.links) ? document.links : [];
   const self = links.find((link:any) => link?.rel === "self" && typeof link.href === "string" &&
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
@@ -969,7 +974,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
         profileUrl,
         name: String(resolved.actor.name || resolved.actor.preferredUsername || handle).slice(0, 120)
       });
-    } catch {
+    } catch (error) {
+      // Keep client responses generic while leaving a bounded diagnostic for
+      // Cloudflare logs; never log remote response bodies, keys or credentials.
+      console.warn("ActivityPub remote account resolution failed", error instanceof Error ? error.message.slice(0, 160) : "unknown");
       return json({ error: "This Fediverse account could not be resolved." }, 404);
     }
   }
