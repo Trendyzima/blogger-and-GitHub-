@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
-import { bindStableActorIdentity, buildStableUndo } from "../worker/federation.ts";
+import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, parseLocalWebFingerResource, webfingerJson } from "../worker/federation.ts";
 
 const federationOrigin = "https://api.flixnet.testagram.site";
 const stableActorUrl = federationOrigin + "/ap/actors/user_immutable_123";
@@ -68,4 +68,31 @@ test("Undo preserves the exact actor identity used by the original activity", ()
     activityId: "undo-forged",
     originalActivity: { ...stableFollow, actor: "https://evil.example/actors/mallory" }
   }), /owned by this Testagram account/);
+});
+
+ 
+test("WebFinger handle domain is derived from the configured federation origin", () => {
+  const apiOrigin = "https://api.flixnet.testagram.site";
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin), "alice");
+  assert.equal(parseLocalWebFingerResource("acct:alice@API.FLIXNET.TESTAGRAM.SITE", apiOrigin), "alice");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:../admin@api.flixnet.testagram.site", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("not-an-acct-resource", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", "http://api.flixnet.testagram.site"), null);
+});
+
+ 
+test("WebFinger JRD responses expose CORS and filter requested relations", async () => {
+  const response = webfingerJson({ subject: "acct:alice@api.flixnet.testagram.site" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/jrd+json");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  const links = [
+    { rel: "self", type: "application/activity+json", href: "https://api.flixnet.testagram.site/ap/actors/alice12345" },
+    { rel: "http://webfinger.net/rel/profile-page", type: "text/html", href: "https://testagram.site/@alice" }
+  ];
+  assert.deepEqual(filterWebFingerLinks(links, []), links);
+  assert.deepEqual(filterWebFingerLinks(links, ["self"]), [links[0]]);
+  assert.deepEqual(filterWebFingerLinks(links, ["https://unknown.example/relation"]), []);
 });

@@ -45,10 +45,38 @@ interface RemoteActor {
 }
 const PUBLIC = ACTIVITYSTREAMS_PUBLIC;
 const ACTIVITY_JSON = "application/activity+json";
+export const ACTIVITYPUB_POST_CONTENT_TYPE = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"';
+/** Prefer the profiled JSON-LD representation when an ActivityPub client requests it. */
+export function activityResponseContentType(accept: string | null): string {
+  if (!accept) return ACTIVITY_JSON;
+  const requestsProfiledJsonLd = accept.split(",").some(range => {
+    const [rawType, ...parameters] = range.split(";");
+    if (rawType.trim().toLowerCase() !== "application/ld+json") return false;
+    const profileParameter = parameters.find(parameter => parameter.trim().toLowerCase().startsWith("profile="));
+    if (!profileParameter) return false;
+    const rawProfile = profileParameter.trim().slice("profile=".length).trim();
+    const profile = rawProfile.startsWith('"') && rawProfile.endsWith('"') ? rawProfile.slice(1, -1) : rawProfile;
+    return profile === "https://www.w3.org/ns/activitystreams";
+  });
+  return requestsProfiledJsonLd ? ACTIVITYPUB_POST_CONTENT_TYPE : ACTIVITY_JSON;
+}
+
 const MAX_ACTIVITY_BYTES = 256 * 1024;
 const te = new TextEncoder();
 const json = (value: unknown, status = 200, type = "application/json") =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+
+/** WebFinger is a cross-origin discovery resource and must expose its JRD to browsers. */
+export function webfingerJson(value: unknown, status = 200): Response {
+  const response = json(value, status, "application/jrd+json");
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", "*");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+export function filterWebFingerLinks<T extends { rel: string }>(links: T[], requestedRelations: string[]): T[] {
+  return requestedRelations.length ? links.filter(link => requestedRelations.includes(link.rel)) : links;
+}
 const id = (prefix = "fed") => prefix + "_" + Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.flixnet.testagram.site";
@@ -127,7 +155,7 @@ export function federationRetryDelaySeconds(attempt: number, random: () => numbe
 type RemoteFetchSigner = { keyId:string; privateKeyPem:string };
 async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetchSigner): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
-  const headers = new Headers({ accept: "application/activity+json, application/ld+json, application/json" });
+  const headers = new Headers({ accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json" });
   if (signer) {
     // Mastodon instances with Authorized Fetch require signed GET requests for
     // actor documents. Sign the empty GET body with the requesting Testagram actor.
@@ -144,7 +172,7 @@ async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetch
   if(signer&&(response.status===400||response.status===401)){
     // Mastodon 4.7+ can fall back to RFC9421 when legacy draft signatures fail.
     const modern=await signHttpMessageRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
-    const modernHeaders=new Headers({accept:"application/activity+json, application/ld+json, application/json"});
+    const modernHeaders=new Headers({accept:ACTIVITYPUB_POST_CONTENT_TYPE+", "+ACTIVITY_JSON+", application/json"});
     modernHeaders.set("Content-Digest",modern.contentDigest);
     modernHeaders.set("Signature-Input",modern.signatureInput);
     modernHeaders.set("Signature",modern.signature);
@@ -506,8 +534,40 @@ export async function readBoundedRequestBody(request: Request, maxBytes = MAX_AC
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
   return bytes;
 }
+/**
+ * Resolve a local acct: resource only when its domain is the configured
+ * federation origin. WebFinger and the actor document must share one host.
+ */
+export function parseLocalWebFingerResource(resource: string, federationOrigin: string): string | null {
+  const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
+  if (!match) return null;
+  try {
+    const configuredHost = new URL(requireHttpsUrl(federationOrigin, "federation origin")).hostname.toLowerCase();
+    return match[2].toLowerCase() === configuredHost ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** ActivityPub inbox POSTs must use one of the media types defined by the protocol. */
+export function isActivityPubContentType(value: string | null): boolean {
+  if (!value) return false;
+  const [rawType, ...parameters] = value.split(";");
+  const mediaType = rawType.trim().toLowerCase();
+  if (mediaType === "application/activity+json") return true;
+  if (mediaType !== "application/ld+json") return false;
+  const profileParameter = parameters.find(parameter => parameter.trim().toLowerCase().startsWith("profile="));
+  if (!profileParameter) return false;
+  const rawProfile = profileParameter.trim().slice("profile=".length).trim();
+  const profile = rawProfile.startsWith('"') && rawProfile.endsWith('"') ? rawProfile.slice(1, -1) : rawProfile;
+  return profile === "https://www.w3.org/ns/activitystreams";
+}
+
 async function processInbound(env: FederationEnv, request: Request, services: FederationServices) {
   if (services.rateLimit && await services.rateLimit()) return json({ error: "Federation inbox rate limit exceeded" },429);
+  if (!isActivityPubContentType(request.headers.get("content-type"))) {
+    return json({ error: "ActivityPub inbox requires application/activity+json or application/ld+json with the ActivityStreams profile." },415);
+  }
   let bytes:Uint8Array;
   try{bytes=await readBoundedRequestBody(request,MAX_ACTIVITY_BYTES)}
   catch{return json({error:"Activity body exceeds its byte limit or has an invalid Content-Length"},413)}
@@ -770,12 +830,16 @@ export async function handleFederationRequest(request: Request, env: FederationE
   }
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
-    const match = /^acct:([a-zA-Z0-9_.-]{3,64})@(?:www\.)?testagram\.site$/i.exec(resource);
-    if (!match) return json({ error: "Unknown WebFinger resource" }, 404);
-    const profile = await localProfile(env, match[1]);
-    if (!profile || !profile.enabled || profile.is_private) return json({ error: "Federated account not found" }, 404);
-    return json({ subject: `acct:${profile.username}@testagram.site`, aliases: [profile.actor_url],
-      links: [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }] }, 200, "application/jrd+json");
+    if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
+    const username = parseLocalWebFingerResource(resource, origin(env));
+    if (!username) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
+    const profile = await localProfile(env, username);
+    if (!profile || !profile.enabled || profile.is_private) return webfingerJson({ error: "Federated account not found" }, 404);
+    const handle = profile.username + "@" + new URL(origin(env)).hostname;
+    const links = [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }, { rel: "self", type: ACTIVITYPUB_POST_CONTENT_TYPE, href: profile.actor_url }];
+    const requestedRelations = url.searchParams.getAll("rel").filter(Boolean);
+    return webfingerJson({ subject: "acct:" + handle, aliases: [profile.actor_url],
+      links: filterWebFingerLinks(links, requestedRelations) }, 200);
   }
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
@@ -787,18 +851,18 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (revoking && collection) return json({ error: "Actor collection unavailable during revocation" }, 404);
     const actor = await actorDocument(env, profile);
     if (revoking) { actor.name = "Testagram account"; actor.summary = ""; }
-    if (!collection) return json(actor, 200, ACTIVITY_JSON);
+    if (!collection) return json(actor, 200, activityResponseContentType(request.headers.get("accept")));
     if (collection === "inbox") return json({ error: "Inbox is write-only" }, 405);
     if (collection === "followers" || collection === "following") {
       const direction = collection === "followers" ? "inbound" : "outbound";
       const rows = await env.DB.prepare("SELECT remote_actor_url FROM federation_follows WHERE local_user_id=? AND direction=? AND status='accepted' ORDER BY created_at DESC LIMIT 1000").bind(profile.user_id, direction).all<{remote_actor_url:string}>();
       const items = (rows.results || []).map(x => x.remote_actor_url);
       return json({ "@context":"https://www.w3.org/ns/activitystreams", id: profile.actor_url + "/" + collection,
-        type:"OrderedCollection", totalItems:items.length, orderedItems:items }, 200, ACTIVITY_JSON);
+        type:"OrderedCollection", totalItems:items.length, orderedItems:items }, 200, activityResponseContentType(request.headers.get("accept")));
     }
     const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects WHERE user_id=? UNION ALL SELECT activity_json,json_extract(activity_json,'$.object.published') AS published_at FROM federation_local_replies WHERE user_id=? ORDER BY published_at DESC LIMIT 40").bind(profile.user_id,profile.user_id).all<any>();
     return json({ "@context":"https://www.w3.org/ns/activitystreams", id:profile.actor_url+"/outbox", type:"OrderedCollection",
-      totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, 200, ACTIVITY_JSON);
+      totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, 200, activityResponseContentType(request.headers.get("accept")));
   }
   if ((path === "/inbox" || /^\/ap\/actors\/[A-Za-z0-9_-]{8,128}\/inbox$/.test(path)) && request.method === "POST") {
     return processInbound(env, request, services);
@@ -807,7 +871,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const account = await localAccount(env,user.id);
     return json({ enabled:!!account?.enabled, acceptFollowRequests:account ? !!account.accept_follow_requests : true,
-      actorUrl:account?.enabled ? account.actor_url : null, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
+      actorUrl:account?.enabled ? account.actor_url : null,
+      webfingerHandle:account?.enabled ? account.username + "@" + new URL(origin(env)).hostname : null,
+      mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/settings" && request.method === "POST") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
@@ -819,6 +885,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     const updated = await localAccount(env,user.id);
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
+      webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/discovery" && request.method === "GET") {
@@ -1236,14 +1303,14 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
       if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
       let response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
-        headers:{"content-type":ACTIVITY_JSON,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
+        headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
       if(response.status===400||response.status===401){
         // Keep draft-cavage compatibility first, then retry RFC9421 for modern
         // Mastodon servers that reject the older signature format.
         const modern=await signHttpMessageRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
         response=await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
-          headers:{"content-type":ACTIVITY_JSON,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
+          headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
           body:job.payload_json});
       }
       if (response.status>=200 && response.status<300) {

@@ -1,4 +1,5 @@
 import { getBloggerMediaIdempotencyKey, rotateBloggerMediaIdempotencyKeyFromMetadata } from "../src/media-upload-orchestrator.ts";
+import { isMail2BloggerReconciliationDue, MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS } from "../worker/blogger-mail2blogger.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
@@ -76,3 +77,13 @@ assert.notEqual(getBloggerMediaIdempotencyKey({},"123456789","avatar"),firstRetr
 const rotated=rotateBloggerMediaIdempotencyKeyFromMetadata(retryFile,"123456789","avatar");
 assert.match(rotated,/^tg_[A-Za-z0-9_-]{24,64}$/);
 assert.notEqual(rotated,firstRetryKey);
+
+ 
+const reconcileNow=Date.parse("2026-12-13T08:00:00.000Z");
+assert.equal(MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS,10_000);
+assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.001Z",reconcileNow),false,"provider scans must be throttled inside the 10-second cooldown");
+assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
+assert.equal(isMail2BloggerReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
+assert.equal(isMail2BloggerReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
+assert.ok(worker.includes("isMail2BloggerReconciliationDue(row.updated_at)"));
+assert.ok(worker.includes("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'"));

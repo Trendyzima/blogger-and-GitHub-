@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { readFileSync } from "node:fs";
+
+const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -55,4 +58,32 @@ test("Authorized Fetch GET signatures verify with an empty request body", async 
   const verified = await verifyHttpSignature({request,bodyBytes:new Uint8Array(),publicKeyPem});
   assert.equal(verified.valid,true);
   assert.equal(verified.actorId,"https://api.flixnet.testagram.site/ap/actors/member-1");
+});
+
+ 
+test("ActivityPub inbox accepts protocol media types and rejects generic JSON", () => {
+  assert.equal(isActivityPubContentType("application/activity+json"), true);
+  assert.equal(isActivityPubContentType("application/activity+json; charset=utf-8"), true);
+  assert.equal(isActivityPubContentType('application/ld+json; profile="https://www.w3.org/ns/activitystreams"'), true);
+  assert.equal(isActivityPubContentType("application/ld+json; charset=utf-8; profile=https://www.w3.org/ns/activitystreams"), true);
+  assert.equal(isActivityPubContentType("application/ld+json"), false);
+  assert.equal(isActivityPubContentType("application/json"), false);
+  assert.equal(isActivityPubContentType(null), false);
+});
+
+ 
+test("outbound ActivityPub deliveries use the normative JSON-LD ActivityStreams media type", () => {
+  assert.equal(ACTIVITYPUB_POST_CONTENT_TYPE, 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"');
+  assert.ok(federationWorker.includes('"content-type":ACTIVITYPUB_POST_CONTENT_TYPE'));
+  assert.equal((federationWorker.match(/"content-type":ACTIVITYPUB_POST_CONTENT_TYPE/g) || []).length, 2, "legacy-signature and RFC 9421 deliveries must use the same protocol media type");
+});
+
+ 
+test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", () => {
+  assert.equal(activityResponseContentType('application/ld+json; profile="https://www.w3.org/ns/activitystreams"'), ACTIVITYPUB_POST_CONTENT_TYPE);
+  assert.equal(activityResponseContentType("application/activity+json"), "application/activity+json");
+  assert.equal(activityResponseContentType("application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""), ACTIVITYPUB_POST_CONTENT_TYPE);
+  assert.equal(activityResponseContentType(null), "application/activity+json");
+  assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
+  assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
 });
