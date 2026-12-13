@@ -184,7 +184,7 @@ test("manual YouTube sync always releases its lease on success, conflict, or thr
 
 test("failed YouTube token refresh and scheduled sync release their leases immediately", () => {
   assert.ok(worker.includes("last_error_code='token_refresh_failed',lease_until=NULL"));
-  assert.ok(worker.includes("last_error_code=excluded.last_error_code,lease_until=NULL"));
+  assert.ok(worker.includes("last_error_code=excluded.last_error_code,last_synced_at=CURRENT_TIMESTAMP,lease_until=NULL"));
   assert.ok(worker.includes("last_error_code=excluded.last_error_code,last_synced_at=CURRENT_TIMESTAMP,lease_until=NULL"));
 });
 
