@@ -27,3 +27,37 @@ test("production search smoke test matches the Worker response contract", () => 
   assert.match(deploy, /publicWebfingerData\.error !== "Federated account not found"/);
   assert.match(deploy, /publicWebfingerType !== "application\/jrd\+json"/);
 });
+
+
+test("code-only Worker releases do not rerun D1 migrations or recreate the production database", () => {
+  assert.match(deploy, /apply_d1_migrations:[\\s\\S]*?default: false/);
+  assert.match(deploy, /if: \\$\\{\\{ inputs\\.apply_d1_migrations \\}\\}/);
+  const migrationSteps = [
+    "Upgrade D1 for recursive social comment replies",
+    "Apply social reply media and reaction schema migration",
+    "Apply D1 schema",
+    "Apply encrypted Mail2Blogger credential and address tables",
+    "Upgrade public video discovery schema when needed",
+    "Apply universal Testagram identity migration",
+    "Apply permanent Testagram handle migration",
+    "Apply Google sign-in and Blogger onboarding migration",
+    "Apply Testagram encrypted media device registry",
+    "Apply Blogger media upload idempotency ledger",
+    "Apply Blogger media upload reconciliation metadata",
+    "Ensure Blogger upload marker uniqueness",
+    "Apply Blogger media cross-key deduplication guard",
+    "Apply Mail2Blogger media upload reconciliation columns",
+    "Apply Fediverse media import lifecycle schema",
+    "Apply Blogger media source synchronization ledger",
+    "Enforce Testagram account ownership boundaries",
+    "Close remaining Testagram tenant ownership boundaries",
+    "Apply social action-count indexes",
+    "Apply feed engagement cache-version table"
+  ];
+  for (const name of migrationSteps) {
+    const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+    assert.match(deploy, new RegExp("- name: " + escaped + "\\\\n\\\\s+if: \\\\$\\\\{\\\\{ inputs\\\\.apply_d1_migrations \\\\}\\\\}"), name + " must be opt-in");
+  }
+  assert.match(deploy, /refusing to create a new database during a release/);
+  assert.doesNotMatch(deploy, /CREATED=\\$\\(curl -sS -X POST/);
+});
