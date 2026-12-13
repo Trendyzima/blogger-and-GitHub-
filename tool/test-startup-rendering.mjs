@@ -27,6 +27,7 @@ test("secondary discovery destinations are split from the initial Home bundle", 
   assert.match(main, /Opening Explore…/);
   assert.match(main, /Opening your feeds…/);
   assert.match(main, /Opening Trending…/);
+  assert.ok(main.indexOf('import "./trending-discovery.css";') < main.indexOf('import "./unified-discovery-mosaic.css";'), "shared mosaic styles must retain precedence over the Trending base styles");
 });
 
 test("every lazy page/component is isolated behind a local Suspense and error boundary", () => {
