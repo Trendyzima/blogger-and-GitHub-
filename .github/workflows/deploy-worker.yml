@@ -48,6 +48,7 @@ jobs:
           npm run test:federation-media
           npm run test:federated-media-ingestion
           npm run test:federated-media-import-ui
+          npm run test:deploy-search-contract
           node --experimental-strip-types tool/test_federation_security.mjs
           node --experimental-strip-types tool/test_federation_identity.mjs
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
