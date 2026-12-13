@@ -26,7 +26,7 @@ An explicit rights confirmation is required before the binary is fetched. A publ
 |---|---|---|
 | JPEG, PNG, GIF | Blogger Mail2Blogger | Supported, subject to current 3 MiB bridge limit and provider verification |
 | WebP, AVIF, SVG and other image types | Blogger after a verified conversion path | Pending; do not relabel or upload unconverted bytes |
-| MP4, WebM, Ogg video | Blogger video library | Native Blogger editor workflow only; automated ingestion not yet verified |
+| MP4, WebM, Ogg video | Blogger video library | Member uploads with Blogger's native editor, then Testagram verifies the exact Blogger-hosted media asset before replacing the remote reference |
 | Audio | Approved Google-hosted audio-compatible provider, embedded from Blogger | Pending provider selection and integration; Blogger has no native audio upload |
 | PDF and other documents | Approved Google-hosted file provider, linked or embedded from Blogger | Pending provider selection and access-control design |
 | Unknown or unsupported formats | No automatic binary destination | Pending/unsupported; never silently fall back to Cloudflare |
@@ -55,7 +55,7 @@ Provider-specific pending states include awaiting_native_editor and awaiting_ext
 
 ## Current implementation boundary
 
-The current implementation branch now includes the authenticated member-triggered import endpoint, explicit rights-consent UI, per-member/per-blog D1 jobs, bounded image retrieval, scheduled Mail2Blogger delivery, exact Blogger draft reconciliation, verified feed URL replacement and metadata-only storage. It is not yet production-complete: CI must pass, the migration must be applied, and real connected-Blogger acceptance must prove the complete image path. Video still requires Blogger's native editor; audio, documents and unsupported image formats remain pending until their Google-hosted provider/conversion integrations are implemented and verified.
+The current implementation branch now includes the authenticated member-triggered import endpoint, explicit rights-consent UI, per-member/per-blog D1 jobs, bounded image retrieval, scheduled Mail2Blogger delivery, exact Blogger draft reconciliation, verified feed URL replacement and metadata-only storage. It is not yet production-complete: CI must pass, the migration must be applied, and real connected-Blogger acceptance must prove the complete image path. Video imports now have a member-assisted native-editor handoff: after upload, the exact Blogger media URL must appear in that member's media_assets library and match the source MIME type before the federated card is promoted. Audio, documents and unsupported image formats remain pending until their Google-hosted provider/conversion integrations are implemented and verified.
 
 ## Acceptance criteria
 
@@ -72,3 +72,7 @@ The current implementation branch now includes the authenticated member-triggere
 ## Immediate verified-copy promotion
 
 The owner-scoped `/api/federation/media/import-status` response includes both `source_media_url` and `provider_media_url`. Once a job reaches `verified`, the current federated card matches the source attachment to that job, validates the returned Blogger hostname, and switches its embed to the Blogger copy without requiring a feed refresh. The original remote source link remains available for attribution. Unverified remote media remains click-to-open only.
+
+## Native Blogger video handoff
+
+For Mastodon/Fediverse MP4, WebM and Ogg attachments, Testagram creates an owner-scoped awaiting_native_editor job after explicit public-visibility and redistribution-rights confirmation. The card links to the member's own Blogger editor and instructs them to upload the original file using Blogger's supported native editor. After the Blogger post is synchronized into Testagram's media library, the member submits the resulting Blogger media URL. The Worker verifies that exact URL exists in media_assets for the same member and connected blog, validates the Blogger hostname and MIME-type match, and only then marks the import verified. The federated card switches to the Blogger-hosted copy while retaining the original Mastodon source link and attribution. No remote video binary is downloaded or proxied by the Testagram Worker.
