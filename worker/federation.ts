@@ -1170,6 +1170,38 @@ export async function handleFederationRequest(request: Request, env: FederationE
       awaitingNativeEditor:jobs.filter(job=>job.status==="awaiting_native_editor").length,
       awaitingExternalHost:jobs.filter(job=>job.status==="awaiting_external_host").length},202);
   }
+  if (path === "/api/federation/media/complete" && request.method === "POST") {
+    const user=await services.current();
+    if(!user)return json({error:"Sign in required"},401);
+    if(services.rateLimitScoped&&await services.rateLimitScoped("federation-media-complete:"+user.id,10,60))return json({error:"Blogger media verification is temporarily rate limited"},429);
+    let body:{jobId?:string;providerMediaUrl?:string};
+    try{const raw=await readBoundedRequestBody(request,8192);body=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)) as typeof body}
+    catch{return json({error:"Invalid or oversized media verification request"},400)}
+    const jobId=String(body.jobId||"").trim(),providerUrl=String(body.providerMediaUrl||"").trim();
+    if(!/^fmi_[a-f0-9]{32}$/.test(jobId)||!isBloggerMediaUrl(providerUrl))return json({error:"A valid import job and Blogger-hosted media URL are required"},400);
+    const job=await env.DB.prepare(`SELECT id,blog_id,object_id,actor_url,source_media_type,media_class,destination_provider,status,rights_confirmed_at
+      FROM federated_media_import_jobs WHERE id=? AND owner_id=? LIMIT 1`).bind(jobId,user.id).first<any>();
+    if(!job)return json({error:"Media import job not found"},404);
+    if(job.status==="verified"&&String(job.provider_media_url||"")===providerUrl)return json({verified:true,alreadyVerified:true,providerMediaUrl:providerUrl});
+    if(job.status!=="awaiting_native_editor"||job.destination_provider!=="blogger_native_editor"||job.media_class!=="video"||!job.rights_confirmed_at)return json({error:"This import job is not awaiting a Blogger native video upload"},409);
+    const source=await env.DB.prepare(`SELECT o.visibility,o.deleted,a.disabled FROM federation_objects o
+      JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE o.object_id=? AND o.actor_url=? LIMIT 1`)
+      .bind(job.object_id,job.actor_url).first<any>();
+    const blocked=await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=? LIMIT 1").bind(user.id,job.actor_url).first();
+    const hidden=await env.DB.prepare("SELECT 1 FROM federation_moderation WHERE object_id=? AND action='hidden' LIMIT 1").bind(job.object_id).first();
+    if(!source||source.visibility!=="public"||Number(source.deleted)!==0||Number(source.disabled)!==0||blocked||hidden)return json({error:"The original Fediverse post is no longer eligible for public import"},409);
+    const blog=await env.DB.prepare("SELECT 1 FROM connected_blogs WHERE blog_id=? AND user_id=? LIMIT 1").bind(job.blog_id,user.id).first();
+    if(!blog)return json({error:"The destination Blogger blog is no longer connected to this account"},403);
+    const asset=await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url=? AND storage_provider='blogger' LIMIT 1")
+      .bind(user.id,job.blog_id,providerUrl).first<{media_url:string;mime_type:string}>();
+    if(!asset||!isBloggerMediaUrl(asset.media_url))return json({error:"That URL is not yet verified in your connected Blogger media library. Synchronize the Blogger post first."},409);
+    const sourceMime=String(job.source_media_type||"").split(";",1)[0].trim().toLowerCase(),assetMime=String(asset.mime_type||"").split(";",1)[0].trim().toLowerCase();
+    if(sourceMime!==assetMime||!["video/mp4","video/webm","video/ogg"].includes(assetMime))return json({error:"The Blogger video MIME type does not match the original attachment"},409);
+    const updated=await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='verified',provider_media_url=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
+      WHERE id=? AND owner_id=? AND status='awaiting_native_editor'`).bind(asset.media_url,jobId,user.id).run();
+    if(Number(updated.meta?.changes||0)!==1)return json({error:"Media import status changed; refresh and try again"},409);
+    return json({verified:true,providerMediaUrl:asset.media_url});
+  }
   if (path === "/api/federation/discovery" && request.method === "GET") {
     const user = await services.current();
     if (!user) return json({ error:"Sign in required" },401);
