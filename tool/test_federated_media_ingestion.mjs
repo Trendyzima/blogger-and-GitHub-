@@ -47,11 +47,11 @@ assert.equal(publicPlan.status, "ready_for_blogger_upload");
 
 for (const context of [
   { visibility: "followers", rightsConfirmed: true },
-  { visibility: "private" as const, rightsConfirmed: true },
-  { visibility: "public" as const, rightsConfirmed: false },
-  { visibility: "public" as const, rightsConfirmed: true, deleted: true },
-  { visibility: "public" as const, rightsConfirmed: true, blocked: true },
-  { visibility: "public" as const, rightsConfirmed: true, moderated: true }
+  { visibility: "private", rightsConfirmed: true },
+  { visibility: "public", rightsConfirmed: false },
+  { visibility: "public", rightsConfirmed: true, deleted: true },
+  { visibility: "public", rightsConfirmed: true, blocked: true },
+  { visibility: "public", rightsConfirmed: true, moderated: true }
 ]) {
   assert.equal(planFederatedMediaImport(image, context).status, "blocked");
 }
