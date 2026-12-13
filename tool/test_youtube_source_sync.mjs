@@ -82,13 +82,11 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
     'p.startsWith("/api/youtube/videos/")',
     "initiatingUserId",
     "initiatingUserId!==me.id",
-    "account_changed:",
     "flixnet_youtube_oauth=${state}.${verifier}.${me.id}",
     "YOUTUBE_READONLY_SCOPE",
     "encrypted_refresh_token",
     "sync_enabled",
     "SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?",
-    "channel_already_linked:",
     "crawl_started_at",
     "crawlStartedAt",
     "metadata_refreshed_at<datetime('now','-30 days')",
@@ -134,6 +132,7 @@ test("one YouTube channel cannot be claimed by two Testagram accounts, including
   assert.ok(worker.includes("const connectionWrite=await e.DB.prepare"));
   assert.ok(worker.includes("if(!connectionWrite)return new Response"));
   assert.ok(worker.includes("?youtube=channel_already_linked"));
+  assert.ok(worker.includes("?youtube=account_changed"));
 });
 
 test("D1 stores metadata and encrypted credentials, never audiovisual bytes", () => {
