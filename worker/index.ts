@@ -3455,7 +3455,7 @@ async function syncConnectedYouTubeSources(e:Env){
    synced++;discoveredCount+=result.videos.length;
   }catch(error){
    failed++;const code=(error instanceof Error?error.message:"youtube_sync_failed").replace(/[^a-zA-Z0-9_.:-]/g,"_").slice(0,80);
-   await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,last_error_code) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_error_code=excluded.last_error_code,lease_until=NULL,updated_at=CURRENT_TIMESTAMP").bind(account.user_id,code).run().catch(()=>{});
+   await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,last_error_code) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_error_code=excluded.last_error_code,last_synced_at=CURRENT_TIMESTAMP,lease_until=NULL,updated_at=CURRENT_TIMESTAMP").bind(account.user_id,code).run().catch(()=>{});
    console.warn("YouTube source sync failed",code);
   }
  }
