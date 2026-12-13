@@ -289,11 +289,16 @@ function isPublicAddressed(value: any) {
   return addresses.includes(PUBLIC);
 }
 function attachmentRefs(note: any) {
-  if (!Array.isArray(note.attachment)) return [];
-  return note.attachment.slice(0, 20).flatMap((item: any) => {
+  const source=Array.isArray(note.attachment)?note.attachment:
+    note.attachment&&typeof note.attachment==="object"?[note.attachment]:[];
+  return source.slice(0, 20).flatMap((item: any) => {
     if (!item || typeof item !== "object" || !["Image", "Video", "Audio", "Document"].includes(item.type)) return [];
+    const rawUrl=Array.isArray(item.url)
+      ? item.url.find((entry:any)=>typeof entry==="string"||(entry&&typeof entry.href==="string"))
+      : item.url;
+    const urlValue=typeof rawUrl==="string"?rawUrl:rawUrl&&typeof rawUrl.href==="string"?rawUrl.href:"";
     try {
-      const url = safeRemoteUrl(String(item.url || ""), "remote attachment");
+      const url = safeRemoteUrl(urlValue, "remote attachment");
       return [{ type: item.type, url, mediaType: String(item.mediaType || "").slice(0, 100), name: String(item.name || "").slice(0, 200) }];
     } catch { return []; }
   });
