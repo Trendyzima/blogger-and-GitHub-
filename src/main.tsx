@@ -60,6 +60,7 @@ import "./content-mosaic.css";
 import "./theme-unification.css";
 import "./theme.css";
 import "./world-class-experience.css";
+import "./trending-discovery.css";
 import "./unified-discovery-mosaic.css";
 import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
