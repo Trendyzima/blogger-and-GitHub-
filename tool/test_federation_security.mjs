@@ -98,6 +98,73 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.ok(federationWorker.includes('totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, request.headers.get("accept"))'));
 });
 
+test("remote actor resolution requests WebFinger JRD and then validates the canonical actor document", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const actors = {
+    "mastodon.example": {
+      id: "https://mastodon.example/users/alice",
+      type: "Person",
+      preferredUsername: "alice",
+      inbox: "https://mastodon.example/users/alice/inbox",
+      endpoints: { sharedInbox: "https://mastodon.example/inbox" },
+      publicKey: { id: "https://mastodon.example/users/alice#main-key", owner: "https://mastodon.example/users/alice", publicKeyPem: "-----BEGIN PUBLIC KEY-----\\nfixture\\n-----END PUBLIC KEY-----" },
+      url: "https://mastodon.example/@alice"
+    },
+    "misskey.example": {
+      id: "https://misskey.example/users/alice123",
+      type: "Person",
+      preferredUsername: "alice",
+      inbox: "https://misskey.example/users/alice123/inbox",
+      publicKey: { id: "https://misskey.example/users/alice123#main-key", owner: "https://misskey.example/users/alice123", publicKeyPem: "-----BEGIN PUBLIC KEY-----\\nfixture\\n-----END PUBLIC KEY-----" },
+      url: "https://misskey.example/@alice"
+    }
+  };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    requests.push({ url, accept: new Headers(init.headers).get("accept") });
+    const domain = new URL(url).hostname;
+    const actor = actors[domain];
+    if (url.includes("/.well-known/webfinger")) {
+      const resource = new URL(url).searchParams.get("resource");
+      return new Response(JSON.stringify({
+        subject: resource,
+        links: [{ rel: "self", type: "application/activity+json", href: actor.id }]
+      }), { headers: { "content-type": "application/jrd+json" } });
+    }
+    if (actor && url === actor.id) {
+      return new Response(JSON.stringify(actor), { headers: { "content-type": "application/activity+json" } });
+    }
+    throw new Error("Unexpected remote fetch: " + url);
+  };
+  try {
+    for (const [handle, expectedActor] of [
+      ["alice@mastodon.example", actors["mastodon.example"]],
+      ["alice@misskey.example", actors["misskey.example"]]
+    ]) {
+      const response = await handleFederationRequest(
+        new Request("https://api.testagram.example/api/federation/resolve?handle=" + encodeURIComponent(handle)),
+        {},
+        { current: async () => null }
+      );
+      assert.equal(response?.status, 200);
+      const result = await response.json();
+      assert.equal(result.actorUrl, expectedActor.id);
+      assert.equal(result.profileUrl, expectedActor.url);
+    }
+    const webfingerRequests = requests.filter(item => item.url.includes("/.well-known/webfinger"));
+    assert.equal(webfingerRequests.length, 2);
+    assert.ok(webfingerRequests.every(item => item.accept.includes("application/jrd+json")),
+      "WebFinger requests must advertise the RFC 7033 JRD media type");
+    const actorRequests = requests.filter(item => !item.url.includes("/.well-known/webfinger"));
+    assert.equal(actorRequests.length, 2);
+    assert.ok(actorRequests.every(item => item.accept.includes("application/activity+json")),
+      "actor dereferencing must advertise ActivityPub JSON");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Mastodon instance discovery is bounded, authenticated, and reads public instance metadata", () => {
   assert.ok(federationWorker.includes('path === "/api/federation/instances"'));
   assert.ok(federationWorker.includes('federation-instance-discovery:'));
