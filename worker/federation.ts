@@ -127,6 +127,7 @@ function safeRemoteUrl(value: string, label: string): string {
   // Normalize it before local/reserved-name checks so localhost. and *.local.
   // cannot bypass the outbound-request guard.
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  url.hostname = host; // Canonicalize accepted FQDNs too, so host-based throttles cannot be bypassed with a trailing dot.
   if (url.port && url.port !== "443") throw new TypeError("Unsafe remote port");
   const parts = host.split(".");
   const ipv4 = parts.length === 4 && parts.every(x => /^\d{1,3}$/.test(x)) ? parts.map(Number) : null;
