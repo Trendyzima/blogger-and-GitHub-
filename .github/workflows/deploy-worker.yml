@@ -267,6 +267,7 @@ jobs:
             rate_limits
             blogger_post_owners
             blogger_public_posts
+            testagram_native_posts
             blogger_video_sync_state
             blogger_comment_sync_state
             federation_accounts
@@ -346,6 +347,8 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id,action,previous_role,next_role FROM page_team_audit LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT original_post_key,original_title,original_author FROM quote_posts LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash FROM testagram_native_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM testagram_native_posts INDEXED BY idx_testagram_native_posts_feed WHERE status='published' ORDER BY published_at DESC LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
@@ -488,6 +491,15 @@ jobs:
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
           npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+      - name: Verify native publishing capability is deployed
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.flixnet.testagram.site"
+          STATUS=$(curl -sS --max-time 20 -o /tmp/testagram-capabilities.json -w '%{http_code}' "$API/api/capabilities")
+          [[ "$STATUS" == "200" ]] || { echo "Publishing capabilities expected HTTP 200; received $STATUS"; exit 1; }
+          jq -e '.service == "testagram-api" and .capabilities.nativeTextPublishing == true and .capabilities.nativeMediaPublishing == false' /tmp/testagram-capabilities.json >/dev/null || { echo "Production Worker does not advertise the reviewed native-text-only publishing contract."; cat /tmp/testagram-capabilities.json; exit 1; }
+          echo "Production Worker advertises native text publishing; native media remains disabled until its ingestion contract is deployed."
       - name: Verify Worker health and OAuth start redirect
         shell: bash
         env:
@@ -593,11 +605,14 @@ jobs:
           // The expected domain-specific 404 proves that the handler and D1 lookup ran;
           // a generic routing 404 or a database/query 500 must fail deployment verification.
           const webfingerProbe = "ci-probe-" + crypto.randomUUID().replaceAll("-", "");
-          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@testagram.site"));
+          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@api.flixnet.testagram.site"));
           const webfingerData = await webfinger.json();
+          const webfingerType = (webfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
           if (webfinger.status !== 404 || webfingerData.error !== "Federated account not found") {
             throw new Error("WebFinger must reach the federation handler and return its private-safe unknown-account response; got HTTP " + webfinger.status + " (" + (webfingerData.error || "no error") + ")");
           }
+          if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
+          if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
           for (const key of ["privateProfiles", "people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
