@@ -94,6 +94,16 @@ test("existing public video endpoint adds YouTube without changing the response 
   assert.doesNotMatch(worker, /youtube\.com\/get_video|googlevideo\.com\/videoplayback/);
 });
 
+test("both existing public post and video endpoints serialize YouTube into their established feed envelopes", () => {
+  assert.ok(worker.includes("'youtube' AS provider"));
+  assert.ok(worker.includes("youtube_public_videos"));
+  assert.ok(worker.includes("openSearch$totalResults"));
+  assert.ok(worker.includes("https://www.youtube.com/embed/"));
+  assert.ok(worker.includes("Watch on YouTube"));
+  assert.ok(worker.includes("y.metadata_refreshed_at>=datetime('now','-30 days')"));
+  assert.ok(worker.includes("metadata_refreshed_at>=datetime('now','-30 days')"));
+});
+
 test("D1 stores metadata and encrypted credentials, never audiovisual bytes", () => {
   for (const token of ["youtube_connections", "encrypted_refresh_token", "youtube_public_videos", "youtube_sync_state", "metadata_refreshed_at", "excluded_at"]) {
     assert.ok(migration.includes(token), "Migration missing " + token);
