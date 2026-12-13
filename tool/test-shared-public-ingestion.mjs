@@ -29,4 +29,15 @@ assert.ok(app.includes("rankVideoFeed(items,{mode:videoFeedMode")&&app.includes(
 assert.ok(app.includes('rankSocialFeed(mixedFeed.map(entry=>')&&app.includes('interleaveResurfacedFeed(ranked')&&app.includes('maxPerAuthor:2,maxPerTopic:4,maxPerSource:6'),"Home retains its existing personalized creator/topic/source diversity ranking and resurfacing mix");
 assert.ok(deploy.includes('npm run test:shared-public-ingestion')&&deploy.includes('npm run typecheck')&&deploy.includes('20261211_shared_public_ingestion_topics.sql')&&deploy.includes('idx_blogger_public_posts_source_updated'),"the Worker deployment workflow must upgrade and verify the shared-ingestion timestamp index");
 assert.ok(deploy.includes("20261211_public_post_last_seen.sql")&&deploy.includes("20261211_public_sync_crawl_marker.sql")&&readFileSync(new URL("../package.json",import.meta.url),"utf8").includes("20261211_public_sync_crawl_marker.sql"),"both production deployment and db:init must install the complete full-crawl reconciliation schema");
-console.log("PASS: shared incremental ingestion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
+
+const meRoute=worker.slice(worker.indexOf('if(p==="/api/me")'),worker.indexOf('if(p==="/api/videos/sync"'));
+const creatorSync=worker.slice(worker.indexOf("async function syncPublicCreatorContent"),worker.indexOf("export default"));
+const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\?/g)||[]).length;
+assert.ok(worker.includes("function platformBloggerBlogId(e:Env)")&&!meRoute.includes("configuredPreferredBlogId"),"the platform Blogger blog must never become a user's implicit publishing destination");
+assert.ok(meRoute.includes("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?")&&meRoute.includes("blog_id<>? ORDER BY name,blog_id")&&meRoute.includes("const preferredBlogId=String((blogs.results||[])[0]?.blog_id||\"\")"),"the account panel must expose only the user's own non-platform blogs and choose from that owned list");
+assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,3,"OAuth callback, legacy grant refresh and explicit blog refresh must exclude the platform Blogger blog");
+assert.ok(ownedDestinationChecks>=10,"publishing, media upload, draft synchronization and Blogger settings must re-check user ownership and reject the platform blog");
+assert.ok(creatorSync.includes("cb.blog_id<>?")&&creatorSync.includes("PARTITION BY cb.user_id")&&creatorSync.includes("creator_rank=1"),"scheduled shared ingestion must preserve per-creator fair scheduling while excluding the platform Blogger account");
+assert.ok(manual.includes("blog_id<>?")&&manual.includes("platformBloggerBlogId(e)"),"interactive video synchronization must never scan the platform Blogger account as a creator blog");
+
+console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");

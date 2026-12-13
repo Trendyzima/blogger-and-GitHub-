@@ -288,6 +288,7 @@ async function hasCommunityPermission(e:Env,communityId:string,userId:string,per
  return DEFAULT_COMMUNITY_PERMISSIONS[row.role as "admin"|"moderator"].includes(permission);
 }
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
+function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"1886380885620318522").trim()}
 async function accessToken(userId:string,e:Env){
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=bloggerTokenRefreshes.get(userId);if(inFlight)return inFlight;
@@ -345,7 +346,7 @@ async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:Normalize
    !["image/jpeg","image/png","image/gif"].includes(mimeType)||!bloggerMediaSignatureMatches(mimeType,bytes.subarray(0,64))){
   throw new TypeError("Fediverse image failed Blogger ingestion validation");
  }
- const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,ownerId).first();
+ const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,ownerId,platformBloggerBlogId(e)).first();
  if(!owned)throw new TypeError("Connected Blogger destination is no longer owned by the importing member");
  const [settings,grant]=await Promise.all([
   e.DB.prepare("SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(ownerId,blogId).first<{encrypted_email_address:string;draft_mode_confirmed_at:string}>(),
@@ -725,10 +726,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const br=await fetch(bloggerApiUrl("users/self/blogs",me.id),{headers:{authorization:"Bearer "+tok.access_token,accept:"application/json"},signal:AbortSignal.timeout(12000)});
    if(!br.ok){await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,"blog_list_http_"+br.status).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error","set-cookie":clearCookie}})}
    const data=await br.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};
-   const blogs=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
+   const platformBlogId=platformBloggerBlogId(e);await e.DB.prepare("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?").bind(me.id,platformBlogId).run();const blogs=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
    if(blogs.length)await e.DB.batch(blogs.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,me.id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
    if(tok.refresh_token)await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(tok.refresh_token,e)).run();
-   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(me.id).first();
+   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
@@ -756,9 +757,9 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const existingGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(id).first();
   if(existingGrant){try{
    const legacyToken=await accessToken(id,e),blogResponse=await fetch(bloggerApiUrl("users/self/blogs",id),{headers:{authorization:"Bearer "+legacyToken,accept:"application/json"},signal:AbortSignal.timeout(10000)});
-   if(blogResponse.ok){const blogData=await blogResponse.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};const discovered=(blogData.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
+   if(blogResponse.ok){const blogData=await blogResponse.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};const platformBlogId=platformBloggerBlogId(e);await e.DB.prepare("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?").bind(id,platformBlogId).run();const discovered=(blogData.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
     if(discovered.length)await e.DB.batch(discovered.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
-    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(id).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
+    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? LIMIT 1").bind(id,platformBloggerBlogId(e)).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
    }else await e.DB.prepare("UPDATE blogger_onboarding SET status='discovery_error',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind("blog_list_http_"+blogResponse.status,id).run();
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
   const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
@@ -769,12 +770,12 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
   const emailIdentity=await e.DB.prepare("SELECT email,is_primary,verified_at,source FROM testagram_email_identities WHERE user_id=? AND is_primary=1 LIMIT 1").bind(me.id).first();
   const mediaIdentity=await e.DB.prepare("SELECT id,identity_key,status,created_at FROM testagram_media_identities WHERE user_id=?").bind(me.id).first();
-  await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM connected_blogs WHERE user_id=?) AND EXISTS(SELECT 1 FROM oauth_credentials WHERE user_id=?) THEN 'connected' ELSE 'authorization_required' END ON CONFLICT(user_id) DO NOTHING").bind(me.id,me.id,me.id).run();
+  const platformBlogId=platformBloggerBlogId(e);await e.DB.prepare("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?").bind(me.id,platformBlogId).run();
+  await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM connected_blogs WHERE user_id=? AND blog_id<>?) THEN 'connected' WHEN EXISTS(SELECT 1 FROM oauth_credentials WHERE user_id=?) THEN 'blogger_setup_required' ELSE 'authorization_required' END ON CONFLICT(user_id) DO UPDATE SET status=CASE WHEN EXISTS(SELECT 1 FROM connected_blogs WHERE user_id=excluded.user_id AND blog_id<>?) THEN 'connected' WHEN blogger_onboarding.status='connected' AND EXISTS(SELECT 1 FROM oauth_credentials WHERE user_id=excluded.user_id) THEN 'blogger_setup_required' WHEN blogger_onboarding.status='connected' THEN 'authorization_required' ELSE blogger_onboarding.status END,updated_at=CURRENT_TIMESTAMP").bind(me.id,me.id,platformBlogId,me.id,platformBlogId).run();
   const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;updated_at:string}>();
   await ensureTestagramProfile(e,me.id);
-  const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? ORDER BY name").bind(me.id).all();
-  const configuredPreferredBlogId=(e.BLOGGER_BLOG_ID||"1886380885620318522").trim();
-  const preferredBlogId=(blogs.results||[]).some((blog:any)=>blog.blog_id===configuredPreferredBlogId)?configuredPreferredBlogId:((blogs.results||[])[0]?.blog_id||"");
+  const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND blog_id<>? ORDER BY name,blog_id").bind(me.id,platformBlogId).all();
+  const preferredBlogId=String((blogs.results||[])[0]?.blog_id||"");
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
   return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:bloggerOnboarding||{status:"authorization_required",last_error_code:null,updated_at:null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
  
@@ -783,7 +784,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  if(await rateLimited(r,e,"blogger:video-sync",3,300,me.id))return json({error:"Video discovery is refreshing too quickly. Try again shortly."},429);
  const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number}>();
  if(privacy?.is_private)return json({error:"Make your Testagram profile public before contributing videos to community discovery."},403);
- const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY COALESCE((SELECT last_synced_at FROM blogger_video_sync_state WHERE user_id=connected_blogs.user_id AND blog_id=connected_blogs.blog_id),'') ASC,blog_id LIMIT 5").bind(me.id).all<{blog_id:string}>();
+ const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? ORDER BY COALESCE((SELECT last_synced_at FROM blogger_video_sync_state WHERE user_id=connected_blogs.user_id AND blog_id=connected_blogs.blog_id),'') ASC,blog_id LIMIT 5").bind(me.id,platformBloggerBlogId(e)).all<{blog_id:string}>();
  if(!(blogs.results||[]).length)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of blogs.results||[]){
@@ -955,9 +956,9 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const br=await fetch(bloggerApiUrl("users/self/blogs",me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000)});
   if(!br.ok){await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,"blog_list_http_"+br.status).run();return json({error:"Blogger blog discovery failed",onboardingStatus:"discovery_error"},502)}
   const data=await br.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};
-  const discovered=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
+  const platformBlogId=platformBloggerBlogId(e);await e.DB.prepare("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?").bind(me.id,platformBlogId).run();const discovered=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
   if(discovered.length)await e.DB.batch(discovered.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,me.id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? LIMIT 1").bind(me.id).first();
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
@@ -991,7 +992,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
   if(!generalAudienceTextAllowed([b.title,b.content,...b.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(b.blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(b.blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);
   const mediaReferences=extractBloggerMediaReferences(b.content);
   if(mediaReferences.length>11)return json({error:"A post can attach at most 10 photos and one video"},400);
   if(mediaReferences.length){
@@ -1520,7 +1521,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    let targetUserId=userId;
    if(requestedBloggerId){
     if(!/^[0-9]{5,30}$/.test(requestedBloggerId))return json({error:"Invalid Blogger ID"},400);
-    const owner=await e.DB.prepare("SELECT user_id FROM connected_blogs WHERE blog_id=?").bind(requestedBloggerId).first<{user_id:string}>();
+    const owner=await e.DB.prepare("SELECT user_id FROM connected_blogs WHERE blog_id=? AND blog_id<>?").bind(requestedBloggerId,platformBloggerBlogId(e)).first<{user_id:string}>();
     if(!owner)return json({error:"Verified Blogger ID not found"},404);
     if(targetUserId&&targetUserId!==owner.user_id)return json({error:"Profile identifiers do not match"},404);
     targetUserId=owner.user_id;
@@ -2927,7 +2928,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(r.method==="GET"){
    const blogId=u.searchParams.get("blogId")||"";
    if(!/^\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
-   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();
    if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
    const [grant,settings]=await Promise.all([
     e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>(),
@@ -2941,7 +2942,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    let body:any;try{const bytes=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Mail2Blogger settings request"},400)}
    const requestedBlog=typeof body?.blogId==="string"?body.blogId.trim():"",address=normalizeMail2BloggerAddress(body?.emailAddress);
    if(!/^\d{5,30}$/.test(requestedBlog)||!address||body?.saveAsDraftConfirmed!==true)return json({error:"Choose a connected blog, enter its Blogger Post using email address, and confirm Blogger is set to Save emails as draft posts."},400);
-   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(requestedBlog,me.id).first();
+   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(requestedBlog,me.id,platformBloggerBlogId(e)).first();
    if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
    const grant=await e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>();
    if(!grant||!String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Authorize Gmail sending before saving the Mail2Blogger address."},412);
@@ -2949,7 +2950,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    return json({blogId:requestedBlog,configured:true,draftModeConfirmed:true,gmailAuthorized:true});
   }
   if(!/^\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();
   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   await e.DB.prepare("DELETE FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).run();
   return json({blogId,configured:false});
@@ -2974,7 +2975,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const allowedMime=mediaKind==="image"?/^image\/(jpeg|png|gif|webp|avif)$/.test(mimeType):mediaKind==="video"?/^video\/(mp4|webm|ogg)$/.test(mimeType):false;
   const maxBytes=mediaKind==="image"?15*1024*1024:Number.MAX_SAFE_INTEGER;
   if(!/^\d{5,30}$/.test(blogId)||!/^[-A-Za-z0-9_]{16,128}$/.test(idempotencyKey)||!mediaKind||!allowedMime||!filename||!Number.isSafeInteger(bytes)||bytes<1||bytes>maxBytes)return json({error:"Provide a connected Blogger blog, idempotency key, supported image/video, filename and file size within Testagram's local preview limit."},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const fingerprint=await digest(JSON.stringify([me.id,blogId,idempotencyKey,mediaKind,mimeType,filename,bytes,altText]));
   const existing=await e.DB.prepare("SELECT id,blog_id,idempotency_key,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(existing){
@@ -3029,7 +3030,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(file.size<1||file.size>MAIL2BLOGGER_IMAGE_MAX_BYTES)return json({error:"Images must be between 1 byte and 3 MB."},413);
   try{fileBytes=new Uint8Array(await file.arrayBuffer())}catch{return json({error:"The selected image could not be read from this device."},400)}
   if(fileBytes.byteLength!==file.size||!bloggerMediaSignatureMatches(mimeType,fileBytes.subarray(0,64)))return json({error:"The selected image's actual bytes do not match its declared MIME type."},415);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();
   if(!owned)return json({error:"The selected Blogger blog is not connected to this account."},403);
   const [settings,grant]=await Promise.all([
    e.DB.prepare("SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).first<{encrypted_email_address:string;draft_mode_confirmed_at:string}>(),
@@ -3115,7 +3116,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(await rateLimited(r,e,"blogger:media-drafts",30,60,me.id))return json({error:"Blogger post listing is temporarily rate limited"},429);
   const blogId=u.searchParams.get("blogId")||"";
   if(!/^\d{5,30}$/.test(blogId))return json({error:"A valid connected Blogger blog is required"},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();
   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const requestedStatus=(u.searchParams.get("status")||"DRAFT").toUpperCase();
   if(requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED")return json({error:"Blogger media sync supports draft, published, or scheduled posts"},400);
@@ -3140,7 +3141,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED")return json({error:"Blogger media sync supports draft, published, or scheduled posts"},400);
   const draftPageToken=typeof body?.pageToken==="string"?body.pageToken:"";if(draftPageToken.length>2048)return json({error:"Invalid Blogger post page token"},400);
   if(!/^\d{5,30}$/.test(blogId)||!/^\d{5,30}$/.test(postId))return json({error:"A valid connected Blogger blog and post ID are required"},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const draftListUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
   draftListUrl.searchParams.set("status",requestedStatus.toLowerCase());draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","updated");
@@ -3224,7 +3225,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let payload:any;try{const bytes=await readBoundedRequestBody(r,64*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Media batch exceeds the 64 KB limit":"Invalid media batch request"},error instanceof RangeError?413:400)}
   const blogId=typeof payload?.blogId==="string"?payload.blogId.trim():"",items=payload?.items;
   if(!/^\d{5,30}$/.test(blogId)||!Array.isArray(items)||items.length<1||items.length>11)return json({error:"A valid Blogger blog and 1–11 verified media assets are required"},400);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,me.id).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>?").bind(blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   const assetIds:string[]=[];
   for(const item of items){
    if(!item||typeof item!=="object"||Array.isArray(item))return json({error:"Each media item must be an object"},400);
@@ -3250,7 +3251,7 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
 
 /** Incrementally reconcile the shared public Blogger inventory for every eligible creator. */
 async function syncPublicCreatorContent(e:Env){
- const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-1 day')) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").all<{user_id:string;blog_id:string}>();
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE cb.blog_id<>? AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-1 day'))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").bind(platformBloggerBlogId(e)).all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of due.results||[]){
   try{
