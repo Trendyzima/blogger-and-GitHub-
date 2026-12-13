@@ -10,6 +10,14 @@ No VPS, independent federation service, second member database, or Cloudflare R2
 
 The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.site`. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
 
+## Live interoperability probe status
+
+A read-only production probe confirms that the API Worker health and capabilities endpoints return HTTP 200, the API-host WebFinger endpoint returns the expected JRD 400 for a missing resource and JRD 404 for an unknown account, and an unknown actor remains 404. An unsigned ActivityPub inbox request is designed to fail before persistence.
+
+The remote Mastodon WebFinger endpoint for `Gargron@mastodon.social` and the Misskey WebFinger endpoint for `syuilo@misskey.io` both returned HTTP 200 during the probe. Testagram's live `/api/federation/resolve` endpoint returned HTTP 404 for both handles with the generic "could not be resolved" response. This is a genuine outbound-resolution acceptance failure; it is not evidence that the remote accounts are missing. A manually triggered, read-only GitHub Actions workflow now verifies remote WebFinger, actor documents, Testagram resolver parity and inbox rejection without creating follows or writing D1.
+
+The canonical `testagram.site` WebFinger route is deliberately not handed to this Worker in this change. The existing public route has a separate legacy Worker ownership gate; a live fetch currently returns the GitHub Pages 404 page, while the current Cloudflare route owner has not been re-inventoried in this session. Do not add, delete or overwrite that route from `wrangler.toml` until the separate read-only Cloudflare route inventory confirms its owner and the G3 protocol acceptance gate is complete. The API-host handle remains the controlled discovery path in the meantime.
+
 ## Stable identity and discovery
 
 ### Public WebFinger route ownership gate
