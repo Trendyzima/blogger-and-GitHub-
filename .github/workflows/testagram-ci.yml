@@ -272,6 +272,8 @@ jobs:
               "idx_federation_local_replies_object",
               "idx_quote_posts_original",
               "idx_blogger_public_posts_published",
+              "idx_testagram_native_posts_feed",
+              "idx_testagram_native_posts_owner",
               "idx_community_submissions_queue",
               "idx_community_submissions_author",
               "idx_community_role_permissions_role",
