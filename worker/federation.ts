@@ -20,6 +20,7 @@ interface FederationEnv {
   BLOGGER_CLIENT_SECRET: string;
   APP_CRYPTO_SECRET?: string;
   FEDERATION_ORIGIN?: string;
+  APP_ORIGIN?: string;
 }
 interface FederationUser { id: string; display_name: string; }
 interface FederationServices {
@@ -83,6 +84,7 @@ const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.flixnet.testagram.site";
   return new URL(requireHttpsUrl(value, "federation origin")).origin;
 };
+const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.APP_ORIGIN || "https://testagram.site", "application origin")).origin;
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 
 // Bind protocol-library activities to the immutable actor URL owned by the Worker.
@@ -641,12 +643,22 @@ export async function readBoundedRequestBody(request: Request, maxBytes = MAX_AC
  * Resolve a local acct: resource only when its domain is the configured
  * federation origin. WebFinger and the actor document must share one host.
  */
-export function parseLocalWebFingerResource(resource: string, federationOrigin: string): string | null {
+export function parseLocalWebFingerResource(
+  resource: string,
+  federationOrigin: string,
+  publicHandleOrigin = "https://testagram.site"
+): string | null {
   const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
   if (!match) return null;
   try {
-    const configuredHost = new URL(requireHttpsUrl(federationOrigin, "federation origin")).hostname.toLowerCase();
-    return match[2].toLowerCase() === configuredHost ? match[1] : null;
+    // The API origin owns immutable actor documents, but the public acct: handle
+    // belongs to the human-facing Testagram domain. Accept both the canonical
+    // public handle and the API alias without changing the actor's stable ID.
+    const allowedHosts = new Set([
+      new URL(requireHttpsUrl(federationOrigin, "federation origin")).hostname.toLowerCase(),
+      new URL(requireHttpsUrl(publicHandleOrigin, "public handle origin")).hostname.toLowerCase()
+    ]);
+    return allowedHosts.has(match[2].toLowerCase()) ? match[1] : null;
   } catch {
     return null;
   }
@@ -942,11 +954,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
     if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
-    const username = parseLocalWebFingerResource(resource, origin(env));
+    const username = parseLocalWebFingerResource(resource, origin(env), publicOrigin(env));
     if (!username) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
     const profile = await localProfile(env, username);
     if (!profile || !profile.enabled || profile.is_private) return webfingerJson({ error: "Federated account not found" }, 404);
-    const handle = profile.username + "@" + new URL(origin(env)).hostname;
+    const handle = profile.username + "@" + new URL(publicOrigin(env)).hostname;
     const links = [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }, { rel: "self", type: ACTIVITYPUB_POST_CONTENT_TYPE, href: profile.actor_url }];
     const requestedRelations = url.searchParams.getAll("rel").filter(Boolean);
     return webfingerJson({ subject: "acct:" + handle, aliases: [profile.actor_url],
