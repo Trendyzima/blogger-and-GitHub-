@@ -1,5 +1,6 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
+import { discoverYouTubeChannel, syncYouTubeCreatorContent } from "./youtube-sync.ts";
 
 import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
@@ -25,6 +26,8 @@ const bloggerTokenCache=new Map<string,CachedBloggerToken>();
 const bloggerTokenRefreshes=new Map<string,Promise<string>>();
 const mailTokenCache=new Map<string,CachedBloggerToken>();
 const mailTokenRefreshes=new Map<string,Promise<string>>();
+const youtubeTokenCache=new Map<string,CachedBloggerToken>();
+const youtubeTokenRefreshes=new Map<string,Promise<string>>();
 const publicFeedRefreshes=new Map<string,Promise<Response>>();
 async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:string,legacyUrl?:string){
  const base="SELECT a.id,a.media_url,a.blog_id,a.mime_type,a.filename,a.bytes,a.alt_text,a.width,a.height,a.duration_seconds FROM media_assets a WHERE a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%' AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id)";
@@ -322,6 +325,23 @@ async function fetchBloggerApiForUser(url:URL,userId:string,e:Env,initialToken?:
  return {response,token};
 }
 
+async function youtubeAccessToken(userId:string,e:Env){
+ const cached=youtubeTokenCache.get(userId);if(cached&&cached.expiresAt>Date.now()+60000)return cached.value;
+ const existing=youtubeTokenRefreshes.get(userId);if(existing)return existing;
+ const refreshPromise=(async()=>{
+  const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_credentials WHERE user_id=? AND sync_enabled=1").bind(userId).first<{encrypted_refresh_token:string}>();
+  if(!row)throw Error("YouTube channel is not connected");
+  const refresh=await decrypt(row.encrypted_refresh_token,e);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),redirect:"error",signal:AbortSignal.timeout(10000)});
+  const data=await response.json() as {access_token?:string;expires_in?:number;error?:string};
+  if(!response.ok||!data.access_token)throw Error("YouTube token refresh failed"+(data.error?": "+data.error:""));
+  const lifetime=Math.max(60,Math.min(Number(data.expires_in)||3600,3600));
+  youtubeTokenCache.set(userId,{value:data.access_token,expiresAt:Date.now()+lifetime*1000});
+  return data.access_token;
+ })();
+ youtubeTokenRefreshes.set(userId,refreshPromise);
+ try{return await refreshPromise}finally{if(youtubeTokenRefreshes.get(userId)===refreshPromise)youtubeTokenRefreshes.delete(userId)}
+}
 async function mail2bloggerAccessToken(userId:string,e:Env){
  const now=Date.now(),cached=mailTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=mailTokenRefreshes.get(userId);if(inFlight)return inFlight;
@@ -657,6 +677,30 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
+ if(p==="/api/youtube/status"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const row=await e.DB.prepare("SELECT channel_id,channel_title,sync_enabled,updated_at FROM youtube_credentials WHERE user_id=?").bind(me.id).first<any>();
+  if(!row)return json({connected:false,syncEnabled:false,videosPublished:0});
+  const counts=await e.DB.prepare("SELECT COUNT(*) AS videosPublished,MAX(last_seen_at) AS lastSeenAt FROM youtube_video_posts WHERE owner_id=?").bind(me.id).first<any>();
+  const state=await e.DB.prepare("SELECT MAX(last_synced_at) AS lastSyncedAt,MAX(last_error_code) AS lastError FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<any>();
+  return json({connected:true,channelId:row.channel_id,channelTitle:row.channel_title,syncEnabled:Number(row.sync_enabled)===1,videosPublished:Number(counts?.videosPublished||0),lastSeenAt:counts?.lastSeenAt||null,lastSyncedAt:state?.lastSyncedAt||null,lastError:state?.lastError||null});
+ }
+ if(p==="/api/youtube/sync"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const grant=await e.DB.prepare("SELECT user_id FROM youtube_credentials WHERE user_id=?").bind(me.id).first();
+  if(!grant)return json({error:"Connect a YouTube channel first",connectUrl:"/auth/youtube/start"},409);
+  const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=?").bind(me.id).all<{blog_id:string}>();
+  if(!(blogs.results||[]).length)return json({error:"Connect your own Blogger blog first",connectUrl:"/auth/blogger/start"},409);
+  await e.DB.prepare("UPDATE youtube_credentials SET sync_enabled=1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();
+  await e.DB.batch((blogs.results||[]).map(blog=>e.DB.prepare("INSERT INTO youtube_sync_state(user_id,blog_id,lease_until,backfill_complete) VALUES(?,?,0,0) ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_until=0,updated_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id)));
+  return json({accepted:true,message:"YouTube synchronization queued. Eligible videos will be published as embeds on your own Blogger blog and then indexed in Testagram feeds."},202);
+ }
+ if(p==="/api/youtube/disconnect"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  await e.DB.batch([e.DB.prepare("DELETE FROM youtube_credentials WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id)]);
+  youtubeTokenCache.delete(me.id);youtubeTokenRefreshes.delete(me.id);
+  return json({disconnected:true,message:"YouTube synchronization is disconnected. Existing Blogger posts remain owned by you."});
+ }
  if(p==="/health")return json({ok:true,service:"flixnet-api"});
  if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:false}});
  if(p==="/auth/google/start"){
@@ -672,6 +716,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const cookie="flixnet_blogger_oauth="+state+"."+verifier+"."+me.id+"; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600";
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
+ if(p==="/auth/youtube/start"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting YouTube"},401);
+  if(await rateLimited(r,e,"youtube:oauth-start",6,600,me.id))return json({error:"YouTube connection is temporarily rate limited. Try again shortly."},429);
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/youtube.readonly",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",`flixnet_youtube_oauth=${state}.${verifier}.${me.id}; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600`]]});
+ }
  if(p==="/auth/blogger/mail2blogger/start"){
   const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before authorizing Blogger image delivery"},401);
   if(await rateLimited(r,e,"blogger:mail2blogger-oauth-start",5,600,me.id))return json({error:"Gmail authorization is temporarily rate limited. Try again shortly."},429);
@@ -681,6 +732,34 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
  if(p==="/auth/google/callback"){
+  const youtubeCookie=getCookie(r,"flixnet_youtube_oauth")||"";
+  if(youtubeCookie){
+   const [saved,verifier,expectedUserId]=youtubeCookie.split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"",me=await current(r,e);
+   const clearCookie="flixnet_youtube_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0";
+   const redirect=(status:string)=>new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube="+status,"set-cookie":clearCookie}});
+   if(!me||!saved||saved!==state||!verifier||expectedUserId!==me.id||!code)return redirect("authorization_required");
+   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),redirect:"error",signal:AbortSignal.timeout(12000)});
+   const tokens=await tokenResponse.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
+   if(!tokenResponse.ok||!tokens.access_token||!tokens.id_token)return redirect("authorization_failed");
+   const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tokens.id_token),{signal:AbortSignal.timeout(8000)});
+   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string}:null;
+   const issuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
+   if(!identity?.sub||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000))return redirect("account_mismatch");
+   const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokens.access_token),{signal:AbortSignal.timeout(8000)});
+   const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
+   const grantedScopes=String(accessInfo?.scope||tokens.scope||"");
+   if(!grantedScopes.split(/\s+/).includes("https://www.googleapis.com/auth/youtube.readonly"))return redirect("scope_missing");
+   let refreshToken=tokens.refresh_token;
+   if(!refreshToken){const existing=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_credentials WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();if(existing)refreshToken=await decrypt(existing.encrypted_refresh_token,e)}
+   if(!refreshToken)return redirect("refresh_token_missing");
+   let channel;try{channel=await discoverYouTubeChannel(tokens.access_token)}catch(error){console.warn("YouTube channel discovery failed",error instanceof Error?error.message:"unknown");return redirect("channel_not_found")}
+   await e.DB.prepare("INSERT INTO youtube_credentials(user_id,encrypted_refresh_token,google_sub,channel_id,channel_title,uploads_playlist_id,granted_scopes,sync_enabled) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,google_sub=excluded.google_sub,channel_id=excluded.channel_id,channel_title=excluded.channel_title,uploads_playlist_id=excluded.uploads_playlist_id,granted_scopes=excluded.granted_scopes,sync_enabled=1,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e),identity.sub,channel.id,channel.title,channel.uploadsPlaylistId,grantedScopes).run();
+   youtubeTokenCache.delete(me.id);
+   const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY blog_id").bind(me.id).all<{blog_id:string}>();
+   if(!(blogs.results||[]).length)return redirect("blogger_required");
+   await e.DB.batch((blogs.results||[]).map(blog=>e.DB.prepare("INSERT INTO youtube_sync_state(user_id,blog_id,lease_until,backfill_complete) VALUES(?,?,0,0) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,backfill_complete=0,lease_until=0,updated_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id)));
+   return redirect("connected");
+  }
   const mailCookie=getCookie(r,"flixnet_mail2blogger_oauth")||"";
   if(mailCookie){
    const [saved,verifier,expectedUserId]=mailCookie.split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"",me=await current(r,e);
@@ -3310,4 +3389,4 @@ async function syncPublicCreatorContent(e:Env){
  return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncYouTubeCreatorContent(e,{youtubeAccessToken:(userId)=>youtubeAccessToken(userId,e),bloggerAccessToken:(userId)=>accessToken(userId,e)},{limit:1,pagesPerBlog:1}).then(result=>{if(result.published||result.failed)console.log("YouTube channel synchronization",JSON.stringify(result))}).catch(err=>console.error("YouTube channel synchronization failed",err instanceof Error?err.name:"unknown")))}};
