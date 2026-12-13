@@ -2932,7 +2932,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
     row=key
      ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>()
      :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
-   }catch(error){console.warn("Blogger media upload reconciliation deferred",error instanceof Error?error.name:"unknown")}
+   }catch(error){
+    if(row.status==="unknown"&&row.ingestion_method==="mail2blogger"){
+     try{await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(row.id,me.id).run()}catch{}
+    }
+    console.warn("Blogger media upload reconciliation deferred",error instanceof Error?error.name:"unknown");
+   }
   }
   if(!row)return json({uploadStatus:"not_found"},404);
   const media=row.asset_id?{id:row.asset_id,blog_id:row.asset_blog_id,media_url:row.media_url,filename:row.asset_filename,mime_type:row.asset_mime_type,bytes:row.asset_bytes,alt_text:row.asset_alt_text,created_at:row.created_at}:null;
