@@ -697,9 +697,11 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p==="/api/youtube/disconnect"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  await e.DB.batch([e.DB.prepare("DELETE FROM youtube_credentials WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id)]);
+  const grant=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_credentials WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
+  if(grant){try{const refresh=await decrypt(grant.encrypted_refresh_token,e);await fetch("https://oauth2.googleapis.com/revoke?token="+encodeURIComponent(refresh),{method:"POST",redirect:"error",signal:AbortSignal.timeout(8000)}).then(response=>response.body?.cancel()).catch(()=>{})}catch(error){console.warn("YouTube token revocation did not complete",error instanceof Error?error.name:"unknown")}}
+  await e.DB.batch([e.DB.prepare("DELETE FROM youtube_credentials WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_video_posts WHERE owner_id=?").bind(me.id)]);
   youtubeTokenCache.delete(me.id);youtubeTokenRefreshes.delete(me.id);
-  return json({disconnected:true,message:"YouTube synchronization is disconnected. Existing Blogger posts remain owned by you."});
+  return json({disconnected:true,message:"YouTube authorization and synchronization metadata were removed. Existing Blogger posts remain owned by you."});
  }
  if(p==="/health")return json({ok:true,service:"flixnet-api"});
  if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:false}});
