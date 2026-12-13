@@ -79,3 +79,10 @@ These are product patterns to learn from, not a request to copy proprietary layo
 - No replacement app, parallel backend, unapproved database or domain/DNS changes.
 - Build, integrate, run relevant regression tests, fix failures and verify the deployed result.
 - Treat visual completion and operational correctness as separate acceptance criteria.
+
+
+## Competitive capability integration (December 2026)
+
+- Mastodon-compatible hashtag discovery is now part of outbound ActivityPub Note serialization: Blogger post labels and authored hashtags become bounded, normalized ActivityStreams `Hashtag` tags. The federation package validates inbound tag shape, HTTPS hrefs, maximum count, syntax and duplicate names.
+- This protocol support does not create a second hashtag graph: Testagram's main Worker remains the owner of followed topics, mute preferences, ranking and D1 persistence.
+- Search and discovery must continue to use the existing unified search and topic-follow APIs; remote protocol tags are untrusted input and do not bypass moderation or visibility checks.

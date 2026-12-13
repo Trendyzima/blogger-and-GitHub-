@@ -21,7 +21,7 @@ for (const token of [
 ]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
 
 assert.ok(app.includes('const ExploreStudio=React.lazy(()=>import("./explore-studio")'), "Explore is loaded as a route-level chunk");
-assert.ok(app.includes("<ExploreStudio posts={explorePosts}"));
+assert.match(app, /<ExploreStudio\b[^>]*posts=\{explorePosts\}/, "Explore must receive the unified posts while preserving API-aware props");
 assert.ok(app.includes("publicTopicTrends.map(topic=>topic.tag") && app.includes("rankDiscoveryTopics("), "Explore topic chips prioritize global public trend ranking before the long tail");
 assert.ok(component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4") && component.includes("maxPerSource: 10"), "Explore applies creator, topic and source diversity limits");
 assert.ok(app.includes("creators={profiles} trends={trendingTags}"));
@@ -29,7 +29,11 @@ assert.ok(app.includes("onOpenCreator={openProfile}"));
 assert.ok(component.includes("rankSocialFeed") && component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4"), "Explore For You and Visual discovery must apply creator/topic diversity ranking");
 assert.ok(component.includes("followedAuthors") && component.includes("mutedAuthors") && component.includes("notInterestedIds"), "Explore ranking must respect follows, mutes and not-interested feedback");
 assert.ok(app.includes("posts={explorePosts}") && app.includes("followedAuthors={followingProfiles}") && app.includes("followedTopics={topics.filter") && app.includes("mutedTopics={mutedKeywords}") && app.includes("notInterestedIds={notInterestedIds}"), "Explore must consume the shared public inventory with the viewer's discovery preferences");
-assert.equal([...app.matchAll(/page==="explore"&&<DeferredSectionBoundary><React\.Suspense[\s\S]*?<ExploreStudio posts=\{explorePosts\}/g)].length, 1, "Explore must render one lazy unified discovery studio");
+const exploreRouteStart = app.indexOf('page==="explore"&&<DeferredSectionBoundary>');
+const exploreRouteEnd = app.indexOf("</DeferredSectionBoundary>", exploreRouteStart);
+const exploreStudioStart = app.indexOf("<ExploreStudio ", exploreRouteStart);
+assert.ok(exploreRouteStart >= 0 && exploreStudioStart > exploreRouteStart && exploreStudioStart < exploreRouteEnd, "Explore must render its unified discovery studio inside the lazy route boundary");
+assert.equal([...app.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery studio");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
 assert.ok(!app.includes("page===\"explore\"&&<section className=\"stories-panel\""), "Explore must not duplicate the Home stories row");
 assert.ok(styles.includes("@media(max-width:760px)"), "Explore Studio must have a mobile layout");
@@ -115,3 +119,24 @@ assert.ok(component.includes('isModerator = false'), "Explore must preserve role
 assert.ok(component.includes('data-testid="explore-studio"'));
 assert.ok(styles.includes(".explore-studio .explore-destination-directory"), "Destination directory must inherit Explore styling");
 console.log("Explore destination directory contract passed: community, personal and creator destinations are moved off Home and evenly grouped in Explore.");
+
+for (const token of ["from:handle", "has:video", "since:YYYY-MM-DD", "matchesAdvancedSearch(search", "parseAdvancedSearchQuery(query)", 'source: "federation"', 'source: "blogger"']) assert.ok(component.includes(token), "Explore advanced search integration missing: " + token);
+assert.ok(component.includes("mentions: searchMentions(bodyText)") && component.includes("tags: [...(post.labels || []), ...searchHashtags(bodyText)]"), "Search mentions and hashtags must come from visible post content");
+assert.ok(component.includes('hasLink: hasContentLink(post.html || "")') && component.includes("hasLink: hasContentLink(bodyText)"), "has:link must inspect post content, not author profile URLs");
+assert.ok(component.includes("author: post.author,") && component.includes("author: post.handle || post.author,"), "from:handle must use creator identity, not profile URL text");
+assert.ok(!component.includes('post.authorUrl || "", post.html || ""') && !component.includes('post.actorUrl || "", ...(post.labels || [])'), "Searchable text must not be polluted by profile URLs");
+
+assert.ok(component.includes('parsedSearch.invalid.length > 0') && component.includes('role="alert"'), "Invalid advanced-search filters must be announced accessibly");
+assert.ok(component.includes("hasAudio:") && component.includes("hasDocument:"), "Explore must classify safe audio and document attachments for search");
+assert.ok(component.includes("has:media|image|video|audio|document|link"), "Explore must document audio and document search operators");
+assert.ok(component.includes('aria-live="polite"') && component.includes("matching posts in the loaded discovery window"), "Search result counts must be announced and scope-qualified");
+assert.ok(component.includes("/api/saved-searches") && component.includes("removeSavedSearch") && component.includes("saveCurrentSearch"), "Saved searches must use the authenticated Worker API");
+assert.ok(component.includes("savedSearchBusy") && component.includes("savedSearchError"), "Saved search writes must expose busy and failure states");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+assert.ok(worker.includes('p==="/api/saved-searches"&&r.method==="GET"') && worker.includes('p==="/api/saved-searches"&&r.method==="POST"'), "Saved search API must expose authenticated list and create routes");
+assert.ok(worker.includes('DELETE FROM user_saved_searches WHERE id=? AND user_id=?'), "Saved search deletion must be scoped to the authenticated owner");
+assert.ok(schema.includes("UNIQUE(user_id, query_key)") && schema.includes("idx_user_saved_searches_user_updated"), "Saved search storage must enforce per-user deduplication and indexed listing");
+console.log("Explore advanced search and saved-search persistence contract passed.");
+
+assert.ok(component.includes("hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url)))"), "has:media must include every safe federated attachment, not only image/video previews");

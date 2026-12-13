@@ -4,6 +4,7 @@ import "./explore-studio.css";
 import type { SocialPost } from "./blogger";
 import { rankSocialFeed } from "./social-feed-ranking.ts";
 import { mixCommunityFeed, type FederatedDiscoveryPost } from "./organic-feed";
+import { matchesAdvancedSearch, parseAdvancedSearchQuery } from "./advanced-search";
 
 type DiscoveryPost = SocialPost;
 type DiscoveryEntry = { source: "blogger"; post: SocialPost } | { source: "federation"; post: FederatedDiscoveryPost };
@@ -17,7 +18,11 @@ type DiscoveryPage = { id: string; name: string; slug?: string; category?: strin
 type DiscoveryCreator = { name: string; url: string; image?: string; posts: number; latest: string };
 type DiscoveryTrend = { tag: string; count: number; rising?: boolean; emerging?: boolean; velocityPerHour?: number };
 
+type SavedSearch = { id: string; name: string; query: string; created_at?: string; updated_at?: string };
+
 type Props = {
+  apiBase?: string;
+  signedIn?: boolean;
   posts: DiscoveryPost[];
   federatedPosts?: FederatedDiscoveryPost[];
   mixWindow?: number;
@@ -55,6 +60,10 @@ const categoryTerms: Record<Exclude<ExploreCategory, "explore">, RegExp> = {
 
 const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const searchBodyText = (value: string) => value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
+const searchMentions = (value: string) => Array.from(searchBodyText(value).matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9.-]{2,253})?)/g), match => match[1]);
+const searchHashtags = (value: string) => Array.from(searchBodyText(value).matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1]);
+const hasContentLink = (value: string) => /<a\b[^>]*\bhref\s*=\s*["']https?:\/\//i.test(value) || /https?:\/\/[^\s<>"']+/i.test(value);
 
 function discoveryEntryTitle(entry: DiscoveryEntry) {
   return entry.post.title || (entry.source === "blogger" ? "Community post" : "Community conversation");
@@ -92,6 +101,7 @@ function discoveryEntryKey(entry: DiscoveryEntry) {
 
 
 export function ExploreStudio({
+  apiBase = "", signedIn = false,
   posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onFollowCreator, onNavigate, isModerator = false,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
   followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
@@ -99,17 +109,75 @@ export function ExploreStudio({
   const [mode, setMode] = React.useState<Mode>("for-you");
   const [category, setCategory] = React.useState<ExploreCategory>("explore");
   const [query, setQuery] = React.useState("");
+  const [savedSearches, setSavedSearches] = React.useState<SavedSearch[]>([]);
+  const [savedSearchLoading, setSavedSearchLoading] = React.useState(false);
+  const [savedSearchBusy, setSavedSearchBusy] = React.useState(false);
+  const [saveSearchOpen, setSaveSearchOpen] = React.useState(false);
+  const [saveSearchName, setSaveSearchName] = React.useState("");
+  const [savedSearchError, setSavedSearchError] = React.useState("");
   const [activeTopic, setActiveTopic] = React.useState("");
   const [showAllTopics, setShowAllTopics] = React.useState(false);
   const [followBusyUrl, setFollowBusyUrl] = React.useState("");
   const [followError, setFollowError] = React.useState("");
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
+  React.useEffect(() => {
+    let active = true;
+    if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); return () => { active = false; }; }
+    setSavedSearchLoading(true);
+    fetch(apiBase + "/api/saved-searches", { credentials: "include", cache: "no-store" })
+      .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Saved searches could not be loaded."); return Array.isArray(data.searches) ? data.searches as SavedSearch[] : []; })
+      .then(items => { if (active) { setSavedSearches(items); setSavedSearchError(""); } })
+      .catch(error => { if (active) setSavedSearchError(error instanceof Error ? error.message : "Saved searches could not be loaded."); })
+      .finally(() => { if (active) setSavedSearchLoading(false); });
+    return () => { active = false; };
+  }, [apiBase, signedIn]);
+  const saveCurrentSearch = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = saveSearchName.trim(), savedQuery = query.trim();
+    if (!signedIn || !name || savedQuery.length < 2 || parsedSearch.invalid.length || savedSearchBusy) return;
+    setSavedSearchBusy(true); setSavedSearchError("");
+    try {
+      const response = await fetch(apiBase + "/api/saved-searches", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, query: savedQuery }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.search?.id) throw new Error(data.error || "This search could not be saved.");
+      setSavedSearches(previous => [data.search as SavedSearch, ...previous.filter(item => item.id !== data.search.id && item.query.toLocaleLowerCase() !== savedQuery.toLocaleLowerCase())].slice(0, 50));
+      setSaveSearchName(""); setSaveSearchOpen(false);
+    } catch (error) { setSavedSearchError(error instanceof Error ? error.message : "This search could not be saved."); }
+    finally { setSavedSearchBusy(false); }
+  };
+  const removeSavedSearch = async (id: string) => {
+    if (!signedIn || savedSearchBusy) return;
+    setSavedSearchBusy(true); setSavedSearchError("");
+    try {
+      const response = await fetch(apiBase + "/api/saved-searches/" + encodeURIComponent(id), { method: "DELETE", credentials: "include" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "This saved search could not be removed.");
+      setSavedSearches(previous => previous.filter(item => item.id !== id));
+    } catch (error) { setSavedSearchError(error instanceof Error ? error.message : "This saved search could not be removed."); }
+    finally { setSavedSearchBusy(false); }
+  };
 
   const visibleEntries = React.useMemo(() => {
-    const needle = normalize(query);
+    const search = parsedSearch;
     const filteredBlogger = posts.filter((post) => {
-      const text = normalize([post.title || "", post.author || "", post.html || "", ...(post.labels || [])].join(" "));
-      const matchesQuery = !needle || text.includes(needle);
+      const bodyText = [post.title || "", post.html || ""].join(" ");
+      const rawText = [post.title || "", post.author || "", post.html || "", ...(post.labels || [])].join(" ");
+      const text = normalize(rawText);
+      const matchesQuery = matchesAdvancedSearch(search, {
+        text: rawText,
+        author: post.author,
+        mentions: searchMentions(bodyText),
+        tags: [...(post.labels || []), ...searchHashtags(bodyText)],
+        published: post.published,
+        source: "blogger",
+        hasMedia: Boolean(post.image || post.images?.length || post.video),
+        hasVideo: Boolean(post.video),
+        hasImage: Boolean(post.image || post.images?.length),
+        hasAudio: /<audio\b|<source\b[^>]*type=["']audio\//i.test(post.html || ""),
+        hasDocument: /href=["'][^"']+\.(?:pdf|docx?|pptx?|xlsx?)(?:[?#][^"']*)?["']/i.test(post.html || ""),
+        hasLink: hasContentLink(post.html || ""),
+      });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
@@ -118,12 +186,28 @@ export function ExploreStudio({
     });
     const filteredFederated = federatedPosts.filter((post) => {
       if (!safeRemoteUrl(post.url)) return false;
-      const text = normalize([post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" "));
-      const matchesQuery = !needle || text.includes(needle);
+      const bodyText = post.title || "";
+      const rawText = [post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" ");
+      const text = normalize(rawText);
+      const media = remoteMedia(post);
+      const matchesQuery = matchesAdvancedSearch(search, {
+        text: rawText,
+        author: post.handle || post.author,
+        mentions: searchMentions(bodyText),
+        tags: [...(post.labels || []), ...searchHashtags(bodyText)],
+        published: post.published,
+        source: "federation",
+        hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url))),
+        hasVideo: media.some(item => item.kind === "video"),
+        hasImage: media.some(item => item.kind === "image"),
+        hasAudio: (post.attachments || []).some(item => safeRemoteUrl(item.url) && (String(item.mediaType || "").toLowerCase().startsWith("audio/") || item.type === "Audio")),
+        hasDocument: (post.attachments || []).some(item => safeRemoteUrl(item.url) && (item.type === "Document" || /pdf|document|officedocument/i.test(String(item.mediaType || "")))),
+        hasLink: hasContentLink(bodyText),
+      });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
-      const hasVisual = remoteMedia(post).length > 0;
+      const hasVisual = media.length > 0;
       return matchesQuery && matchesTopic && matchesCategory && (mode !== "visual" || hasVisual);
     });
     const mixed = mixCommunityFeed(filteredBlogger, filteredFederated, mixWindow);
@@ -148,7 +232,7 @@ export function ExploreStudio({
       return [...ranked].sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""));
     }
     return ranked;
-  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
+  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds, parsedSearch]);
 
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
@@ -231,9 +315,23 @@ export function ExploreStudio({
 
       <label className="explore-studio-search">
         <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts and creators" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search posts · from:alice #Kenya has:video" aria-label="Search discovery posts and creators" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
+      <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|audio|document|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
+      {parsedSearch.invalid.length > 0 && <p className="explore-studio-search-error" role="alert">Check these search filters: {parsedSearch.invalid.join(", ")}</p>}
+      {query.trim() && parsedSearch.invalid.length === 0 && <p className="explore-studio-search-count" aria-live="polite">{visibleEntries.length.toLocaleString()} matching posts in the loaded discovery window</p>}
+      {signedIn && <section className="explore-saved-searches" aria-label="Saved searches">
+        <div className="explore-saved-search-head"><span>Saved searches</span><button type="button" disabled={!query.trim() || parsedSearch.invalid.length > 0 || savedSearchBusy} onClick={() => { setSaveSearchOpen(value => !value); setSavedSearchError(""); }}>＋ Save current search</button></div>
+        {saveSearchOpen && <form className="explore-save-search-form" onSubmit={saveCurrentSearch}>
+          <label>Search name<input value={saveSearchName} onChange={event => setSaveSearchName(event.target.value)} maxLength={60} placeholder="e.g. Kenya tech videos" required /></label>
+          <div><button type="submit" disabled={savedSearchBusy || saveSearchName.trim().length < 1}>{savedSearchBusy ? "Saving…" : "Save search"}</button><button type="button" onClick={() => setSaveSearchOpen(false)}>Cancel</button></div>
+        </form>}
+        {savedSearchLoading && <p className="explore-saved-search-status">Loading your saved searches…</p>}
+        {savedSearches.length > 0 && <div className="explore-saved-search-list">{savedSearches.map(item => <div className="explore-saved-search-item" key={item.id}><button type="button" className="explore-saved-search-run" onClick={() => setQuery(item.query)} title={item.query}><strong>{item.name}</strong><small>{item.query}</small></button><button type="button" className="explore-saved-search-delete" disabled={savedSearchBusy} onClick={() => void removeSavedSearch(item.id)} aria-label={"Delete saved search " + item.name}>×</button></div>)}</div>}
+        {!savedSearchLoading && !savedSearches.length && <p className="explore-saved-search-status">Save useful searches to return to them later.</p>}
+        {savedSearchError && <p className="explore-studio-search-error" role="alert">{savedSearchError}</p>}
+      </section>}
 
       <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
         <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => { setCategory("explore"); setMode("for-you"); }}>Explore</button>

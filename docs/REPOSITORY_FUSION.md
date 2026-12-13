@@ -6,11 +6,11 @@
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `2da40b6909e7a4260a7bd11ff822acddf2bbb33f`, the reviewed production actor/WebFinger origin and RFC9421 empty-query canonicalization commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `6e85d07783a17efc3ca58505f5aea3c36b1e7515`, the reviewed production actor/WebFinger origin and RFC9421 empty-query canonicalization commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `32e6da0b5bfb5721e66c5f5883c8a7b903e3f61f` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `168e7cfae9b8f9c81bd434b75cefc05f742045e3` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v70 at `32e6da0b5bfb5721e66c5f5883c8a7b903e3f61f`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v72 at `168e7cfae9b8f9c81bd434b75cefc05f742045e3`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -50,7 +50,7 @@ Unified Search is owned by the main Testagram Worker. It merges Blogger-owned pu
 
 Federated search is scoped to the signed-in member's accepted remote follows. Each result carries the immutable ActivityPub object ID; opening it resolves that exact ID through the main Worker federation feed, which rechecks accepted-follow ownership, public visibility, deletion, moderation hides, and the member's remote-actor blocks. It does not depend on the first page of the remote timeline and never sends the user to a Blogger or remote-server redirect as the primary navigation.
 
-The federation package remains pinned at `2da40b6909e7a4260a7bd11ff822acddf2bbb33f` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
+The federation package remains pinned at `6e85d07783a17efc3ca58505f5aea3c36b1e7515` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
 
 
 
@@ -68,4 +68,14 @@ Supported JPEG/PNG/GIF images now use the documented Gmail API Mail2Blogger path
 
 YouTube is an external source adapter, not another media-storage backend. The production Worker owns the member-authorized OAuth grant, channel verification, encrypted refresh token, bounded uploads-playlist discovery, metadata-only D1 records, pause/exclude/disconnect controls, public-profile privacy enforcement, 30-day API-data refresh/deletion, and source serialization into the existing public posts/video feed response envelopes. Blogger remains the member-owned permanent host for Testagram-authored posts and uploaded media. Fediverse remains an independent ActivityPub source.
 
-The Federation repository provides only a source-attributed ActivityStreams Video serializer for a canonical YouTube watch link; it must never claim a copied media URL or own OAuth, scheduling, D1 or feed delivery. Actions Rank contract version 70 governs the source-aware indexing/ranking and cross-repository validation rules; it must not host runtime code or user credentials. The existing frontend feed renderer is preserved.
+The Federation repository provides only a source-attributed ActivityStreams Video serializer for a canonical YouTube watch link; it must never claim a copied media URL or own OAuth, scheduling, D1 or feed delivery. Actions Rank contract version 72 governs the source-aware indexing/ranking and cross-repository validation rules; it must not host runtime code or user credentials. The existing frontend feed renderer is preserved.
+
+
+## Competitive social capability integration (Actions Rank v72)
+
+The coordinated feature branch adds X-style structured search operators to the unified Explore inventory and Mastodon-compatible ActivityStreams Hashtag serialization. The search operators are explicitly scoped to the loaded discovery window; this is not represented as full-archive search. Blogger post labels and authored hashtags are serialized by the Worker through the pinned Federation package, while topic follow/mute state and ranking remain in the main Worker. Actions Rank v72 verifies the package pin, protocol exports, Worker mapping and CI coverage. Quora-style knowledge network features, Bluesky-inspired custom feeds/starter packs, and existing Mastodon federation remain in the authoritative application; AT Protocol hosting, X-style live audio, scheduled Blogger publishing and cross-device workspace persistence remain separate engineering workstreams.
+
+
+## Saved searches (Actions Rank v72)
+
+Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and migration checks are covered by tests. The new migration is gated behind the explicit Worker release input; this PR does not apply it to production.

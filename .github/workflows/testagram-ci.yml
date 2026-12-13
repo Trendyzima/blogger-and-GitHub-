@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 2da40b6909e7a4260a7bd11ff822acddf2bbb33f
+          ref: 6e85d07783a17efc3ca58505f5aea3c36b1e7515
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 32e6da0b5bfb5721e66c5f5883c8a7b903e3f61f
+          ref: 168e7cfae9b8f9c81bd434b75cefc05f742045e3
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -177,6 +177,16 @@ jobs:
         run: npm run test:native-post-publishing
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
+      - name: Test persistent saved searches
+        run: npm run test:saved-searches
+      - name: Test startup rendering and route-level chunk boundaries
+        run: npm run test:startup-rendering
+      - name: Test X-style advanced search operators
+        run: npm run test:advanced-search
+      - name: Test Explore advanced search integration
+        run: npm run test:explore-studio
+      - name: Test Mastodon hashtag interoperability
+        run: node --test tool/test_federation_hashtags.mjs
       - name: Test signed inbound and outbound federation lifecycle against SQLite D1
         run: npm run test:federation-runtime
       - name: Test immutable ActivityPub actor identity binding

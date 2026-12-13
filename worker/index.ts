@@ -2487,6 +2487,34 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/bookmarks"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT post_key,saved_at FROM saved_posts WHERE user_id=? ORDER BY saved_at DESC LIMIT 1000").bind(me.id).all();return json({bookmarks:rows.results||[]})}
  if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();else await e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({saved:r.method==="POST"})}
 
+ if(p==="/api/saved-searches"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"saved-searches-read:"+me.id,60,60))return json({error:"Saved searches are refreshing too quickly. Please wait a moment."},429);
+  const rows=await e.DB.prepare("SELECT id,name,query,created_at,updated_at FROM user_saved_searches WHERE user_id=? ORDER BY updated_at DESC LIMIT 50").bind(me.id).all();
+  return json({searches:rows.results||[]});
+ }
+ if(p==="/api/saved-searches"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"saved-searches-write:"+me.id,20,60))return json({error:"Saved searches are being updated too quickly. Please wait a moment."},429);
+  const body=await r.json().catch(()=>({})) as {name?:unknown;query?:unknown};
+  const name=typeof body.name==="string"?body.name.normalize("NFKC").trim():"";
+  const query=typeof body.query==="string"?body.query.normalize("NFKC").replace(/\s+/g," ").trim():"";
+  if(name.length<1||name.length>60||/[\u0000-\u001f\u007f]/.test(name))return json({error:"Give this saved search a name between 1 and 60 characters."},400);
+  if(query.length<2||query.length>240||/[\u0000-\u001f\u007f]/.test(query))return json({error:"Saved search queries must be between 2 and 240 characters."},400);
+  const queryKey=query.toLocaleLowerCase();
+  await e.DB.prepare("INSERT INTO user_saved_searches(id,user_id,name,query,query_key) VALUES(?,?,?,?,?) ON CONFLICT(user_id,query_key) DO UPDATE SET name=excluded.name,query=excluded.query,updated_at=CURRENT_TIMESTAMP").bind(rnd(16),me.id,name,query,queryKey).run();
+  const saved=await e.DB.prepare("SELECT id,name,query,created_at,updated_at FROM user_saved_searches WHERE user_id=? AND query_key=?").bind(me.id,queryKey).first();
+  return json({search:saved},201);
+ }
+ if(p.startsWith("/api/saved-searches/")&&r.method==="DELETE"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"saved-searches-write:"+me.id,20,60))return json({error:"Saved searches are being updated too quickly. Please wait a moment."},429);
+  const searchId=p.slice("/api/saved-searches/".length);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(searchId))return json({error:"Valid saved search ID required."},400);
+  const result=await e.DB.prepare("DELETE FROM user_saved_searches WHERE id=? AND user_id=?").bind(searchId,me.id).run();
+  return json({deleted:Number(result.meta?.changes||0)>0});
+ }
+
  if(p==="/api/topics"&&r.method==="GET"&&await rateLimited(r,e,"topic-search",180,60))return json({error:"Topic search is busy. Please wait a moment and try again."},429);
  if(p==="/api/topics"&&r.method==="GET"){
   const me=await current(r,e),needle=(u.searchParams.get("q")||"").trim().replace(/^#/,"").normalize("NFKC").toLocaleLowerCase().slice(0,40);
