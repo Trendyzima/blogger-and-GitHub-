@@ -33,7 +33,7 @@ const exploreRouteStart = app.indexOf('page==="explore"&&<DeferredSectionBoundar
 const exploreRouteEnd = app.indexOf("</DeferredSectionBoundary>", exploreRouteStart);
 const exploreStudioStart = app.indexOf("<ExploreStudio ", exploreRouteStart);
 assert.ok(exploreRouteStart >= 0 && exploreStudioStart > exploreRouteStart && exploreStudioStart < exploreRouteEnd, "Explore must render its unified discovery studio inside the lazy route boundary");
-assert.equal([...app.matchAll(/<ExploreStudio\\b/g)].length, 1, "Explore must mount one unified discovery studio");
+assert.equal([...app.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery studio");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
 assert.ok(!app.includes("page===\"explore\"&&<section className=\"stories-panel\""), "Explore must not duplicate the Home stories row");
 assert.ok(styles.includes("@media(max-width:760px)"), "Explore Studio must have a mobile layout");
