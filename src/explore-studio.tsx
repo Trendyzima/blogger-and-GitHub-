@@ -162,7 +162,7 @@ export function ExploreStudio({
       const matchesQuery = matchesAdvancedSearch(search, {
         text: rawText,
         author: post.author || post.authorUrl,
-        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80})/g), match => match[1]),
+        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?)?)/g), match => match[1]),
         tags: [...(post.labels || []), ...Array.from(rawText.matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1])],
         published: post.published,
         source: "blogger",
@@ -184,7 +184,7 @@ export function ExploreStudio({
       const matchesQuery = matchesAdvancedSearch(search, {
         text: rawText,
         author: post.handle || post.actorUrl || post.author,
-        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80})/g), match => match[1]),
+        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?)?)/g), match => match[1]),
         tags: [...(post.labels || []), ...Array.from(rawText.matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1])],
         published: post.published,
         source: "federation",
