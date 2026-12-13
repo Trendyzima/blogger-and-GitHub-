@@ -370,6 +370,16 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
   assert.doesNotMatch(runtimeTest, /api\.flixnet\.testagram\.site|CLOUDFLARE_API_TOKEN|wrangler deploy/i);
 });
 
+test("production Worker deployment is gated by the local signed lifecycle and public discovery smoke", () => {
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  assert.ok(deploy.includes("npm run test:federation-runtime"));
+  for (const required of ["WebFinger must reach the federation handler", "NodeInfo discovery must return HTTP 200", "NodeInfo 2.0 must return HTTP 200"]) {
+    assert.ok(deploy.includes(required), required);
+  }
+  assert.match(deploy, /workflow_dispatch/);
+  assert.doesNotMatch(deploy, /on:\s*\n\s*push:/);
+});
+
 test("federated discovery is authenticated, bounded and moderation-aware", () => {
   const federation = read("worker/federation.ts");
   assert.ok(federation.includes('path === "/api/federation/discovery"'));
