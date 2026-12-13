@@ -38,12 +38,13 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
     def test_every_probed_table_exists_in_authoritative_schema(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         schema = (ROOT / "worker" / "schema.sql").read_text(encoding="utf-8")
+        federated_media_migration = (ROOT / "worker" / "migrations" / "20261213_federated_media_import_jobs.sql").read_text(encoding="utf-8")
         match = re.search(r"required_tables=\(\s*(.*?)\s*\)", workflow, re.DOTALL)
         self.assertIsNotNone(match)
         tables = match.group(1).split()
-        declared = set(re.findall(r"CREATE TABLE IF NOT EXISTS ([A-Za-z0-9_]+)", schema, re.IGNORECASE))
+        declared = set(re.findall(r"CREATE TABLE IF NOT EXISTS ([A-Za-z0-9_]+)", schema + "\n" + federated_media_migration, re.IGNORECASE))
         missing = sorted(set(tables) - declared)
-        self.assertEqual(missing, [], f"Deployment probes tables absent from worker/schema.sql: {missing}")
+        self.assertEqual(missing, [], f"Deployment probes tables absent from worker/schema.sql and ordered release migrations: {missing}")
 
 
 if __name__ == "__main__":
