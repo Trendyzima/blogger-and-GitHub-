@@ -25,7 +25,7 @@ assert.match(card, /const verifiedJob = importJobs\.find/);
 assert.match(card, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
 assert.match(card, /resolvedAttachments\.every/);
 assert.match(runtime, /SELECT id,source_media_url,source_media_type/);
-assert.match(runtime, /FROM federated_media_import_jobs WHERE owner_id=\\? AND object_id=\\?/);
+assert.match(runtime, /FROM federated_media_import_jobs WHERE owner_id=\? AND object_id=\?/);
 assert.match(card, /function safeBloggerMediaUrl/);
 assert.match(card, /safeBloggerMediaUrl\(post\.avatarUrl/);
 assert.match(card, /safeBloggerMediaUrl\(item\.url/);
