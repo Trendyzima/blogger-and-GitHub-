@@ -64,3 +64,6 @@ assert.match(runtime, /path === "\/api\/federation\/media\/complete"/);
 assert.match(runtime, /media_assets WHERE owner_id=\? AND blog_id=\? AND media_url=\?/);
 assert.match(runtime, /status='verified',provider_media_url=\?/);
 assert.match(runtime, /job.status!=="awaiting_native_editor"/);
+
+assert.match(runtime, /JOIN media_assets a ON a.owner_id=j.owner_id AND a.blog_id=j.blog_id AND a.media_url=j.provider_media_url/);
+assert.match(runtime, /This URL is not yet verified in your connected Blogger media library/);
