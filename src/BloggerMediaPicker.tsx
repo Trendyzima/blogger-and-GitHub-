@@ -17,6 +17,14 @@ type StoredPending = Omit<PreparedBloggerMediaUpload,"file"> & { purpose:string;
 const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif"]);
 const VIDEO_TYPES=new Set(["video/mp4","video/webm","video/ogg"]);
 
+function isTrustedBloggerDraftUrl(value:string):boolean{
+  try{
+    const url=new URL(value);
+    return url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname.startsWith("/blog/post/edit/");
+  }catch{return false}
+}
+
+
 const PENDING_PREFIX="testagram:blogger-media-pending:v1:";
 
 function pendingStorageKey(ownerId:string,blogId:string,purpose:string,mediaType:string){
@@ -138,7 +146,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
     {file&&<div className="blogger-media-picker-preview">{mediaType==="image"?<img src={preview} alt={"Local preview for "+purpose}/>:<video src={preview} controls playsInline preload="metadata"/>}<div><b>{file.name}</b><small>{pending?.deliveryMode==="mail2blogger"?"Sent to Blogger · awaiting provider verification":"Local preview only — not uploaded"} · {(file.size/1024/1024).toFixed(2)} MB</small><button type="button" onClick={()=>choose(null)} disabled={busy||!!pending}>Remove selection</button></div></div>}
     {file&&!pending&&<button type="button" className="blogger-media-picker-primary" onClick={()=>void prepare()} disabled={busy||disabled||!ownerId||!blogId}>{busy?(mediaType==="image"?"Uploading and verifying…":"Preparing Blogger draft…"):(mediaType==="image"?"Upload image to Blogger":"Prepare Blogger video draft")}</button>}
     {pending&&pending.deliveryMode==="mail2blogger"&&<div className="blogger-media-picker-steps"><b>Image sent · Blogger verification pending</b><p>Testagram is reconciling the unique upload marker against your Blogger drafts. Do not send the same image again while this upload is pending.</p><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Checking Blogger…":"Check upload status"}</button></div>}
-    {pending&&pending.deliveryMode==="blogger_editor"&&<div className="blogger-media-picker-steps"><b>Video draft prepared · not uploaded</b><p>Draft ID: <strong>{pending.postId}</strong></p><p>Open Blogger separately in its app or website. Use the exact draft link below instead of searching by ID.</p><a className="blogger-media-picker-primary" href={pending.editUrl} target="_blank" rel="noopener noreferrer">Open exact Blogger draft</a><ol><li>Open the exact draft in Blogger's web editor.</li><li>Use Blogger's Insert video control to add the selected local video.</li><li>Save the draft, return here and verify the media.</li></ol><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Verifying Blogger media…":"Verify and select video"}</button></div>}
+    {pending&&pending.deliveryMode==="blogger_editor"&&<div className="blogger-media-picker-steps"><b>Video draft prepared · not uploaded</b><p>Draft ID: <strong>{pending.postId}</strong></p><p>Open Blogger separately in its app or website. Use the exact draft link below instead of searching by ID.</p>{isTrustedBloggerDraftUrl(pending.editUrl)&&<a className="blogger-media-picker-primary" href={pending.editUrl} target="_blank" rel="noopener noreferrer">Open exact Blogger draft</a>}<ol><li>Open the exact draft in Blogger's web editor.</li><li>Use Blogger's Insert video control to add the selected local video.</li><li>Save the draft, return here and verify the media.</li></ol><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Verifying Blogger media…":"Verify and select video"}</button></div>}
     {busy&&progress&&<p className="blogger-media-picker-status" role="status">{progress.message}</p>}
     {message&&<p className="blogger-media-picker-status" role="status">{message}</p>}
     <small className="blogger-media-picker-footnote">A local preview or Gmail delivery receipt is not a stored asset. Testagram attaches media only after Blogger synchronization, ownership checks and provider verification succeed. JPEGs up to 12 MB are optimized to 3 MB; PNG/GIF must be 3 MB or smaller. Videos remain editor-mediated.</small>
