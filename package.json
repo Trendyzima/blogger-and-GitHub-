@@ -77,7 +77,7 @@
     "test:advanced-search": "node --experimental-strip-types --test tool/test_advanced_search.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/f8e420f5ca8d37ca7136edeb060e3d3c189bf917.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/d126c1cbdbe16b1e0d2d82ebe53f4bd06e8e507d.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
