@@ -1,0 +1,346 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { webcrypto } from "node:crypto";
+import { handleFederationRequest, dispatchFederationJobs } from "../worker/federation.ts";
+import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+class SQLiteD1Statement {
+  constructor(database, sql) { this.database = database; this.sql = sql; this.values = []; }
+  bind(...values) { this.values = values; return this; }
+  first() { return this.database.prepare(this.sql).get(...this.values) ?? null; }
+  all() { return { results: this.database.prepare(this.sql).all(...this.values) }; }
+  run() {
+    const result = this.database.prepare(this.sql).run(...this.values);
+    return { meta: { changes: Number(result.changes || 0) } };
+  }
+}
+class SQLiteD1 {
+  constructor(schema) {
+    this.database = new DatabaseSync(":memory:");
+    this.database.exec("PRAGMA foreign_keys = ON");
+    this.database.exec(schema);
+  }
+  prepare(sql) { return new SQLiteD1Statement(this.database, sql); }
+  batch(statements) {
+    this.database.exec("BEGIN");
+    try {
+      const results = statements.map(statement => statement.run());
+      this.database.exec("COMMIT");
+      return results;
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  close() { this.database.close(); }
+}
+
+function toPem(bytes, label) {
+  const base64 = Buffer.from(bytes).toString("base64").match(/.{1,64}/g).join("\n");
+  return "-----BEGIN " + label + "-----\n" + base64 + "\n-----END " + label + "-----";
+}
+async function generateKeys() {
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true, ["sign", "verify"]
+  );
+  return {
+    publicKeyPem: toPem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY"),
+    privateKeyPem: toPem(await crypto.subtle.exportKey("pkcs8", pair.privateKey), "PRIVATE KEY")
+  };
+}
+async function signedInboundActivity(url, activity, keyId, privateKeyPem) {
+  const body = JSON.stringify(activity);
+  const bodyBytes = new TextEncoder().encode(body);
+  const signature = await signHttpRequest({ url, method: "POST", bodyBytes, keyId, privateKeyPem });
+  assert.ok(signature.digest, "inbound activity signature must include a body digest");
+  return new Request(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/activity+json",
+      date: signature.date,
+      digest: signature.digest,
+      signature: signature.signature
+    },
+    body
+  });
+}
+async function json(response, label) {
+  const body = await response.text();
+  try { return JSON.parse(body); }
+  catch { throw new Error(label + " did not return JSON: HTTP " + response.status + " " + body.slice(0, 200)); }
+}
+
+async function main() {
+  const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+  const DB = new SQLiteD1(schema);
+  const previousFetch = globalThis.fetch;
+  const apiOrigin = "https://api.testagram.example";
+  const publicOrigin = "https://testagram.example";
+  const localUserId = "localuser123";
+  const localActorUrl = apiOrigin + "/ap/actors/" + localUserId;
+  const localInboxUrl = localActorUrl + "/inbox";
+  const remoteActorUrl = "https://remote.example/users/alice";
+  const remoteInboxUrl = "https://remote.example/inbox";
+  const remoteKeyId = remoteActorUrl + "#main-key";
+  const localKeys = await generateKeys();
+  const remoteKeys = await generateKeys();
+  const env = { DB, FEDERATION_ORIGIN: apiOrigin, PUBLIC_ORIGIN: publicOrigin };
+  const services = {
+    current: async () => ({ id: localUserId }),
+    decrypt: async value => {
+      assert.equal(value, "encrypted-local-private-key");
+      return localKeys.privateKeyPem;
+    },
+    rateLimit: async () => false,
+    notify: async () => {},
+    invalidateFeedEngagementCounts: async () => {}
+  };
+
+  const seedAccountSql = "INSERT INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id,accept_follow_requests) VALUES(?,1,?,?,?,?,1)";
+  DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)")
+    .bind(localUserId, "google-sub-local", "local@example.test", 1, "Local Testagram Actor").run();
+  DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?)")
+    .bind(localUserId, "https://www.blogger.com/profile/localuser123", "localuser", "Federation lifecycle fixture").run();
+  DB.prepare("INSERT INTO member_profile_controls(user_id,is_private) VALUES(?,0)").bind(localUserId).run();
+  DB.prepare(seedAccountSql)
+    .bind(localUserId, localActorUrl, localKeys.publicKeyPem, "encrypted-local-private-key", localActorUrl + "#main-key").run();
+
+  const remoteActor = {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: remoteActorUrl,
+    type: "Person",
+    preferredUsername: "alice",
+    name: "Alice Remote",
+    inbox: remoteInboxUrl,
+    endpoints: { sharedInbox: remoteInboxUrl },
+    publicKey: { id: remoteKeyId, owner: remoteActorUrl, publicKeyPem: remoteKeys.publicKeyPem },
+    url: "https://remote.example/@alice"
+  };
+  const deliveries = [];
+  const deliveryStatuses = [];
+  let authorizedActorFetches = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+
+    if (new URL(url).pathname === "/.well-known/webfinger") {
+      assert.ok((headers.get("accept") || "").includes("application/jrd+json"),
+        "outbound WebFinger lookup must request RFC 7033 JRD");
+      const resource = new URL(url).searchParams.get("resource");
+      return new Response(JSON.stringify({
+        subject: resource,
+        links: [{ rel: "self", type: "application/activity+json", href: remoteActorUrl }]
+      }), { headers: { "content-type": "application/jrd+json" } });
+    }
+
+    if (url === remoteActorUrl && method === "GET") {
+      assert.ok((headers.get("accept") || "").includes("application/activity+json"),
+        "remote actor dereference must negotiate ActivityPub JSON");
+      assert.ok(headers.has("signature"), "remote actor fetch must use the local authorized-fetch identity");
+      const request = new Request(url, { method: "GET", headers });
+      const verified = await verifyHttpSignature({ request, bodyBytes: new Uint8Array(), publicKeyPem: localKeys.publicKeyPem });
+      assert.equal(verified.valid, true, "authorized remote actor fetch signature must verify");
+      assert.equal(verified.actorId, localActorUrl);
+      authorizedActorFetches += 1;
+      return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
+    }
+
+    if (url === remoteInboxUrl && method === "POST") {
+      const body = typeof init.body === "string" ? init.body : await input.clone().text();
+      const request = new Request(url, { method: "POST", headers, body });
+      const verified = await verifyHttpSignature({
+        request,
+        bodyBytes: new TextEncoder().encode(body),
+        publicKeyPem: localKeys.publicKeyPem
+      });
+      assert.equal(verified.valid, true, "outbound ActivityPub delivery signature must verify");
+      assert.equal(verified.actorId, localActorUrl);
+      deliveries.push(JSON.parse(body));
+      return new Response(null, { status: deliveryStatuses.shift() ?? 202 });
+    }
+    throw new Error("Unexpected federated network request: " + method + " " + url);
+  };
+
+  try {
+    // Local discovery and representation negotiation against D1-shaped SQLite state.
+    for (const handle of ["localuser@" + new URL(apiOrigin).hostname, "localuser@" + new URL(publicOrigin).hostname]) {
+      const webfingerUrl = new URL("/.well-known/webfinger", apiOrigin);
+      webfingerUrl.searchParams.set("resource", "acct:" + handle);
+      const response = await handleFederationRequest(new Request(webfingerUrl), env, services);
+      assert.equal(response.status, 200);
+      const jrd = await json(response, "local WebFinger");
+      assert.equal(jrd.subject, "acct:" + handle, "JRD subject must preserve the requested identity host");
+      assert.equal(response.headers.get("content-type"), "application/jrd+json");
+      assert.equal(response.headers.get("vary"), "rel");
+      assert.equal(jrd.links.find(link => link.rel === "self").href, localActorUrl);
+    }
+
+    const actorResponse = await handleFederationRequest(new Request(localActorUrl, {
+      headers: { accept: 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"' }
+    }), env, services);
+    assert.equal(actorResponse.status, 200);
+    assert.match(actorResponse.headers.get("content-type") || "", /application\/ld\+json/i);
+    assert.equal(actorResponse.headers.get("vary"), "Accept");
+
+    const inboxGet = await handleFederationRequest(new Request(localInboxUrl), env, services);
+    assert.equal(inboxGet.status, 405);
+    assert.equal(inboxGet.headers.get("allow"), "POST");
+
+    const nodeInfoDiscovery = await handleFederationRequest(new Request(apiOrigin + "/.well-known/nodeinfo"), env, services);
+    assert.equal(nodeInfoDiscovery.status, 200);
+    const nodeInfoLink = (await json(nodeInfoDiscovery, "NodeInfo discovery")).links.find(link =>
+      link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+    assert.ok(nodeInfoLink);
+    const nodeInfoResponse = await handleFederationRequest(new Request(nodeInfoLink.href), env, services);
+    assert.equal(nodeInfoResponse.status, 200);
+    const nodeInfo = await json(nodeInfoResponse, "NodeInfo 2.0");
+    assert.equal(nodeInfo.software.name, "testagram");
+    assert.equal(nodeInfo.openRegistrations, true);
+    assert.equal(nodeInfo.usage.users.total, 1);
+    assert.equal(nodeInfo.usage.localPosts, 0);
+
+    // Invalid inbox traffic is rejected before resolution or database persistence.
+    const beforeInvalid = DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total;
+    const invalidType = await handleFederationRequest(new Request(localInboxUrl, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "Follow" })
+    }), env, services);
+    assert.equal(invalidType.status, 415);
+    const unsigned = await handleFederationRequest(new Request(localInboxUrl, {
+      method: "POST", headers: { "content-type": "application/activity+json" },
+      body: JSON.stringify({ "@context": "https://www.w3.org/ns/activitystreams", id: "https://remote.example/activities/unsigned", type: "Follow", actor: remoteActorUrl, object: localActorUrl })
+    }), env, services);
+    assert.equal(unsigned.status, 401);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, beforeInvalid);
+
+    // Inbound signed Follow -> accepted local follow row -> signed outbound Accept delivery.
+    const inboundFollow = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.example/activities/follow-1",
+      type: "Follow",
+      actor: remoteActorUrl,
+      object: localActorUrl,
+      to: [localActorUrl]
+    };
+    const inbound = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundFollow, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(inbound.status, 202);
+    assert.equal((await json(inbound, "inbound Follow")).received, true);
+    const inboundFollowRow = DB.prepare("SELECT status,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'")
+      .bind(localUserId, remoteActorUrl).first();
+    assert.equal(inboundFollowRow.status, "accepted");
+    assert.equal(inboundFollowRow.inbox_url, remoteInboxUrl);
+
+    const duplicate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundFollow, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(duplicate.status, 202);
+    assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
+      "duplicate inbound Follow must not enqueue another Accept");
+
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    let acceptJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Accept'").first();
+    assert.equal(acceptJob.status, "delivered");
+    assert.equal(acceptJob.attempts, 1);
+    assert.equal(acceptJob.last_status, 202);
+    assert.equal(deliveries.filter(activity => activity.type === "Accept").length, 1);
+
+    // Outbound Follow -> retry after a remote 503 -> successful retry -> inbound signed Accept.
+    const outboundFollowResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorUrl: "alice@remote.example" })
+    }), env, services);
+    assert.equal(outboundFollowResponse.status, 202);
+    const outboundFollowRow = DB.prepare("SELECT status,follow_activity_json,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
+      .bind(localUserId, remoteActorUrl).first();
+    assert.equal(outboundFollowRow.status, "pending");
+    const originalOutboundFollow = JSON.parse(outboundFollowRow.follow_activity_json);
+
+    deliveryStatuses.push(503);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    let followJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Follow'").first();
+    assert.equal(followJob.status, "retry");
+    assert.equal(followJob.attempts, 1);
+    assert.equal(followJob.last_status, 503);
+
+    DB.prepare("UPDATE federation_delivery_jobs SET next_attempt_at=0 WHERE json_extract(payload_json,'$.type')='Follow'").run();
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    followJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Follow'").first();
+    assert.equal(followJob.status, "delivered");
+    assert.equal(followJob.attempts, 2);
+    assert.equal(followJob.last_status, 202);
+
+    const remoteAccept = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.example/activities/accept-1",
+      type: "Accept",
+      actor: remoteActorUrl,
+      object: originalOutboundFollow,
+      to: [localActorUrl]
+    };
+    const acceptResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteAccept, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(acceptResponse.status, 202);
+    assert.equal(DB.prepare("SELECT status FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
+      .bind(localUserId, remoteActorUrl).first().status, "accepted");
+
+    // Remote Undo of inbound Follow and local unfollow both persist and deliver correctly.
+    const remoteUndo = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.example/activities/undo-follow-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: inboundFollow,
+      to: [localActorUrl]
+    };
+    const undoInboundResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteUndo, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(undoInboundResponse.status, 202);
+    assert.equal(DB.prepare("SELECT status FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='inbound'")
+      .bind(localUserId, remoteActorUrl).first().status, "undone");
+
+    const localUnfollow = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
+      method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorUrl: remoteActorUrl })
+    }), env, services);
+    assert.equal(localUnfollow.status, 200);
+    assert.equal(DB.prepare("SELECT 1 FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
+      .bind(localUserId, remoteActorUrl).first(), null);
+
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const undoJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Undo'").first();
+    assert.equal(undoJob.status, "delivered");
+    assert.equal(undoJob.attempts, 1);
+    assert.equal(undoJob.last_status, 202);
+
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Undo"]);
+    assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 3);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 3);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
+
+    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow, duplicate suppression, signed Accept delivery, outbound Follow retry, inbound Accept, remote Undo and local unfollow delivery.\n");
+    process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
+  } finally {
+    globalThis.fetch = previousFetch;
+    DB.close();
+  }
+}
+
+main().catch(error => {
+  process.stderr.write("FAIL federation runtime lifecycle integration: " + (error instanceof Error ? error.stack || error.message : String(error)) + "\n");
+  process.exitCode = 1;
+});
