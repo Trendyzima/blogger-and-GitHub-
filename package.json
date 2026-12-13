@@ -74,7 +74,8 @@
     "test:source-federation": "node --experimental-strip-types tool/test_youtube_source_sync.mjs && node --experimental-strip-types tool/test_federation_identity.mjs",
     "test:startup-rendering": "node --test tool/test-startup-rendering.mjs",
     "test:federation-hashtags": "node --test tool/test_federation_hashtags.mjs",
-    "test:advanced-search": "node --experimental-strip-types --test tool/test_advanced_search.mjs"
+    "test:advanced-search": "node --experimental-strip-types --test tool/test_advanced_search.mjs",
+    "test:saved-searches": "node --test tool/test_saved_searches.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/d126c1cbdbe16b1e0d2d82ebe53f4bd06e8e507d.tar.gz",
