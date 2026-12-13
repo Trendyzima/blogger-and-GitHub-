@@ -46,7 +46,7 @@ assert.equal(publicPlan.destination, "blogger_mail2blogger");
 assert.equal(publicPlan.status, "ready_for_blogger_upload");
 
 for (const context of [
-  { visibility: "followers" as const, rightsConfirmed: true },
+  { visibility: "followers", rightsConfirmed: true },
   { visibility: "private" as const, rightsConfirmed: true },
   { visibility: "public" as const, rightsConfirmed: false },
   { visibility: "public" as const, rightsConfirmed: true, deleted: true },
