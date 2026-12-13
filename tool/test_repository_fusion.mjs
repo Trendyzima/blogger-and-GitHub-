@@ -85,6 +85,16 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
   assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
   assert.equal(contract.youtube_source_contract.storage, "metadata and encrypted OAuth refresh token only; never audiovisual bytes or copied thumbnails");
+  assert.equal(contract.youtube_source_contract.concurrency_control.lease_seconds, 300);
+  assert.equal(contract.youtube_source_contract.concurrency_control.manual_and_scheduled_runs_share_a_single_owner_lease, true);
+  assert.equal(contract.youtube_source_contract.concurrency_control.post_fetch_rechecks_channel_and_sync_enabled, true);
+  assert.equal(contract.youtube_source_contract.concurrency_control.post_write_rechecks_disconnect_and_channel_reconnect, true);
+  assert.equal(contract.youtube_source_contract.concurrency_control.stale_runs_must_not_delete_new_channel_metadata, true);
+  const youtubeWorker = read("worker/index.ts");
+  assert.match(youtubeWorker, /datetime\('now','\+5 minutes'\)/);
+  assert.match(youtubeWorker, /lease_until<datetime\('now'\)/);
+  assert.match(youtubeWorker, /A different YouTube channel was connected during synchronization/);
+
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
