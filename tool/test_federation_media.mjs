@@ -75,6 +75,6 @@ test("Blogger post federation extracts registered video MIME and emits video att
 test("outbound ActivityPub export recognizes only verified Blogger native video player embeds", () => {
   const url = "https://www.blogger.com/video.g?token=public-video-token";
   const attachments = extractBloggerMediaAttachments('<iframe src="'+url+'" title="Native video"></iframe>', { [url]: "video/mp4" });
-  assert.deepEqual(attachments.map(item => [item.type,item.mediaType,item.url]), [["Document","text/html",url]]);
+  assert.deepEqual(attachments.map(item => [item.type,item.mediaType,item.url]), [["Document","video/mp4",url]]);
   assert.deepEqual(extractBloggerMediaAttachments('<iframe src="https://www.blogger.com/blog/posts/12345"></iframe>', {}), []);
 });
