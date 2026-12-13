@@ -36,6 +36,10 @@ function safeHttpsUrl(value: string): string {
 }
 
 const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$/i;
+function isNativeBloggerVideoUrl(value:string):boolean {
+  try { const url=new URL(value);return url.protocol==="https:"&&url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"&&(url.searchParams.get("token")||"").length>=8; }
+  catch { return false; }
+}
 function safeBloggerMediaUrl(value: string): string {
   const safe = safeHttpsUrl(value);
   if (!safe) return "";
@@ -154,6 +158,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
           const sourceUrl = item.sourceUrl;
           return <div className="federated-discovery-attachment" key={item.url+":"+index}>
             {bloggerUrl && item.kind === "image" ? <a href={bloggerUrl} target="_blank" rel="noopener noreferrer" aria-label={item.name||"Open verified Blogger image"}><img src={bloggerUrl} alt={item.name||"Verified Blogger-hosted Fediverse image"} loading="lazy" referrerPolicy="no-referrer"/></a>
+            : bloggerUrl && item.kind === "video" && isNativeBloggerVideoUrl(bloggerUrl) ? <iframe src={bloggerUrl} title={item.name||"Verified Blogger-hosted video"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>
             : bloggerUrl && item.kind === "video" ? <video src={bloggerUrl} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger-hosted video"}/>
             : bloggerUrl && item.kind === "audio" ? <audio src={bloggerUrl} controls preload="none" aria-label={item.name||"Verified Blogger-hosted audio"}/>
             : remoteUrl ? <a className="federated-remote-media-link" href={remoteUrl} target="_blank" rel="noopener noreferrer">Remote {item.kind} not loaded · Open original ↗</a>
@@ -183,7 +188,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
             <p>Open your own Blogger blog, upload the original video with Blogger's editor, publish or save the post, then synchronize that post's media into Testagram. Do not paste the remote Mastodon URL here.</p>
             {/^\d{5,30}$/.test(bloggerBlogId) && <a href={"https://www.blogger.com/blog/posts/"+encodeURIComponent(bloggerBlogId)} target="_blank" rel="noopener noreferrer">Open my Blogger posts ↗</a>}
             {nativeEditorJobs.map(job=><div className="federated-native-video-verify" key={job.id}>
-              <label>Blogger-hosted video URL<input type="url" value={nativeUploadUrls[job.id]||""} placeholder="https://blogger.googleusercontent.com/..." onChange={event=>setNativeUploadUrls(current=>({...current,[job.id]:event.currentTarget.value}))}/></label>
+              <label>Blogger-hosted video URL<input type="url" value={nativeUploadUrls[job.id]||""} placeholder="https://www.blogger.com/video.g?token=..." onChange={event=>setNativeUploadUrls(current=>({...current,[job.id]:event.currentTarget.value}))}/></label>
               <button type="button" disabled={nativeVerifyBusy===job.id||!safeBloggerMediaUrl(nativeUploadUrls[job.id]||"")} onClick={async()=>{
                 setNativeVerifyBusy(job.id);setNativeVerifyMessage("");
                 try{await onVerifyNativeMedia(job.id,nativeUploadUrls[job.id]);setNativeVerifyMessage("Blogger video verified. The Fediverse card will now use the Blogger-hosted copy.");setNativeUploadUrls(current=>({...current,[job.id]:""}));if(post.objectId){const result=await importStatusFetcher.current(post.objectId);setImportJobs(result.jobs||[])}}
