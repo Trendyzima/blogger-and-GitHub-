@@ -124,7 +124,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_federated_media_ui_test_tokens.includes("assert.doesNotMatch(card"));
   assert.ok(contract.required_federation_media_test_tokens.includes("assert.match(feedCard, /const bloggerUrl"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
-  assert.match(actionsRankWorkflow, /node tool\\/test_federation_media\\.mjs/);
+  assert.match(actionsRankWorkflow, /node tool\/test_federation_media\.mjs/);
   assert.ok(contract.required_federation_protocol_tokens.includes('if(component==="@query")return url.search;'));
   assert.ok(contract.required_federation_test_tokens.includes("RFC9421 @query is the empty string when the target URI has no query component"));
   const federationSource = read("federation-protocol/src/index.js");
