@@ -315,6 +315,10 @@ export async function dispatchFederatedMediaImportJobs(
   options: { limit?: number; now?: number } = {}
 ): Promise<{ claimed: number; submitted: number; blocked: number; failed: number }> {
   const limit = Math.max(1, Math.min(3, Math.floor(options.limit || 2)));
+  await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='retryable_failure',
+    next_attempt_at=datetime('now','+1 minute'),last_error_code='stale_import_requires_reconciliation',
+    updated_at=CURRENT_TIMESTAMP
+    WHERE status IN ('fetching','validated') AND updated_at<datetime('now','-15 minutes')`).run();
   const rows = await env.DB.prepare(`SELECT * FROM federated_media_import_jobs
     WHERE status IN ('queued','retryable_failure')
       AND (next_attempt_at IS NULL OR next_attempt_at<=?)
