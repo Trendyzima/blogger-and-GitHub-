@@ -67,3 +67,8 @@ The current implementation branch now includes the authenticated member-triggere
 6. Private, followers-only, deleted, blocked, moderated and rights-unconfirmed media are not re-hosted.
 7. Feed rendering uses verified Blogger URLs directly and retains original author/source attribution.
 8. Tests cover redirects, SSRF-oriented URLs, MIME mismatch, invalid signatures, oversized and truncated streams, duplicate sends, interrupted reconciliation, visibility downgrade and source deletion.
+
+
+## Immediate verified-copy promotion
+
+The owner-scoped `/api/federation/media/import-status` response includes both `source_media_url` and `provider_media_url`. Once a job reaches `verified`, the current federated card matches the source attachment to that job, validates the returned Blogger hostname, and switches its embed to the Blogger copy without requiring a feed refresh. The original remote source link remains available for attribution. Unverified remote media remains click-to-open only.
