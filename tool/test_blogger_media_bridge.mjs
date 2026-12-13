@@ -560,3 +560,14 @@ test("Blogger account identity is returned to the signed-in member settings",()=
  const route=worker.slice(start,end);
  assert.ok(route.includes("googleEmail:"),"settings must identify the Google account that owns the connected Blogger blogs");
 });
+
+
+test("Blogger connection settings make account ownership and next steps clear",()=>{
+ const connectionUi=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(connectionUi.includes("Your Testagram sign-in and Blogger account can be different Google accounts"));
+ assert.ok(connectionUi.includes("Continue with Google to connect Blogger"));
+ assert.ok(connectionUi.includes("Create my Blogger blog"));
+ assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
+ assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
+ assert.ok(connectionUi.includes("Publish to blogs you own"));
+});
