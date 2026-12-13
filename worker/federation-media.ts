@@ -25,6 +25,10 @@ function bloggerUrl(value: string): string {
   } catch { return ""; }
 }
 
+export function isBloggerMediaUrl(value: string): boolean {
+  return !!bloggerUrl(value);
+}
+
 function videoMime(url: string, declared: string, known: Record<string, string>): string {
   const mime = (known[url] || declared || "").split(";", 1)[0].trim().toLowerCase();
   if (VIDEO_TYPES.has(mime)) return mime;

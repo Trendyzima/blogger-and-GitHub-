@@ -1,4 +1,5 @@
-import { extractBloggerMediaAttachments } from "./federation-media.ts";
+import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "./federation-media.ts";
+import { enqueueFederatedMediaImportJobs } from "./federated-media-ingestion.ts";
 import {
   ACTIVITYSTREAMS_PUBLIC,
   buildActor,
@@ -288,13 +289,47 @@ function isPublicAddressed(value: any) {
   return addresses.includes(PUBLIC);
 }
 function attachmentRefs(note: any) {
-  if (!Array.isArray(note.attachment)) return [];
-  return note.attachment.slice(0, 8).flatMap((item: any) => {
+  const source=Array.isArray(note.attachment)?note.attachment:
+    note.attachment&&typeof note.attachment==="object"?[note.attachment]:[];
+  return source.slice(0, 20).flatMap((item: any) => {
     if (!item || typeof item !== "object" || !["Image", "Video", "Audio", "Document"].includes(item.type)) return [];
+    const rawUrl=Array.isArray(item.url)
+      ? item.url.find((entry:any)=>typeof entry==="string"||(entry&&typeof entry.href==="string"))
+      : item.url;
+    const urlValue=typeof rawUrl==="string"?rawUrl:rawUrl&&typeof rawUrl.href==="string"?rawUrl.href:"";
     try {
-      const url = safeRemoteUrl(String(item.url || ""), "remote attachment");
+      const url = safeRemoteUrl(urlValue, "remote attachment");
       return [{ type: item.type, url, mediaType: String(item.mediaType || "").slice(0, 100), name: String(item.name || "").slice(0, 200) }];
     } catch { return []; }
+  });
+}
+
+async function loadVerifiedImportedMedia(env:FederationEnv,userId:string,objectIds:string[]) {
+  const map=new Map<string,{provider_media_url:string;source_media_type:string}>();
+  const unique=Array.from(new Set(objectIds.filter(Boolean))).slice(0,100);
+  for(let offset=0;offset<unique.length;offset+=80){
+    const batch=unique.slice(offset,offset+80),placeholders=batch.map(()=>"?").join(",");
+    const rows=await env.DB.prepare(`SELECT object_id,source_media_url,source_media_type,provider_media_url
+      FROM federated_media_import_jobs WHERE owner_id=? AND status='verified'
+        AND provider_media_url IS NOT NULL AND object_id IN (${placeholders}) ORDER BY updated_at DESC`)
+      .bind(userId,...batch).all<any>();
+    for(const row of rows.results||[]){
+      if(!isBloggerMediaUrl(String(row.provider_media_url||"")))continue;
+      const key=String(row.object_id)+"\\u0000"+String(row.source_media_url);
+      if(!map.has(key))map.set(key,{
+        provider_media_url:String(row.provider_media_url),source_media_type:String(row.source_media_type)
+      });
+    }
+  }
+  return map;
+}
+function applyVerifiedImportedMedia(attachments:any[],objectId:string,imported:Map<string,{provider_media_url:string;source_media_type:string}>) {
+  return attachments.map(item=>{
+    const match=imported.get(objectId+"\\u0000"+String(item.url||""));
+    if(match&&match.source_media_type===String(item.mediaType||"").split(";",1)[0].toLowerCase()){
+      return {...item,sourceUrl:item.url,url:match.provider_media_url,storage:"blogger",importRequired:false,importStatus:"verified"};
+    }
+    return {...item,storage:"remote-reference",importRequired:true};
   });
 }
 async function localProfile(env: FederationEnv, username: string): Promise<LocalProfile | null> {
@@ -888,6 +923,61 @@ export async function handleFederationRequest(request: Request, env: FederationE
       webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
+  if (path === "/api/federation/media/import-status" && request.method === "GET") {
+    const user=await services.current();
+    if(!user)return json({error:"Sign in required"},401);
+    const objectId=(url.searchParams.get("objectId")||"").trim().slice(0,2048);
+    if(!objectId)return json({error:"objectId is required"},400);
+    const rows=await env.DB.prepare(`SELECT id,source_media_type,source_media_name,status,destination_provider,
+      provider_media_url,last_error_code,updated_at
+      FROM federated_media_import_jobs WHERE owner_id=? AND object_id=? ORDER BY created_at ASC LIMIT 20`)
+      .bind(user.id,objectId).all<any>();
+    return json({objectId,jobs:rows.results||[]});
+  }
+  if (path === "/api/federation/media/import" && request.method === "POST") {
+    const user = await services.current();
+    if (!user) return json({ error:"Sign in required" },401);
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-media-import:"+user.id,3,60)) {
+      return json({ error:"Fediverse media imports are temporarily rate limited" },429);
+    }
+    let body:{objectId?:string;blogId?:string;rightsConfirmed?:boolean;rightsBasis?:string};
+    try {
+      const raw=await readBoundedRequestBody(request,16*1024);
+      body=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)) as typeof body;
+    } catch { return json({error:"Invalid or oversized import request"},400); }
+    const objectId=String(body.objectId||"").trim(),blogId=String(body.blogId||"").trim();
+    if(!objectId||objectId.length>2048||!/^\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
+    if(body.rightsConfirmed!==true)return json({error:"Confirm that you have permission to redistribute these public attachments before importing them"},412);
+    const blog=await env.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,user.id).first();
+    if(!blog)return json({error:"The selected Blogger blog is not connected to this account"},403);
+    const source=await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attachments_json,o.visibility,o.deleted,a.disabled
+      FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
+      WHERE o.object_id=? AND o.visibility='public' AND o.deleted=0 AND a.disabled=0
+        AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
+        AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
+    `).bind(objectId,user.id).first<any>();
+    if(!source)return json({error:"This Fediverse post is unavailable, restricted, blocked, moderated or no longer followed"},404);
+    let attachments:any[]=[];
+    try{attachments=JSON.parse(String(source.attachments_json||"[]"))}catch{return json({error:"The remote attachment metadata is invalid"},422)}
+    if(!attachments.length)return json({error:"This post has no eligible media attachments"},422);
+    const hasAutomatedImage=attachments.some(item=>["image/jpeg","image/png","image/gif"].includes(String(item?.mediaType||"").split(";",1)[0].toLowerCase()));
+    if(hasAutomatedImage){
+      const settings=await env.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(user.id,blogId).first<{draft_mode_confirmed_at:string}>();
+      const grant=await env.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(user.id).first<{granted_scopes:string}>();
+      if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
+        return json({error:"Configure Blogger Post using email and authorize Gmail sending before importing images"},412);
+      }
+    }
+    const jobs=await enqueueFederatedMediaImportJobs(env,{
+      ownerId:user.id,blogId,objectId:source.object_id,actorUrl:source.actor_url,
+      attachments,visibility:"public",rightsConfirmed:true,
+      rightsBasis:String(body.rightsBasis||"member-confirmed").slice(0,120)
+    });
+    if(!jobs.length)return json({error:"No supported media attachments were found for import."},422);
+    return json({accepted:true,objectId,blogId,jobs,queued:jobs.filter(job=>job.status==="queued").length,
+      awaitingNativeEditor:jobs.filter(job=>job.status==="awaiting_native_editor").length,
+      awaitingExternalHost:jobs.filter(job=>job.status==="awaiting_external_host").length},202);
+  }
   if (path === "/api/federation/discovery" && request.method === "GET") {
     const user = await services.current();
     if (!user) return json({ error:"Sign in required" },401);
@@ -1196,11 +1286,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
     )
     SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
+    const importedMedia=await loadVerifiedImportedMedia(env,user.id,(rows.results||[]).map(row=>String(row.object_id)));
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
       let rawAttachments:any[]=[];try{rawAttachments=JSON.parse(String(x.attachments_json||"[]"))}catch{}
-      const attachments=attachmentRefs({attachment:rawAttachments}).map((item:any)=>({...item,storage:"remote-reference",importRequired:true}));
+      const attachments=applyVerifiedImportedMedia(attachmentRefs({attachment:rawAttachments}),String(x.object_id),importedMedia);
       return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,objectId:x.object_id,likes:Number(x.likes||0),replies:Number(x.replies||0),reposts:Number(x.reposts||0),liked:!!x.liked,boosted:!!x.boosted,attachments};
     });
     return json({posts});
@@ -1217,8 +1308,13 @@ export async function handleFederationRequest(request: Request, env: FederationE
       JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted'
       WHERE o.deleted=0 AND o.visibility='public' AND a.disabled=0 AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) AND (?='' OR o.object_id=?) ORDER BY o.published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,objectId,objectId,limit).all<any>();
     const boosts = await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attributed_to,o.content_text,o.canonical_url,o.published_at,o.in_reply_to,o.attachments_json,a.display_name,a.preferred_username,a.domain,r.actor_url AS boosted_by,r.activity_id AS boost_activity_id,r.created_at AS boosted_at,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Like') AS liked,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Announce') AS boosted FROM federation_remote_announces r JOIN federation_objects o ON o.object_id=r.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url JOIN federation_follows f ON f.remote_actor_url=r.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' WHERE o.deleted=0 AND o.visibility='public' AND (?='' OR o.object_id=?) AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND (b.actor_url=o.actor_url OR b.actor_url=r.actor_url)) ORDER BY r.created_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,objectId,objectId,limit).all<any>();
-    const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,url:a.url,storage:"remote-reference",importRequired:true}))}));
-    const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,url:a.url,storage:"remote-reference",importRequired:true}))}));
+    const importedMedia=await loadVerifiedImportedMedia(env,user.id,[...(rows.results||[]),...(boosts.results||[])].map(row=>String(row.object_id)));
+    const mapAttachments=(row:any)=>{
+      let raw:any[]=[];try{raw=JSON.parse(String(row.attachments_json||"[]"))}catch{}
+      return applyVerifiedImportedMedia(attachmentRefs({attachment:raw}),String(row.object_id),importedMedia);
+    };
+    const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:mapAttachments(x)}));
+    const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:mapAttachments(x)}));
     return json({ posts:[...posts,...boosted].sort((a:any,b:any)=>String(b.boosted_at||b.published_at).localeCompare(String(a.boosted_at||a.published_at))).slice(0,limit) });
   }
   return null;

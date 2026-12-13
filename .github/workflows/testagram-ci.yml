@@ -139,6 +139,10 @@ jobs:
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
         run: npm run test:federation-media
+      - name: Test Fediverse-to-Blogger media import policy and bounded binary ingestion
+        run: npm run test:federated-media-ingestion
+      - name: Test Fediverse media import UI, lifecycle and D1 constraints
+        run: npm run test:federated-media-import-ui
       - name: Test Blogger-native media session and synchronization recovery
         run: npm run test:blogger-media-bridge
       - name: Verify shared Blogger media orchestration
@@ -191,6 +195,8 @@ jobs:
           schema = pathlib.Path("worker/schema.sql").read_text(encoding="utf-8")
           db = sqlite3.connect(":memory:")
           db.executescript(schema)
+          migration = pathlib.Path("worker/migrations/20261213_federated_media_import_jobs.sql").read_text(encoding="utf-8")
+          db.executescript(migration)
           required = [
               "notifications",
               "notification_preferences",
@@ -233,6 +239,7 @@ jobs:
               "blogger_mail_credentials",
               "blogger_mail2blogger_settings",
               "media_upload_jobs",
+              "federated_media_import_jobs",
               "community_submissions",
               "community_events",
               "community_event_rsvps",
@@ -263,6 +270,9 @@ jobs:
           mail_credential_columns = {row[1] for row in db.execute("PRAGMA table_info(blogger_mail_credentials)")}
           if "encrypted_refresh_token" not in mail_credential_columns or "refresh_token" in mail_credential_columns:
               raise SystemExit("Mail2Blogger Gmail credentials must be encrypted at rest.")
+          federated_media_columns = {row[1] for row in db.execute("PRAGMA table_info(federated_media_import_jobs)")}
+          if "provider_media_url" not in federated_media_columns or any("blob" in column.lower() or "bytes" in column.lower() for column in federated_media_columns):
+              raise SystemExit("Fediverse media import jobs must store provider references and lifecycle metadata only, never media bytes.")
           required_indexes = {
               "idx_reactions_post",
               "idx_reposts_post",
@@ -277,6 +287,9 @@ jobs:
               "idx_community_submissions_queue",
               "idx_community_submissions_author",
               "idx_community_role_permissions_role",
+              "idx_federated_media_import_due",
+              "idx_federated_media_import_owner",
+              "idx_federated_media_import_object",
           }
           existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
           if not {"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(existing_indexes):

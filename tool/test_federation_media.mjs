@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { extractBloggerMediaAttachments } from "../worker/federation-media.ts";
+import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "../worker/federation-media.ts";
 
 const worker = readFileSync("worker/federation.ts", "utf8");
 const feedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
@@ -18,6 +18,13 @@ test("outbound ActivityPub attachments include Blogger images and registered Blo
   ]);
   assert.equal(attachments[0].name, "Cover");
   assert.equal(attachments[2].url, "https://blogger.googleusercontent.com/video/a/clip");
+});
+
+test("verified inbound media display accepts only Blogger media hosts", () => {
+  assert.equal(isBloggerMediaUrl("https://blogger.googleusercontent.com/img/a/copy.jpg"), true);
+  assert.equal(isBloggerMediaUrl("https://bp.blogspot.com/img/a/copy.jpg"), true);
+  assert.equal(isBloggerMediaUrl("https://media.example.social/image.jpg"), false);
+  assert.equal(isBloggerMediaUrl("http://blogger.googleusercontent.com/img/a/copy.jpg"), false);
 });
 
 test("outbound media extraction refuses non-Blogger hosts, HTTP and URL credential tricks", () => {
@@ -39,7 +46,11 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(feedTypes, /attachments\?: Array/);
   assert.match(feedCard, /federated-discovery-attachments/);
   assert.match(feedCard, /<video src=\{item\.url\} controls playsInline preload="metadata"/);
-  assert.match(feedCard, /not copied into Testagram storage/);
+  assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
+  assert.match(feedCard, /I have permission to redistribute and re-host this media/);
+  assert.match(feedCard, /Blogger-hosted copy/);
+  assert.match(worker, /loadVerifiedImportedMedia/);
+  assert.match(worker, /applyVerifiedImportedMedia/);
   assert.match(appStyles, /\.federated-discovery-attachment video/);
 });
 

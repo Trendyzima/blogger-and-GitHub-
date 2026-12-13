@@ -36,7 +36,9 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn("visibility='followers',content_html='',content_text='',attachments_json='[]'", self.runtime)
 
     def test_remote_media_urls_reach_the_ui_for_safe_origin_previews(self):
-        self.assertIn('url:a.url,storage:"remote-reference"', self.runtime)
+        self.assertIn('storage:"remote-reference",importRequired:true', self.runtime)
+        self.assertIn("applyVerifiedImportedMedia", self.runtime)
+        self.assertIn('storage:"blogger",importRequired:false,importStatus:"verified"', self.runtime)
         self.assertIn('referrerPolicy="no-referrer"', self.ui)
         self.assertIn('attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)', self.ui)
 

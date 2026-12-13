@@ -1,4 +1,6 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
+import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
+
 import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
@@ -278,6 +280,92 @@ async function mail2bloggerAccessToken(userId:string,e:Env){
  })();
  mailTokenRefreshes.set(userId,refreshPromise);
  try{return await refreshPromise}finally{if(mailTokenRefreshes.get(userId)===refreshPromise)mailTokenRefreshes.delete(userId)}
+}
+async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:NormalizedFederatedAttachment,bytes:Uint8Array){
+ const ownerId=String(job.owner_id||""),blogId=String(job.blog_id||""),mimeType=attachment.mediaType;
+ if(!ownerId||!/^\d{5,30}$/.test(blogId)||bytes.byteLength<1||bytes.byteLength>MAIL2BLOGGER_IMAGE_MAX_BYTES||
+   !["image/jpeg","image/png","image/gif"].includes(mimeType)||!bloggerMediaSignatureMatches(mimeType,bytes.subarray(0,64))){
+  throw new TypeError("Fediverse image failed Blogger ingestion validation");
+ }
+ const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,ownerId).first();
+ if(!owned)throw new TypeError("Connected Blogger destination is no longer owned by the importing member");
+ const [settings,grant]=await Promise.all([
+  e.DB.prepare("SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(ownerId,blogId).first<{encrypted_email_address:string;draft_mode_confirmed_at:string}>(),
+  e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(ownerId).first<{granted_scopes:string}>()
+ ]);
+ if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
+  throw new Error("Blogger Mail2Blogger settings or Gmail send authorization are not configured");
+ }
+ let recipient="";try{recipient=normalizeMail2BloggerAddress(await decrypt(settings.encrypted_email_address,e))||""}catch{}
+ if(!recipient)throw new Error("The connected Blogger Mail2Blogger address could not be decrypted");
+ const contentHash=b64(await crypto.subtle.digest("SHA-256",bytes));
+ const requestFingerprint=await digest(JSON.stringify([ownerId,blogId,mimeType,bytes.byteLength,contentHash]));
+ const attempt=Math.max(1,Number(job.attempts||0)+1);
+ const baseIdempotencyKey="fed-"+contentHash.slice(0,40);
+ let idempotencyKey=baseIdempotencyKey;
+ const prior=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
+  .bind(ownerId,idempotencyKey).first<any>();
+ if(prior){
+  if(prior.blog_id!==blogId||prior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse upload content fingerprint collision");
+  if(prior.status!=="failed")return {uploadJobId:String(prior.id)};
+  idempotencyKey=baseIdempotencyKey+"-retry-"+attempt;
+  const retryPrior=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
+   .bind(ownerId,idempotencyKey).first<any>();
+  if(retryPrior){
+   if(retryPrior.blog_id!==blogId||retryPrior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse retry idempotency fingerprint collision");
+   if(retryPrior.status!=="failed")return {uploadJobId:String(retryPrior.id)};
+   idempotencyKey+="-"+String(job.id).slice(-6);
+  }
+ }
+ let mailToken:string;try{mailToken=await mail2bloggerAccessToken(ownerId,e)}catch(error){throw new Error(error instanceof Error?error.message:"Gmail authorization failed")}
+ await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')")
+  .bind("mid_"+ownerId,ownerId,"testagram:user:"+ownerId).run();
+ const identity=await e.DB.prepare("SELECT id,status FROM testagram_media_identities WHERE user_id=?")
+  .bind(ownerId).first<{id:string;status:string}>();
+ if(!identity||identity.status!=="active")throw new Error("Testagram media identity is not active");
+ const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
+ const filename=safeMailAttachmentFilename(attachment.name||"fediverse-image").slice(0,120);
+ const inserted=await e.DB.prepare("INSERT OR IGNORE INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,ingestion_method,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,'mail2blogger','image',?,?,?,?,?,'sending_fediverse_mail2blogger_email')")
+  .bind(uploadId,ownerId,identity.id,blogId,idempotencyKey,requestFingerprint,marker,mimeType,filename,bytes.byteLength,attachment.name.slice(0,300)).run();
+ if(Number(inserted.meta?.changes||0)!==1){
+  const duplicate=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
+   .bind(ownerId,idempotencyKey).first<any>();
+  if(duplicate&&duplicate.blog_id===blogId&&duplicate.request_fingerprint===requestFingerprint&&duplicate.status!=="failed")return {uploadJobId:String(duplicate.id)};
+  throw new Error("Could not claim the idempotent Blogger media upload");
+ }
+ let raw:string;
+ try{raw=buildMail2BloggerMimeMessage({to:recipient,marker,filename,mimeType,bytes})}
+ catch(error){
+  await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='mail2blogger_message_invalid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,ownerId).run();
+  throw error;
+ }
+ try{
+  const sent=await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{
+   method:"POST",headers:{authorization:"Bearer "+mailToken,"content-type":"message/rfc822",accept:"application/json"},
+   body:raw,redirect:"error",signal:AbortSignal.timeout(30000)
+  });
+  if(!sent.ok){
+   await sent.body?.cancel();
+   const uncertain=sent.status===408||sent.status===409||sent.status===425||sent.status===429||sent.status>=500;
+   await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'")
+    .bind(uncertain?"unknown":"failed",uncertain?"mail2blogger_send_outcome_unknown":"gmail_send_rejected_"+sent.status,uploadId,ownerId).run();
+   if(uncertain)return {uploadJobId:uploadId};
+   throw new Error("Gmail rejected the Blogger media delivery with HTTP "+sent.status);
+  }
+  const receipt=await sent.json() as {id?:string};
+  if(!receipt?.id){
+   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_receipt_missing',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,ownerId).run();
+   return {uploadJobId:uploadId};
+  }
+  await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_message_id=?,error_code='mail2blogger_email_sent_waiting_draft',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'")
+   .bind(String(receipt.id).slice(0,255),uploadId,ownerId).run();
+  return {uploadJobId:uploadId};
+ }catch(error){
+  const existing=await e.DB.prepare("SELECT status FROM media_upload_jobs WHERE id=? AND owner_id=?").bind(uploadId,ownerId).first<{status:string}>();
+  if(existing?.status==="uploading")await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_outcome_unknown',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,ownerId).run();
+  if(existing?.status==="failed")throw error;
+  return {uploadJobId:uploadId};
+ }
 }
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
 async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any){
@@ -3140,4 +3228,4 @@ async function syncPublicCreatorContent(e:Env){
  return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcileMediaUploadJobs(e).catch(err=>console.error("Testagram media upload reconciliation failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
