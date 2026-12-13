@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { discoverMyYouTubeVideos, normalizeYouTubeVideo, youtubeVideoUrl } from "../worker/youtube.ts";
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261213_youtube_source_sync.sql", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 const video = (id, extra = {}) => ({
@@ -135,4 +136,18 @@ test("existing account panel offers YouTube connection and member controls witho
     "Exclude",
     "Disconnect YouTube",
   ]) assert.ok(app.includes(token), "Account UI missing " + token);
+});
+
+test("manual and scheduled YouTube synchronization use expiring leases and recheck connection state", () => {
+  for (const token of [
+    "lease_until<datetime('now')",
+    "datetime('now','+5 minutes')",
+    "if(!Number(lease.meta?.changes||0))",
+    "if(!Number(claim.meta?.changes||0))continue",
+    "SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?",
+    "The YouTube connection changed during synchronization",
+    "lease_until=NULL",
+  ]) assert.ok(worker.includes(token), "Missing concurrency safeguard: " + token);
+  assert.ok(migration.includes("lease_until TEXT"));
+  assert.ok(schema.includes("lease_until TEXT"));
 });
