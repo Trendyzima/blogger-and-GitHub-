@@ -189,7 +189,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   for (const required of ["npm run test:moderation-center", "node tool/test-infinite-feed-ui.mjs"]) {
     assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
   }
-  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<ModerationCenter'));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('const ModerationCenter=React.lazy(()=>import("./moderation-center")'));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
   assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
   assert.ok(contract.required_runtime_features["tool/browser_acceptance.mjs"].includes("async function exerciseModerationCenter(browser, prefix)"));
@@ -631,7 +632,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 71/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 72/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
   assert.match(actionsGuide, /version 72 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
