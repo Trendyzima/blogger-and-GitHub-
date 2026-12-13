@@ -80,7 +80,7 @@ The verifier distinguishes direct Blogger-hosted video URLs from Blogger-native 
 - **Community discussions:** public communities may attach verified public Blogger assets. The Worker rejects such assets for private communities, and private-community reads hide any legacy public attachments.
 - **Other public feature surfaces:** consume registered Blogger media IDs and enforce server-side ownership. A local object URL or a Gmail acceptance receipt is never an attachable media asset.
 
-Private-message attachments must not use public Blogger media. Federated media remains hosted by its originating server and is never copied into Blogger.
+Private-message attachments must not use public Blogger media. Unimported Fediverse attachments remain hosted by their originating servers. When a member explicitly imports an eligible public post and confirms redistribution rights, supported JPEG/PNG/GIF images are copied into that member's connected Blogger blog and become Blogger-hosted only after exact draft and asset verification. Videos remain on Blogger's native-editor workflow; audio, documents and unsupported image formats remain pending until an approved Google-hosted provider or conversion path is integrated. Followers-only, private, deleted, blocked, moderated, encrypted and private-community media must never be copied into public Blogger storage.
 
 ## 5. Implemented routes and data boundaries
 
