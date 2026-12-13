@@ -73,6 +73,8 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
   for (const token of [
     'p==="/auth/youtube/start"',
     'p==="/auth/youtube/callback"',
+    "flixnet_youtube_oauth=${state}.${verifier}.${me.id}",
+    "initiatingUserId!==me.id",
     'p==="/api/youtube/status"',
     'p==="/api/youtube/sync"',
     'p==="/api/youtube/pause"',
