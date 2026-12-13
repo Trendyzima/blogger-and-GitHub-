@@ -21,4 +21,5 @@ test("delivery throttling keys are normalized remote hostnames", () => {
   assert.throws(() => federationDeliveryDomain("https://localhost./inbox"), /Unsafe remote hostname/);
   assert.throws(() => federationDeliveryDomain("https://cache.local./inbox"), /Unsafe remote hostname/);
   assert.throws(() => federationDeliveryDomain("https://metadata.internal./inbox"), /Unsafe remote hostname/);
+  assert.equal(federationDeliveryDomain("https://mastodon.example./inbox"), "mastodon.example");
 });
