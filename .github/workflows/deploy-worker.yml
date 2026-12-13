@@ -3,6 +3,12 @@ name: Deploy Testagram API
 # A main-branch merge must never mutate production D1, Worker secrets or routes by itself.
 on:
   workflow_dispatch:
+    inputs:
+      apply_d1_migrations:
+        description: "Apply D1 schema and migration steps. Leave false for code-only releases when the deployed schema is already verified."
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -110,14 +116,13 @@ jobs:
           echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; grant D1 Edit to this existing token:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
           DB_ID=$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)
           if [[ -z "$DB_ID" || "$DB_ID" == "null" ]]; then
-            CREATED=$(curl -sS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data '{"name":"flixnet-social"}' || true)
-            echo "$CREATED" | jq -e '.success==true' >/dev/null || { echo "D1 database creation failed; inspect this Cloudflare permission response:"; echo "$CREATED" | jq -c '.errors // .'; exit 1; }
-            DB_ID=$(echo "$CREATED" | jq -r '.result.uuid // empty')
-            [[ -n "$DB_ID" ]] || { echo "D1 database creation returned no UUID."; exit 1; }
+            echo "Expected the existing production D1 database flixnet-social; refusing to create a new database during a release."
+            exit 1
           fi
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
       - name: Upgrade D1 for recursive social comment replies
+        if: ${{ inputs.apply_d1_migrations }}
         shell: bash
         run: |
           set -euo pipefail
@@ -125,12 +130,16 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_recursive_social_comment_replies.sql
           fi
       - name: Apply social reply media and reaction schema migration
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
       - name: Apply D1 schema
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
       - name: Apply encrypted Mail2Blogger credential and address tables
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
       - name: Upgrade public video discovery schema when needed
+        if: ${{ inputs.apply_d1_migrations }}
         shell: bash
         run: |
           set -euo pipefail
@@ -157,16 +166,22 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0"
       - name: Apply universal Testagram identity migration
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
       - name: Apply permanent Testagram handle migration
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
       - name: Apply Google sign-in and Blogger onboarding migration
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
       - name: Apply Testagram encrypted media device registry
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_media_devices.sql
       - name: Apply Blogger media upload idempotency ledger
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
       - name: Apply Blogger media upload reconciliation metadata
+        if: ${{ inputs.apply_d1_migrations }}
         shell: bash
         run: |
           set -euo pipefail
@@ -174,10 +189,12 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_reconciliation.sql
           fi
       - name: Ensure Blogger upload marker uniqueness
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
       - name: Verify complete Blogger media upload reconciliation schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Blogger media cross-key deduplication guard
+        if: ${{ inputs.apply_d1_migrations }}
         shell: bash
         run: |
           set -euo pipefail
@@ -186,6 +203,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
       - name: Apply Mail2Blogger media upload reconciliation columns
+        if: ${{ inputs.apply_d1_migrations }}
         shell: bash
         run: |
           set -euo pipefail
@@ -196,10 +214,12 @@ jobs:
       - name: Verify Mail2Blogger upload ledger schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Fediverse media import lifecycle schema
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
       - name: Verify Fediverse media import metadata-only schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
+        if: ${{ inputs.apply_d1_migrations }}
         shell: bash
         run: |
           set -euo pipefail
@@ -221,12 +241,16 @@ jobs:
           ) > 0 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS ownership_audit" >/dev/null
           echo "Verified existing Testagram media, publishing and post-owner records have no cross-account ownership mismatches."
       - name: Enforce Testagram account ownership boundaries
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
       - name: Close remaining Testagram tenant ownership boundaries
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
       - name: Apply social action-count indexes
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
+        if: ${{ inputs.apply_d1_migrations }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_feed_engagement_versions.sql
       - name: Verify required D1 social tables
         shell: bash
