@@ -19,6 +19,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   const deployWorkflow = read(".github/workflows/deploy-worker.yml");
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
+  assert.ok(deployWorkflow.includes("npm run test:federation-media"), "Worker release must run the remote Fediverse media privacy regression");
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
