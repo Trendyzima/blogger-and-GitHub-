@@ -245,6 +245,7 @@ jobs:
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_saved_searches.sql
       - name: Verify saved searches schema
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0"
       - name: Apply YouTube source synchronization schema
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
