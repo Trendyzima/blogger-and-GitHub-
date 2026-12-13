@@ -13,6 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout pinned federation protocol conformance tests
+        uses: actions/checkout@v4
+        with:
+          repository: Trendyzima/federation
+          ref: 270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa
+          path: federation-protocol
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
