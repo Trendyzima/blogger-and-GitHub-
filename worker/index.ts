@@ -3,6 +3,7 @@ import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, ty
 
 import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
+import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE } from "./youtube";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
@@ -15,7 +16,7 @@ interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
- GOOGLE_REDIRECT_URI:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
+ GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
@@ -764,6 +765,76 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    }else await e.DB.prepare("UPDATE blogger_onboarding SET status='discovery_error',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind("blog_list_http_"+blogResponse.status,id).run();
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
   const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"+(existingUser?"":"&welcome=1")});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
+ }
+ if(p==="/auth/youtube/start"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=sign_in_required"}});
+  const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim();
+  if(!redirectUri||!clientId||!(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET))return json({error:"YouTube OAuth is not configured for this deployment"},503);
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:"code",scope:YOUTUBE_READONLY_SCOPE,access_type:"offline",prompt:"consent select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
+  return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"set-cookie":`flixnet_youtube_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=600`}});
+ }
+ if(p==="/auth/youtube/callback"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting YouTube"},401);
+  const [saved,verifier]=(getCookie(r,"flixnet_youtube_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
+  const clear="flixnet_youtube_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=0";
+  if(!saved||saved!==state||!verifier||!code)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=oauth_state_error","set-cookie":clear}});
+  const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim(),clientSecret=String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET);
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
+  const token=await tokenResponse.json() as {access_token?:string;refresh_token?:string;scope?:string;error?:string};
+  if(!tokenResponse.ok||!token.access_token||!token.refresh_token||!(token.scope||"").split(" ").includes(YOUTUBE_READONLY_SCOPE))return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=authorization_failed","set-cookie":clear}});
+  const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,1);
+  await e.DB.prepare("INSERT INTO youtube_connections(user_id,channel_id,channel_title,encrypted_refresh_token,granted_scopes,sync_enabled) VALUES(?,?,?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET channel_id=excluded.channel_id,channel_title=excluded.channel_title,encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,sync_enabled=1,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.channelId,discovered.channelTitle,await encrypt(token.refresh_token,e),token.scope).run();
+  await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,last_synced_at,last_error_code) VALUES(?,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
+  const now=new Date().toISOString();
+  if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
+  return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=connected","set-cookie":clear}});
+ }
+ if(p==="/api/youtube/status"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const connection=await e.DB.prepare("SELECT channel_id,channel_title,sync_enabled,connected_at,updated_at FROM youtube_connections WHERE user_id=?").bind(me.id).first<any>();
+  const count=await e.DB.prepare("SELECT COUNT(*) AS total FROM youtube_public_videos WHERE owner_id=? AND excluded_at IS NULL").bind(me.id).first<{total:number}>();
+  const sync=await e.DB.prepare("SELECT last_synced_at,last_error_code FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<any>();
+  return json({connected:!!connection,connection:connection||null,eligibleVideos:Number(count?.total||0),sync:sync||null});
+ }
+ if(p==="/api/youtube/sync"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"youtube:sync",3,300,me.id))return json({error:"YouTube synchronization is refreshing too quickly"},429);
+  const connection=await e.DB.prepare("SELECT encrypted_refresh_token,channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string;channel_id:string;sync_enabled:number}>();
+  if(!connection)return json({error:"Connect a YouTube channel first",connectUrl:"/auth/youtube/start"},409);
+  if(!connection.sync_enabled)return json({error:"YouTube synchronization is paused"},409);
+  const refresh=await decrypt(connection.encrypted_refresh_token,e);
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
+  const token=await tokenResponse.json() as {access_token?:string;error?:string};
+  if(!tokenResponse.ok||!token.access_token){await e.DB.prepare("UPDATE youtube_sync_state SET last_error_code='token_refresh_failed',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();return json({error:"YouTube authorization expired. Reconnect the channel."},401)}
+  const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,10);
+  if(discovered.channelId!==connection.channel_id)return json({error:"The authorized YouTube channel changed. Reconnect to confirm ownership."},409);
+  const now=new Date().toISOString();
+  if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
+  await e.DB.prepare("UPDATE youtube_sync_state SET last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();
+  await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(me.id).run();
+  return json({ok:true,channelId:discovered.channelId,scanned:discovered.videos.length,nextPagePending:!!discovered.nextPageToken});
+ }
+ if(p==="/api/youtube/pause"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const body=await r.json().catch(()=>({})) as {paused?:boolean};
+  await e.DB.prepare("UPDATE youtube_connections SET sync_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(body.paused===true?0:1,me.id).run();
+  return json({ok:true,paused:body.paused===true});
+ }
+ if(p==="/api/youtube/disconnect"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const grant=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
+  if(grant){try{const token=await decrypt(grant.encrypted_refresh_token,e);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),signal:AbortSignal.timeout(8000)})}catch(error){console.warn("YouTube token revocation deferred",error instanceof Error?error.name:"unknown")}}
+  await e.DB.batch([e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_connections WHERE user_id=?").bind(me.id)]);
+  return json({ok:true,disconnected:true});
+ }
+ if(p.startsWith("/api/youtube/videos/")&&p.endsWith("/exclude")&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const videoId=decodeURIComponent(p.slice("/api/youtube/videos/".length,-"/exclude".length));
+  if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return json({error:"Invalid YouTube video ID"},400);
+  const changed=await e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id).run();
+  if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
+  return json({ok:true,excluded:true});
  }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
