@@ -30,7 +30,7 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     item,
     id: item.id,
     title: item.title,
-    sourceKey: "public-video",
+    sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
     canonicalUrl: item.url,
     labels: item.labels || [],
     published: item.published,
@@ -50,7 +50,7 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     recentAuthorCounts: preferences.watchedAuthorCounts,
     maxPerAuthor: 2,
     maxPerTopic: 4,
-    maxPerSource: 50,
+    maxPerSource: 35,
     deduplicateNearDuplicates: true,
   });
   return ranked.map(entry => entry.item);
