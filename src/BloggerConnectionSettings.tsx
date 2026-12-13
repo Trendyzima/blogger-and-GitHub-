@@ -16,7 +16,7 @@ export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiB
  const [busy,setBusy]=React.useState(false),[message,setMessage]=React.useState("");
  const refresh=async()=>{if(busy)return;setBusy(true);setMessage("");try{await onRefresh();setMessage("Your Blogger blog list is up to date.")}catch(error){setMessage(error instanceof Error?error.message:"Blogger could not be refreshed. Please try again.")}finally{setBusy(false)}};
  const connected=status.status==="connected"&&blogs.length>0;
- return <section className="page-create-form blogger-connection-settings" aria-labelledby="blogger-connection-title">
+ return <section id="settings-blogger-connection" className="page-create-form blogger-connection-settings" aria-labelledby="blogger-connection-title">
   <div className="blogger-connection-heading"><span className="blogger-connection-mark" aria-hidden="true">B</span><div><h3 id="blogger-connection-title">Connect your Blogger account</h3><p>Publish to blogs you own. Your Testagram sign-in and Blogger account can be different Google accounts.</p></div></div>
   <div className={"blogger-connection-status "+(connected?"is-connected":"")} role="status">
    <b>{connected?"Blogger is connected":status.status==="blogger_setup_required"?"Google account connected — blog setup needed":status.status==="discovery_error"?"Blogger needs attention":"Blogger is not connected"}</b>
