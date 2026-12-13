@@ -107,6 +107,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
       : mediaType.startsWith("audio/") ? "audio" : "link";
     attachments.push({ ...item, url, sourceUrl: item.sourceUrl ? safeHttpsUrl(item.sourceUrl) : undefined, kind });
   }
+  // Promote the current card to a validated Blogger copy as soon as its owner-scoped import job verifies.
   const resolvedAttachments = attachments.map(item => {
     const verifiedJob = importJobs.find(job =>
       job.status === "verified" &&
