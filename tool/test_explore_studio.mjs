@@ -116,13 +116,4 @@ assert.ok(component.includes('data-testid="explore-studio"'));
 assert.ok(styles.includes(".explore-studio .explore-destination-directory"), "Destination directory must inherit Explore styling");
 console.log("Explore destination directory contract passed: community, personal and creator destinations are moved off Home and evenly grouped in Explore.");
 
-
-test("Explore search exposes structured social search operators and binds them to the advanced-search engine", () => {
-  assert.match(component, /from:handle/);
-  assert.match(component, /has:video/);
-  assert.match(component, /since:YYYY-MM-DD/);
-  assert.match(component, /matchesAdvancedSearch\(search/);
-  assert.match(component, /parseAdvancedSearchQuery\(query\)/);
-  assert.match(component, /source: \"federation\"/);
-  assert.match(component, /source: \"blogger\"/);
-});
+for (const token of ["from:handle", "has:video", "since:YYYY-MM-DD", "matchesAdvancedSearch(search", "parseAdvancedSearchQuery(query)", 'source: "federation"', 'source: "blogger"']) assert.ok(component.includes(token), "Explore advanced search integration missing: " + token);
