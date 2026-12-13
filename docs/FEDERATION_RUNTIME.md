@@ -19,6 +19,8 @@ The remote Mastodon WebFinger endpoint for `Gargron@mastodon.social` and the Mis
 The canonical `testagram.site` WebFinger route is deliberately not handed to this Worker in this change. The existing public route has a separate legacy Worker ownership gate; a live fetch currently returns the GitHub Pages 404 page, while the current Cloudflare route owner has not been re-inventoried in this session. Do not add, delete or overwrite that route from `wrangler.toml` until the separate read-only Cloudflare route inventory confirms its owner and the G3 protocol acceptance gate is complete. The API-host handle remains the controlled discovery path in the meantime.
 
 ## Stable identity and discovery
+The API-host WebFinger alias returns a JRD `subject` on the exact requested handle host (for example, `acct:alice@api.flixnet.testagram.site` remains that subject). The public `acct:alice@testagram.site` alias is accepted by the API handler for the future gated handoff, but the API Worker must not rewrite the requested host in the JRD subject. WebFinger fetches explicitly advertise `application/jrd+json`; actor, followers and outbox documents vary on `Accept`; actor inbox GETs return 405 with `Allow: POST`.
+
 
 ### Public WebFinger route ownership gate
 
