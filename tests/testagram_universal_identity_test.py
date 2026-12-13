@@ -117,7 +117,9 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("code_challenge_method:\"S256\"", blogger_start)
         self.assertIn("expectedUserId!==me.id", worker)
         self.assertIn("identity.sub!==me.google_sub", worker)
-        self.assertIn("bloggerOnboarding:bloggerOnboarding", worker)
+        self.assertIn("bloggerOnboarding:{status:resolvedOnboardingStatus", worker)
+        self.assertIn("const resolvedOnboardingStatus=", worker)
+        self.assertNotIn("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?", worker.split('if(p==="/api/me")', 1)[1].split('if(p==="/api/videos/sync"', 1)[0])
         self.assertIn("blogger_setup_required", worker)
         self.assertIn("ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id", worker)
 
