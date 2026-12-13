@@ -174,6 +174,8 @@ export function ExploreStudio({
         hasMedia: Boolean(post.image || post.images?.length || post.video),
         hasVideo: Boolean(post.video),
         hasImage: Boolean(post.image || post.images?.length),
+        hasAudio: /<audio\b|<source\b[^>]*type=["']audio\//i.test(post.html || ""),
+        hasDocument: /href=["'][^"']+\.(?:pdf|docx?|pptx?|xlsx?)(?:[?#][^"']*)?["']/i.test(post.html || ""),
         hasLink: hasContentLink(post.html || ""),
       });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
@@ -198,6 +200,8 @@ export function ExploreStudio({
         hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url))),
         hasVideo: media.some(item => item.kind === "video"),
         hasImage: media.some(item => item.kind === "image"),
+        hasAudio: (post.attachments || []).some(item => safeRemoteUrl(item.url) && (String(item.mediaType || "").toLowerCase().startsWith("audio/") || item.type === "Audio")),
+        hasDocument: (post.attachments || []).some(item => safeRemoteUrl(item.url) && (item.type === "Document" || /pdf|document|officedocument/i.test(String(item.mediaType || "")))),
         hasLink: hasContentLink(bodyText),
       });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
@@ -314,7 +318,7 @@ export function ExploreStudio({
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search posts · from:alice #Kenya has:video" aria-label="Search discovery posts and creators" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
-      <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
+      <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|audio|document|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
       {parsedSearch.invalid.length > 0 && <p className="explore-studio-search-error" role="alert">Check these search filters: {parsedSearch.invalid.join(", ")}</p>}
       {query.trim() && parsedSearch.invalid.length === 0 && <p className="explore-studio-search-count" aria-live="polite">{visibleEntries.length.toLocaleString()} matching posts in the loaded discovery window</p>}
       {signedIn && <section className="explore-saved-searches" aria-label="Saved searches">
