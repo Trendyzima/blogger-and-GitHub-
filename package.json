@@ -69,7 +69,8 @@
     "test:seo-foundation": "node --test tool/test_seo_foundation.mjs",
     "test:deploy-search-contract": "node --test tool/test_deploy_search_smoke_contract.mjs",
     "test:federation-live": "node tool/test_federation_live.mjs",
-    "test:federation-runtime": "node --experimental-strip-types tool/test_federation_runtime_integration.mjs"
+    "test:federation-runtime": "node --experimental-strip-types tool/test_federation_runtime_integration.mjs",
+    "test:youtube-sync": "node --test tool/test_youtube_sync.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/fc34e3d6751487a4a0d79d95281b00aa6504e7f6.tar.gz",
