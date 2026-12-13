@@ -20,7 +20,7 @@ for (const token of [
   "Reset discovery",
 ]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
 
-assert.ok(app.includes('import { ExploreStudio } from "./explore-studio"'));
+assert.ok(app.includes('const ExploreStudio=React.lazy(()=>import("./explore-studio")'), "Explore is loaded as a route-level chunk");
 assert.ok(app.includes("<ExploreStudio posts={explorePosts}"));
 assert.ok(app.includes("publicTopicTrends.map(topic=>topic.tag") && app.includes("rankDiscoveryTopics("), "Explore topic chips prioritize global public trend ranking before the long tail");
 assert.ok(component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4") && component.includes("maxPerSource: 10"), "Explore applies creator, topic and source diversity limits");
@@ -29,7 +29,7 @@ assert.ok(app.includes("onOpenCreator={openProfile}"));
 assert.ok(component.includes("rankSocialFeed") && component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4"), "Explore For You and Visual discovery must apply creator/topic diversity ranking");
 assert.ok(component.includes("followedAuthors") && component.includes("mutedAuthors") && component.includes("notInterestedIds"), "Explore ranking must respect follows, mutes and not-interested feedback");
 assert.ok(app.includes("posts={explorePosts}") && app.includes("followedAuthors={followingProfiles}") && app.includes("followedTopics={topics.filter") && app.includes("mutedTopics={mutedKeywords}") && app.includes("notInterestedIds={notInterestedIds}"), "Explore must consume the shared public inventory with the viewer's discovery preferences");
-assert.equal([...app.matchAll(/page===\"explore\"&&<ExploreStudio/g)].length, 1, "Explore must render one unified discovery studio");
+assert.equal([...app.matchAll(/page==="explore"&&<DeferredSectionBoundary><React\.Suspense[\s\S]*?<ExploreStudio posts=\{explorePosts\}/g)].length, 1, "Explore must render one lazy unified discovery studio");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
 assert.ok(!app.includes("page===\"explore\"&&<section className=\"stories-panel\""), "Explore must not duplicate the Home stories row");
 assert.ok(styles.includes("@media(max-width:760px)"), "Explore Studio must have a mobile layout");

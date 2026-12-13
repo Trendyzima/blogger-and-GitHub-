@@ -5,7 +5,7 @@ const source = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8")
 const css = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.url), "utf8");
 const featureMosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 assert.match(source, /page==="home"&&<HomeFeatureMosaic/, "Home should expose the organized destination mosaic without replacing the live social timeline");
-assert.match(source, /page==="explore"&&<ExploreStudio/, "Explore must retain its dedicated discovery studio");
+assert.match(source, /const ExploreStudio=React\.lazy\(\(\)=>import\("\.\/explore-studio"\)[\s\S]*page==="explore"&&<DeferredSectionBoundary><React\.Suspense[\s\S]*?<ExploreStudio/, "Explore must retain its dedicated lazy-loaded discovery studio");
 assert.match(featureMosaic, /HOME_GROUPS = GROUPS\.filter\(group => group\.id === "discover"\)/, "Home should contain only discovery destinations");
 assert.match(featureMosaic, /EXPLORER_GROUPS = GROUPS\.filter\(group => group\.id !== "discover"\)/, "Community, personal and creator destinations should live in Explore");
 assert.ok(featureMosaic.includes("A focused starting point for fresh creators, topics and conversations."), "Home discovery copy must describe its reduced discovery-only scope");

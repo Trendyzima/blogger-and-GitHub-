@@ -24,7 +24,7 @@ assert.match(main, /page==="mentions"/);
 assert.match(main, /n\.kind==="mention"/);
 assert.match(main, /notifications\.filter\(n=>n\.kind==="mention"\)/);
 const trending = readFileSync(new URL("../src/trending-discovery.tsx", import.meta.url), "utf8");
-assert.match(main, /import \{ TrendingDiscovery \} from "\.\/trending-discovery"/);
+assert.match(main, /const TrendingDiscovery=React\.lazy\(\(\)=>import\("\.\/trending-discovery"\)/, "Trending must be loaded as a route-level chunk");
 assert.match(main, /<TrendingDiscovery apiBase=\{API_BASE\}/);
 assert.match(trending, /Trends for you/);
 assert.match(trending, /data-testid="trending-discovery"/);
