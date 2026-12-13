@@ -359,94 +359,19 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id,creator_id,offer_id,status FROM creator_exclusive_content LIMIT 0" >/dev/null
           echo "Required rate-limit, post-owner, Page-post, Blogger-media metadata, quote-post, profile-link, threaded-reply, creator price, immutable ledger, membership and federation tables/views exist."
-      - name: Preserve encryption root and install Blogger OAuth credentials
+      - name: Verify required runtime secrets without changing production credentials
         shell: bash
-        env:
-          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
-          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
-          TESTAGRAM_MODERATOR_EMAILS: ${{ secrets.TESTAGRAM_MODERATOR_EMAILS }}
         run: |
           set -euo pipefail
-          BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-          [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is missing or malformed after whitespace normalization"; exit 1; }
-          # Seed APP_CRYPTO_SECRET exactly once from the current root.
-          # Never overwrite it on later runs when the OAuth secret is rotated.
           npx wrangler secret list > /tmp/flixnet-worker-secrets.json
-          if ! jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
-            printf '%s' "$BLOGGER_CLIENT_SECRET" | npx wrangler secret put APP_CRYPTO_SECRET
-            echo "Preserved the existing session/token encryption root in APP_CRYPTO_SECRET."
-          else
-            echo "Existing APP_CRYPTO_SECRET preserved; it will not be overwritten by OAuth secret rotation."
-          fi
-          printf '%s' "$BLOGGER_CLIENT_ID" | npx wrangler secret put BLOGGER_CLIENT_ID
-          BLOGGER_CLIENT_SECRET_OAUTH=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-          printf '%s' "$BLOGGER_CLIENT_SECRET_OAUTH" | npx wrangler secret put BLOGGER_CLIENT_SECRET
-          if [[ -n "$TESTAGRAM_MODERATOR_EMAILS" ]]; then
-            printf '%s' "$TESTAGRAM_MODERATOR_EMAILS" | npx wrangler secret put TESTAGRAM_MODERATOR_EMAILS
-            echo "Configured Testagram moderator allowlist."
-          elif jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
-            echo "::warning::TESTAGRAM_MODERATOR_EMAILS is absent from GitHub secrets; preserving the existing Worker allowlist. Remove it through an explicit, reviewed secret-rotation operation if revocation is intended."
-          else
-            echo "No moderator allowlist configured; moderation console remains locked."
-          fi
-      - name: Configure optional Safaricom Daraja secrets
-        shell: bash
-        env:
-          MPESA_CONSUMER_KEY: ${{ secrets.MPESA_CONSUMER_KEY }}
-          MPESA_CONSUMER_SECRET: ${{ secrets.MPESA_CONSUMER_SECRET }}
-          MPESA_SHORTCODE: ${{ secrets.MPESA_SHORTCODE }}
-          MPESA_PASSKEY: ${{ secrets.MPESA_PASSKEY }}
-          MPESA_CALLBACK_URL: ${{ secrets.MPESA_CALLBACK_URL }}
-          MPESA_CALLBACK_TOKEN: ${{ secrets.MPESA_CALLBACK_TOKEN }}
-          MPESA_ENV: ${{ vars.MPESA_ENV }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$MPESA_CONSUMER_KEY$MPESA_CONSUMER_SECRET$MPESA_SHORTCODE$MPESA_PASSKEY$MPESA_CALLBACK_URL$MPESA_CALLBACK_TOKEN" ]]; then
-            for name in MPESA_CONSUMER_KEY MPESA_CONSUMER_SECRET MPESA_SHORTCODE MPESA_PASSKEY MPESA_CALLBACK_URL MPESA_CALLBACK_TOKEN; do
-              value="${!name}"
-              [[ -n "$value" ]] || { echo "Incomplete Daraja configuration: $name is missing. No payment credentials were installed."; exit 1; }
-              printf '%s' "$value" | npx wrangler secret put "$name"
-            done
-            if [[ "$MPESA_ENV" == "production" ]]; then
-              printf 'production' | npx wrangler secret put MPESA_ENV
-            else
-              printf 'sandbox' | npx wrangler secret put MPESA_ENV
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            if ! jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              echo "Required Worker secret $name is missing. Deployment stopped without creating or rotating credentials."
+              exit 1
             fi
-            echo "Daraja configuration installed. Payment initiation remains unavailable until all required values are present."
-          else
-            echo "Daraja secrets are not configured; STK Push stays disabled and COD remains available."
-          fi
-      - name: Configure optional Web Push VAPID credentials
-        shell: bash
-        env:
-          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
-          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
-          TESTAGRAM_VAPID_SUBJECT: ${{ secrets.TESTAGRAM_VAPID_SUBJECT || 'mailto:admin@testagram.site' }}
-        run: |
-          set -euo pipefail
-          # Normalize copied base64/base64url secrets without logging key material.
-          TESTAGRAM_VAPID_PUBLIC_KEY=$(printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | tr -d '[:space:]' | tr '+/' '-_' | sed 's/=*$//')
-          TESTAGRAM_VAPID_PRIVATE_KEY=$(printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | tr -d '[:space:]' | tr '+/' '-_' | sed 's/=*$//')
-          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
-            echo "Web Push keys are not configured; preserving any existing Worker VAPID credentials."
-            exit 0
-          fi
-          if [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" || -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
-            echo "::warning::Incomplete optional VAPID pair; preserving existing Worker credentials and continuing the application deployment."
-            exit 0
-          fi
-          if ! [[ "$TESTAGRAM_VAPID_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]] || ! [[ "$TESTAGRAM_VAPID_PRIVATE_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || ! [[ "$TESTAGRAM_VAPID_SUBJECT" == mailto:* || "$TESTAGRAM_VAPID_SUBJECT" == https://* ]]; then
-            echo "::warning::Optional VAPID values have an invalid format; preserving existing Worker credentials and continuing the application deployment. Correct the GitHub secrets separately."
-            exit 0
-          fi
-          if ! node --experimental-strip-types tool/validate_vapid_keys.mjs; then
-            echo "::warning::Optional VAPID public/private key pair failed cryptographic validation; preserving existing Worker credentials and continuing the application deployment."
-            exit 0
-          fi
-          printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | npx wrangler secret put VAPID_PUBLIC_KEY
-          printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | npx wrangler secret put VAPID_PRIVATE_KEY
-          printf '%s' "$TESTAGRAM_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
-          echo "Installed validated Web Push VAPID credentials without printing key material."
+          done
+          echo "Required encryption and Blogger OAuth secrets exist. Existing values were preserved."
+          echo "Moderator, payment and Web Push credentials are not changed by this release."
       - name: Audit existing Cloudflare Worker route ownership (read-only)
         shell: bash
         env:
