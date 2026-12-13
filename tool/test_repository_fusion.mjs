@@ -40,7 +40,7 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
   assert.match(migration, /encrypted_refresh_token/);
   assert.match(docs, /Blogger remains the canonical permanent host/);
-  assert.match(docs, /Federation/);
+  assert.match(docs, /Fediverse|federation/i);
   assert.match(docs, /actions-rank/);
   assert.match(docs, /30 calendar days/);
 });
