@@ -605,11 +605,14 @@ jobs:
           // The expected domain-specific 404 proves that the handler and D1 lookup ran;
           // a generic routing 404 or a database/query 500 must fail deployment verification.
           const webfingerProbe = "ci-probe-" + crypto.randomUUID().replaceAll("-", "");
-          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@testagram.site"));
+          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@api.flixnet.testagram.site"));
           const webfingerData = await webfinger.json();
+          const webfingerType = (webfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
           if (webfinger.status !== 404 || webfingerData.error !== "Federated account not found") {
             throw new Error("WebFinger must reach the federation handler and return its private-safe unknown-account response; got HTTP " + webfinger.status + " (" + (webfingerData.error || "no error") + ")");
           }
+          if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
+          if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
           for (const key of ["privateProfiles", "people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
