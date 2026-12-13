@@ -772,13 +772,14 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!redirectUri||!clientId||!(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET))return json({error:"YouTube OAuth is not configured for this deployment"},503);
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
   const q=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:"code",scope:YOUTUBE_READONLY_SCOPE,access_type:"offline",prompt:"consent select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
-  return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"set-cookie":`flixnet_youtube_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=600`}});
+  return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"set-cookie":`flixnet_youtube_oauth=${state}.${verifier}.${me.id}; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=600`}});
  }
  if(p==="/auth/youtube/callback"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting YouTube"},401);
-  const [saved,verifier]=(getCookie(r,"flixnet_youtube_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
+  const [saved,verifier,initiatingUserId]=(getCookie(r,"flixnet_youtube_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
   const clear="flixnet_youtube_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=0";
-  if(!saved||saved!==state||!verifier||!code)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=oauth_state_error","set-cookie":clear}});
+  if(!saved||saved!==state||!verifier||!initiatingUserId||!code)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=oauth_state_error","set-cookie":clear}});
+   if(initiatingUserId!==me.id)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=account_changed","set-cookie":clear}});
   const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim(),clientSecret=String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET);
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
   const token=await tokenResponse.json() as {access_token?:string;refresh_token?:string;scope?:string;error?:string};
