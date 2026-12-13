@@ -20,7 +20,8 @@ function attributes(tag: string): Record<string, string> {
 function bloggerUrl(value: string): string {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || !BLOGGER_MEDIA_HOST.test(url.hostname) || url.username || url.password || url.port) return "";
+    const nativeBloggerVideo = url.hostname.toLowerCase() === "www.blogger.com" && url.pathname === "/video.g";
+    if (url.protocol !== "https:" || !(BLOGGER_MEDIA_HOST.test(url.hostname) || nativeBloggerVideo) || url.username || url.password || url.port) return "";
     return url.href;
   } catch { return ""; }
 }
