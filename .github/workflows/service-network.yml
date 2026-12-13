@@ -7,6 +7,15 @@ on:
     branches: [main]
   schedule:
     - cron: "*/30 * * * *"
+  repository_dispatch:
+    types:
+      - all
+      - feed-ranking
+      - suggestions
+      - federation
+      - media-integrity
+      - youtube-sources
+      - automation-health
   workflow_dispatch:
     inputs:
       service:
@@ -33,7 +42,7 @@ concurrency:
 jobs:
   service:
     name: "${{ matrix.service }} service checks"
-    if: github.event_name != 'workflow_dispatch' || inputs.service == 'all' || inputs.service == matrix.service
+    if: (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == matrix.service)) || (github.event_name != 'repository_dispatch' && github.event_name != 'workflow_dispatch') || (github.event_name == 'workflow_dispatch' && (inputs.service == 'all' || inputs.service == matrix.service))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
