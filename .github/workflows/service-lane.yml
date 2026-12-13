@@ -27,7 +27,6 @@ jobs:
           esac
 
       - name: Checkout authoritative Testagram runtime
-        if: inputs.service != 'automation-health'
         uses: actions/checkout@v4
         with:
           persist-credentials: false
