@@ -112,7 +112,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
  }
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
- const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=await parseFeedEntries(feed?.entry||[],apiBase).filter(post=>!!post.video&&isGeneralAudiencePost(post));
+ const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
