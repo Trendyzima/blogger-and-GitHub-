@@ -78,13 +78,13 @@ async function main() {
   const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
   const DB = new SQLiteD1(schema);
   const previousFetch = globalThis.fetch;
-  const apiOrigin = "https://api.testagram.example";
-  const publicOrigin = "https://testagram.example";
+  const apiOrigin = "https://api.testagram.social";
+  const publicOrigin = "https://testagram.social";
   const localUserId = "localuser123";
   const localActorUrl = apiOrigin + "/ap/actors/" + localUserId;
   const localInboxUrl = localActorUrl + "/inbox";
-  const remoteActorUrl = "https://remote.example/users/alice";
-  const remoteInboxUrl = "https://remote.example/inbox";
+  const remoteActorUrl = "https://remote.social/users/alice";
+  const remoteInboxUrl = "https://remote.social/inbox";
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
@@ -118,7 +118,7 @@ async function main() {
     inbox: remoteInboxUrl,
     endpoints: { sharedInbox: remoteInboxUrl },
     publicKey: { id: remoteKeyId, owner: remoteActorUrl, publicKeyPem: remoteKeys.publicKeyPem },
-    url: "https://remote.example/@alice"
+    url: "https://remote.social/@alice"
   };
   const deliveries = [];
   const deliveryStatuses = [];
@@ -212,7 +212,7 @@ async function main() {
     assert.equal(invalidType.status, 415);
     const unsigned = await handleFederationRequest(new Request(localInboxUrl, {
       method: "POST", headers: { "content-type": "application/activity+json" },
-      body: JSON.stringify({ "@context": "https://www.w3.org/ns/activitystreams", id: "https://remote.example/activities/unsigned", type: "Follow", actor: remoteActorUrl, object: localActorUrl })
+      body: JSON.stringify({ "@context": "https://www.w3.org/ns/activitystreams", id: "https://remote.social/activities/unsigned", type: "Follow", actor: remoteActorUrl, object: localActorUrl })
     }), env, services);
     assert.equal(unsigned.status, 401);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, beforeInvalid);
@@ -220,7 +220,7 @@ async function main() {
     // Inbound signed Follow -> accepted local follow row -> signed outbound Accept delivery.
     const inboundFollow = {
       "@context": "https://www.w3.org/ns/activitystreams",
-      id: "https://remote.example/activities/follow-1",
+      id: "https://remote.social/activities/follow-1",
       type: "Follow",
       actor: remoteActorUrl,
       object: localActorUrl,
@@ -256,7 +256,7 @@ async function main() {
 
     // Outbound Follow -> retry after a remote 503 -> successful retry -> inbound signed Accept.
     const outboundFollowResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorUrl: "alice@remote.example" })
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorUrl: "alice@remote.social" })
     }), env, services);
     assert.equal(outboundFollowResponse.status, 202);
     const outboundFollowRow = DB.prepare("SELECT status,follow_activity_json,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
@@ -281,7 +281,7 @@ async function main() {
 
     const remoteAccept = {
       "@context": "https://www.w3.org/ns/activitystreams",
-      id: "https://remote.example/activities/accept-1",
+      id: "https://remote.social/activities/accept-1",
       type: "Accept",
       actor: remoteActorUrl,
       object: originalOutboundFollow,
@@ -298,7 +298,7 @@ async function main() {
     // Remote Undo of inbound Follow and local unfollow both persist and deliver correctly.
     const remoteUndo = {
       "@context": "https://www.w3.org/ns/activitystreams",
-      id: "https://remote.example/activities/undo-follow-1",
+      id: "https://remote.social/activities/undo-follow-1",
       type: "Undo",
       actor: remoteActorUrl,
       object: inboundFollow,
