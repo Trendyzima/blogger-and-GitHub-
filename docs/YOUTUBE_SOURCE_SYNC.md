@@ -25,3 +25,9 @@ YouTube API data other than permitted long-lived authorized statistics is refres
 
 ## Feed compatibility
 The existing feed renderer is not redesigned. The production Worker may serialize eligible YouTube source records into the existing video-feed response shape, with stable source keys and official watch URLs. Existing Blogger entries retain their current shape and ordering semantics; source-aware ranking is additive and deduplicates by canonical URL.
+
+## Public-feed release gate
+
+Channel linking and metadata discovery can be tested independently, but public cross-member feed distribution is controlled by the Worker environment flag YOUTUBE_PUBLIC_FEED_ENABLED. It must remain unset/false until the current YouTube API Services policies have been reviewed against the cross-member aggregation and ranking model and any required written approval is obtained. When disabled, existing Blogger/Testagram feed records continue unchanged and connected members can still inspect/manage their own synchronized channel metadata. Enabling the flag is a deliberate release decision, not a side effect of OAuth or deployment.
+
+Every playlist page also reports all scanned video IDs. If a previously public video becomes private, unlisted, deleted or non-embeddable, its stored public metadata is removed as soon as that page is rechecked. A full initial backfill is paginated, and subsequent scheduled scans cycle through the channel so older items are revalidated. The public feed additionally rejects stale metadata older than 30 days.
