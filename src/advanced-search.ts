@@ -8,7 +8,7 @@ export type AdvancedSearchQuery = {
   sources: AdvancedSearchSource[];
   since: number | null;
   until: number | null;
-  media: "any" | "media" | "video" | "image" | "link" | null;
+  media: Array<"media" | "video" | "image" | "link">;
   invalid: string[];
 };
 export type AdvancedSearchRecord = {
@@ -28,10 +28,10 @@ const day = (value: string, end = false): number | null => {
   if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10) !== value) return null;
   return parsed;
 };
-const cleanHandle = (value: string) => value.replace(/^@/, "").toLocaleLowerCase();
+const cleanHandle = (value: string) => value.trim().replace(/^@+/, "").normalize("NFKC").toLocaleLowerCase();
 const words = (value: string) => Array.from(value.matchAll(/"([^"]+)"|'([^']+)'|(\S+)/g), match => match[1] ?? match[2] ?? match[3]);
 export function parseAdvancedSearchQuery(input: string): AdvancedSearchQuery {
-  const result: AdvancedSearchQuery = { terms: [], authors: [], recipients: [], hashtags: [], topics: [], sources: [], since: null, until: null, media: null, invalid: [] };
+  const result: AdvancedSearchQuery = { terms: [], authors: [], recipients: [], hashtags: [], topics: [], sources: [], since: null, until: null, media: [], invalid: [] };
   for (const token of words(input.trim())) {
     const colon = token.indexOf(":");
     if (colon > 0) {
@@ -61,12 +61,12 @@ export function matchesAdvancedSearch(query: AdvancedSearchQuery, record: Advanc
   if (query.invalid.length) return false;
   const text = String(record.text || "").normalize("NFKC").toLocaleLowerCase();
   const author = cleanHandle(String(record.author || ""));
-  const authorParts = author.split(/[^a-z0-9_.-]+/).filter(Boolean);
+  
   const mentions = (record.mentions || []).map(cleanHandle);
   const tags = (record.tags || []).map(tag => tag.replace(/^#/, "").toLocaleLowerCase());
   const published = Date.parse(record.published || "");
   if (query.terms.some(term => !text.includes(term.normalize("NFKC").toLocaleLowerCase()))) return false;
-  if (query.authors.some(value => !authorParts.includes(value))) return false;
+  if (query.authors.some(value => author !== value && !author.startsWith(value + "@"))) return false;
   if (query.recipients.some(value => !mentions.includes(value) && !text.includes("@" + value))) return false;
   if (query.hashtags.some(value => !tags.includes(value) && !text.includes("#" + value))) return false;
   if (query.topics.some(value => !tags.includes(value) && !text.includes(value))) return false;
