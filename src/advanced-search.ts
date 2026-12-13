@@ -46,10 +46,13 @@ export function parseAdvancedSearchQuery(input: string): AdvancedSearchQuery {
         const parsed = day(value, operator === "until");
         if (parsed === null) result.invalid.push(token); else if (operator === "since") result.since = parsed; else result.until = parsed;
       } else if (operator === "has") {
-        if (!["media", "video", "image", "link"].includes(value.toLocaleLowerCase())) result.invalid.push(token);
-        else result.media = value.toLocaleLowerCase() as AdvancedSearchQuery["media"];
+        const media = value.toLocaleLowerCase();
+        if (!["media", "video", "image", "link"].includes(media)) result.invalid.push(token);
+        else if (!result.media.includes(media as "media" | "video" | "image" | "link")) result.media.push(media as "media" | "video" | "image" | "link");
       } else if (operator === "source") {
-        if (value !== "blogger" && value !== "federation") result.invalid.push(token); else result.sources.push(value);
+        const source = value.toLocaleLowerCase();
+        if (source !== "blogger" && source !== "federation") result.invalid.push(token);
+        else if (!result.sources.includes(source)) result.sources.push(source);
       } else result.terms.push(token);
     } else if (token.startsWith("#") && token.length > 1) result.hashtags.push(token.slice(1).toLocaleLowerCase());
     else result.terms.push(token);
@@ -74,9 +77,9 @@ export function matchesAdvancedSearch(query: AdvancedSearchQuery, record: Advanc
   if ((query.since !== null || query.until !== null) && !Number.isFinite(published)) return false;
   if (query.since !== null && published < query.since) return false;
   if (query.until !== null && published > query.until) return false;
-  if (query.media === "media" && !record.hasMedia) return false;
-  if (query.media === "video" && !record.hasVideo) return false;
-  if (query.media === "image" && !record.hasImage) return false;
-  if (query.media === "link" && !/https?:\/\//i.test(text)) return false;
+  if (query.media.includes("media") && !record.hasMedia) return false;
+  if (query.media.includes("video") && !record.hasVideo) return false;
+  if (query.media.includes("image") && !record.hasImage) return false;
+  if (query.media.includes("link") && !/https?:\/\//i.test(text)) return false;
   return true;
 }
