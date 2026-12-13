@@ -125,6 +125,18 @@ const te=new TextEncoder();
 // APP_CRYPTO_SECRET is the persistent root for sessions and encrypted tokens; keep it stable across OAuth rotations.
 function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
 function bloggerApiUrl(path:string,userId:string){const url=new URL("https://www.googleapis.com/blogger/v3/"+(path.startsWith("/")?path.slice(1):path));url.searchParams.set("quotaUser",userId.slice(0,40));return url}
+async function fetchBloggerApi(url:URL,token:string,timeoutMs=20000):Promise<Response>{
+ let lastError:unknown;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
+   if(response.status<500||attempt===1)return response;
+   await response.body?.cancel();
+  }catch(error){lastError=error}
+  if(attempt===0)await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ throw lastError instanceof Error?lastError:new Error("Blogger API request failed after retry");
+}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
@@ -3079,7 +3091,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
   api.searchParams.set("status",requestedStatus.toLowerCase());api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","updated");
   if(pageToken)api.searchParams.set("pageToken",pageToken);
-  let upstream:Response;try{upstream=await fetch(api,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger posts could not be reached. Retry shortly."},502)}
+  let upstream:Response;try{upstream=await fetchBloggerApi(api,token)}catch(error){console.warn("Blogger post listing request failed after retry",error instanceof Error?error.name:"unknown");return json({error:"Blogger posts could not be reached after retry. Check your Google connection and try again."},502)}
   if(!upstream.ok)return json({error:"Blogger could not list drafts for the connected blog",upstreamStatus:upstream.status},502);
   let payload:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,2*1024*1024));payload=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized draft list"},502)}
   const items=Array.isArray(payload?.items)?payload.items:[];
@@ -3100,12 +3112,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const draftListUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
   draftListUrl.searchParams.set("status",requestedStatus.toLowerCase());draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","updated");
   if(draftPageToken)draftListUrl.searchParams.set("pageToken",draftPageToken);
-  let draftListResponse:Response;try{draftListResponse=await fetch(draftListUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post status could not be verified. Retry synchronization."},502)}
+  let draftListResponse:Response;try{draftListResponse=await fetchBloggerApi(draftListUrl,token)}catch(error){console.warn("Blogger post status verification failed after retry",error instanceof Error?error.name:"unknown");return json({error:"Blogger post status could not be verified after retry. Retry synchronization."},502)}
   if(!draftListResponse.ok)return json({error:"Blogger could not verify the selected draft",upstreamStatus:draftListResponse.status},502);
   let draftList:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(draftListResponse,2*1024*1024));draftList=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized draft list"},502)}
   if(!Array.isArray(draftList?.items)||!draftList.items.some((item:any)=>String(item?.id||"")===postId))return json({error:"The selected post is not in the selected Blogger post page for this connected blog. Reload posts and select a listed post."},409);
-  const postUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),me.id);postUrl.searchParams.set("view","AUTHOR");postUrl.searchParams.set("fetchBody","true");postUrl.searchParams.set("fetchImages","true");
-  let upstream:Response;try{upstream=await fetch(postUrl,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}catch{return json({error:"Blogger post could not be reached. Retry synchronization."},502)}
+  const postUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),me.id);postUrl.searchParams.set("view","AUTHOR");
+  let upstream:Response;try{upstream=await fetchBloggerApi(postUrl,token)}catch(error){console.warn("Blogger post fetch failed after retry",error instanceof Error?error.name:"unknown");return json({error:"Blogger post could not be reached after retry. Retry synchronization."},502)}
   if(!upstream.ok)return json({error:upstream.status===404?"Blogger post was not found in the selected blog":"Blogger could not return this draft"},upstream.status===404?404:502);
   let post:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,1024*1024));post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized post response"},502)}
   if(!post||String(post.id)!==postId||String(post.blog?.id||"")!==blogId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);

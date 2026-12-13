@@ -164,13 +164,16 @@ test("discovers Blogger responsive srcset image variants and rejects untrusted s
   ]);
 });
 
-test("single-post synchronization rechecks current status and requests full Blogger media metadata", () => {
+test("single-post synchronization uses supported Blogger get parameters and rechecks current status", () => {
   const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start,"Blogger media sync route must exist");
   const route=worker.slice(start,end);
-  assert.ok(route.includes('postUrl.searchParams.set("fetchBody","true")'));
-  assert.ok(route.includes('postUrl.searchParams.set("fetchImages","true")'));
+  const getStart=route.indexOf("const postUrl=bloggerApiUrl(");
+  const getEnd=route.indexOf("let upstream:Response",getStart);
+  const postGet=route.slice(getStart,getEnd);
+  assert.ok(postGet.includes('postUrl.searchParams.set("view","AUTHOR")'));
+  assert.doesNotMatch(postGet,/fetchBody|fetchImages/,"posts.get does not accept posts.list-only query parameters");
   assert.ok(route.includes("const returnedDraft=isUnpublishedBloggerDraft(post)"));
   assert.ok(route.includes('requestedStatus==="DRAFT"&&!returnedDraft'));
   assert.ok(route.includes('requestedStatus==="LIVE"&&!returnedLive'));
