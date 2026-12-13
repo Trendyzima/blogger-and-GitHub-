@@ -399,9 +399,11 @@ async function loadVerifiedImportedMedia(env:FederationEnv,userId:string,objectI
   const unique=Array.from(new Set(objectIds.filter(Boolean))).slice(0,100);
   for(let offset=0;offset<unique.length;offset+=80){
     const batch=unique.slice(offset,offset+80),placeholders=batch.map(()=>"?").join(",");
-    const rows=await env.DB.prepare(`SELECT object_id,source_media_url,source_media_type,provider_media_url
-      FROM federated_media_import_jobs WHERE owner_id=? AND status='verified'
-        AND provider_media_url IS NOT NULL AND object_id IN (${placeholders}) ORDER BY updated_at DESC`)
+    const rows=await env.DB.prepare(`SELECT j.object_id,j.source_media_url,j.source_media_type,j.provider_media_url
+      FROM federated_media_import_jobs j
+      JOIN media_assets a ON a.owner_id=j.owner_id AND a.blog_id=j.blog_id AND a.media_url=j.provider_media_url
+      WHERE j.owner_id=? AND j.status='verified'
+        AND j.provider_media_url IS NOT NULL AND j.object_id IN (${placeholders}) ORDER BY j.updated_at DESC`)
       .bind(userId,...batch).all<any>();
     for(const row of rows.results||[]){
       if(!isBloggerMediaUrl(String(row.provider_media_url||"")))continue;
