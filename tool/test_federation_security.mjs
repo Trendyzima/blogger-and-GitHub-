@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { readFileSync } from "node:fs";
+
+const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -66,4 +69,11 @@ test("ActivityPub inbox accepts protocol media types and rejects generic JSON", 
   assert.equal(isActivityPubContentType("application/ld+json"), false);
   assert.equal(isActivityPubContentType("application/json"), false);
   assert.equal(isActivityPubContentType(null), false);
+});
+
+ 
+test("outbound ActivityPub deliveries use the normative JSON-LD ActivityStreams media type", () => {
+  assert.equal(ACTIVITYPUB_POST_CONTENT_TYPE, 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"');
+  assert.ok(federationWorker.includes('"content-type":ACTIVITYPUB_POST_CONTENT_TYPE'));
+  assert.equal((federationWorker.match(/"content-type":ACTIVITYPUB_POST_CONTENT_TYPE/g) || []).length, 2, "legacy-signature and RFC 9421 deliveries must use the same protocol media type");
 });
