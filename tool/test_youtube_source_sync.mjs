@@ -46,6 +46,7 @@ test("discovery reads only the authenticated channel uploads playlist and bounds
   assert.equal(result.videos[0].videoId, "abcdefghijk");
   assert.equal(result.nextPageToken, null);
   assert.deepEqual(result.checkedVideoIds, ["abcdefghijk", "lmnopqrstuv"]);
+  assert.deepEqual(result.checkedVideoIds, ["abcdefghijk", "lmnopqrstuv"]);
   assert.equal(calls.length, 3);
   assert.ok(calls.every(call => call.init.headers.authorization === "Bearer access-token"));
   assert.equal(calls[0].url.searchParams.get("mine"), "true");
@@ -78,6 +79,8 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
     "YOUTUBE_READONLY_SCOPE",
     "encrypted_refresh_token",
     "sync_enabled",
+    "crawl_started_at",
+    "crawlStartedAt",
     "metadata_refreshed_at<datetime('now','-30 days')",
     "syncConnectedYouTubeSources(e)",
     "checkedVideoIds",
