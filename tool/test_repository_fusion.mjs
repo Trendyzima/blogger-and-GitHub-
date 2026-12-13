@@ -24,6 +24,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
+  assert.equal(actionsRankPin, "0e282900332020cb6247cee93d7c2d961ad184ce", "workflow must pin the merged Actions Rank v59 commit");
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
@@ -116,8 +117,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
   assert.equal(contract.federation_commit, federationCommit);
-  const actionsRankCommit = "0e282900332020cb6247cee93d7c2d961ad184ce";
-  assert.match(workflow, new RegExp(`repository: Trendyzima/actions-rank\\n\\s+ref: ${actionsRankCommit}`));
   const mediaPrivacyFeatures = contract.required_runtime_features["src/federated-feed-card.tsx"] || [];
   assert.ok(mediaPrivacyFeatures.includes("safeBloggerMediaUrl"));
   assert.ok(mediaPrivacyFeatures.includes("Remote media is not loaded automatically for privacy"));
@@ -126,7 +125,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_federated_media_ui_test_tokens.includes("assert.doesNotMatch(card"));
   assert.ok(contract.required_federation_media_test_tokens.includes("assert.match(feedCard, /const bloggerUrl"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
-  assert.match(actionsRankWorkflow, /node tool\/test_federation_media\.mjs/);
   assert.ok(contract.required_federation_protocol_tokens.includes('if(component==="@query")return url.search;'));
   assert.ok(contract.required_federation_test_tokens.includes("RFC9421 @query is the empty string when the target URI has no query component"));
   const federationSource = read("federation-protocol/src/index.js");
@@ -164,6 +162,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
   assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
+  assert.match(actionsRankWorkflow, /node tool\/test_federation_media\.mjs/);
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${contract.federation_commit}`));
   assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
