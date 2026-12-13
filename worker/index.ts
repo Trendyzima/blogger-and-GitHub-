@@ -2498,9 +2498,9 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(await rateLimited(r,e,"saved-searches-write:"+me.id,20,60))return json({error:"Saved searches are being updated too quickly. Please wait a moment."},429);
   const body=await r.json().catch(()=>({})) as {name?:unknown;query?:unknown};
   const name=typeof body.name==="string"?body.name.normalize("NFKC").trim():"";
-  const query=typeof body.query==="string"?body.query.normalize("NFKC").replace(/\\s+/g," ").trim():"";
-  if(name.length<1||name.length>60||/[\\u0000-\\u001f\\u007f]/.test(name))return json({error:"Give this saved search a name between 1 and 60 characters."},400);
-  if(query.length<2||query.length>240||/[\\u0000-\\u001f\\u007f]/.test(query))return json({error:"Saved search queries must be between 2 and 240 characters."},400);
+  const query=typeof body.query==="string"?body.query.normalize("NFKC").replace(/\s+/g," ").trim():"";
+  if(name.length<1||name.length>60||/[\u0000-\u001f\u007f]/.test(name))return json({error:"Give this saved search a name between 1 and 60 characters."},400);
+  if(query.length<2||query.length>240||/[\u0000-\u001f\u007f]/.test(query))return json({error:"Saved search queries must be between 2 and 240 characters."},400);
   const queryKey=query.toLocaleLowerCase();
   await e.DB.prepare("INSERT INTO user_saved_searches(id,user_id,name,query,query_key) VALUES(?,?,?,?,?) ON CONFLICT(user_id,query_key) DO UPDATE SET name=excluded.name,query=excluded.query,updated_at=CURRENT_TIMESTAMP").bind(rnd(16),me.id,name,query,queryKey).run();
   const saved=await e.DB.prepare("SELECT id,name,query,created_at,updated_at FROM user_saved_searches WHERE user_id=? AND query_key=?").bind(me.id,queryKey).first();
@@ -2509,8 +2509,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p.startsWith("/api/saved-searches/")&&r.method==="DELETE"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"saved-searches-write:"+me.id,20,60))return json({error:"Saved searches are being updated too quickly. Please wait a moment."},429);
-  const searchId=decodeURIComponent(p.slice("/api/saved-searches/".length));
-  if(!searchId||searchId.length>128)return json({error:"Valid saved search ID required."},400);
+  const searchId=p.slice("/api/saved-searches/".length);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(searchId))return json({error:"Valid saved search ID required."},400);
   const result=await e.DB.prepare("DELETE FROM user_saved_searches WHERE id=? AND user_id=?").bind(searchId,me.id).run();
   return json({deleted:Number(result.meta?.changes||0)>0});
  }
