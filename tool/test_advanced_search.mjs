@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseAdvancedSearchQuery, matchesAdvancedSearch } from "../src/advanced-search.ts";
+
+const sample = { text: "Kenyan creators discuss #Technology and @Kamau https://example.test/story", author: "@alice", mentions: ["kamau"], tags: ["Technology", "Kenya"], published: "2026-12-14T10:30:00.000Z", source: "federation", hasMedia: true, hasImage: true, hasVideo: false };
+
+test("parses X-style search operators, quoted phrases and hashtag filters", () => {
+  const query = parseAdvancedSearchQuery('from:alice to:kamau #Technology topic:Kenya "Kenyan creators" since:2026-12-01 until:2026-12-31 source:federation has:image');
+  assert.deepEqual(query.authors, ["alice"]);
+  assert.deepEqual(query.recipients, ["kamau"]);
+  assert.deepEqual(query.hashtags, ["technology"]);
+  assert.deepEqual(query.topics, ["kenya"]);
+  assert.deepEqual(query.terms, ["Kenyan creators"]);
+  assert.equal(matchesAdvancedSearch(query, sample), true);
+});
+
+test("supports media, video, image, link and source filtering", () => {
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:media"), sample), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:video"), sample), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:link"), sample), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("source:blogger"), sample), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("source:federation"), sample), true);
+});
+
+test("date boundaries are inclusive and malformed or reversed ranges fail closed", () => {
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("since:2026-12-14 until:2026-12-14"), sample), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("since:2026-12-15"), sample), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("since:2026-02-30"), sample), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("since:2026-12-20 until:2026-12-01"), sample), false);
+});
+
+test("unknown operators remain literal search terms instead of silently changing meaning", () => {
+  const query = parseAdvancedSearchQuery("mystery:value");
+  assert.deepEqual(query.terms, ["mystery:value"]);
+  assert.equal(matchesAdvancedSearch(query, sample), false);
+});
+
+test("filters do not match unrelated creators, recipients or hashtags", () => {
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("from:bob"), sample), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("to:someoneelse"), sample), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("#Sports"), sample), false);
+});
