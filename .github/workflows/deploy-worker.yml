@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: d126c1cbdbe16b1e0d2d82ebe53f4bd06e8e507d
+          ref: 6e85d07783a17efc3ca58505f5aea3c36b1e7515
           path: federation-protocol
           persist-credentials: false
       - uses: actions/setup-node@v4
