@@ -119,6 +119,14 @@ test("both existing public post and video endpoints serialize YouTube into their
   assert.ok(worker.includes("metadata_refreshed_at>=datetime('now','-30 days')"));
 });
 
+test("one YouTube channel cannot be claimed by two Testagram accounts, including concurrent OAuth callbacks", () => {
+  assert.ok(migration.includes("CREATE UNIQUE INDEX IF NOT EXISTS idx_youtube_connections_channel ON youtube_connections(channel_id)"));
+  assert.ok(worker.includes("SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?"));
+  assert.ok(worker.includes("const connectionWrite=await e.DB.prepare"));
+  assert.ok(worker.includes("if(!connectionWrite)return new Response"));
+  assert.ok(worker.includes("?youtube=channel_already_linked"));
+});
+
 test("D1 stores metadata and encrypted credentials, never audiovisual bytes", () => {
   for (const token of ["youtube_connections", "encrypted_refresh_token", "youtube_public_videos", "youtube_sync_state", "metadata_refreshed_at", "excluded_at"]) {
     assert.ok(migration.includes(token), "Migration missing " + token);
