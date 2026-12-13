@@ -40,6 +40,8 @@ jobs:
           npm run test:profile-avatar-upload
           npm run test:federation-storage
           npm run test:federation-media
+          npm run test:federated-media-ingestion
+          npm run test:federated-media-import-ui
           node --experimental-strip-types tool/test_federation_security.mjs
           node --experimental-strip-types tool/test_federation_identity.mjs
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
@@ -193,6 +195,10 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0"
       - name: Verify Mail2Blogger upload ledger schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
+      - name: Apply Fediverse media import lifecycle schema
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
+      - name: Verify Fediverse media import metadata-only schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
         shell: bash
         run: |
@@ -257,6 +263,7 @@ jobs:
             media_assets
             blogger_media_sources
             media_upload_jobs
+            federated_media_import_jobs
             testagram_email_identities
             testagram_profiles
             testagram_media_identities
