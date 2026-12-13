@@ -868,13 +868,13 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   if(!indexed||!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(indexed.content_html||""))return json({error:"No indexed Blogger-native video is available for this post"},404);
   let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
   if(!upstream.ok){await upstream.body?.cancel();return json({error:"The published Blogger post could not be reached",upstreamStatus:upstream.status},502)}
-  let html="";try{html=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
+  let html="";try{html=new TextDecoder().decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
   const playerTag=html.match(/<(?:div|iframe)\b(?=[^>]*\bclass=["'][^"']*\b(?:b-hbp-video|BLOG_video_class)\b)[^>]*>/i)?.[0]||"";
   const srcMatch=/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(playerTag);
   const rawPlayer=(srcMatch?.[1]||srcMatch?.[2]||srcMatch?.[3]||"").replace(/&amp;/gi,"&").replace(/&#38;/gi,"&");
   const player=parseBloggerNativeVideoEmbedUrl(rawPlayer);
   if(!player||((player.searchParams.get("origin")||"").toLowerCase()!==postUrl.hostname.toLowerCase()))return json({error:"Blogger did not expose a matching public native video player for this post"},404);
-  const result=json({videoUrl:player.href,provider:"blogger",resolved:true},200,{"cache-control":"public, max-age=900","cloudflare-cdn-cache-control":"public, max-age=900"});
+  const baseResult=json({videoUrl:player.href,provider:"blogger",resolved:true},200);const headers=new Headers(baseResult.headers);headers.set("cache-control","public, max-age=900");headers.set("cloudflare-cdn-cache-control","public, max-age=900");const result=new Response(baseResult.body,{status:200,headers});
   await caches.default.put(cacheKey,result.clone());return result;
 }
 
