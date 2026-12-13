@@ -78,7 +78,7 @@
     "test:saved-searches": "node --test tool/test_saved_searches.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/d126c1cbdbe16b1e0d2d82ebe53f4bd06e8e507d.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/6e85d07783a17efc3ca58505f5aea3c36b1e7515.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
