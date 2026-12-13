@@ -552,6 +552,14 @@ jobs:
           }
           if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
           if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
+          const publicWebfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@testagram.site"));
+          const publicWebfingerData = await publicWebfinger.json();
+          const publicWebfingerType = (publicWebfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (publicWebfinger.status !== 404 || publicWebfingerData.error !== "Federated account not found") {
+            throw new Error("Canonical @username@testagram.site WebFinger lookup must reach the API handler and return its private-safe unknown-account response; got HTTP " + publicWebfinger.status + " (" + (publicWebfingerData.error || "no error") + ")");
+          }
+          if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
+          if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
           for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
