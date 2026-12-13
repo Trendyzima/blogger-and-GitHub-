@@ -1035,7 +1035,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         inbound: [],
         outbound: [],
       },
-      openRegistrations: false,
+      openRegistrations: true,
       usage: {
         users: { total: Number(stats?.users || 0) },
         localPosts: Number(stats?.local_posts || 0),
