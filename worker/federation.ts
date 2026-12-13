@@ -1179,7 +1179,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     catch{return json({error:"Invalid or oversized media verification request"},400)}
     const jobId=String(body.jobId||"").trim(),providerUrl=String(body.providerMediaUrl||"").trim();
     if(!/^fmi_[a-f0-9]{32}$/.test(jobId)||!isBloggerMediaUrl(providerUrl))return json({error:"A valid import job and Blogger-hosted media URL are required"},400);
-    const job=await env.DB.prepare(`SELECT id,blog_id,object_id,actor_url,source_media_type,media_class,destination_provider,status,rights_confirmed_at
+    const job=await env.DB.prepare(`SELECT id,blog_id,object_id,actor_url,source_media_type,media_class,destination_provider,status,rights_confirmed_at,provider_media_url
       FROM federated_media_import_jobs WHERE id=? AND owner_id=? LIMIT 1`).bind(jobId,user.id).first<any>();
     if(!job)return json({error:"Media import job not found"},404);
     if(job.status==="verified"&&String(job.provider_media_url||"")===providerUrl)return json({verified:true,alreadyVerified:true,providerMediaUrl:providerUrl});
