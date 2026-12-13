@@ -948,10 +948,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const source=await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attachments_json,o.visibility,o.deleted,a.disabled
       FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
       WHERE o.object_id=? AND o.visibility='public' AND o.deleted=0 AND a.disabled=0
-        AND EXISTS(SELECT 1 FROM federation_follows f WHERE f.local_user_id=? AND f.remote_actor_url=o.actor_url AND f.direction='outbound' AND f.status='accepted')
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
         AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
-    `).bind(objectId,user.id,user.id).first<any>();
+    `).bind(objectId,user.id).first<any>();
     if(!source)return json({error:"This Fediverse post is unavailable, restricted, blocked, moderated or no longer followed"},404);
     let attachments:any[]=[];
     try{attachments=JSON.parse(String(source.attachments_json||"[]"))}catch{return json({error:"The remote attachment metadata is invalid"},422)}
