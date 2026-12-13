@@ -24,6 +24,7 @@ function safeHttpsUrl(value: string): string {
 }
 
 const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$/i;
+/** Only verified Blogger-hosted copies may become automatic embed sources; unimported Fediverse URLs stay click-to-open. */
 function safeBloggerMediaUrl(value: string): string {
   const safe = safeHttpsUrl(value);
   if (!safe) return "";
