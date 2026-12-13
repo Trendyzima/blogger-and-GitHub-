@@ -290,7 +290,7 @@ function isPublicAddressed(value: any) {
 }
 function attachmentRefs(note: any) {
   if (!Array.isArray(note.attachment)) return [];
-  return note.attachment.slice(0, 8).flatMap((item: any) => {
+  return note.attachment.slice(0, 20).flatMap((item: any) => {
     if (!item || typeof item !== "object" || !["Image", "Video", "Audio", "Document"].includes(item.type)) return [];
     try {
       const url = safeRemoteUrl(String(item.url || ""), "remote attachment");
@@ -896,7 +896,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if(!objectId)return json({error:"objectId is required"},400);
     const rows=await env.DB.prepare(`SELECT id,source_media_type,source_media_name,status,destination_provider,
       provider_media_url,last_error_code,updated_at
-      FROM federated_media_import_jobs WHERE owner_id=? AND object_id=? ORDER BY created_at ASC LIMIT 8`)
+      FROM federated_media_import_jobs WHERE owner_id=? AND object_id=? ORDER BY created_at ASC LIMIT 20`)
       .bind(user.id,objectId).all<any>();
     return json({objectId,jobs:rows.results||[]});
   }
