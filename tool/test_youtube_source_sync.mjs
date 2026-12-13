@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { discoverMyYouTubeVideos, normalizeYouTubeVideo, youtubeVideoUrl } from "../worker/youtube.ts";
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../worker/migrations/20261213_youtube_source_sync.sql", import.meta.url), "utf8");
 
 const video = (id, extra = {}) => ({
   id,
@@ -59,4 +62,41 @@ test("adapter never fetches video bytes or accepts untrusted video URLs", async 
   };
   await discoverMyYouTubeVideos("token", fetcher, 1);
   assert.ok(calls.every(url => url.hostname === "www.googleapis.com" && url.pathname.startsWith("/youtube/v3/")));
+});
+
+test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect controls", () => {
+  for (const token of [
+    'p==="/auth/youtube/start"',
+    'p==="/auth/youtube/callback"',
+    'p==="/api/youtube/status"',
+    'p==="/api/youtube/sync"',
+    'p==="/api/youtube/pause"',
+    'p==="/api/youtube/disconnect"',
+    'p.startsWith("/api/youtube/videos/")',
+    "YOUTUBE_READONLY_SCOPE",
+    "encrypted_refresh_token",
+    "sync_enabled",
+    "metadata_refreshed_at<datetime('now','-30 days')",
+    "syncConnectedYouTubeSources(e)",
+  ]) assert.ok(worker.includes(token), "Worker missing " + token);
+});
+
+test("existing public video endpoint adds YouTube without changing the response envelope", () => {
+  assert.ok(worker.includes("youtube_public_videos y"));
+  assert.ok(worker.includes("'youtube' AS provider"));
+  assert.ok(worker.includes("https://www.youtube.com/embed/"));
+  assert.ok(worker.includes("Watch on YouTube"));
+  assert.ok(worker.includes("y.privacy_status='public'"));
+  assert.ok(worker.includes("y.embeddable=1"));
+  assert.ok(worker.includes("COALESCE(c.is_private,0)=0"));
+  assert.ok(worker.includes("y.excluded_at IS NULL"));
+  assert.ok(worker.includes("openSearch$totalResults"));
+  assert.doesNotMatch(worker, /youtube\.com\/get_video|googlevideo\.com\/videoplayback/);
+});
+
+test("D1 stores metadata and encrypted credentials, never audiovisual bytes", () => {
+  for (const token of ["youtube_connections", "encrypted_refresh_token", "youtube_public_videos", "youtube_sync_state", "metadata_refreshed_at", "excluded_at"]) {
+    assert.ok(migration.includes(token), "Migration missing " + token);
+  }
+  assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
 });
