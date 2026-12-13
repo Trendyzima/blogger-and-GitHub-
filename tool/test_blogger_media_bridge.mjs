@@ -587,3 +587,31 @@ test("Blogger publishing instructions do not confuse Testagram sign-in with Blog
  assert.ok(ui.includes("Use the Google account connected to Blogger and the selected blog."));
  assert.ok(!ui.includes("Use the same Google account connected to Testagram and the selected blog."));
 });
+
+
+test("manual Worker release applies and verifies Blogger linked identity schema",()=>{
+ const release=readFileSync(".github/workflows/deploy-worker.yml","utf8");
+ const onboarding=release.indexOf("20261209_google_login_blogger_onboarding.sql");
+ const identity=release.indexOf("20261213_blogger_connected_google_identity.sql");
+ const deploy=release.indexOf("npx wrangler deploy");
+ assert.ok(onboarding>=0&&identity>onboarding,"identity columns must be applied after the base Blogger onboarding table exists");
+ assert.ok(deploy>identity,"the Worker must not deploy before the new D1 columns are verified");
+ assert.ok(release.includes("SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"),"release must verify both new columns");
+});
+
+
+test("Blogger account chooser UI is gated by the deployed Worker capability",()=>{
+ const capabilityRoute=worker.slice(worker.indexOf('if(p==="/api/capabilities"'),worker.indexOf('if(p==="/health"',worker.indexOf('if(p==="/api/capabilities"')+1));
+ assert.ok(capabilityRoute.includes("bloggerAccountSelection:true"),"Worker must advertise separate Blogger account selection only when the new OAuth flow is deployed");
+ const app=ui;
+ assert.ok(app.includes("bloggerAccountSelectionAvailable"),"frontend must read the server capability");
+ const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(settings.includes("separateGoogleAccountAvailable?"),"the connection UI must not promise a feature unsupported by the deployed Worker");
+});
+
+
+test("Blogger connection UI remains accurate before Worker account-selection rollout",()=>{
+ const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(settings.includes("Until the API update is released, use the same Google account you use to sign in to Testagram."));
+ assert.ok(settings.includes("Use the same Google account you use to sign in to Testagram."));
+});
