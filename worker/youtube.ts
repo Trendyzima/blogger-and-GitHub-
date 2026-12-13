@@ -47,7 +47,7 @@ export function normalizeYouTubeVideo(item: Record<string, any>): YouTubeVideo |
   const thumbnails = snippet.thumbnails && typeof snippet.thumbnails === "object" ? snippet.thumbnails : {};
   const thumbnail = [thumbnails.maxres, thumbnails.standard, thumbnails.high, thumbnails.medium, thumbnails.default]
     .map((entry: any) => entry?.url)
-    .find((url: unknown) => typeof url === "string" && /^https:\/\/i.test(url as string));
+    .find((url: unknown) => typeof url === "string" && (url as string).startsWith("https://"));
   return {
     videoId: id,
     canonicalUrl,
