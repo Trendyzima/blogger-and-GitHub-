@@ -281,17 +281,23 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
     try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object"&&(instance.domain||instance.title||instance.stats))break;instance=null}catch{}
   }
-  let software:string|null=null,version:string|null=null,nodeInfo:any=null;
+  let software:string|null=null,version:string|null=String(instance?.version||"").slice(0,80)||null,nodeInfo:any=null;
   try{
     const discovery=await fetchJson(base+".well-known/nodeinfo",32768);
     const links=Array.isArray(discovery.links)?discovery.links:[];
-    const link=links.find((x:any)=>typeof x?.href==="string"&&["http://nodeinfo.diaspora.software/ns/schema/2.0","http://nodeinfo.diaspora.software/ns/schema/2.1"].includes(String(x.rel||"")));
+    const supportedRels=[
+      "http://nodeinfo.diaspora.software/ns/schema/2.1",
+      "http://nodeinfo.diaspora.software/ns/schema/2.0",
+      "http://nodeinfo.diaspora.software/ns/schema/1.1",
+      "http://nodeinfo.diaspora.software/ns/schema/1.0"
+    ];
+    const link=supportedRels.map(rel=>links.find((x:any)=>x?.rel===rel&&typeof x?.href==="string")).find(Boolean);
     if(link){
       const nodeUrl=safeRemoteUrl(link.href,"NodeInfo endpoint");
       if(new URL(nodeUrl).hostname.toLowerCase()===domain){
         nodeInfo=await fetchJson(nodeUrl,65536);
         software=String(nodeInfo?.software?.name||"").slice(0,80)||null;
-        version=String(nodeInfo?.software?.version||"").slice(0,80)||null;
+        version=String(nodeInfo?.software?.version||instance?.version||"").slice(0,80)||null;
       }
     }
   }catch{}
@@ -302,13 +308,14 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   }catch{}
   if(!instance&&!nodeInfo&&!peers.length)throw new Error("The server did not publish supported Mastodon or NodeInfo discovery metadata");
   const stats=instance?.stats||{};
+  const activeMonth=stats.active_month??instance?.usage?.users?.active_month;
   const description=String(instance?.description||instance?.short_description||nodeInfo?.metadata?.description||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,1000);
   const languages=Array.isArray(instance?.languages)?instance.languages.filter((x:any)=>typeof x==="string").slice(0,20):[];
   return {
-    domain,url:base,software,version,
+    domain,url:base,software:software||(instance?.version?"mastodon":null),version,
     title:String(instance?.title||instance?.domain||nodeInfo?.metadata?.nodeName||domain).slice(0,160),
     description,users:Number.isFinite(Number(stats.user_count))?Number(stats.user_count):null,
-    activeMonth:Number.isFinite(Number(stats.active_month))?Number(stats.active_month):null,
+    activeMonth:activeMonth!==undefined&&activeMonth!==null&&Number.isFinite(Number(activeMonth))?Number(activeMonth):null,
     statuses:Number.isFinite(Number(stats.status_count))?Number(stats.status_count):null,
     languages,peers,discoveredAt:new Date().toISOString()
   };
