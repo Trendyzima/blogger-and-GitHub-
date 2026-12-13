@@ -221,6 +221,19 @@ CREATE TABLE IF NOT EXISTS question_follows(question_id TEXT NOT NULL REFERENCES
 CREATE INDEX IF NOT EXISTS idx_question_follows_user ON question_follows(user_id,created_at DESC);
 CREATE TABLE IF NOT EXISTS accepted_answers(question_id TEXT PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,answer_id TEXT NOT NULL UNIQUE REFERENCES answers(id) ON DELETE CASCADE,accepted_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 
+CREATE TABLE IF NOT EXISTS user_saved_searches (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+  query TEXT NOT NULL CHECK(length(query) BETWEEN 2 AND 240),
+  query_key TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(user_id, query_key)
+);
+CREATE INDEX IF NOT EXISTS idx_user_saved_searches_user_updated
+  ON user_saved_searches(user_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS saved_posts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
 CREATE INDEX IF NOT EXISTS idx_saved_posts_user ON saved_posts(user_id,saved_at DESC);
 CREATE INDEX IF NOT EXISTS idx_saved_posts_post ON saved_posts(post_key,saved_at DESC);
