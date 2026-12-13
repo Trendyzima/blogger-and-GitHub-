@@ -22,7 +22,7 @@ jobs:
           SERVICE: ${{ inputs.service }}
         run: |
           case "$SERVICE" in
-            feed-ranking|suggestions|federation|media-integrity|youtube-sources|automation-health) ;;
+            feed-ranking|suggestions|federation|media-integrity|youtube-sources|automation-health|notifications|search-discovery|community-commerce) ;;
             *) echo "Unsupported service lane"; exit 2 ;;
           esac
 
@@ -96,6 +96,30 @@ jobs:
         run: |
           python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_automation_health.py
           python3 scripts/testagram_automation_health.py
+
+      - name: Notifications and messaging lane
+        if: inputs.service == 'notifications'
+        run: |
+          node --experimental-strip-types tool/test_webpush.mjs
+          node --experimental-strip-types tool/test_notification_center_discovery.mjs
+          node --experimental-strip-types tool/test_direct_message_center.mjs
+          python3 -m unittest tests.social_conversations_test -v
+
+      - name: Search and discovery lane
+        if: inputs.service == 'search-discovery'
+        run: |
+          node --experimental-strip-types tool/test_unified_search_routing.mjs
+          node --experimental-strip-types tool/test_discovery_signals.mjs
+          node --experimental-strip-types tool/test_hashtag_discovery.mjs
+          node --experimental-strip-types tool/test_trending_discovery.mjs
+
+      - name: Community and commerce lane
+        if: inputs.service == 'community-commerce'
+        run: |
+          node --experimental-strip-types tool/test_community_discussion_discovery.mjs
+          node --experimental-strip-types tool/test_question_answer_discovery.mjs
+          npm run test:marketplace-social-commerce
+          npm run test:creator-ledger-studio
 
       - name: Record service-lane boundary
         if: always()
