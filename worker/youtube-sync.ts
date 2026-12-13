@@ -82,7 +82,7 @@ async function publishVideoToBlogger(env: YouTubeSyncEnv,userId: string,blogId: 
 export async function syncYouTubeCreatorContent(env: YouTubeSyncEnv,deps: YouTubeSyncDeps,options: {limit?:number;pagesPerBlog?:number} = {}) {
   const limit=Math.max(1,Math.min(20,Math.floor(options.limit||5)));
   const pagesPerBlog=Math.max(1,Math.min(3,Math.floor(options.pagesPerBlog||2)));
-  const accounts=await env.DB.prepare("SELECT y.user_id,y.channel_id,y.uploads_playlist_id,cb.blog_id FROM youtube_credentials y JOIN connected_blogs cb ON cb.user_id=y.user_id WHERE y.sync_enabled=1 ORDER BY y.updated_at LIMIT ?").bind(limit).all<{user_id:string;channel_id:string;uploads_playlist_id:string;blog_id:string}>();
+  const accounts=await env.DB.prepare("SELECT y.user_id,y.channel_id,y.uploads_playlist_id,cb.blog_id FROM youtube_credentials y JOIN (SELECT user_id,MIN(blog_id) AS blog_id FROM connected_blogs GROUP BY user_id) cb ON cb.user_id=y.user_id WHERE y.sync_enabled=1 ORDER BY y.updated_at LIMIT ?").bind(limit).all<{user_id:string;channel_id:string;uploads_playlist_id:string;blog_id:string}>();
   let scanned=0,published=0,skipped=0,failed=0;
   for(const account of accounts.results||[]){
     const lease=await env.DB.prepare("INSERT INTO youtube_sync_state(user_id,blog_id,lease_until) VALUES(?,?,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_until=excluded.lease_until,updated_at=CURRENT_TIMESTAMP WHERE youtube_sync_state.lease_until<?")
