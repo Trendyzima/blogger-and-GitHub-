@@ -179,6 +179,8 @@ jobs:
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test persistent saved searches
         run: npm run test:saved-searches
+      - name: Test startup rendering and route-level chunk boundaries
+        run: npm run test:startup-rendering
       - name: Test X-style advanced search operators
         run: npm run test:advanced-search
       - name: Test Explore advanced search integration
