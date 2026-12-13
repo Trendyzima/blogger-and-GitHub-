@@ -587,3 +587,14 @@ test("Blogger publishing instructions do not confuse Testagram sign-in with Blog
  assert.ok(ui.includes("Use the Google account connected to Blogger and the selected blog."));
  assert.ok(!ui.includes("Use the same Google account connected to Testagram and the selected blog."));
 });
+
+
+test("manual Worker release applies and verifies Blogger linked identity schema",()=>{
+ const release=readFileSync(".github/workflows/deploy-worker.yml","utf8");
+ const onboarding=release.indexOf("20261209_google_login_blogger_onboarding.sql");
+ const identity=release.indexOf("20261213_blogger_connected_google_identity.sql");
+ const deploy=release.indexOf("npx wrangler deploy");
+ assert.ok(onboarding>=0&&identity>onboarding,"identity columns must be applied after the base Blogger onboarding table exists");
+ assert.ok(deploy>identity,"the Worker must not deploy before the new D1 columns are verified");
+ assert.ok(release.includes("SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"),"release must verify both new columns");
+});
