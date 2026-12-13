@@ -30,7 +30,7 @@ test("federated mention resolution uses WebFinger and returns the canonical prof
   globalThis.fetch = async input => {
     const url = String(input);
     if (url.startsWith("https://social.example/.well-known/webfinger?")) {
-      return new Response(JSON.stringify({ links: [{ rel: "self", type: "application/activity+json", href: actorUrl }] }), {
+      return new Response(JSON.stringify({ subject: "acct:alice@social.example", links: [{ rel: "self", type: "application/activity+json", href: actorUrl }] }), {
         status: 200, headers: { "content-type": "application/jrd+json" }
       });
     }
