@@ -45,7 +45,11 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(worker, /storage:"remote-reference",importRequired:true/);
   assert.match(feedTypes, /attachments\?: Array/);
   assert.match(feedCard, /federated-discovery-attachments/);
-  assert.match(feedCard, /<video src=\{item\.url\} controls playsInline preload="metadata"/);
+  assert.match(feedCard, /const bloggerUrl = item\.storage === "blogger" \? safeBloggerMediaUrl\(item\.url\) : ""/);
+  assert.match(feedCard, /bloggerUrl && item\.kind === "video" \? <video src=\{bloggerUrl\}/);
+  assert.doesNotMatch(feedCard, /<video src=\{item\.url\}/);
+  assert.doesNotMatch(feedCard, /<img src=\{item\.url\}/);
+  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
   assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
   assert.match(feedCard, /I have permission to redistribute and re-host this media/);
   assert.match(feedCard, /Blogger-hosted copy/);
