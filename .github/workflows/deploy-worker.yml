@@ -552,7 +552,7 @@ jobs:
           }
           if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
           if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
-          for (const key of ["privateProfiles", "people", "posts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
+          for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
           const suggested = await request("/api/members/suggested");
