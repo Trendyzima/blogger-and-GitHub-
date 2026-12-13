@@ -67,7 +67,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:federation-media"));
   for (const token of ["function safeBloggerMediaUrl", "Remote media is not loaded automatically for privacy", "Remote avatar not loaded for privacy"]) {
-    assert.ok(contract.required_federation_media_privacy_tokens.includes(token), token);
+    assert.ok(contract.required_federated_media_privacy_tokens.includes(token), token);
   }
   assert.ok(contract.required_federation_media_ui_test_tokens.includes("assert.doesNotMatch(card"));
   assert.ok(contract.required_federation_media_test_tokens.includes("assert.doesNotMatch(feedCard"));
