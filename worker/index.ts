@@ -60,7 +60,7 @@ async function invalidateBloggerPublicPostsCache(request:Request){
  const url=new URL(request.url);url.pathname="/__testagram_cache/public-posts";url.search="";
  const keys:Request[]=[];
  for(let page=0;page<10;page++){
-  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v3");
+  url.searchParams.set("maxResults","500");url.searchParams.set("startIndex",String(page*500+1));url.searchParams.set("__testagram_public_posts","v4");
   keys.push(new Request(url.toString(),{method:"GET"}));
  }
  await Promise.all(keys.map(key=>caches.default.delete(key)));
@@ -714,10 +714,10 @@ if(p==="/api/public/videos"&&r.method==="GET"){
  return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
 }
 if(p==="/api/public/topics"&&r.method==="GET"){
- const topicCacheKey=new Request(new URL("/__testagram_cache/public-topics/v1",r.url).toString(),{method:"GET"});
+ const topicCacheKey=new Request(new URL("/__testagram_cache/public-topics/v2",r.url).toString(),{method:"GET"});
  const topicCache=caches.default;const cachedTopics=await topicCache.match(topicCacheKey);
  if(cachedTopics)return new Response(cachedTopics.body,{status:cachedTopics.status,headers:cachedTopics.headers});
- const rows=await e.DB.prepare("WITH topic_posts AS (SELECT trim(j.value) AS topic,p.published_at FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id JOIN json_each(CASE WHEN json_valid(p.labels_json) THEN p.labels_json ELSE '[]' END) j WHERE COALESCE(c.is_private,0)=0 AND typeof(j.value)='text' AND length(trim(j.value)) BETWEEN 2 AND 48) SELECT MIN(topic) AS topic,lower(topic) AS normalized,COUNT(*) AS count,SUM(CASE WHEN datetime(published_at)>=datetime('now','-24 hours') THEN 1 ELSE 0 END) AS recent,SUM(CASE WHEN datetime(published_at)>=datetime('now','-48 hours') AND datetime(published_at)<datetime('now','-24 hours') THEN 1 ELSE 0 END) AS previous FROM topic_posts GROUP BY lower(topic) ORDER BY recent DESC,count DESC,normalized ASC LIMIT 40").all<{topic:string;normalized:string;count:number;recent:number;previous:number}>();
+ const rows=await e.DB.prepare("WITH topic_posts AS (SELECT trim(j.value) AS topic,p.published_at FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id JOIN json_each(CASE WHEN json_valid(p.labels_json) THEN p.labels_json ELSE '[]' END) j WHERE COALESCE(c.is_private,0)=0 AND typeof(j.value)='text' AND length(trim(j.value)) BETWEEN 2 AND 48 UNION ALL SELECT trim(j.value) AS topic,n.published_at FROM testagram_native_posts n JOIN users u ON u.id=n.owner_id LEFT JOIN member_profile_controls c ON c.user_id=n.owner_id JOIN json_each(CASE WHEN json_valid(n.labels_json) THEN n.labels_json ELSE '[]' END) j WHERE n.status='published' AND n.visibility='public' AND COALESCE(c.is_private,0)=0 AND typeof(j.value)='text' AND length(trim(j.value)) BETWEEN 2 AND 48) SELECT MIN(topic) AS topic,lower(topic) AS normalized,COUNT(*) AS count,SUM(CASE WHEN datetime(published_at)>=datetime('now','-24 hours') THEN 1 ELSE 0 END) AS recent,SUM(CASE WHEN datetime(published_at)>=datetime('now','-48 hours') AND datetime(published_at)<datetime('now','-24 hours') THEN 1 ELSE 0 END) AS previous FROM topic_posts GROUP BY lower(topic) ORDER BY recent DESC,count DESC,normalized ASC LIMIT 40").all<{topic:string;normalized:string;count:number;recent:number;previous:number}>();
  const topics=(rows.results||[]).map(row=>({name:String(row.topic),count:Number(row.count||0),recent:Number(row.recent||0),previous:Number(row.previous||0),rising:Number(row.recent||0)>Number(row.previous||0),emerging:Number(row.recent||0)>=2&&Number(row.previous||0)===0}));
  const topicResponse=new Response(JSON.stringify({topics,updatedAt:new Date().toISOString()}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30, stale-while-revalidate=60","cloudflare-cdn-cache-control":"public, max-age=30, stale-while-revalidate=60","x-content-type-options":"nosniff"}});
  await topicCache.put(topicCacheKey,topicResponse.clone());return topicResponse;
@@ -726,7 +726,7 @@ if(p==="/api/public/topics"&&r.method==="GET"){
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-posts";cacheUrl.searchParams.set("__testagram_public_posts","v3");
+ const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-posts";cacheUrl.searchParams.set("__testagram_public_posts","v4");
  const cacheKey=new Request(cacheUrl.toString(),{method:"GET"}),cache=caches.default;
  const cached=await cache.match(cacheKey);
  if(cached){const headers=new Headers(cached.headers);headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers})}
@@ -748,8 +748,8 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   }));
  }
  const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
+  e.DB.prepare("WITH all_posts AS (SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 UNION ALL SELECT n.post_key,n.title,n.content_html,n.labels_json,n.published_at,n.updated_at AS source_updated_at,n.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM testagram_native_posts n JOIN users u ON u.id=n.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE n.status='published' AND n.visibility='public' AND COALESCE(c.is_private,0)=0) SELECT * FROM all_posts ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT (SELECT COUNT(*) FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0)+(SELECT COUNT(*) FROM testagram_native_posts n JOIN users u ON u.id=n.owner_id LEFT JOIN member_profile_controls c ON c.user_id=n.owner_id WHERE n.status='published' AND n.visibility='public' AND COALESCE(c.is_private,0)=0) AS total").first<{total:number}>()
  ]);
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}
@@ -794,6 +794,41 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status});
+ }
+ if(p==="/api/native/posts"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let payload:any;try{const bytes=await readBoundedRequestBody(r,32*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Post request exceeds the 32 KB limit":"Invalid or incomplete post request"},error instanceof RangeError?413:400)}
+  if(payload?.draft===true)return json({error:"Testagram-native drafts are not yet supported. Save this draft on your device instead."},400);
+  const title=String(payload?.title||"").trim().slice(0,120);
+  const body=String(payload?.body||"").trim();
+  if(!body||body.length>5000)return json({error:"Write a post of 1–5,000 characters before publishing."},400);
+  const labels=Array.isArray(payload?.labels)?Array.from(new Set(payload.labels.map((value:unknown)=>String(value||"").trim().replace(/^#/,"").slice(0,48)).filter((value:string)=>/^[\\p{L}\\p{N}_-]{2,48}$/u.test(value)).map((value:string)=>value.toLowerCase()))).slice(0,20):[];
+  if(!generalAudienceTextAllowed([title,body,...labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
+  if(await rateLimited(r,e,"testagram:native-publish",10,60,me.id))return json({error:"Testagram publishing is temporarily rate limited. Try again shortly."},429);
+  const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
+  if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
+  const payloadHash=await digest(JSON.stringify({title,body,labels}));
+  const previous=await e.DB.prepare("SELECT id,post_key,title,payload_hash,published_at FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
+  if(previous){if(previous.payload_hash!==payloadHash)return json({error:"This Idempotency-Key was already used for different post content"},409);return json({id:previous.id,url:previous.post_key,postKey:previous.post_key,title:previous.title,published:true,publishStatus:"succeeded",alreadyPublished:true,publishedAt:previous.published_at},200)}
+  const postId="tgp_"+crypto.randomUUID().replace(/-/g,"");
+  const appOrigin=(e.APP_ORIGIN||"https://testagram.site").replace(/\\/+$/,"");
+  const postKey=appOrigin+"/#/post?key="+encodeURIComponent(postId);
+  const escapeHtml=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  const contentHtml=body.split(/\\r?\\n/).map((line:string)=>line.trim()?("<p>"+escapeHtml(line)+"</p>"):"").filter(Boolean).join("");
+  const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number}>();
+  const visibility=privacy?.is_private?"followers":"public";
+  const publishedAt=new Date().toISOString();
+  try{
+   await e.DB.prepare("INSERT INTO testagram_native_posts(id,post_key,owner_id,title,content_html,labels_json,status,visibility,idempotency_key,payload_hash,published_at) VALUES(?,?,?,?,?,?,'published',?,?,?,?)").bind(postId,postKey,me.id,title,contentHtml,JSON.stringify(labels),visibility,idempotencyKey,payloadHash,publishedAt).run();
+  }catch(error){
+   const raced=await e.DB.prepare("SELECT id,post_key,title,payload_hash,published_at FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
+   if(!raced)return json({error:"Testagram could not safely save this post. Retry using the same Idempotency-Key."},503);
+   if(raced.payload_hash!==payloadHash)return json({error:"This Idempotency-Key was already used for different post content"},409);
+   return json({id:raced.id,url:raced.post_key,postKey:raced.post_key,title:raced.title,published:true,publishStatus:"succeeded",alreadyPublished:true,publishedAt:raced.published_at},200);
+  }
+  await Promise.all([invalidateBloggerPublicPostsCache(r),invalidatePublicFeedCache(r)]);
+  const topicKey=new URL("/__testagram_cache/public-topics/v2",r.url);await caches.default.delete(new Request(topicKey.toString(),{method:"GET"}));
+  return json({id:postId,url:postKey,postKey,title,published:true,publishStatus:"succeeded",origin:"testagram",mediaSupport:"text-only",publishedAt},201);
  }
  if(p==="/api/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
