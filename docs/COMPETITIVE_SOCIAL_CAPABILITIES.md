@@ -34,7 +34,7 @@ This document distinguishes existing source-backed capabilities from new work an
 - Query validation for invalid dates, reversed date ranges, malformed handles and unsupported filters.
 - Unified filtering across loaded Blogger and eligible Fediverse discovery entries.
 - Clear disclosure that client-side advanced filters apply to the currently loaded discovery window, not the full historical archive.
-- Per-user saved searches in Explore, including create/list/delete, case-insensitive query deduplication, authenticated ownership scoping, a 50-item cap, rate limiting, and accessible loading/error/busy feedback. This uses the existing Worker and D1 owner model.
+- Per-user saved searches in Explore, including create/list/delete, case-insensitive query deduplication, authenticated ownership scoping, a 50-item cap, rate limiting, and accessible loading/error/busy feedback. This uses the existing Worker and D1 owner model. The Explore controls are capability-gated: a Worker that does not yet expose the route returns 404 and the UI stays hidden without showing a broken feature.
 
 ### Implemented in this coordinated feature branch
 
