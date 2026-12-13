@@ -5,7 +5,7 @@ type ConnectedBlog={blog_id:string;name:string;url?:string;role?:string};
 type BloggerStatus={status:"authorization_required"|"connected"|"blogger_setup_required"|"discovery_error";last_error_code?:string|null;googleEmail?:string|null};
 
 const errorCopy:Record<string,string>={
-  blogger_account_already_linked:"A different Blogger Google account is already linked. Reconnect using the Google account shown below; Testagram will not silently replace your publishing identity.",
+  blogger_account_already_linked:"A Blogger account is already linked to this Testagram profile. The existing connection remains active; switching to a different Blogger account is not available yet.",
   blogger_scope_missing:"Google did not grant Blogger access. Please reconnect and approve the Blogger permission.",
   refresh_token_missing:"Google did not provide durable offline access. Please retry and approve the requested Blogger access.",
   google_account_invalid:"Google could not verify the selected Blogger account. Please try again.",
