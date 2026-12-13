@@ -2,6 +2,14 @@
 
 **Status:** Direct in-app image ingestion is implemented through Blogger's documented **Post using email (Mail2Blogger)** workflow. The shared Testagram media orchestrator now sends local images to the member's own Blogger email-to-post address through the official Gmail API, then reconciles and verifies the resulting Blogger draft before a feature can attach the media. Video ingestion remains on Blogger's native editor because Google's published Mail2Blogger guidance documents image attachments, not a supported video-ingestion contract.
 
+## Connecting a Blogger account
+
+A member signs in to Testagram first, then connects Blogger as a separate, optional Google authorization. The Google account selected for Blogger does not have to be the Google account used for Testagram sign-in. The OAuth request offers Google's account chooser and requests the Blogger API scope with offline access; the callback verifies the Google identity, granted Blogger scope, PKCE/state binding and a durable refresh token before saving the connection. Refresh tokens remain encrypted at rest.
+
+Testagram records the Google identity associated with the Blogger grant and displays the connected account email alongside the discovered blogs. Existing grants are pinned to their original Google identity: reauthorization cannot silently replace a member's connected Blogger account with a different Google account. A first-time connection may use a separate Google account. The member can refresh the blog list or create a Blogger blog and return to Testagram for discovery.
+
+Google's OAuth documentation: [Blogger API authorization](https://developers.google.com/blogger/docs/3.0/using) and [web-server OAuth, offline access and incremental authorization](https://developers.google.com/identity/protocols/oauth2/web-server).
+
 ## Supported Google ingestion paths
 
 ### Blogger REST API v3

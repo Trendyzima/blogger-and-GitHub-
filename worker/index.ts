@@ -668,7 +668,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting Blogger"},401);
   if(await rateLimited(r,e,"blogger:oauth-start",8,600,me.id))return json({error:"Blogger connection is temporarily rate limited. Try again shortly."},429);
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
-  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"select_account consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
   const cookie="flixnet_blogger_oauth="+state+"."+verifier+"."+me.id+"; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600";
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
@@ -714,21 +714,42 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const clearCookie="flixnet_blogger_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0";
    if(!me||!saved||saved!==state||!verifier||expectedUserId!==me.id||!code)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=authorization_required","set-cookie":clearCookie}});
    const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
-   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};
+   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
    if(!tr.ok||!tok.access_token||!tok.id_token){await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,String(tok.error||"token_exchange_failed").slice(0,80)).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=authorization_required","set-cookie":clearCookie}})}
    const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tok.id_token),{signal:AbortSignal.timeout(8000)});
-   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string}:null;
+   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string|boolean}:null;
    const identityIssuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
-   if(!identity||identity.sub!==me.google_sub||identity.aud!==oauthClientId(e)||!identityIssuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)){
-    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_mismatch',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_mismatch',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
+   if(!identity?.sub||identity.aud!==oauthClientId(e)||!identityIssuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)||!identity.email||!(identity.email_verified===true||identity.email_verified==="true")){
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_invalid',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_invalid',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_mismatch","set-cookie":clearCookie}});
+   }
+   const existingBloggerLink=await e.DB.prepare("SELECT b.google_sub,c.encrypted_refresh_token FROM blogger_onboarding b LEFT JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=?").bind(me.id).first<{google_sub:string|null;encrypted_refresh_token:string|null}>();
+   const legacyGrant=existingBloggerLink?.encrypted_refresh_token?await e.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(me.id).first<{google_sub:string}>():null;
+   const linkedGoogleSub=existingBloggerLink?.google_sub||legacyGrant?.google_sub||null;
+   if(existingBloggerLink?.encrypted_refresh_token&&linkedGoogleSub&&linkedGoogleSub!==identity.sub){
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','blogger_account_already_linked',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='blogger_account_already_linked',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
+    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_already_linked","set-cookie":clearCookie}});
+   }
+   const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tok.access_token),{signal:AbortSignal.timeout(8000)});
+   const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
+   const grantedScopes=String(accessInfo?.scope||tok.scope||"").split(/\s+/).filter(Boolean);
+   if(!grantedScopes.includes("https://www.googleapis.com/auth/blogger")){
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','blogger_scope_missing',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='blogger_scope_missing',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
+    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=scope_missing","set-cookie":clearCookie}});
+   }
+   let refreshToken=tok.refresh_token;
+   if(!refreshToken&&existingBloggerLink?.encrypted_refresh_token)refreshToken=await decrypt(existingBloggerLink.encrypted_refresh_token,e);
+   if(!refreshToken){
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','refresh_token_missing',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='refresh_token_missing',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
+    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=refresh_token_missing","set-cookie":clearCookie}});
    }
    const br=await fetch(bloggerApiUrl("users/self/blogs",me.id),{headers:{authorization:"Bearer "+tok.access_token,accept:"application/json"},signal:AbortSignal.timeout(12000)});
    if(!br.ok){await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,"blog_list_http_"+br.status).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error","set-cookie":clearCookie}})}
    const data=await br.json() as {items?:Array<{id?:string;name?:string;url?:string;role?:string}>};
    const platformBlogId=platformBloggerBlogId(e);await e.DB.prepare("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?").bind(me.id,platformBlogId).run();const blogs=(data.items||[]).filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&blog.url.startsWith("https://"));
    if(blogs.length)await e.DB.batch(blogs.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,me.id,String(blog.name||"My blog").slice(0,200),blog.url,String(blog.role||"author").slice(0,40))));
-   if(tok.refresh_token)await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(tok.refresh_token,e)).run();
+   await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e)).run();
+   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,identity.sub,identity.email.toLowerCase()).run();
    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
@@ -880,13 +901,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const platformBlogId=platformBloggerBlogId(e);
   const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND blog_id<>? ORDER BY name,blog_id").bind(me.id,platformBlogId).all();
   const bloggerGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
-  const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;updated_at:string}>();
+  const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,google_email,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;google_email:string|null;updated_at:string}>();
   const storedOnboardingStatus=String(bloggerOnboarding?.status||"authorization_required");
   const resolvedOnboardingStatus=(blogs.results||[]).length?"connected":storedOnboardingStatus==="connected"?(bloggerGrant?"blogger_setup_required":"authorization_required"):storedOnboardingStatus;
   await ensureTestagramProfile(e,me.id);
   const preferredBlogId=String((blogs.results||[])[0]?.blog_id||"");
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
-  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
+  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_email||null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
  
 if(p==="/api/videos/sync"&&r.method==="POST"){
  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);

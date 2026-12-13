@@ -1,0 +1,14 @@
+.blogger-connection-settings{display:grid;gap:12px}
+.blogger-connection-heading{display:flex;align-items:flex-start;gap:12px}
+.blogger-connection-heading h3{margin:0 0 4px}
+.blogger-connection-heading p{margin:0;color:var(--muted,#667085)}
+.blogger-connection-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:12px;background:#fce8e6;color:#c5221f;font-weight:800;font-size:20px}
+.blogger-connection-status{display:grid;gap:4px;padding:12px;border:1px solid var(--border,#d9dee8);border-radius:12px}
+.blogger-connection-status.is-connected{border-color:#a6d7b5}
+.blogger-connection-status span,.blogger-connection-footnote,.blogger-connected-list small{font-size:12px;color:var(--muted,#667085)}
+.blogger-connection-steps{margin:0;padding-left:22px;display:grid;gap:6px}
+.blogger-connected-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.blogger-connected-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid var(--border,#d9dee8);border-radius:10px}
+.blogger-connected-list a,.blogger-connection-link{color:var(--link,#2457c5);text-decoration:none;font-weight:600}
+.blogger-connection-message{margin:0;font-size:13px}
+.blogger-connection-footnote{line-height:1.5}

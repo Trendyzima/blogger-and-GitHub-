@@ -539,3 +539,51 @@ test("Mail2Blogger reconciliation has one exact-provider-post fast path",()=>{
  assert.equal((helper.match(/if\(job\.provider_post_id\)/g)||[]).length,1,"a known Blogger post ID must take exactly one fast path");
  assert.ok(helper.includes("reconcileMediaUploadJob(e,userId,token,job)"),"known Blogger post IDs must reuse the shared exact-post verifier");
 });
+
+
+test("Blogger OAuth supports a separate Google account safely and pins an existing link",()=>{
+ const start=worker.indexOf('if(p==="/auth/blogger/start"){');
+ const startEnd=worker.indexOf('if(p==="/auth/blogger/mail2blogger/start"){',start);
+ const startRoute=worker.slice(start,startEnd);
+ assert.match(startRoute,/prompt:"select_account consent"/,"users can deliberately choose the Google account that owns their Blogger blog");
+ const callback=worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'),worker.indexOf('const [saved,verifier]=(getCookie(r,"flixnet_oauth")'));
+ assert.ok(callback.includes("identity.sub"),"the selected Google identity must be verified");
+ assert.ok(!callback.includes("identity.sub!==me.google_sub"),"a first Blogger connection must not require the Testagram sign-in identity to own the blog");
+ assert.ok(callback.includes("existingBloggerLink?.encrypted_refresh_token&&linkedGoogleSub&&linkedGoogleSub!==identity.sub"),"an existing Blogger grant must not be silently replaced by a different Google account");
+ assert.ok(callback.includes('grantedScopes.includes("https://www.googleapis.com/auth/blogger")'),"the granted Blogger scope must be verified before saving");
+ assert.ok(callback.includes("if(!refreshToken)"),"offline access must be available before declaring a durable connection");
+ assert.ok(callback.includes("google_email"),"the connected Google account identity must be saved for clear user feedback");
+});
+test("Blogger account identity is returned to the signed-in member settings",()=>{
+ const start=worker.indexOf('if(p==="/api/me")');
+ const end=worker.indexOf('if(p==="/api/videos/sync"',start);
+ const route=worker.slice(start,end);
+ assert.ok(route.includes("googleEmail:"),"settings must identify the Google account that owns the connected Blogger blogs");
+});
+
+
+test("Blogger connection settings make account ownership and next steps clear",()=>{
+ const connectionUi=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(connectionUi.includes("Your Testagram sign-in and Blogger account can be different Google accounts"));
+ assert.ok(connectionUi.includes("Continue with Google to connect Blogger"));
+ assert.ok(connectionUi.includes("Create my Blogger blog"));
+ assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
+ assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
+ assert.ok(connectionUi.includes("Publish to blogs you own"));
+});
+
+
+test("Blogger linked Google identity migration preserves legacy account ownership",()=>{
+ const migration=readFileSync("worker/migrations/20261213_blogger_connected_google_identity.sql","utf8");
+ assert.match(migration,/ADD COLUMN google_sub TEXT/);
+ assert.match(migration,/ADD COLUMN google_email TEXT/);
+ assert.match(migration,/SELECT google_sub FROM users WHERE users\.id=blogger_onboarding\.user_id/);
+ assert.match(migration,/SELECT email FROM users WHERE users\.id=blogger_onboarding\.user_id/);
+ assert.match(migration,/EXISTS\(SELECT 1 FROM oauth_credentials/);
+});
+
+
+test("Blogger publishing instructions do not confuse Testagram sign-in with Blogger authorization",()=>{
+ assert.ok(ui.includes("Use the Google account connected to Blogger and the selected blog."));
+ assert.ok(!ui.includes("Use the same Google account connected to Testagram and the selected blog."));
+});
