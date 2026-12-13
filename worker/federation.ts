@@ -507,6 +507,21 @@ export async function readBoundedRequestBody(request: Request, maxBytes = MAX_AC
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
   return bytes;
 }
+/**
+ * Resolve a local acct: resource only when its domain is the configured
+ * federation origin. WebFinger and the actor document must share one host.
+ */
+export function parseLocalWebFingerResource(resource: string, federationOrigin: string): string | null {
+  const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
+  if (!match) return null;
+  try {
+    const configuredHost = new URL(requireHttpsUrl(federationOrigin, "federation origin")).hostname.toLowerCase();
+    return match[2].toLowerCase() === configuredHost ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
 /** ActivityPub inbox POSTs must use one of the media types defined by the protocol. */
 export function isActivityPubContentType(value: string | null): boolean {
   if (!value) return false;
@@ -788,11 +803,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
   }
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
-    const match = /^acct:([a-zA-Z0-9_.-]{3,64})@(?:www\.)?testagram\.site$/i.exec(resource);
-    if (!match) return json({ error: "Unknown WebFinger resource" }, 404);
-    const profile = await localProfile(env, match[1]);
+    const username = parseLocalWebFingerResource(resource, origin(env));
+    if (!username) return json({ error: "Unknown WebFinger resource" }, 404);
+    const profile = await localProfile(env, username);
     if (!profile || !profile.enabled || profile.is_private) return json({ error: "Federated account not found" }, 404);
-    return json({ subject: `acct:${profile.username}@testagram.site`, aliases: [profile.actor_url],
+    const handle = profile.username + "@" + new URL(origin(env)).hostname;
+    return json({ subject: "acct:" + handle, aliases: [profile.actor_url],
       links: [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }] }, 200, "application/jrd+json");
   }
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
@@ -825,7 +841,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const account = await localAccount(env,user.id);
     return json({ enabled:!!account?.enabled, acceptFollowRequests:account ? !!account.accept_follow_requests : true,
-      actorUrl:account?.enabled ? account.actor_url : null, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
+      actorUrl:account?.enabled ? account.actor_url : null,
+      webfingerHandle:account?.enabled ? account.username + "@" + new URL(origin(env)).hostname : null,
+      mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/settings" && request.method === "POST") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
@@ -837,6 +855,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     const updated = await localAccount(env,user.id);
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
+      webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/discovery" && request.method === "GET") {
