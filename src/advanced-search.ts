@@ -8,7 +8,7 @@ export type AdvancedSearchQuery = {
   sources: AdvancedSearchSource[];
   since: number | null;
   until: number | null;
-  media: Array<"media" | "video" | "image" | "link">;
+  media: Array<"media" | "video" | "image" | "audio" | "document" | "link">;
   invalid: string[];
 };
 export type AdvancedSearchRecord = {
@@ -21,6 +21,8 @@ export type AdvancedSearchRecord = {
   hasMedia?: boolean;
   hasVideo?: boolean;
   hasImage?: boolean;
+  hasAudio?: boolean;
+  hasDocument?: boolean;
   hasLink?: boolean;
 };
 const day = (value: string, end = false): number | null => {
@@ -61,8 +63,8 @@ export function parseAdvancedSearchQuery(input: string): AdvancedSearchQuery {
         if (parsed === null) result.invalid.push(token); else if (operator === "since") result.since = parsed; else result.until = parsed;
       } else if (operator === "has") {
         const media = value.toLocaleLowerCase();
-        if (!["media", "video", "image", "link"].includes(media)) result.invalid.push(token);
-        else if (!result.media.includes(media as "media" | "video" | "image" | "link")) result.media.push(media as "media" | "video" | "image" | "link");
+        if (!["media", "video", "image", "audio", "document", "link"].includes(media)) result.invalid.push(token);
+        else if (!result.media.includes(media as "media" | "video" | "image" | "audio" | "document" | "link")) result.media.push(media as "media" | "video" | "image" | "audio" | "document" | "link");
       } else if (operator === "source") {
         const source = value.toLocaleLowerCase();
         if (source !== "blogger" && source !== "federation") result.invalid.push(token);
@@ -97,6 +99,8 @@ export function matchesAdvancedSearch(query: AdvancedSearchQuery, record: Advanc
   if (query.media.includes("media") && !hasMedia) return false;
   if (query.media.includes("video") && !record.hasVideo) return false;
   if (query.media.includes("image") && !record.hasImage) return false;
+  if (query.media.includes("audio") && !record.hasAudio) return false;
+  if (query.media.includes("document") && !record.hasDocument) return false;
   const hasLink = record.hasLink ?? /https?:\/\/|<a\b[^>]*\bhref\s*=\s*["']https?:\/\//i.test(String(record.text || ""));
   if (query.media.includes("link") && !hasLink) return false;
   return true;
