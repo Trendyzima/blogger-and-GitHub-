@@ -154,3 +154,10 @@ Outbound sharing is explicit per member and per Blogger post. Re-running Share/S
 ### NodeInfo 2.0
 
 The Worker now serves `/.well-known/nodeinfo` and `/nodeinfo/2.0` on the API host. Counts are deliberately restricted to enabled public federation accounts and their local public objects; no private-profile totals are exposed. The deployment smoke test validates discovery links, schema version, ActivityPub protocol, closed registration and aggregate usage. The source is not live until a controlled Worker release; the apex/`www` route still requires a separate reviewed handoff.
+
+
+## Signed runtime lifecycle regression
+
+Main CI now exercises the actual federation request handler and delivery dispatcher against an in-memory SQLite database initialized from the authoritative D1 schema. A simulated remote actor signs inbound activities with its own RSA key; Testagram signs authorized actor fetches and outbound inbox deliveries with the local actor key. The regression covers inbound Follow acceptance, duplicate activity suppression, outbound Accept delivery, outbound Follow, a 503 delivery retry, inbound Accept, remote Undo, and local unfollow/Undo delivery. It also verifies WebFinger host binding, NodeInfo 2.0, ActivityPub content negotiation, and that invalid/unsigned inbox traffic is rejected before persistence.
+
+The test uses a mocked remote network and an in-memory database only. It does not connect to production, create real follows, write production D1, alter Cloudflare routes or deploy a Worker. The separately triggered live smoke remains read-only. A signed production follow handshake still requires an explicitly designated test actor and a separately authorized production test window.
