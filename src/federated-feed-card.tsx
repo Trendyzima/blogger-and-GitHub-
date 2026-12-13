@@ -31,7 +31,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   const [importMessage, setImportMessage] = useState("");
   const fullText = post.title.trim();
   const preview = fullText.length > 360 ? fullText.slice(0, 357) + "…" : fullText;
-  const attachments: Array<{ type:string; mediaType:string; name?:string; url:string; kind:"image"|"video"|"audio"|"link" }> = [];
+  const attachments: Array<{ type:string; mediaType:string; name?:string; url:string; sourceUrl?:string; storage?:string; importStatus?:string; kind:"image"|"video"|"audio"|"link" }> = [];
   for (const item of (post.attachments || []).slice(0, 20)) {
     const url = safeHttpsUrl(item.url);
     const mediaType = String(item.mediaType || "").toLowerCase();
@@ -39,7 +39,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
     const kind = item.type === "Image" || mediaType.startsWith("image/") ? "image"
       : mediaType.startsWith("video/") ? "video"
       : mediaType.startsWith("audio/") ? "audio" : "link";
-    attachments.push({ ...item, url, kind });
+    attachments.push({ ...item, url, sourceUrl: item.sourceUrl ? safeHttpsUrl(item.sourceUrl) : undefined, kind });
   }
   if (!postUrl) return null;
 
@@ -65,9 +65,10 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
           : item.kind === "video" ? <video src={item.url} controls playsInline preload="metadata" aria-label={item.name||"Video from the original Fediverse post"}/>
           : item.kind === "audio" ? <audio src={item.url} controls preload="none" aria-label={item.name||"Audio from the original Fediverse post"}/>
           : <a href={item.url} target="_blank" rel="noopener noreferrer">Open original attachment ↗</a>}
+          {item.storage === "blogger" && item.sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
         </div>)}
-        <small>Original remote media preview. Import eligible attachments into your connected Blogger blog to reduce dependence on the originating server.</small>
-        <div className="federated-media-import">
+        {attachments.every(item => item.storage === "blogger") ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Original remote media preview. Import eligible attachments into your connected Blogger blog to reduce dependence on the originating server.</small>}
+        {attachments.some(item => item.storage !== "blogger") && <div className="federated-media-import">
           <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host the media in this public post.</label>
           <button type="button" disabled={!rightsConfirmed || importBusy || importQueued} onClick={async () => {
             setImportBusy(true);
@@ -83,7 +84,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
             }
           }}>{importBusy ? "Queueing media…" : importQueued ? "Import queued" : "Import media to Blogger"}</button>
           {importMessage && <small role="status" aria-live="polite">{importMessage}</small>}
-        </div>
+        </div>}
       </div>}
       {!!post.labels.length && (
         <div className="post-tags">
