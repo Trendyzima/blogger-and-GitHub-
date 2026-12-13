@@ -16,14 +16,15 @@ The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.sit
 
 The Worker implements the WebFinger handler, but the public apex discovery route is still owned by the existing `testagram-web` Worker. That route is intentionally fail-closed until the separate federation protocol acceptance gate passes. Do not register the apex or www WebFinger route from this Worker while the legacy route exists: Cloudflare permits only one Worker owner for a route pattern.
 
-The authoritative API Worker is deployed independently on the `api.flixnet.testagram.site` custom domain. Its own WebFinger handler is available there for controlled integration tests, but this does not replace the public `testagram.site` discovery endpoint. The public route handoff must be a separate, reviewed Cloudflare change after protocol acceptance; it must not delete or overwrite the existing route during an ordinary API deployment.
+The authoritative API Worker is deployed independently on the `api.flixnet.testagram.site` custom domain. Its deployed baseline has passed a route-level smoke check for an unknown API-host alias. The merged source now also accepts `acct:username@testagram.site` and returns the public handle while retaining the immutable API-host actor ID, but that source change is not yet deployed. This still does not replace the public `testagram.site` discovery endpoint. The public route handoff must be a separate, reviewed Cloudflare change after protocol acceptance; it must not delete or overwrite the existing route during an ordinary API deployment.
 
 
 A member must explicitly enable federation. New accounts default to disabled. Private Testagram profiles cannot enable public federation.
 
 - Public WebFinger target after the gated route handoff: `https://testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
 - Public WebFinger alias after handoff: `https://www.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
-- Controlled API Worker WebFinger handler: `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
+- Controlled API Worker WebFinger handler (deployed baseline alias): `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@api.flixnet.testagram.site`
+- Controlled API Worker WebFinger handler (merged source, pending deployment): `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
 - Actor: `https://api.flixnet.testagram.site/ap/actors/{immutable-user-id}`
 - Inbox: `{actor}/inbox`
 - Outbox: `{actor}/outbox`
