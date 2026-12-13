@@ -6,6 +6,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const migration = readFileSync(new URL("../worker/migrations/20261213_youtube_source_sync.sql", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const blogger = readFileSync(new URL("../src/blogger.ts", import.meta.url), "utf8");
 
 const video = (id, extra = {}) => ({
   id,
@@ -164,4 +165,13 @@ test("manual and scheduled YouTube synchronization use expiring leases and reche
   ]) assert.ok(worker.includes(token), "Missing concurrency safeguard: " + token);
   assert.ok(migration.includes("lease_until TEXT"));
   assert.ok(schema.includes("lease_until TEXT"));
+});
+
+test("existing unified Blogger/Testagram feed parser renders source-linked YouTube videos without a new renderer", () => {
+  assert.ok(blogger.includes("/api/public/posts"));
+  assert.ok(blogger.includes("loadTestagramPostsPage"));
+  assert.ok(blogger.includes("/api/public/videos"));
+  assert.ok(blogger.includes('iframe[src*="youtube.com"]'));
+  assert.ok(blogger.includes("youtube-nocookie.com"));
+  assert.ok(blogger.includes("parseFeedEntries"));
 });
