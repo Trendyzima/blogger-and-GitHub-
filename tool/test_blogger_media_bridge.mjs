@@ -518,3 +518,14 @@ test("composer locks media selection and modal dismissal while a publish transac
  assert.ok(composer.includes("className=\"publish-btn\" onClick={()=>void publishPost()} disabled={publishBusy||!!mediaUploadBusyId"),"post publication must wait for media upload preparation");
  assert.ok(composer.includes("||publishBusy} onClick={async()=>{"),"per-file upload actions must not race the post transaction");
 });
+
+test("composer persists recoverable Blogger video draft metadata and exposes its exact editor link",()=>{
+ assert.match(ui,/deliveryMode:prepared\.deliveryMode/);
+ assert.match(ui,/postId:prepared\.postId/);
+ assert.match(ui,/editUrl:prepared\.editUrl/);
+ assert.match(ui,/filename:item\.file\.name/);
+ assert.match(ui,/mediaType:item\.file\.type\.startsWith\("video\/"\)\?"video":"image"/);
+ assert.ok(ui.includes("Uploads awaiting Blogger"),"pending uploads must remain visible after the local file preview is removed");
+ assert.ok(ui.includes("Open exact Blogger draft"),"the saved video draft must be reachable without searching Blogger manually");
+ assert.ok(ui.includes('entry.editUrl==="https://www.blogger.com/blog/post/edit/"+encodeURIComponent(entry.blogId)+"/"+encodeURIComponent(entry.postId)'),"recovery links must match the saved Blogger blog and post IDs exactly");
+});
