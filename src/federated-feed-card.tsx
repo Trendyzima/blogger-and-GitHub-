@@ -23,9 +23,18 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
+const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$/i;
+function safeBloggerMediaUrl(value: string): string {
+  const safe = safeHttpsUrl(value);
+  if (!safe) return "";
+  try { return BLOGGER_MEDIA_HOST.test(new URL(safe).hostname) ? safe : ""; }
+  catch { return ""; }
+}
+
 export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost, onImportMedia, onImportStatus }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
+  const avatarUrl = safeBloggerMediaUrl(post.avatarUrl || "");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importQueued, setImportQueued] = useState(false);
@@ -92,9 +101,9 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   return (
     <article className="post-card federated-post-card" data-testagram-source="federation" data-testagram-post={post.url}>
       <div className="post-top">
-        {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
-          ? <img className="post-avatar federated-post-avatar" src={safeHttpsUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
-          : <span className="post-avatar federated-post-avatar">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+        {avatarUrl
+          ? <img className="post-avatar federated-post-avatar" src={avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+          : <span className="post-avatar federated-post-avatar" title="Remote avatar not loaded for privacy">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
         <div className="post-byline">
           {actorUrl
             ? <a className="author-profile-link" href={actorUrl} target="_blank" rel="noopener noreferrer">{post.author || "Fediverse member"}</a>
@@ -106,14 +115,20 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
       {feedReason?.length ? <details className="feed-reason"><summary>Why this post?</summary><ul>{feedReason.map((reason) => <li key={reason}>{reason}</li>)}</ul></details> : null}
       <p className="federated-post-content"><RichText value={preview} onHashtag={onHashtag} onMention={onMention}/></p>
       {!!attachments.length && <div className="federated-discovery-attachments" aria-label="Media attached to the original federated post">
-        {attachments.map((item,index) => <div className="federated-discovery-attachment" key={item.url+":"+index}>
-          {item.kind === "image" ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={item.name||"Open original remote image"}><img src={item.url} alt={item.name||"Image from the original Fediverse post"} loading="lazy" referrerPolicy="no-referrer"/></a>
-          : item.kind === "video" ? <video src={item.url} controls playsInline preload="metadata" aria-label={item.name||"Video from the original Fediverse post"}/>
-          : item.kind === "audio" ? <audio src={item.url} controls preload="none" aria-label={item.name||"Audio from the original Fediverse post"}/>
-          : <a href={item.url} target="_blank" rel="noopener noreferrer">Open original attachment ↗</a>}
-          {item.storage === "blogger" && item.sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
-        </div>)}
-        {attachments.every(item => item.storage === "blogger") ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Original remote media preview. Import eligible attachments into your connected Blogger blog to reduce dependence on the originating server.</small>}
+        {attachments.map((item,index) => {
+          const bloggerUrl = item.storage === "blogger" ? safeBloggerMediaUrl(item.url) : "";
+          const remoteUrl = safeHttpsUrl(item.url);
+          const sourceUrl = safeHttpsUrl(item.sourceUrl || "");
+          return <div className="federated-discovery-attachment" key={item.url+":"+index}>
+            {bloggerUrl && item.kind === "image" ? <a href={bloggerUrl} target="_blank" rel="noopener noreferrer" aria-label={item.name||"Open verified Blogger image"}><img src={bloggerUrl} alt={item.name||"Verified Blogger-hosted Fediverse image"} loading="lazy" referrerPolicy="no-referrer"/></a>
+            : bloggerUrl && item.kind === "video" ? <video src={bloggerUrl} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger-hosted video"}/>
+            : bloggerUrl && item.kind === "audio" ? <audio src={bloggerUrl} controls preload="none" aria-label={item.name||"Verified Blogger-hosted audio"}/>
+            : remoteUrl ? <a className="federated-remote-media-link" href={remoteUrl} target="_blank" rel="noopener noreferrer">Remote {item.kind} not loaded · Open original ↗</a>
+            : <small>Remote attachment unavailable.</small>}
+            {item.storage === "blogger" && sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
+          </div>;
+        })}
+        {attachments.every(item => item.storage === "blogger" && !!safeBloggerMediaUrl(item.url)) ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Remote media is not loaded automatically for privacy. Open an original attachment only when you choose. Import eligible attachments into your connected Blogger blog after confirming redistribution rights.</small>}
         {attachments.some(item => item.storage !== "blogger") && <div className="federated-media-import">
           <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host this media, and understand Blogger copies are publicly accessible.</label>
           <button type="button" disabled={!rightsConfirmed || importBusy || importQueued} onClick={async () => {
