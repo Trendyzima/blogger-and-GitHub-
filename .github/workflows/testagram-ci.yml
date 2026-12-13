@@ -139,6 +139,8 @@ jobs:
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
         run: npm run test:federation-media
+      - name: Test YouTube source discovery, metadata and privacy boundaries
+        run: npm run test:youtube-source
       - name: Test Fediverse-to-Blogger media import policy and bounded binary ingestion
         run: npm run test:federated-media-ingestion
       - name: Test Fediverse media import UI, lifecycle and D1 constraints
