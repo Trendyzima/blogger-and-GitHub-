@@ -22,9 +22,9 @@ test("outbound ActivityPub attachments include Blogger images and registered Blo
 
 test("verified Blogger copies become visible in the same federated card after status polling", () => {
   assert.match(worker, /SELECT id,source_media_url,source_media_type/);
-  assert.match(feedCard, /const verifiedJob = importJobs\\.find/);
-  assert.match(feedCard, /safeBloggerMediaUrl\\(verifiedJob\\?\\.provider_media_url/);
-  assert.match(feedCard, /resolvedAttachments\\.every/);
+  assert.match(feedCard, /const verifiedJob = importJobs\.find/);
+  assert.match(feedCard, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
+  assert.match(feedCard, /resolvedAttachments\.every/);
 });
 
 test("verified inbound media display accepts only Blogger media hosts", () => {
