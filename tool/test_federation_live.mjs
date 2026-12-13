@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+
+const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.flixnet.testagram.site");
+assert.equal(apiOrigin.protocol, "https:", "live federation smoke tests require HTTPS");
+
+async function request(url, init = {}) {
+  return fetch(url, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(15000),
+    ...init
+  });
+}
+
+async function jsonBody(response, label) {
+  const text = await response.text();
+  let value;
+  try { value = JSON.parse(text); }
+  catch { throw new Error(label + " did not return JSON (HTTP " + response.status + "): " + text.slice(0, 240)); }
+  return value;
+}
+
+async function expectStatus(response, status, label) {
+  assert.equal(response.status, status, label + " expected HTTP " + status + " but received " + response.status);
+}
+
+async function verifyRemoteInstance(handle, domain) {
+  const resource = "acct:" + handle;
+  const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent(resource);
+  const webfingerResponse = await request(webfingerUrl, { headers: { accept: "application/jrd+json" } });
+  await expectStatus(webfingerResponse, 200, domain + " WebFinger");
+  assert.match(webfingerResponse.headers.get("content-type") || "", /application\/jrd\+json/i);
+  const jrd = await jsonBody(webfingerResponse, domain + " WebFinger");
+  assert.equal(jrd.subject, resource);
+  const self = (jrd.links || []).find(link => link.rel === "self" && typeof link.href === "string" &&
+    (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
+  assert.ok(self, domain + " WebFinger must publish an ActivityPub self link");
+  const actorResponse = await request(self.href, {
+    headers: { accept: 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams"' }
+  });
+  await expectStatus(actorResponse, 200, domain + " actor document");
+  assert.match(actorResponse.headers.get("content-type") || "", /json/i);
+  const actor = await jsonBody(actorResponse, domain + " actor document");
+  assert.equal(actor.id, self.href);
+  assert.ok(typeof actor.inbox === "string" && actor.inbox.startsWith("https://"));
+  const keys = Array.isArray(actor.publicKey) ? actor.publicKey : actor.publicKey ? [actor.publicKey] : [];
+  assert.ok(keys.some(key => key.owner === actor.id && typeof key.id === "string" && typeof key.publicKeyPem === "string"),
+    domain + " actor must publish a public key owned by its actor ID");
+
+  const resolverUrl = new URL("/api/federation/resolve", apiOrigin);
+  resolverUrl.searchParams.set("handle", handle);
+  const resolverResponse = await request(resolverUrl);
+  await expectStatus(resolverResponse, 200, "Testagram resolver for " + resource);
+  const resolved = await jsonBody(resolverResponse, "Testagram resolver for " + resource);
+  assert.equal(resolved.actorUrl, actor.id, "Testagram must resolve the same canonical actor ID as remote WebFinger");
+  assert.ok(resolved.profileUrl.startsWith("https://"));
+  process.stdout.write("PASS live resolver: " + resource + " -> " + actor.id + "\n");
+}
+
+async function main() {
+  const health = await request(new URL("/health", apiOrigin));
+  await expectStatus(health, 200, "Testagram Worker health");
+  const healthBody = await jsonBody(health, "Testagram Worker health");
+  assert.equal(healthBody.ok, true);
+  assert.equal(healthBody.service, "flixnet-api");
+
+  const capabilities = await request(new URL("/api/capabilities", apiOrigin));
+  await expectStatus(capabilities, 200, "Testagram API capabilities");
+  assert.equal((await jsonBody(capabilities, "API capabilities")).service, "testagram-api");
+
+  const webfingerBase = new URL("/.well-known/webfinger", apiOrigin);
+  const missingResource = await request(webfingerBase);
+  await expectStatus(missingResource, 400, "WebFinger missing resource");
+  assert.match(missingResource.headers.get("content-type") || "", /application\/jrd\+json/i);
+  assert.equal(missingResource.headers.get("access-control-allow-origin"), "*");
+
+  const unknownResourceUrl = new URL(webfingerBase);
+  unknownResourceUrl.searchParams.set("resource", "acct:smoke_probe_unknown@api.flixnet.testagram.site");
+  const unknownResource = await request(unknownResourceUrl);
+  await expectStatus(unknownResource, 404, "WebFinger unknown API-host account");
+  assert.match(unknownResource.headers.get("content-type") || "", /application\/jrd\+json/i);
+  assert.equal(unknownResource.headers.get("vary"), "rel");
+
+  const nodeInfoDiscovery = await request(new URL("/.well-known/nodeinfo", apiOrigin));
+  await expectStatus(nodeInfoDiscovery, 200, "NodeInfo discovery");
+  const discovery = await jsonBody(nodeInfoDiscovery, "NodeInfo discovery");
+  const nodeInfoLink = (discovery.links || []).find(link =>
+    link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0" && typeof link.href === "string");
+  assert.ok(nodeInfoLink, "NodeInfo discovery must publish schema 2.0");
+  assert.equal(new URL(nodeInfoLink.href).origin, apiOrigin.origin, "NodeInfo target must remain on the API Worker origin");
+  const nodeInfoResponse = await request(nodeInfoLink.href);
+  await expectStatus(nodeInfoResponse, 200, "NodeInfo 2.0 document");
+  const nodeInfo = await jsonBody(nodeInfoResponse, "NodeInfo 2.0 document");
+  assert.equal(nodeInfo.version, "2.0");
+  assert.equal(nodeInfo.software?.name, "testagram");
+  assert.ok(nodeInfo.protocols?.includes("activitypub"));
+  assert.equal(typeof nodeInfo.openRegistrations, "boolean");
+  assert.ok(Number.isSafeInteger(nodeInfo.usage?.users?.total) && nodeInfo.usage.users.total >= 0);
+  assert.ok(Number.isSafeInteger(nodeInfo.usage?.localPosts) && nodeInfo.usage.localPosts >= 0);
+
+  const unknownActorId = "smoke_actor_0001";
+  const unknownActor = await request(new URL("/ap/actors/" + unknownActorId, apiOrigin), {
+    headers: { accept: 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"' }
+  });
+  await expectStatus(unknownActor, 404, "unknown actor must not disclose account data");
+
+  const inbox = new URL("/ap/actors/" + unknownActorId + "/inbox", apiOrigin);
+  const unsupportedType = await request(inbox, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "Follow" })
+  });
+  await expectStatus(unsupportedType, 415, "inbox must reject generic JSON before signature processing");
+
+  const unsignedActivity = {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: "https://smoke.invalid/activities/follow-1",
+    type: "Follow",
+    actor: "https://smoke.invalid/actors/smoke",
+    object: new URL("/ap/actors/" + unknownActorId, apiOrigin).href
+  };
+  const unsigned = await request(inbox, {
+    method: "POST",
+    headers: { "content-type": 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"' },
+    body: JSON.stringify(unsignedActivity)
+  });
+  await expectStatus(unsigned, 401, "inbox must reject unsigned ActivityPub POST before persistence");
+
+  await verifyRemoteInstance("Gargron@mastodon.social", "mastodon.social");
+  await verifyRemoteInstance("syuilo@misskey.io", "misskey.io");
+
+  process.stdout.write("PASS read-only Testagram federation smoke checks; no follows, posts, D1 writes or route changes were performed.\n");
+}
+
+main().catch(error => {
+  process.stderr.write("FAIL live federation smoke: " + (error instanceof Error ? error.stack || error.message : String(error)) + "\n");
+  process.exitCode = 1;
+});
