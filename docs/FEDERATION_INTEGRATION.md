@@ -4,14 +4,20 @@
 
 The protocol foundation lives in `Trendyzima/federation`. It is a reusable ActivityPub library and conformance-test repository, not a deployed service. It supplies ActivityPub serialization, actor/object validation, HTTP Signature signing and verification helpers, and protocol conformance tests.
 
-**Public Fediverse interoperability is not yet generally enabled on `testagram.site`.** The 9 December 2026 live check found that the public apex WebFinger route was served by the existing website hosting path and returned HTTP 404. The later healthy Worker release confirms the API service is deployed, but the available release evidence does not establish a successful known-account WebFinger lookup. The 9 December check recorded HTTP 500 on the controlled API WebFinger endpoint; the handler must be explicitly re-probed after the next justified release. Do not infer WebFinger health from the general Worker health check.
+**Public Fediverse interoperability is not yet generally enabled on `testagram.site`.** Fresh production probes on 13 December 2026 established three distinct results:
+
+- `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:ci-probe-20261213@api.flixnet.testagram.site` returns HTTP 404, `application/jrd+json`, body `{"error":"Federated account not found"}`. This is the expected private-safe response for a deliberately nonexistent API-host alias and confirms the controlled Worker WebFinger handler is exposed.
+- The same API route with `acct:ci-probe-20261213@testagram.site` returns HTTP 404, `application/jrd+json`, body `{"error":"Unknown WebFinger resource"}`. The currently deployed parser still rejects the intended public handle domain.
+- Both `testagram.site/.well-known/webfinger` and `www.testagram.site/.well-known/webfinger` return the generic GitHub Pages HTML 404 page, not a JRD response. The public route handoff has not occurred.
+
+The earlier 9 December HTTP 500 on the controlled API endpoint was not reproduced in this latest probe. The remaining API-side issue is now specifically the public handle-domain parser, not a missing API route.
 
 The source now accepts the intended public `acct:username@testagram.site` handle on the API Worker while keeping the immutable actor ID on `api.flixnet.testagram.site/ap/actors/{user-id}` (Blogger/Testagram PR #389). This source change is merged but has not yet been deployed to the production Worker. The current deployed Worker therefore still needs a separate controlled verification after its next justified manual release. The public apex and `www` WebFinger route remains owned by the existing `testagram-web` Worker; no route or DNS handoff has occurred. Do not claim public federation is live until the source change is deployed, the public route is handed off safely, and real-server interoperability is verified.
 
 ## Deployment and release gates — 13 December 2026
 
 - The healthy deployed API Worker baseline is version `171a1b81-3dd2-4b19-902f-f0bec4d8373f` on the `api.flixnet.testagram.site` custom domain. The release workflow is manual; ordinary source merges do not deploy the Worker or mutate D1.
-- General Worker health and the production deployment baseline are healthy, but the available evidence does not prove that the controlled API WebFinger endpoint now resolves a known account. The recorded 9 December API probe returned HTTP 500; re-run both known-account and unknown-account WebFinger probes after the next justified Worker release.
+- The controlled API WebFinger handler is exposed and returns JRD correctly for the API-host alias; an unknown probe returns the expected private-safe 404. The deployed parser still rejects `acct:username@testagram.site` with `Unknown WebFinger resource`. The public apex and `www` endpoints still return GitHub Pages HTML 404 responses.
 - The merged source now supports the public handle domain while preserving immutable API-host actor IDs, but that specific parser change is not yet deployed. The apex and `www` WebFinger route remains owned by the existing `testagram-web` Worker; no DNS, route or hosting change has been made.
 - The Worker contains actor, inbox/outbox, follows, interactions, moderation, delivery and discovery handlers. Federation remains member-opt-in; private profiles and non-public content remain excluded.
 - The per-domain delivery limiter uses an atomic D1 timestamp ledger to enforce five attempts in any rolling 60-second interval across concurrent cron invocations.
