@@ -52,7 +52,9 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(worker, /storage:"remote-reference",importRequired:true/);
   assert.match(feedTypes, /attachments\?: Array/);
   assert.match(feedCard, /federated-discovery-attachments/);
-  assert.match(feedCard, /const bloggerUrl = item\.storage === "blogger" \? safeBloggerMediaUrl\(item\.url\) : ""/);
+  assert.match(feedCard, /const bloggerUrl = item\.bloggerUrl/);
+  assert.match(feedCard, /const verifiedJob = importJobs\.find/);
+  assert.match(feedCard, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
   assert.match(feedCard, /bloggerUrl && item\.kind === "video" \? <video src=\{bloggerUrl\}/);
   assert.doesNotMatch(feedCard, /<video src=\{item\.url\}/);
   assert.doesNotMatch(feedCard, /<img src=\{item\.url\}/);
