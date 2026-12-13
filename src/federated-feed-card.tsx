@@ -101,9 +101,9 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   return (
     <article className="post-card federated-post-card" data-testagram-source="federation" data-testagram-post={post.url}>
       <div className="post-top">
-        {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
+        {avatarUrl
           ? <img className="post-avatar federated-post-avatar" src={avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>
-          : <span className="post-avatar federated-post-avatar">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+          : <span className="post-avatar federated-post-avatar" title="Remote avatar not loaded for privacy">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
         <div className="post-byline">
           {actorUrl
             ? <a className="author-profile-link" href={actorUrl} target="_blank" rel="noopener noreferrer">{post.author || "Fediverse member"}</a>
