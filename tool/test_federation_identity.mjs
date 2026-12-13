@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
-import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, handleFederationRequest, parseLocalWebFingerResource, webfingerJson } from "../worker/federation.ts";
+import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, handleFederationRequest, parseLocalWebFingerResource, parseLocalWebFingerTarget, webfingerJson } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 const federationUi = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 
@@ -79,10 +79,17 @@ test("WebFinger handle domain is derived from the configured federation origin",
   assert.equal(parseLocalWebFingerResource("acct:alice@API.FLIXNET.TESTAGRAM.SITE", apiOrigin), "alice");
   assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), "alice", "canonical public handle is the default app-origin identity");
   assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), "alice", "public Fediverse handle resolves through the API Worker");
+  assert.deepEqual(parseLocalWebFingerTarget("acct:alice@api.flixnet.testagram.site", apiOrigin), {
+    username: "alice", host: "api.flixnet.testagram.site", handle: "alice@api.flixnet.testagram.site"
+  });
+  assert.deepEqual(parseLocalWebFingerTarget("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), {
+    username: "alice", host: "testagram.site", handle: "alice@testagram.site"
+  });
+  assert.equal(parseLocalWebFingerTarget("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin, "https://testagram.site"), "alice", "legacy API-host alias remains resolvable");
   const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
-  assert.ok(federationRuntime.includes("parseLocalWebFingerResource(resource, origin(env), publicOrigin(env))"));
-  assert.ok(federationRuntime.includes('profile.username + "@" + new URL(publicOrigin(env)).hostname'));
+  assert.ok(federationRuntime.includes("parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env))"));
+  assert.ok(federationRuntime.includes('const handle = profile.username + "@" + target.host'));
   assert.equal(parseLocalWebFingerResource("acct:alice@www.testagram.site", apiOrigin, "https://testagram.site"), null, "www is not a second canonical handle domain");
   assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:../admin@api.flixnet.testagram.site", apiOrigin), null);
@@ -96,6 +103,7 @@ test("WebFinger JRD responses expose CORS and filter requested relations", async
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "application/jrd+json");
   assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  assert.equal(response.headers.get("vary"), "rel");
   const links = [
     { rel: "self", type: "application/activity+json", href: "https://api.flixnet.testagram.site/ap/actors/alice12345" },
     { rel: "http://webfinger.net/rel/profile-page", type: "text/html", href: "https://testagram.site/@alice" }
