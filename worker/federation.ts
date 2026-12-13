@@ -937,7 +937,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     let body:{objectId?:string;blogId?:string;rightsConfirmed?:boolean;rightsBasis?:string};
     try {
       const raw=await readBoundedRequestBody(request,16*1024);
-      body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw)) as typeof body;
+      body=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)) as typeof body;
     } catch { return json({error:"Invalid or oversized import request"},400); }
     const objectId=String(body.objectId||"").trim(),blogId=String(body.blogId||"").trim();
     if(!objectId||objectId.length>2048||!/^\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
