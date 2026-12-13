@@ -80,13 +80,22 @@ test("outbound ActivityPub deliveries use the normative JSON-LD ActivityStreams 
 });
 
  
+test("ActivityPub inbox GET is explicitly write-only and advertises POST", () => {
+  assert.ok(federationWorker.includes('headers.set("allow", "POST")'));
+  assert.ok(federationWorker.includes('if (collection === "inbox")'));
+});
+
 test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", () => {
   assert.equal(activityResponseContentType('application/ld+json; profile="https://www.w3.org/ns/activitystreams"'), ACTIVITYPUB_POST_CONTENT_TYPE);
   assert.equal(activityResponseContentType("application/activity+json"), "application/activity+json");
   assert.equal(activityResponseContentType("application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""), ACTIVITYPUB_POST_CONTENT_TYPE);
   assert.equal(activityResponseContentType(null), "application/activity+json");
   assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
-  assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
+  assert.ok(federationWorker.includes("function activityJson(value: unknown, accept: string | null, status = 200)"));
+  assert.ok(federationWorker.includes('headers.set("vary", "Accept")'));
+  assert.ok(federationWorker.includes('if (!collection) return activityJson(actor, request.headers.get("accept"))'));
+  assert.ok(federationWorker.includes('type:"OrderedCollection", totalItems:items.length, orderedItems:items }, request.headers.get("accept"))'));
+  assert.ok(federationWorker.includes('totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, request.headers.get("accept"))'));
 });
 
 test("Mastodon instance discovery is bounded, authenticated, and reads public instance metadata", () => {
