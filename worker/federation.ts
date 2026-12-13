@@ -896,7 +896,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
       return json({ error:"Fediverse media imports are temporarily rate limited" },429);
     }
     let body:{objectId?:string;blogId?:string;rightsConfirmed?:boolean;rightsBasis?:string};
-    try { body = await request.json() as typeof body; } catch { return json({error:"Invalid import request"},400); }
+    try {
+      const raw=await readBoundedRequestBody(request,16*1024);
+      body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw)) as typeof body;
+    } catch { return json({error:"Invalid or oversized import request"},400); }
     const objectId=String(body.objectId||"").trim(),blogId=String(body.blogId||"").trim();
     if(!objectId||objectId.length>2048||!/^\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
     if(body.rightsConfirmed!==true)return json({error:"Confirm that you have permission to redistribute these public attachments before importing them"},412);
