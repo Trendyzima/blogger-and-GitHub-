@@ -139,6 +139,8 @@ jobs:
         run: npm run test:blogger-media-security
       - name: Test Blogger-owned and remote Fediverse image/video attachments
         run: npm run test:federation-media
+      - name: Test Fediverse-to-Blogger media import policy and bounded binary ingestion
+        run: npm run test:federated-media-ingestion
       - name: Test Blogger-native media session and synchronization recovery
         run: npm run test:blogger-media-bridge
       - name: Verify shared Blogger media orchestration
