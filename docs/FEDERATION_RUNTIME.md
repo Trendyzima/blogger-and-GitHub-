@@ -10,7 +10,17 @@ No VPS, independent federation service, second member database, or Cloudflare R2
 
 The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.site`. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
 
+## Live interoperability probe status
+
+A read-only production probe confirms the API Worker health and capabilities endpoints return HTTP 200. API-host WebFinger returns the expected JRD 400 for a missing resource and JRD 404 for an unknown account. The public Mastodon WebFinger resource for `Gargron@mastodon.social` and Misskey WebFinger resource for `syuilo@misskey.io` both returned HTTP 200. Testagram's live `/api/federation/resolve` returned HTTP 404 for both known public handles with the generic "could not be resolved" response. This is an outbound-resolution acceptance failure, not evidence that either remote account is missing.
+
+The API Worker NodeInfo 2.0 implementation is now in main source, but the production probe still returned 404 before that source change was deployed. A manually triggered, read-only GitHub Actions workflow now checks API health/capabilities, API-host WebFinger, NodeInfo 2.0, inbox media-type and signature rejection, and Mastodon/Misskey resolver parity. It performs no follows, publishing, D1 writes, DNS changes or route handoff.
+
+The canonical `testagram.site` WebFinger route remains behind its separate legacy Worker ownership gate. A live fetch returned a GitHub Pages 404 page, but the current Cloudflare route owner was not re-inventoried in this session. Do not add, delete or overwrite the apex/www route from this Worker until the separate read-only Cloudflare route inventory confirms its owner and the G3 protocol acceptance gate is complete.
+
 ## Stable identity and discovery
+The API-host WebFinger alias returns a JRD `subject` on the exact requested handle host (for example, `acct:alice@api.flixnet.testagram.site` remains that subject). The public `acct:alice@testagram.site` alias is accepted by the API handler for the future gated handoff, but the API Worker must not rewrite the requested host in the JRD subject. WebFinger fetches explicitly advertise `application/jrd+json`; actor, followers and outbox documents vary on `Accept`; actor inbox GETs return 405 with `Allow: POST`.
+
 
 ### Public WebFinger route ownership gate
 
