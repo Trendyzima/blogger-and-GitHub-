@@ -6,7 +6,7 @@
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `fc34e3d6751487a4a0d79d95281b00aa6504e7f6`, the reviewed production actor/WebFinger origin and RFC9421 empty-query canonicalization commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `f311657ceafca1e3fa5cd1478d4b953e93b6df9c`, the reviewed production actor/WebFinger origin and RFC9421 empty-query canonicalization commit now merged into Federation main. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
 
 ## Automation and contract guard
 
@@ -50,7 +50,7 @@ Unified Search is owned by the main Testagram Worker. It merges Blogger-owned pu
 
 Federated search is scoped to the signed-in member's accepted remote follows. Each result carries the immutable ActivityPub object ID; opening it resolves that exact ID through the main Worker federation feed, which rechecks accepted-follow ownership, public visibility, deletion, moderation hides, and the member's remote-actor blocks. It does not depend on the first page of the remote timeline and never sends the user to a Blogger or remote-server redirect as the primary navigation.
 
-The federation package remains pinned at `fc34e3d6751487a4a0d79d95281b00aa6504e7f6` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
+The federation package remains pinned at `f311657ceafca1e3fa5cd1478d4b953e93b6df9c` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
 
 
 
