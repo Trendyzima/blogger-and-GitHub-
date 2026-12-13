@@ -85,9 +85,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 71);
+  assert.equal(contract.contract_version, 72);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
+  assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_saved_searches.mjs"));
   assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
   assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
   assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
@@ -565,7 +567,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 71);
+  assert.equal(contract.contract_version, 72);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -631,7 +633,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
   assert.match(actionsReadme, /machine-readable integration contract is version 71/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 71 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 72 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
