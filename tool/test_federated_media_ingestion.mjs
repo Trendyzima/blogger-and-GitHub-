@@ -30,9 +30,9 @@ for (const url of [
   }));
 }
 
-assert.throws(() => normalizeFederatedAttachment({
+assert.equal(normalizeFederatedAttachment({
   type: "Image", mediaType: "image/jpeg", url: "https://media.example.social/image.jpg#fragment"
-}).url.includes("#"));
+}).url.includes("#"), false);
 
 const publicPlan = planFederatedMediaImport(image, {
   visibility: "public", rightsConfirmed: true
