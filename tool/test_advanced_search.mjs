@@ -58,3 +58,13 @@ test("recipient matching supports full ActivityPub handles", () => {
   const remote = { ...sample, mentions: ["alice@mastodon.social"], text: sample.text + " @alice@mastodon.social" };
   assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("to:alice@mastodon.social"), remote), true);
 });
+
+const federated = { ...sample, text: '<p>Kenya creators</p><a href="https://example.org/story">Read story</a>', author: 'alice@mastodon.social', mentions: ['bob@mastodon.social'], tags: ['Kenya'], source: 'federation', hasLink: true };
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('from:alice@mastodon.social to:bob@mastodon.social #Kenya, source:FEDERATION has:link'), federated), true);
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('from:alice to:bob #Kenya'), federated), true);
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('Kenya'), federated), true, 'HTML tags must not hide visible post text');
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('href'), federated), false, 'HTML attributes must not become searchable post text');
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('to:alice'), { ...federated, mentions: [] }), false, 'an author handle is not a mention recipient');
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('has:link'), { ...federated, hasLink: false, text: 'author profile https://example.org/@alice' }), false, 'author profile URLs must not satisfy has:link');
+assert.equal(parseAdvancedSearchQuery('#Kenya,').hashtags[0], 'kenya');
+assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('has:media'), { ...sample, hasMedia: undefined, hasImage: true }), true);
