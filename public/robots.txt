@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# The application API is hosted separately; never expose account or mutation endpoints as crawl targets.
+Disallow: /auth/
+Disallow: /settings/
+Disallow: /messages/
+Disallow: /notifications/
+Disallow: /moderation/
+
+Sitemap: https://testagram.site/sitemap.xml
