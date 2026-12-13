@@ -25,6 +25,8 @@ assert.doesNotMatch(card, /<img src=\{item\.url\}/);
 assert.doesNotMatch(card, /<video src=\{item\.url\}/);
 assert.doesNotMatch(card, /<audio src=\{item\.url\}/);
 assert.doesNotMatch(card, /src=\{safeHttpsUrl\(post\.avatarUrl\)\}/);
+assert.match(card, /\{avatarUrl\s*\?/);
+assert.doesNotMatch(card, /post\.avatarUrl && safeHttpsUrl\(post\.avatarUrl\)/);
 assert.match(runtime, /\/api\/federation\/media\/import-status/);
 assert.match(runtime, /\/api\/federation\/media\/import/);
 assert.match(runtime, /loadVerifiedImportedMedia/);
