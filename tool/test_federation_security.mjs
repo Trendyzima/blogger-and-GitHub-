@@ -162,7 +162,7 @@ test("remote actor resolution requests WebFinger JRD and validates Mastodon/Miss
     assert.ok(!requests.some(item => item.url === "https://spoof.example/users/mallory"),
       "a mismatched WebFinger subject must be rejected before actor dereferencing");
     const webfingerRequests = requests.filter(item => item.url.includes("/.well-known/webfinger"));
-    assert.equal(webfingerRequests.length, 2);
+    assert.equal(webfingerRequests.length, 3);
     assert.ok(webfingerRequests.every(item => item.accept.includes("application/jrd+json")),
       "WebFinger requests must advertise RFC 7033 JRD");
     const actorRequests = requests.filter(item => !item.url.includes("/.well-known/webfinger"));
