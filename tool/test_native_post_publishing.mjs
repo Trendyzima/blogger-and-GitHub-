@@ -49,6 +49,14 @@ test("ActivityPub accepts native Testagram posts without requesting a Blogger to
  assert.ok(federation.includes('mediaStorage: owner ? "blogger" : "testagram"'));
 });
 
+test("composer fails closed until the deployed Worker advertises native publishing",()=>{
+ assert.ok(worker.includes('p==="/api/capabilities"&&r.method==="GET"'));
+ assert.ok(worker.includes("nativeTextPublishing:true"));
+ assert.ok(composer.includes('fetch(API_BASE+"/api/capabilities"'));
+ assert.ok(composer.includes("data?.capabilities?.nativeTextPublishing===true"));
+ assert.ok(composer.includes("if(!nativeTextPublishingAvailable){setDraftMessage("));
+});
+
 test("composer offers native text publishing when no Blogger destination is connected",()=>{
  assert.ok(composer.includes("testagram:native-publish-attempt:"));
  assert.ok(composer.includes('provider:"testagram"'));
