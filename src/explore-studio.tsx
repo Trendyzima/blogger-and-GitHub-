@@ -195,7 +195,7 @@ export function ExploreStudio({
         tags: [...(post.labels || []), ...searchHashtags(bodyText)],
         published: post.published,
         source: "federation",
-        hasMedia: media.length > 0,
+        hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url))),
         hasVideo: media.some(item => item.kind === "video"),
         hasImage: media.some(item => item.kind === "image"),
         hasLink: hasContentLink(bodyText),
