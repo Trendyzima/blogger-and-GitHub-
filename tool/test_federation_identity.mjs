@@ -75,9 +75,15 @@ test("Undo preserves the exact actor identity used by the original activity", ()
  
 test("WebFinger handle domain is derived from the configured federation origin", () => {
   const apiOrigin = "https://api.flixnet.testagram.site";
-  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin), "alice");
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin), "alice", "controlled API alias remains supported");
   assert.equal(parseLocalWebFingerResource("acct:alice@API.FLIXNET.TESTAGRAM.SITE", apiOrigin), "alice");
-  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), "alice", "canonical public handle is the default app-origin identity");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), "alice", "public Fediverse handle resolves through the API Worker");
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin, "https://testagram.site"), "alice", "legacy API-host alias remains resolvable");
+  const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
+  assert.ok(federationRuntime.includes("parseLocalWebFingerResource(resource, origin(env), publicOrigin(env))"));
+  assert.ok(federationRuntime.includes('profile.username + "@" + new URL(publicOrigin(env)).hostname'));
+  assert.equal(parseLocalWebFingerResource("acct:alice@www.testagram.site", apiOrigin, "https://testagram.site"), null, "www is not a second canonical handle domain");
   assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:../admin@api.flixnet.testagram.site", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("not-an-acct-resource", apiOrigin), null);
