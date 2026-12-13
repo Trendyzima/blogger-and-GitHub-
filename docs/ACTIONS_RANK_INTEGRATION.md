@@ -43,10 +43,10 @@ New editorial items start as `pending_review`. A human must set `status: approve
 
 ## Companion repository contract
 
-The companion repository is [`Trendyzima/actions-rank`](https://github.com/Trendyzima/actions-rank). Its version 61 machine-readable ownership contract is [`integration-contract.json`](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json), and its CI verifies the current two-minute Blogger/Fediverse feed mixer, personalized discovery, community and question access controls, internal navigation, Cloudflare byte-range video delivery, and the shared Blogger media contract. The contract now recognizes direct local JPEG/PNG/GIF image ingestion through the member-authorized Gmail API Mail2Blogger workflow, exact Blogger draft-marker reconciliation and provider-hosted image verification; video remains editor-mediated. The contract requires private media to stay out of public Blogger storage and federation. Version 60 also makes the outgoing Fediverse-media regression mandatory: unimported remote attachments and avatars are not fetched automatically, and only verified Blogger-hosted imports render as local media. Actions Rank remains a read-only contract and validation companion: no separate runtime, scheduler, API, database connection, VPS deployment or independent publishing credentials. Any application runtime change belongs in this authoritative repository and must pass its CI. Blogger remains backend-only: Testagram never sends users to Blogger pages, and video playback is streamed through the Cloudflare Worker with upstream redirects rejected.
+The companion repository is [`Trendyzima/actions-rank`](https://github.com/Trendyzima/actions-rank). Its version 63 machine-readable ownership contract is [`integration-contract.json`](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json), and its CI verifies the current two-minute Blogger/Fediverse feed mixer, personalized discovery, community and question access controls, internal navigation, Cloudflare byte-range video delivery, and the shared Blogger media contract. The contract now recognizes direct local JPEG/PNG/GIF image ingestion through the member-authorized Gmail API Mail2Blogger workflow, exact Blogger draft-marker reconciliation and provider-hosted image verification; video remains editor-mediated. The contract requires private media to stay out of public Blogger storage and federation. Version 60 also makes the outgoing Fediverse-media regression mandatory: unimported remote attachments and avatars are not fetched automatically, and only verified Blogger-hosted imports render as local media. Actions Rank remains a read-only contract and validation companion: no separate runtime, scheduler, API, database connection, VPS deployment or independent publishing credentials. Any application runtime change belongs in this authoritative repository and must pass its CI. Blogger remains backend-only: Testagram never sends users to Blogger pages, and video playback is streamed through the Cloudflare Worker with upstream redirects rejected.
 
 
-The current immutable companion pins are Federation `b11ccdf2b44901dbd4a80234c7f5cf43392e6a99` and Actions Rank `d19b7cda58f1bfd4c07d23b84e851b2e84dea515`. The main repository keeps these exact revisions aligned across package dependencies, lockfile and CI/deployment checkouts.
+The current immutable companion pins are Federation `b11ccdf2b44901dbd4a80234c7f5cf43392e6a99` and Actions Rank `4f6d8c95b657fd32e9a490221dbd0947464c4a7a`. The main repository keeps these exact revisions aligned across package dependencies, lockfile and CI/deployment checkouts.
 
 ## Fediverse protocol ownership
 
@@ -67,6 +67,16 @@ The authoritative Testagram Worker now owns the Gemini integration. Its API key 
 Gemini runs behind the authenticated Testagram Worker boundary. It enriches public post metadata with bounded semantic topic labels so the For You ranker can connect related subjects even when creators use different wording. It does not receive private reading histories, choose final feed order, override mutes, publish posts, or moderate accounts. The application combines those semantic hints with recent visible exposures, reading duration, creator/topic repetition, freshness and user feedback. Time-windowed topic velocity highlights emerging conversations from distinct public Blogger and federated posts. Refresh inserts unseen content while preserving the reader's visible anchor; Following remains chronological.
 
 
-## Live federation interoperability gate (Actions Rank v61)
+## Live federation interoperability gate (Actions Rank v63)
 
 The pinned v61 contract requires a manually triggered, read-only live smoke workflow that checks Testagram API health, WebFinger JRD negotiation and host-bound subjects, NodeInfo 2.0, Mastodon and Misskey actor discovery, resolver parity, and inbox rejection of invalid media types and unsigned activities. It does not perform follows or publishing and has no Cloudflare credentials. The public apex WebFinger route remains behind its separate reviewed legacy-Worker handoff gate.
+
+
+## Signed federation lifecycle gate (Actions Rank v63)
+
+The v62 contract requires the in-memory SQLite D1 lifecycle regression in main CI and before a manual Worker deployment. It verifies RSA-signed inbound and outbound Follow/Accept/Undo flows, duplicate suppression, authorized actor fetches, and a 503 retry without production network or data access.
+
+
+## Additive deployment gate preservation (Actions Rank v63)
+
+The v63 contract retains every existing Worker deployment and D1 migration check while adding the signed federation lifecycle test to both main CI and manual deployment preflight. Existing Pages follow-state, universal identity and Blogger media-upload requirements remain enforced.
