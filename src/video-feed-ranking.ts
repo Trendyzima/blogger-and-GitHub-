@@ -37,7 +37,7 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     title: item.title,
     sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
     canonicalUrl: item.url,
-    labels: item.labels || [],
+    labels: (item.labels || []).filter(label => label.trim().replace(/^#/, "").toLocaleLowerCase() !== "youtube"),
     published: item.published,
     authorKey: item.authorUrl || item.author,
     mediaType: "video" as const,
