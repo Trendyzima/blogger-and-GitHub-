@@ -117,3 +117,14 @@ assert.ok(styles.includes(".explore-studio .explore-destination-directory"), "De
 console.log("Explore destination directory contract passed: community, personal and creator destinations are moved off Home and evenly grouped in Explore.");
 
 for (const token of ["from:handle", "has:video", "since:YYYY-MM-DD", "matchesAdvancedSearch(search", "parseAdvancedSearchQuery(query)", 'source: "federation"', 'source: "blogger"']) assert.ok(component.includes(token), "Explore advanced search integration missing: " + token);
+
+assert.ok(component.includes('parsedSearch.invalid.length > 0') && component.includes('role="alert"'), "Invalid advanced-search filters must be announced accessibly");
+assert.ok(component.includes('aria-live="polite"') && component.includes("matching posts in the loaded discovery window"), "Search result counts must be announced and scope-qualified");
+assert.ok(component.includes("/api/saved-searches") && component.includes("removeSavedSearch") && component.includes("saveCurrentSearch"), "Saved searches must use the authenticated Worker API");
+assert.ok(component.includes("savedSearchBusy") && component.includes("savedSearchError"), "Saved search writes must expose busy and failure states");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+assert.ok(worker.includes('p==="/api/saved-searches"&&r.method==="GET"') && worker.includes('p==="/api/saved-searches"&&r.method==="POST"'), "Saved search API must expose authenticated list and create routes");
+assert.ok(worker.includes('DELETE FROM user_saved_searches WHERE id=? AND user_id=?'), "Saved search deletion must be scoped to the authenticated owner");
+assert.ok(schema.includes("UNIQUE(user_id, query_key)") && schema.includes("idx_user_saved_searches_user_updated"), "Saved search storage must enforce per-user deduplication and indexed listing");
+console.log("Explore advanced search and saved-search persistence contract passed.");
