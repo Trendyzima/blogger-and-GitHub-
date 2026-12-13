@@ -115,6 +115,7 @@ export function ExploreStudio({
   const [saveSearchOpen, setSaveSearchOpen] = React.useState(false);
   const [saveSearchName, setSaveSearchName] = React.useState("");
   const [savedSearchError, setSavedSearchError] = React.useState("");
+  const [savedSearchAvailable, setSavedSearchAvailable] = React.useState(false);
   const [activeTopic, setActiveTopic] = React.useState("");
   const [showAllTopics, setShowAllTopics] = React.useState(false);
   const [followBusyUrl, setFollowBusyUrl] = React.useState("");
@@ -123,11 +124,17 @@ export function ExploreStudio({
   const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
   React.useEffect(() => {
     let active = true;
-    if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); return () => { active = false; }; }
+    if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); setSavedSearchAvailable(false); return () => { active = false; }; }
     setSavedSearchLoading(true);
     fetch(apiBase + "/api/saved-searches", { credentials: "include", cache: "no-store" })
-      .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Saved searches could not be loaded."); return Array.isArray(data.searches) ? data.searches as SavedSearch[] : []; })
-      .then(items => { if (active) { setSavedSearches(items); setSavedSearchError(""); } })
+      .then(async response => {
+        if (response.status === 404) { if (active) { setSavedSearchAvailable(false); setSavedSearchError(""); } return null; }
+        const data = await response.json().catch(() => ({}));
+        if (active) setSavedSearchAvailable(true);
+        if (!response.ok) throw new Error(data.error || "Saved searches could not be loaded.");
+        return Array.isArray(data.searches) ? data.searches as SavedSearch[] : [];
+      })
+      .then(items => { if (active && items) { setSavedSearches(items); setSavedSearchError(""); } })
       .catch(error => { if (active) setSavedSearchError(error instanceof Error ? error.message : "Saved searches could not be loaded."); })
       .finally(() => { if (active) setSavedSearchLoading(false); });
     return () => { active = false; };
@@ -135,7 +142,7 @@ export function ExploreStudio({
   const saveCurrentSearch = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = saveSearchName.trim(), savedQuery = query.trim();
-    if (!signedIn || !name || savedQuery.length < 2 || parsedSearch.invalid.length || savedSearchBusy) return;
+    if (!signedIn || !savedSearchAvailable || !name || savedQuery.length < 2 || parsedSearch.invalid.length || savedSearchBusy) return;
     setSavedSearchBusy(true); setSavedSearchError("");
     try {
       const response = await fetch(apiBase + "/api/saved-searches", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, query: savedQuery }) });
@@ -321,7 +328,7 @@ export function ExploreStudio({
       <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|audio|document|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
       {parsedSearch.invalid.length > 0 && <p className="explore-studio-search-error" role="alert">Check these search filters: {parsedSearch.invalid.join(", ")}</p>}
       {query.trim() && parsedSearch.invalid.length === 0 && <p className="explore-studio-search-count" aria-live="polite">{visibleEntries.length.toLocaleString()} matching posts in the loaded discovery window</p>}
-      {signedIn && <section className="explore-saved-searches" aria-label="Saved searches">
+      {signedIn && savedSearchAvailable && <section className="explore-saved-searches" aria-label="Saved searches">
         <div className="explore-saved-search-head"><span>Saved searches</span><button type="button" disabled={!query.trim() || parsedSearch.invalid.length > 0 || savedSearchBusy} onClick={() => { setSaveSearchOpen(value => !value); setSavedSearchError(""); }}>＋ Save current search</button></div>
         {saveSearchOpen && <form className="explore-save-search-form" onSubmit={saveCurrentSearch}>
           <label>Search name<input value={saveSearchName} onChange={event => setSaveSearchName(event.target.value)} maxLength={60} placeholder="e.g. Kenya tech videos" required /></label>
