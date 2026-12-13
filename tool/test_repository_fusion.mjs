@@ -104,7 +104,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(youtubeWorker, /initiatingUserId!==me.id/);
   const mainUi = read("src/main.tsx");
   assert.match(mainUi, /url.searchParams.get\("youtube"\)/);
-  assert.match(mainUi, /youtube=account_changed/);
+  assert.match(mainUi, /account_changed:/, "account-switch outcome must be presented by the existing YouTube account panel");
   assert.match(mainUi, /Your YouTube channel is connected/);
 
   assert.match(youtubeWorker, /youtube=account_changed/);
