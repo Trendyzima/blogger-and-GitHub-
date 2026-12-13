@@ -506,8 +506,25 @@ export async function readBoundedRequestBody(request: Request, maxBytes = MAX_AC
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
   return bytes;
 }
+/** ActivityPub inbox POSTs must use one of the media types defined by the protocol. */
+export function isActivityPubContentType(value: string | null): boolean {
+  if (!value) return false;
+  const [rawType, ...parameters] = value.split(";");
+  const mediaType = rawType.trim().toLowerCase();
+  if (mediaType === "application/activity+json") return true;
+  if (mediaType !== "application/ld+json") return false;
+  const profileParameter = parameters.find(parameter => parameter.trim().toLowerCase().startsWith("profile="));
+  if (!profileParameter) return false;
+  const rawProfile = profileParameter.trim().slice("profile=".length).trim();
+  const profile = rawProfile.startsWith('"') && rawProfile.endsWith('"') ? rawProfile.slice(1, -1) : rawProfile;
+  return profile === "https://www.w3.org/ns/activitystreams";
+}
+
 async function processInbound(env: FederationEnv, request: Request, services: FederationServices) {
   if (services.rateLimit && await services.rateLimit()) return json({ error: "Federation inbox rate limit exceeded" },429);
+  if (!isActivityPubContentType(request.headers.get("content-type"))) {
+    return json({ error: "ActivityPub inbox requires application/activity+json or application/ld+json with the ActivityStreams profile." },415);
+  }
   let bytes:Uint8Array;
   try{bytes=await readBoundedRequestBody(request,MAX_ACTIVITY_BYTES)}
   catch{return json({error:"Activity body exceeds its byte limit or has an invalid Content-Length"},413)}
