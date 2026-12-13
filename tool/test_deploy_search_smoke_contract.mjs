@@ -13,7 +13,7 @@ test("production search smoke test matches the Worker response contract", () => 
   const route = worker.slice(routeStart, routeEnd);
   const response = route.match(/return json\(\{query:raw,([\s\S]*?)\}\);/);
   assert.ok(response, "search handler must return a structured response");
-  const responseKeys = [...response[1].matchAll(/(?<=,)([A-Za-z][A-Za-z0-9]*):/g)].map((match) => match[1]);
+  const responseKeys = [...response[1].matchAll(/(?:^|(?<=,))([A-Za-z][A-Za-z0-9]*):/g)].map((match) => match[1]);
   const smoke = deploy.match(/for \(const key of \[([^\]]+)\]\) if \(!Array\.isArray\(searchData\[key\]\)\)/);
   assert.ok(smoke, "deployment smoke test must validate search result groups");
   const smokeKeys = [...smoke[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
