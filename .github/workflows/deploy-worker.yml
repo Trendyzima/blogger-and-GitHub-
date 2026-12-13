@@ -421,6 +421,29 @@ jobs:
             fi
           done
           echo "Required encryption and Blogger OAuth secrets exist. Existing values were preserved."
+          # YouTube may deliberately reuse the already-validated Blogger OAuth client.
+          # If a dedicated YouTube client is configured, require its secret as a pair.
+          HAS_YOUTUBE_CLIENT_ID=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_ID")' /tmp/flixnet-worker-secrets.json)
+          HAS_YOUTUBE_CLIENT_SECRET=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_SECRET")' /tmp/flixnet-worker-secrets.json)
+          if [[ "$HAS_YOUTUBE_CLIENT_ID" == "true" && "$HAS_YOUTUBE_CLIENT_SECRET" != "true" ]]; then
+            echo "YOUTUBE_CLIENT_ID exists without YOUTUBE_CLIENT_SECRET. Configure the pair or remove the dedicated client ID to use the validated Blogger OAuth client."
+            exit 1
+          fi
+          if [[ "$HAS_YOUTUBE_CLIENT_SECRET" == "true" && "$HAS_YOUTUBE_CLIENT_ID" != "true" ]]; then
+            echo "YOUTUBE_CLIENT_SECRET exists without YOUTUBE_CLIENT_ID. Configure the pair or remove the orphaned secret."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          expected = "https://api.flixnet.testagram.site/auth/youtube/callback"
+          actual = config.get("vars", {}).get("YOUTUBE_REDIRECT_URI")
+          if actual != expected:
+              raise SystemExit(f"YOUTUBE_REDIRECT_URI must be exactly {expected}; found {actual!r}")
+          print("YouTube callback URI matches the authoritative API origin.")
+          PY
+          echo "::notice::Google Cloud OAuth consent-screen scope and authorized redirect URI must still be verified in the Google project; this workflow cannot inspect that external console configuration."
           if jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
             echo "Existing moderator secret found; preserving the existing Worker allowlist."
           else
