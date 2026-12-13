@@ -68,7 +68,7 @@
     "test:federated-media-import-ui": "node tool/test_federated_media_import_ui.mjs && python3 -m unittest tests.federated_media_import_jobs_test -v"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/ec8735f8eb1f6ce58771a153a738701b49e2aa7c.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

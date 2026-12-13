@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa
+          ref: ec8735f8eb1f6ce58771a153a738701b49e2aa7c
           path: federation-protocol
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -538,6 +538,8 @@ jobs:
           const searchData = await search.json();
           const federatedDiscovery = await request("/api/federation/discovery?limit=1");
           if (federatedDiscovery.status !== 401) throw new Error("Federated discovery endpoint must exist and require authentication; got HTTP " + federatedDiscovery.status);
+          const instanceDiscovery = await request("/api/federation/instances?domain=mastodon.social");
+          if (instanceDiscovery.status !== 401) throw new Error("Mastodon instance discovery must exist and require authentication; got HTTP " + instanceDiscovery.status);
           // Probe the public WebFinger route with an unpredictable, nonexistent handle.
           // The expected domain-specific 404 proves that the handler and D1 lookup ran;
           // a generic routing 404 or a database/query 500 must fail deployment verification.
