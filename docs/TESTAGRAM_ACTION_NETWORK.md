@@ -45,7 +45,7 @@ flowchart TD
 
 ## GitHub Actions service network
 
-The authoritative application repository now has a selectable `.github/workflows/service-network.yml` workflow. It runs six bounded service lanes independently:
+The authoritative application repository now has a selectable `.github/workflows/service-network.yml` workflow and reusable `.github/workflows/service-lane.yml` runner. It runs nine bounded service lanes independently:
 
 - **Feed ranking:** personalized ranking regressions, organic ordering, freshness/velocity, feed-session and video-ranking checks.
 - **Suggestions:** discovery-signal, topic-generation and Explore/Home discovery regressions.
@@ -53,6 +53,9 @@ The authoritative application repository now has a selectable `.github/workflows
 - **Media integrity:** Blogger media security/ownership, federated media ingestion/import UI and Blogger bridge regressions.
 - **YouTube sources:** OAuth/source-sync contract, video ranking and playback-experience regressions.
 - **Automation health:** editorial automation configuration and publishing-ledger health.
+- **Notifications:** Web Push endpoint safety, notification discovery and direct-message conversation regressions.
+- **Search and discovery:** unified search routing, discovery signals, hashtag discovery and trending discovery.
+- **Community and commerce:** community discussions, Q&A, marketplace social commerce and creator-ledger checks.
 
 The lanes run on a six-hour schedule, can be selected manually, and accept narrowly typed `repository_dispatch` events for individual lanes (`feed-ranking`, `suggestions`, `federation`, `media-integrity`, `youtube-sources`, `automation-health`, or `all`). The event payload is deliberately ignored; it carries no member content or credentials. The Actions Rank companion contract requires this workflow to remain present and checks its service lanes. Federation remains the protocol implementation and conformance source; the application repository remains the only production runtime owner.
 
