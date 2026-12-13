@@ -39,7 +39,7 @@ const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.
 function safeBloggerMediaUrl(value: string): string {
   const safe = safeHttpsUrl(value);
   if (!safe) return "";
-  try { return BLOGGER_MEDIA_HOST.test(new URL(safe).hostname) ? safe : ""; }
+  try { const url=new URL(safe);return BLOGGER_MEDIA_HOST.test(url.hostname)||url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"?safe:""; }
   catch { return ""; }
 }
 
