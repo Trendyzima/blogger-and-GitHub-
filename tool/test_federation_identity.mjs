@@ -77,7 +77,7 @@ test("WebFinger handle domain is derived from the configured federation origin",
   const apiOrigin = "https://api.flixnet.testagram.site";
   assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin), "alice", "controlled API alias remains supported");
   assert.equal(parseLocalWebFingerResource("acct:alice@API.FLIXNET.TESTAGRAM.SITE", apiOrigin), "alice");
-  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), null, "public handle must be explicitly bound to the app origin");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), "alice", "canonical public handle is the default app-origin identity");
   assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), "alice", "public Fediverse handle resolves through the API Worker");
   assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin, "https://testagram.site"), "alice", "legacy API-host alias remains resolvable");
   const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
