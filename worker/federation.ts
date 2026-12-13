@@ -45,6 +45,7 @@ interface RemoteActor {
 }
 const PUBLIC = ACTIVITYSTREAMS_PUBLIC;
 const ACTIVITY_JSON = "application/activity+json";
+export const ACTIVITYPUB_POST_CONTENT_TYPE = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"';
 const MAX_ACTIVITY_BYTES = 256 * 1024;
 const te = new TextEncoder();
 const json = (value: unknown, status = 200, type = "application/json") =>
@@ -1253,14 +1254,14 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
       if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
       let response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
-        headers:{"content-type":ACTIVITY_JSON,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
+        headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
       if(response.status===400||response.status===401){
         // Keep draft-cavage compatibility first, then retry RFC9421 for modern
         // Mastodon servers that reject the older signature format.
         const modern=await signHttpMessageRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
         response=await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
-          headers:{"content-type":ACTIVITY_JSON,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
+          headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
           body:job.payload_json});
       }
       if (response.status>=200 && response.status<300) {
