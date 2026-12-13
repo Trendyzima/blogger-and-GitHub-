@@ -786,7 +786,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,1);
   await e.DB.prepare("INSERT INTO youtube_connections(user_id,channel_id,channel_title,encrypted_refresh_token,granted_scopes,sync_enabled) VALUES(?,?,?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET channel_id=excluded.channel_id,channel_title=excluded.channel_title,encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,sync_enabled=1,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.channelId,discovered.channelTitle,await encrypt(token.refresh_token,e),token.scope).run();
   const crawlStartedAt=new Date().toISOString();
-  await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,next_page_token,crawl_started_at,last_synced_at,last_error_code) VALUES(?,?,?,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id) DO UPDATE SET next_page_token=excluded.next_page_token,crawl_started_at=excluded.crawl_started_at,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null).run();
+  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id,discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null).run();
   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id<>?").bind(me.id,discovered.channelId).run();
   const callbackEligible=new Set(discovered.videos.map(video=>video.videoId));
   const callbackUnavailable=discovered.checkedVideoIds.filter(id=>!callbackEligible.has(id));
@@ -818,12 +818,14 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const crawlStartedAt=syncCursor?.next_page_token&&syncCursor.crawl_started_at?syncCursor.crawl_started_at:new Date().toISOString();
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,10,syncCursor?.next_page_token||null);
   if(discovered.channelId!==connection.channel_id)return json({error:"The authorized YouTube channel changed. Reconnect to confirm ownership."},409);
+  const stillConnected=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{channel_id:string;sync_enabled:number}>();
+  if(!stillConnected||stillConnected.channel_id!==connection.channel_id||!stillConnected.sync_enabled)return json({error:"The YouTube connection changed during synchronization. Refresh and try again."},409);
   const eligibleIds=new Set(discovered.videos.map(video=>video.videoId));
   const unavailableIds=discovered.checkedVideoIds.filter(id=>!eligibleIds.has(id));
   if(unavailableIds.length)await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(me.id,id)));
   const now=new Date().toISOString();
   if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
-  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null,me.id).run();
+  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null,me.id).run();
   if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(me.id).run();
   await invalidateBloggerPublicPostsCache(r);
@@ -3399,10 +3401,12 @@ async function syncPublicCreatorContent(e:Env){
 
 /** Refresh a small, fair batch of connected YouTube channels; never fetch media bytes. */
 async function syncConnectedYouTubeSources(e:Env){
- const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-1 hour')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
+ const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-1 hour')) AND (s.lease_until IS NULL OR s.lease_until<datetime('now')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
  let synced=0,failed=0,discoveredCount=0,removedCount=0;
  for(const account of due.results||[]){
   try{
+   const claim=await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,lease_until) VALUES(?,datetime('now','+5 minutes')) ON CONFLICT(user_id) DO UPDATE SET lease_until=excluded.lease_until,updated_at=CURRENT_TIMESTAMP WHERE youtube_sync_state.lease_until IS NULL OR youtube_sync_state.lease_until<datetime('now')").bind(account.user_id).run();
+   if(!Number(claim.meta?.changes||0))continue;
    const refresh=await decrypt(account.encrypted_refresh_token,e);
    const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
    const token=await response.json() as {access_token?:string;error?:string};
@@ -3410,6 +3414,11 @@ async function syncConnectedYouTubeSources(e:Env){
    const crawlStartedAt=account.next_page_token&&account.crawl_started_at?account.crawl_started_at:new Date().toISOString();
    const result=await discoverMyYouTubeVideos(token.access_token,fetch,3,account.next_page_token||null);
    if(result.channelId!==account.channel_id)throw Error("youtube_channel_ownership_changed");
+   const stillConnected=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(account.user_id).first<{channel_id:string;sync_enabled:number}>();
+   if(!stillConnected||stillConnected.channel_id!==account.channel_id||!stillConnected.sync_enabled){
+    await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(account.user_id).run().catch(()=>{});
+    continue;
+   }
    const eligibleIds=new Set(result.videos.map(video=>video.videoId));
    const unavailableIds=result.checkedVideoIds.filter(id=>!eligibleIds.has(id));
    if(unavailableIds.length){await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(account.user_id,id)));removedCount+=unavailableIds.length;}
