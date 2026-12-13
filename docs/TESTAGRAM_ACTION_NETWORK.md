@@ -16,7 +16,7 @@ Testagram does not need a permanently running VPS for its current architecture. 
 | Repository | Runtime responsibility | Integration |
 |---|---|---|
 | `Trendyzima/blogger-and-GitHub-` | Sole product, frontend, Worker, D1 schema and production deployment | Authoritative source of truth |
-| `Trendyzima/federation` | ActivityPub protocol primitives and conformance tests | Immutable dependency pinned at `86e0a0e183042ebe530797fac5f345dbb044d3bc`; CI checks protocol behavior against the main runtime |
+| `Trendyzima/federation` | ActivityPub protocol primitives and conformance tests | Immutable dependency pinned at `2da40b6909e7a4260a7bd11ff822acddf2bbb33f`; CI checks protocol behavior against the main runtime |
 | `Trendyzima/actions-rank` | Cross-repository integration contract and CI guardrails | Immutable contract checkout pinned in the main CI; not a second API, publisher, database or VPS |
 
 The companion repositories must not be deployed as separate services or given duplicate identity, database, publishing or moderation ownership. Their pins are upgraded deliberately through contract changes and CI.
@@ -42,6 +42,23 @@ flowchart TD
   CI --> LIB
   EDIT[Human-approved editorial workflow] --> BLOGGER
 ```
+
+## GitHub Actions service network
+
+The authoritative application repository now has a selectable `.github/workflows/service-network.yml` workflow. It runs six bounded service lanes independently:
+
+- **Feed ranking:** personalized ranking regressions, organic ordering, freshness/velocity, feed-session and video-ranking checks.
+- **Suggestions:** discovery-signal, topic-generation and Explore/Home discovery regressions.
+- **Federation:** runtime integration, delivery reliability, identity and pinned ActivityPub protocol conformance.
+- **Media integrity:** Blogger media security/ownership, federated media ingestion/import UI and Blogger bridge regressions.
+- **YouTube sources:** OAuth/source-sync contract, video ranking and playback-experience regressions.
+- **Automation health:** editorial automation configuration and publishing-ledger health.
+
+The lanes run on a 30-minute schedule and can also be selected manually. The Actions Rank companion contract requires this workflow to remain present and checks its service lanes. Federation remains the protocol implementation and conformance source; the application repository remains the only production runtime owner.
+
+**Execution boundary:** these GitHub-hosted jobs are elastic, short-lived batch workers for validation and bounded maintenance checks. They are not a VPS, do not stay alive between runs, and do not serve latency-sensitive member feeds. They intentionally receive no production secrets and do not read private member feeds, impersonate users, publish Blogger posts, or mutate production D1. The frontend continues to request personalized suggestions and feeds from the authenticated Worker, which enforces member privacy and ranking preferences. This prevents a scheduled GitHub runner from becoming a second, unsynchronized source of truth.
+
+To evolve this into production background compute, add a durable Worker-owned task record with an idempotency key, lease, bounded retry/backoff and terminal/dead-letter state. A GitHub runner may only receive an opaque task ID and a narrowly scoped, short-lived service capability; it must claim and acknowledge work through authenticated Worker endpoints. Never pass user content, OAuth tokens, Blogger credentials or raw feed records in workflow inputs, repository dispatch payloads, artifacts or logs. Keep actual user-specific ranking and authorization in the Worker unless a future reviewed service protocol explicitly moves a deterministic, privacy-safe computation out of it.
 
 ## Reliability boundaries
 
