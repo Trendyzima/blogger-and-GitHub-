@@ -105,10 +105,14 @@ test("successful Blogger source synchronization selects verified media into the 
  assert.match(main,/setDraftVideoUrl\(syncedVideos\[0\]\.media_url\)/);
 });
 
-test("Blogger draft listing and source sync retry transient Google API failures",()=>{
+test("Blogger draft listing and source sync refresh rejected Google access tokens once",()=>{
  assert.match(worker,/async function fetchBloggerApi\(url:URL,token:string,timeoutMs=20000\)/);
  assert.match(worker,/if\(response\.status<500\|\|attempt===1\)return response/);
- assert.match(worker,/fetchBloggerApi\(api,token\)/);
- assert.match(worker,/fetchBloggerApi\(draftListUrl,token\)/);
- assert.match(worker,/fetchBloggerApi\(postUrl,token\)/);
+ const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function mail2bloggerAccessToken"));
+ assert.match(refresh,/fetchBloggerApi\(url,token\)/);
+ assert.match(refresh,/response\.status!==401/);
+ assert.match(refresh,/bloggerTokenCache\.delete\(userId\)/);
+ assert.match(worker,/fetchBloggerApiForUser\(api,me\.id,e\)/);
+ assert.match(worker,/fetchBloggerApiForUser\(draftListUrl,me\.id,e,token\)/);
+ assert.match(worker,/fetchBloggerApiForUser\(postUrl,me\.id,e,token\)/);
 });

@@ -151,6 +151,27 @@ test("Blogger post discovery is scoped to an owned blog and requests metadata on
   assert.match(route,/pageToken/);
 });
 
+test("Blogger media listing and synchronization refresh an invalid cached OAuth token once", () => {
+  const helperStart=worker.indexOf("async function fetchBloggerApiForUser(");
+  const helperEnd=worker.indexOf("async function mail2bloggerAccessToken(",helperStart);
+  assert.ok(helperStart>=0&&helperEnd>helperStart,"authenticated Blogger API helper must exist");
+  const helper=worker.slice(helperStart,helperEnd);
+  assert.match(helper,/response\.status!==401/,"only an authentication failure may trigger token refresh");
+  assert.match(helper,/bloggerTokenCache\.get\(userId\)\?\.value===token/,"only evict the exact rejected cached token");
+  assert.match(helper,/bloggerTokenCache\.delete\(userId\)/);
+  assert.match(helper,/token=await accessToken\(userId,e\)/,"retry must use a newly exchanged refresh token");
+  assert.equal((helper.match(/fetchBloggerApi\(url,token\)/g)||[]).length,2,"make at most one retry");
+  const listStart=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
+  const listEnd=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){',listStart);
+  assert.ok(worker.slice(listStart,listEnd).includes("fetchBloggerApiForUser(api,me.id,e)"));
+  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+  const syncEnd=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',syncStart);
+  const sync=worker.slice(syncStart,syncEnd);
+  assert.ok(sync.includes("fetchBloggerApiForUser(draftListUrl,me.id,e,token)"));
+  assert.ok(sync.includes("fetchBloggerApiForUser(postUrl,me.id,e,token)"));
+  assert.ok(sync.includes("upstreamStatus:draftListResponse.status"));
+});
+
 test("discovers Blogger responsive srcset image variants and rejects untrusted sources", () => {
   const result = discoverBloggerDraftMedia([
     '<img srcset="https://blogger.googleusercontent.com/img/a/large.jpg 2x, https://1.bp.blogspot.com/img/small.webp 1x"/>',
