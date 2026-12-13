@@ -60,6 +60,9 @@ const categoryTerms: Record<Exclude<ExploreCategory, "explore">, RegExp> = {
 
 const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const searchMentions = (value: string) => Array.from(value.matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9.-]{2,253})?)/g), match => match[1]);
+const searchHashtags = (value: string) => Array.from(value.matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1]);
+const hasContentLink = (value: string) => /<a\b[^>]*\bhref\s*=\s*["']https?:\/\//i.test(value) || /https?:\/\/[^\s<>"']+/i.test(value);
 
 function discoveryEntryTitle(entry: DiscoveryEntry) {
   return entry.post.title || (entry.source === "blogger" ? "Community post" : "Community conversation");
@@ -157,18 +160,20 @@ export function ExploreStudio({
   const visibleEntries = React.useMemo(() => {
     const search = parsedSearch;
     const filteredBlogger = posts.filter((post) => {
-      const rawText = [post.title || "", post.author || "", post.authorUrl || "", post.html || "", ...(post.labels || [])].join(" ");
+      const bodyText = [post.title || "", post.html || ""].join(" ");
+      const rawText = [post.title || "", post.author || "", post.html || "", ...(post.labels || [])].join(" ");
       const text = normalize(rawText);
       const matchesQuery = matchesAdvancedSearch(search, {
         text: rawText,
-        author: post.author || post.authorUrl,
-        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?)?)/g), match => match[1]),
-        tags: [...(post.labels || []), ...Array.from(rawText.matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1])],
+        author: post.author,
+        mentions: searchMentions(bodyText),
+        tags: [...(post.labels || []), ...searchHashtags(bodyText)],
         published: post.published,
         source: "blogger",
         hasMedia: Boolean(post.image || post.images?.length || post.video),
         hasVideo: Boolean(post.video),
         hasImage: Boolean(post.image || post.images?.length),
+        hasLink: hasContentLink(post.html || ""),
       });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
@@ -178,19 +183,21 @@ export function ExploreStudio({
     });
     const filteredFederated = federatedPosts.filter((post) => {
       if (!safeRemoteUrl(post.url)) return false;
-      const rawText = [post.title || "", post.author || "", post.handle || "", post.actorUrl || "", ...(post.labels || [])].join(" ");
+      const bodyText = post.title || "";
+      const rawText = [post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" ");
       const text = normalize(rawText);
       const media = remoteMedia(post);
       const matchesQuery = matchesAdvancedSearch(search, {
         text: rawText,
-        author: post.handle || post.actorUrl || post.author,
-        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?)?)/g), match => match[1]),
-        tags: [...(post.labels || []), ...Array.from(rawText.matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1])],
+        author: post.handle || post.author,
+        mentions: searchMentions(bodyText),
+        tags: [...(post.labels || []), ...searchHashtags(bodyText)],
         published: post.published,
         source: "federation",
         hasMedia: media.length > 0,
         hasVideo: media.some(item => item.kind === "video"),
         hasImage: media.some(item => item.kind === "image"),
+        hasLink: hasContentLink(bodyText),
       });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
