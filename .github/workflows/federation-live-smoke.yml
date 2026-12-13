@@ -1,0 +1,29 @@
+name: Federation live interoperability smoke (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      api_origin:
+        description: "Testagram API Worker origin"
+        required: false
+        default: "https://api.flixnet.testagram.site"
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: federation-live-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    name: Read-only Mastodon, Misskey and ActivityPub endpoint acceptance
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout authoritative Testagram repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify live federation discovery and inbox protections
+        env:
+          TESTAGRAM_API_ORIGIN: ${{ inputs.api_origin }}
+        run: node tool/test_federation_live.mjs
