@@ -429,11 +429,16 @@ export async function reconcileFederatedMediaImportJobs(env: FederatedMediaJobEn
     WHERE f.status='uploading' LIMIT 50`).all<any>();
   let changed = 0;
   for (const row of rows.results || []) {
-    if (row.upload_status === "verified" && row.media_asset_id && row.media_url) {
+    if (row.upload_status === "verified" && row.media_asset_id && isBloggerMediaUrl(String(row.media_url||""))) {
       const result = await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='verified',
         provider_asset_id=?,provider_media_url=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
         WHERE id=? AND status='uploading'`)
         .bind(row.media_asset_id,row.media_url,row.import_id).run();
+      changed += Number(result.meta?.changes || 0);
+    } else if (row.upload_status === "verified") {
+      const result = await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='permanent_failure',
+        last_error_code='provider_asset_not_verified_as_blogger_media',updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status='uploading'`).bind(row.import_id).run();
       changed += Number(result.meta?.changes || 0);
     } else if (row.upload_status === "failed") {
       const permanent = row.error_code === "mail2blogger_published_immediately" ||
