@@ -104,3 +104,11 @@ test("successful Blogger source synchronization selects verified media into the 
  assert.match(main,/setDraftSelectedImages\(current=>Array\.from\(new Set\(\[\.\.\.current,\.\.\.syncedImages\.map/);
  assert.match(main,/setDraftVideoUrl\(syncedVideos\[0\]\.media_url\)/);
 });
+
+test("Blogger draft listing and source sync retry transient Google API failures",()=>{
+ assert.match(worker,/async function fetchBloggerApi\(url:URL,token:string,timeoutMs=20000\)/);
+ assert.match(worker,/if\(response\.status<500\|\|attempt===1\)return response/);
+ assert.match(worker,/fetchBloggerApi\(api,token\)/);
+ assert.match(worker,/fetchBloggerApi\(draftListUrl,token\)/);
+ assert.match(worker,/fetchBloggerApi\(postUrl,token\)/);
+});
