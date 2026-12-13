@@ -47,7 +47,7 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(feedCard, /federated-discovery-attachments/);
   assert.match(feedCard, /<video src=\{item\.url\} controls playsInline preload="metadata"/);
   assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
-  assert.match(feedCard, /I have permission to redistribute and re-host the media/);
+  assert.match(feedCard, /I have permission to redistribute and re-host this media/);
   assert.match(feedCard, /Blogger-hosted copy/);
   assert.match(worker, /loadVerifiedImportedMedia/);
   assert.match(worker, /applyVerifiedImportedMedia/);
