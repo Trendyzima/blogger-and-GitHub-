@@ -2990,3 +2990,6 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .federated-media-import button{justify-self:start;border:1px solid var(--accent,#2563eb);border-radius:999px;padding:.55rem .9rem;background:var(--accent,#2563eb);color:white;font:inherit;font-size:.82rem;font-weight:650}
 .federated-media-import button:disabled{opacity:.55;cursor:not-allowed}
 .federated-media-import [role=status]{font-size:.78rem;color:var(--muted,#64748b)}
+
+.federated-media-source{display:block;margin-top:.35rem;font-size:.72rem;color:var(--muted,#64748b)}
+.federated-media-source a{color:var(--accent,#2563eb);text-decoration:underline;text-underline-offset:2px}
