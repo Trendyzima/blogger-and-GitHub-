@@ -40,3 +40,16 @@ test("filters do not match unrelated creators, recipients or hashtags", () => {
   assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("to:someoneelse"), sample), false);
   assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("#Sports"), sample), false);
 });
+
+test("multiple media operators combine instead of silently overwriting one another", () => {
+  const both = { ...sample, hasVideo: true };
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:image has:video"), both), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:image has:video"), sample), false);
+});
+
+test("federated handles and source operators are case-insensitive", () => {
+  const federated = { ...sample, author: "@Alice@Mastodon.Social" };
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("from:ALICE"), federated), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("from:@alice@mastodon.social"), federated), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("source:FEDERATION"), federated), true);
+});
