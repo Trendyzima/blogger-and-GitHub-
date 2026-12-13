@@ -175,6 +175,11 @@ test("manual and scheduled YouTube synchronization use expiring leases and reche
   assert.ok(schema.includes("lease_until TEXT"));
 });
 
+test("failed YouTube token refresh and scheduled sync release their leases immediately", () => {
+  assert.ok(worker.includes("last_error_code='token_refresh_failed',lease_until=NULL"));
+  assert.ok(worker.includes("last_error_code=excluded.last_error_code,lease_until=NULL"));
+});
+
 test("YouTube OAuth outcomes are visible to the member in the existing account panel", () => {
   for (const token of [
     'url.searchParams.get("youtube")',
