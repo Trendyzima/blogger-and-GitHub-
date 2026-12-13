@@ -239,3 +239,180 @@ export async function federatedMediaFingerprint(
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
+
+
+export interface FederatedMediaJobEnvironment {
+  DB: D1Database;
+}
+
+export interface FederatedMediaImageDelivery {
+  uploadJobId: string;
+}
+
+function mediaJobId(): string {
+  return "fmi_" + Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    value => value.toString(16).padStart(2, "0")).join("");
+}
+
+/** Enqueue all attachments for one explicitly imported public object. */
+export async function enqueueFederatedMediaImportJobs(
+  env: FederatedMediaJobEnvironment,
+  input: {
+    ownerId: string;
+    blogId: string;
+    objectId: string;
+    actorUrl: string;
+    attachments: unknown[];
+    visibility: "public";
+    rightsConfirmed: boolean;
+    rightsBasis?: string;
+  }
+): Promise<Array<{ id: string; mediaType: string; status: string; destination: string }>> {
+  if (!input.rightsConfirmed) throw new TypeError("Redistribution rights confirmation is required");
+  if (input.visibility !== "public") throw new TypeError("Only public Fediverse media may be imported to Blogger");
+  const results: Array<{ id: string; mediaType: string; status: string; destination: string }> = [];
+  for (const raw of input.attachments.slice(0, 8)) {
+    let attachment: NormalizedFederatedAttachment;
+    try { attachment = normalizeFederatedAttachment(raw); }
+    catch { continue; }
+    const plan = planFederatedMediaImport(attachment, {
+      visibility: input.visibility,
+      rightsConfirmed: input.rightsConfirmed
+    });
+    if (plan.status === "blocked" || plan.status === "unsupported") continue;
+    const fingerprint = await federatedMediaFingerprint(input.ownerId, input.objectId, attachment);
+    const initialStatus = plan.status === "ready_for_blogger_upload"
+      ? "queued"
+      : plan.status === "awaiting_native_editor"
+        ? "awaiting_native_editor"
+        : "awaiting_external_host";
+    const jobId = mediaJobId();
+    await env.DB.prepare(`INSERT OR IGNORE INTO federated_media_import_jobs(
+      id,owner_id,blog_id,object_id,actor_url,source_media_url,source_media_type,
+      source_media_name,media_class,destination_provider,status,visibility_snapshot,
+      rights_confirmed_at,rights_basis,fingerprint
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'public',CURRENT_TIMESTAMP,?,?)`)
+      .bind(jobId,input.ownerId,input.blogId,input.objectId,input.actorUrl,attachment.url,
+        attachment.mediaType,attachment.name,plan.mediaClass,plan.destination,initialStatus,
+        String(input.rightsBasis || "member-confirmed").slice(0,120),fingerprint).run();
+    const stored = await env.DB.prepare(`SELECT id,status,destination_provider,source_media_type
+      FROM federated_media_import_jobs WHERE owner_id=? AND blog_id=? AND object_id=? AND fingerprint=?`)
+      .bind(input.ownerId,input.blogId,input.objectId,fingerprint)
+      .first<{id:string;status:string;destination_provider:string;source_media_type:string}>();
+    if (stored) results.push({
+      id: stored.id,
+      mediaType: stored.source_media_type,
+      status: stored.status,
+      destination: stored.destination_provider
+    });
+  }
+  return results;
+}
+
+export async function dispatchFederatedMediaImportJobs(
+  env: FederatedMediaJobEnvironment,
+  deliverImage: (job: any, attachment: NormalizedFederatedAttachment, bytes: Uint8Array) => Promise<FederatedMediaImageDelivery>,
+  options: { limit?: number; now?: number } = {}
+): Promise<{ claimed: number; submitted: number; blocked: number; failed: number }> {
+  const limit = Math.max(1, Math.min(3, Math.floor(options.limit || 2)));
+  const rows = await env.DB.prepare(`SELECT * FROM federated_media_import_jobs
+    WHERE status IN ('queued','retryable_failure')
+      AND (next_attempt_at IS NULL OR next_attempt_at<=?)
+      AND rights_confirmed_at IS NOT NULL
+    ORDER BY created_at ASC LIMIT ?`)
+    .bind(new Date(options.now ?? Date.now()).toISOString(),limit).all<any>();
+  const stats = { claimed: 0, submitted: 0, blocked: 0, failed: 0 };
+  for (const job of rows.results || []) {
+    const claim = await env.DB.prepare(`UPDATE federated_media_import_jobs
+      SET status='fetching',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP
+      WHERE id=? AND status IN ('queued','retryable_failure')`).bind(job.id).run();
+    if (Number(claim.meta?.changes || 0) !== 1) continue;
+    stats.claimed++;
+    try {
+      const source = await env.DB.prepare(`SELECT o.attachments_json,o.visibility,o.deleted,a.disabled
+        FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
+        WHERE o.object_id=? AND o.actor_url=?`).bind(job.object_id,job.actor_url).first<any>();
+      const hidden = await env.DB.prepare("SELECT 1 FROM federation_moderation WHERE object_id=? AND action='hidden' LIMIT 1")
+        .bind(job.object_id).first();
+      const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=? LIMIT 1")
+        .bind(job.owner_id,job.actor_url).first();
+      if (!source || source.visibility !== "public" || Number(source.deleted) !== 0 ||
+          Number(source.disabled) !== 0 || hidden || blocked || !job.rights_confirmed_at) {
+        await env.DB.prepare("UPDATE federated_media_import_jobs SET status='blocked',last_error_code='source_no_longer_eligible',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='fetching'")
+          .bind(job.id).run();
+        stats.blocked++;
+        continue;
+      }
+      let attachments: unknown[] = [];
+      try { attachments = JSON.parse(String(source.attachments_json || "[]")); } catch { attachments = []; }
+      const raw = attachments.find((item: any) =>
+        item && item.url === job.source_media_url && normalizedMime(item.mediaType) === job.source_media_type);
+      if (!raw) {
+        await env.DB.prepare("UPDATE federated_media_import_jobs SET status='blocked',last_error_code='source_attachment_removed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='fetching'")
+          .bind(job.id).run();
+        stats.blocked++;
+        continue;
+      }
+      const attachment = normalizeFederatedAttachment(raw);
+      const plan = planFederatedMediaImport(attachment, {
+        visibility: "public", rightsConfirmed: true
+      });
+      if (plan.destination !== "blogger_mail2blogger" || plan.status !== "ready_for_blogger_upload") {
+        await env.DB.prepare("UPDATE federated_media_import_jobs SET status='permanent_failure',last_error_code='no_automated_blogger_provider_for_media_type',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='fetching'")
+          .bind(job.id).run();
+        stats.failed++;
+        continue;
+      }
+      const bytes = await fetchBloggerImportImage(attachment);
+      await env.DB.prepare("UPDATE federated_media_import_jobs SET status='validated',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='fetching'")
+        .bind(job.id).run();
+      const delivery = await deliverImage(job,attachment,bytes);
+      await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='uploading',
+        provider_upload_job_id=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status IN ('validated','upload_pending')`)
+        .bind(delivery.uploadJobId,job.id).run();
+      stats.submitted++;
+    } catch (error) {
+      const attempts = Number(job.attempts || 0) + 1;
+      const permanent = attempts >= 5 || error instanceof TypeError && /Unsafe|Invalid ActivityPub|not supported|rights/i.test(error.message);
+      const delay = Math.min(21600,30 * Math.pow(2,Math.min(attempts - 1,10)));
+      await env.DB.prepare(`UPDATE federated_media_import_jobs SET status=?,
+        next_attempt_at=?,last_error_code=?,updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status IN ('fetching','validated')`)
+        .bind(permanent ? "permanent_failure" : "retryable_failure",
+          new Date((options.now ?? Date.now()) + delay * 1000).toISOString(),
+          error instanceof RangeError ? "remote_media_too_large" : error instanceof TypeError ? "remote_media_invalid" : "remote_media_fetch_or_delivery_failed",
+          job.id).run();
+      stats.failed++;
+    }
+  }
+  return stats;
+}
+
+/** Reconcile Fediverse jobs only from an already verified Blogger media_upload_job. */
+export async function reconcileFederatedMediaImportJobs(env: FederatedMediaJobEnvironment): Promise<number> {
+  const rows = await env.DB.prepare(`SELECT f.id AS import_id,f.status AS import_status,
+      u.status AS upload_status,u.media_asset_id,u.error_code,a.media_url
+    FROM federated_media_import_jobs f
+    JOIN media_upload_jobs u ON u.id=f.provider_upload_job_id AND u.owner_id=f.owner_id
+    LEFT JOIN media_assets a ON a.id=u.media_asset_id AND a.owner_id=f.owner_id AND a.blog_id=f.blog_id
+    WHERE f.status='uploading' LIMIT 50`).all<any>();
+  let changed = 0;
+  for (const row of rows.results || []) {
+    if (row.upload_status === "verified" && row.media_asset_id && row.media_url) {
+      const result = await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='verified',
+        provider_asset_id=?,provider_media_url=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status='uploading'`)
+        .bind(row.media_asset_id,row.media_url,row.import_id).run();
+      changed += Number(result.meta?.changes || 0);
+    } else if (row.upload_status === "failed") {
+      const result = await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='retryable_failure',
+        next_attempt_at=datetime('now','+5 minutes'),last_error_code=COALESCE(?, 'blogger_upload_failed'),
+        provider_upload_job_id=NULL,updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status='uploading'`)
+        .bind(row.error_code,row.import_id).run();
+      changed += Number(result.meta?.changes || 0);
+    }
+  }
+  return changed;
+}
