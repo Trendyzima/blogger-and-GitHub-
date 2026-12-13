@@ -9,7 +9,7 @@
 ## Import and synchronization
 1. A signed-in Testagram member explicitly connects their YouTube channel with the least-privilege `youtube.readonly` scope.
 2. Testagram verifies the channel using `channels.list(mine=true)`, then reads its uploads playlist and resolves video metadata with `playlistItems.list` and `videos.list`.
-3. Initial discovery is automatic and bounded/paginated. Members can exclude individual videos, pause synchronization, or disconnect at any time.
+3. Initial discovery is automatic and bounded/paginated. Members can exclude individual videos, pause synchronization, or disconnect at any time. Manual and scheduled sync workers coordinate through five-minute D1 leases; a worker rechecks that the same channel is still connected and synchronization remains enabled before saving results.
 4. A scheduled refresh detects new uploads and updates eligible metadata. No video file, audio track, thumbnail binary, captions, or stream URL is downloaded, copied, proxied or stored by Testagram.
 5. Playback uses the official YouTube embedded player and canonical YouTube URL. Preserve YouTube title, thumbnail, attribution, playback controls, advertising and related-video behavior. Do not gate playback or manipulate view counts.
 6. Only public, embeddable videos on the connected channel are eligible for public discovery. Unlisted/private videos are not imported. Honor Made for Kids status and YouTube player requirements.
