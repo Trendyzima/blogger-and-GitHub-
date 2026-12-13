@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
@@ -9,6 +10,7 @@ type Props = {
   feedReason?: string[];
   onLike: () => void;
   onRepost: () => void;
+  onImportMedia: (post: FederatedDiscoveryPost, rightsConfirmed: boolean) => Promise<void>;
 };
 
 function safeHttpsUrl(value: string): string {
@@ -20,9 +22,13 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost, onImportMedia }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importQueued, setImportQueued] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
   const fullText = post.title.trim();
   const preview = fullText.length > 360 ? fullText.slice(0, 357) + "…" : fullText;
   const attachments: Array<{ type:string; mediaType:string; name?:string; url:string; kind:"image"|"video"|"audio"|"link" }> = [];
@@ -60,7 +66,24 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
           : item.kind === "audio" ? <audio src={item.url} controls preload="none" aria-label={item.name||"Audio from the original Fediverse post"}/>
           : <a href={item.url} target="_blank" rel="noopener noreferrer">Open original attachment ↗</a>}
         </div>)}
-        <small>Remote media · hosted by the originating server · not copied into Testagram storage</small>
+        <small>Original remote media preview. Import eligible attachments into your connected Blogger blog to reduce dependence on the originating server.</small>
+        <div className="federated-media-import">
+          <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host the media in this public post.</label>
+          <button type="button" disabled={!rightsConfirmed || importBusy || importQueued} onClick={async () => {
+            setImportBusy(true);
+            setImportMessage("");
+            try {
+              await onImportMedia(post, true);
+              setImportQueued(true);
+              setImportMessage("Import queued. Blogger verification is still pending.");
+            } catch (error) {
+              setImportMessage(error instanceof Error ? error.message : "Media import could not be started.");
+            } finally {
+              setImportBusy(false);
+            }
+          }}>{importBusy ? "Queueing media…" : importQueued ? "Import queued" : "Import media to Blogger"}</button>
+          {importMessage && <small role="status" aria-live="polite">{importMessage}</small>}
+        </div>
       </div>}
       {!!post.labels.length && (
         <div className="post-tags">
