@@ -20,7 +20,10 @@ test("connected Blogger IDs are normalized before composer readiness is evaluate
 test("composer uses the shared picker and attaches only verified Blogger assets",()=>{
  assert.ok(app.includes("BloggerMediaPicker"));
  assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
- assert.ok(app.includes("Only verified Blogger assets can be published"));
+ assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared)"));
+ assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
+ assert.ok(app.includes("Local video bytes cannot yet be uploaded directly by the Testagram Worker"));
+ assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
  assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
  assert.ok(picker.includes("onSelect(asset)"));
