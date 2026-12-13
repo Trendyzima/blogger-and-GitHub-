@@ -123,7 +123,10 @@ const pem = (bytes: ArrayBuffer, label: string) => {
 function safeRemoteUrl(value: string, label: string): string {
   const url = new URL(requireHttpsUrl(value, label));
   if (url.username || url.password) throw new TypeError("Remote URLs must not contain credentials");
-  const host = url.hostname.toLowerCase();
+  // DNS treats a terminal root dot as equivalent to the undotted hostname.
+  // Normalize it before local/reserved-name checks so localhost. and *.local.
+  // cannot bypass the outbound-request guard.
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (url.port && url.port !== "443") throw new TypeError("Unsafe remote port");
   const parts = host.split(".");
   const ipv4 = parts.length === 4 && parts.every(x => /^\d{1,3}$/.test(x)) ? parts.map(Number) : null;
