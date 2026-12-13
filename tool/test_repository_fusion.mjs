@@ -597,7 +597,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 68/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 70/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
   assert.match(actionsGuide, /version 68 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
