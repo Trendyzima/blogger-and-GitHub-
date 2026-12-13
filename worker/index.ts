@@ -3396,7 +3396,7 @@ async function syncPublicCreatorContent(e:Env){
 /** Refresh a small, fair batch of connected YouTube channels; never fetch media bytes. */
 async function syncConnectedYouTubeSources(e:Env){
  const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-6 hours')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null}>();
- let synced=0,failed=0,discoveredCount=0;
+ let synced=0,failed=0,discoveredCount=0,removedCount=0;
  for(const account of due.results||[]){
   try{
    const refresh=await decrypt(account.encrypted_refresh_token,e);
@@ -3405,6 +3405,9 @@ async function syncConnectedYouTubeSources(e:Env){
    if(!response.ok||!token.access_token)throw Error("youtube_token_refresh_"+String(token.error||response.status).slice(0,40));
    const result=await discoverMyYouTubeVideos(token.access_token,fetch,2,account.next_page_token||null);
    if(result.channelId!==account.channel_id)throw Error("youtube_channel_ownership_changed");
+   const eligibleIds=new Set(result.videos.map(video=>video.videoId));
+   const unavailableIds=result.checkedVideoIds.filter(id=>!eligibleIds.has(id));
+   if(unavailableIds.length){await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(account.user_id,id)));removedCount+=unavailableIds.length;}
    const now=new Date().toISOString();
    if(result.videos.length)await e.DB.batch(result.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,account.user_id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
    await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,next_page_token,last_synced_at,last_error_code) VALUES(?,?,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id) DO UPDATE SET next_page_token=excluded.next_page_token,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(account.user_id,result.nextPageToken).run();
@@ -3416,7 +3419,8 @@ async function syncConnectedYouTubeSources(e:Env){
    console.warn("YouTube source sync failed",code);
   }
  }
- return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount};
+ if(discoveredCount||removedCount)await invalidateBloggerPublicPostsCache(new Request("https://testagram.site/")).catch(error=>console.warn("YouTube public feed cache invalidation failed",error instanceof Error?error.name:"unknown"));
+  return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount};
 }
 
 export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
