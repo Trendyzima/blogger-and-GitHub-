@@ -100,6 +100,9 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(youtubeWorker, /datetime\('now','\+5 minutes'\)/);
   assert.match(youtubeWorker, /lease_until<datetime\('now'\)/);
   assert.match(youtubeWorker, /A different YouTube channel was connected during synchronization/);
+  assert.match(youtubeWorker, /initiatingUserId/);
+  assert.match(youtubeWorker, /youtube=account_changed/);
+
 
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
