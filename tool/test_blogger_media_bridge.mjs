@@ -505,3 +505,13 @@ test("draft-sync only verifies a pending upload job against its unique exact Blo
   assert.ok(route.includes("item.media_url===candidateUrl"));
   assert.ok(route.includes("provider_media_ambiguous"));
 });
+
+test("composer locks media selection and modal dismissal while a publish transaction is running",()=>{
+ const composer=ui.slice(ui.indexOf('{composerOpen&&<div className="modal-backdrop"'));
+ assert.ok(composer.includes("!publishBusy)setComposerOpen(false)"),"outside-click dismissal must not interrupt publishing");
+ assert.ok(composer.includes('disabled={publishBusy} aria-label="Close composer"'),"close button must be disabled during publishing");
+ assert.ok(composer.includes('<input type="file" disabled={publishBusy}'),"file selection must be locked during publishing");
+ assert.ok(composer.includes("if(!publishBusy)addLocalMedia(e.dataTransfer.files)"),"drop uploads must be locked during publishing");
+ assert.ok(composer.includes("disabled={publishBusy}>Remove all"),"bulk removal must be locked during publishing");
+ assert.ok(composer.includes("||publishBusy} onClick={async()=>{"),"per-file upload actions must not race the post transaction");
+});
