@@ -814,7 +814,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    const publishedAt=new Date().toISOString();
    const inserted=await e.DB.prepare("INSERT OR IGNORE INTO testagram_native_posts(id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash) VALUES(?,?,?,?,?,?,?,?,'published',?,?)").bind(nativeId,postKey,me.id,native.title,native.content,JSON.stringify(native.labels),publishedAt,publishedAt,idempotencyKey,payloadHash).run();
    if(Number(inserted.meta?.changes||0)!==1){
-    const raced=await e.DB.prepare("SELECT post_key,title,payload_hash FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<{id:string;post_key:string;title:string;payload_hash:string}>();
+    const raced=await e.DB.prepare("SELECT id,post_key,title,payload_hash FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<{id:string;post_key:string;title:string;payload_hash:string}>();
     if(!raced||raced.payload_hash!==payloadHash)return json({error:"Native publishing could not reserve this request safely. Retry with the same key."},409);
     return json({id:raced.id,url:raced.post_key,title:raced.title,draft:false,published:true,publishStatus:"succeeded",replayed:true});
    }
