@@ -1,0 +1,101 @@
+name: Testagram distributed service network
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 */6 * * *"
+  repository_dispatch:
+    types:
+      - all
+      - feed-ranking
+      - suggestions
+      - federation
+      - media-integrity
+      - youtube-sources
+      - automation-health
+      - notifications
+      - search-discovery
+      - community-commerce
+  workflow_dispatch:
+    inputs:
+      service:
+        description: "Choose a backend service lane or run all lanes"
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - feed-ranking
+          - suggestions
+          - federation
+          - media-integrity
+          - youtube-sources
+          - automation-health
+          - notifications
+          - search-discovery
+          - community-commerce
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testagram-service-network-${{ github.event_name == 'workflow_dispatch' && inputs.service || github.event_name == 'repository_dispatch' && github.event.action || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  feed-ranking:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'feed-ranking' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'feed-ranking'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: feed-ranking
+
+  suggestions:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'suggestions' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'suggestions'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: suggestions
+
+  federation:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'federation' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'federation'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: federation
+
+  media-integrity:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'media-integrity' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'media-integrity'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: media-integrity
+
+  youtube-sources:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'youtube-sources' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'youtube-sources'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: youtube-sources
+
+  automation-health:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'automation-health' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'automation-health'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: automation-health
+
+  notifications:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'notifications' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'notifications'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: notifications
+
+  search-discovery:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'search-discovery' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'search-discovery'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: search-discovery
+
+  community-commerce:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'community-commerce' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'community-commerce'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: community-commerce
