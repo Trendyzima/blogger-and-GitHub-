@@ -87,3 +87,24 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
   assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
 });
+
+test("Mastodon instance discovery route enforces authentication and scoped rate limits", async () => {
+  const unauthenticated = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances?domain=mastodon.social"),
+    {},
+    {current:async()=>null}
+  );
+  assert.equal(unauthenticated?.status,401);
+  const throttled = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances?domain=mastodon.social"),
+    {},
+    {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>true}
+  );
+  assert.equal(throttled?.status,429);
+  const missingDomain = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances"),
+    {},
+    {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+  );
+  assert.equal(missingDomain?.status,400);
+});
