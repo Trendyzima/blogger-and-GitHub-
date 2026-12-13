@@ -73,3 +73,13 @@ html[data-theme="light"],body[data-theme="light"],body:has(.app-shell[data-theme
 .app-shell .settings-theme-options button:focus-visible{outline:3px solid var(--tg-accent);outline-offset:3px}
 .app-shell .settings-hub [id^="settings-"]{scroll-margin-top:92px}
 @media(max-width:560px){.app-shell .settings-theme-options{display:grid;grid-template-columns:1fr 1fr}.app-shell .settings-theme-options button{width:100%;min-height:48px}}
+
+
+/* Keep the left-rail identity card separate from community-directory cards. */
+.app-shell .sidebar-community-card{position:relative;display:block;min-width:0;overflow:hidden;padding:0 17px 15px;text-align:center;border:1px solid var(--tg-line);border-radius:17px;background:var(--tg-surface);color:var(--tg-text);box-shadow:var(--tg-shadow-sm)}
+.app-shell .sidebar-community-card .community-cover{height:75px;margin:0 -17px}
+.app-shell .sidebar-community-card>b{display:block;max-width:100%;font-size:13px;line-height:1.35;font-weight:800;overflow-wrap:normal;word-break:normal}
+.app-shell .sidebar-community-card>small{display:block;max-width:100%;margin-top:4px;color:var(--tg-muted);font-size:10px;line-height:1.45;overflow-wrap:normal;word-break:normal}
+.app-shell .sidebar-community-card .community-stats{display:flex;flex-direction:row;align-items:flex-start;justify-content:center;gap:30px;margin-top:15px;padding-top:12px;border-top:1px solid var(--tg-line);white-space:nowrap}
+.app-shell .sidebar-community-card .community-stats>span{display:block;flex:0 1 auto;min-width:0;text-align:center;line-height:1.3}
+.app-shell .sidebar-community-card .community-stats b{display:block;margin-bottom:3px;color:var(--tg-text);font-size:13px;line-height:1.2}
