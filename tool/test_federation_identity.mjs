@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
-import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, parseLocalWebFingerResource, webfingerJson } from "../worker/federation.ts";
+import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, handleFederationRequest, parseLocalWebFingerResource, webfingerJson } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 const federationUi = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 
@@ -109,4 +109,51 @@ test("WebFinger JRD responses expose CORS and filter requested relations", async
 test("Federation UI explains a pending Worker handle rollout instead of showing a broken handle", () => {
   assert.ok(federationUi.includes("Your WebFinger handle will appear after the federation Worker update is deployed."));
   assert.ok(!federationUi.includes("not available"));
+});
+
+
+test("NodeInfo discovery exposes the API-host schema endpoint with public CORS", async () => {
+  const response = await handleFederationRequest(
+    new Request(`${federationOrigin}/.well-known/nodeinfo`),
+    { FEDERATION_ORIGIN: federationOrigin },
+    {}
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  const body = await response.json();
+  assert.deepEqual(body.links, [{
+    rel: "http://nodeinfo.diaspora.software/ns/schema/2.0",
+    href: `${federationOrigin}/nodeinfo/2.0`,
+  }]);
+});
+
+test("NodeInfo 2.0 reports ActivityPub and aggregate counts without private profiles", async () => {
+  let query = "";
+  const DB = {
+    prepare(sql) {
+      query = sql;
+      return { first: async () => ({ users: 3, local_posts: 11 }) };
+    },
+  };
+  const response = await handleFederationRequest(
+    new Request(`${federationOrigin}/nodeinfo/2.0`),
+    { FEDERATION_ORIGIN: federationOrigin, DB },
+    {}
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  const body = await response.json();
+  assert.equal(body.version, "2.0");
+  assert.equal(body.software.name, "testagram");
+  assert.deepEqual(body.protocols, ["activitypub"]);
+  assert.deepEqual(body.services, { inbound: [], outbound: [] });
+  assert.equal(body.openRegistrations, false);
+  assert.deepEqual(body.usage, { users: { total: 3 }, localPosts: 11 });
+  assert.equal(body.metadata.nodeName, "Testagram");
+  assert.match(query, /federation_accounts/);
+  assert.match(query, /federation_local_objects/);
+  assert.match(query, /member_profile_controls/);
+  assert.match(query, /COALESCE\(pc\.is_private, 0\) = 0/);
 });

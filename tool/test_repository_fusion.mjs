@@ -71,6 +71,16 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   }
   assert.ok(contract.required_federated_media_ui_test_tokens.includes("assert.doesNotMatch(card"));
   assert.ok(contract.required_federation_media_test_tokens.includes("assert.doesNotMatch(feedCard"));
+  const federationRuntime = read("worker/federation.ts");
+  const federationIdentityTests = read("tool/test_federation_identity.mjs");
+  const workerReleaseWorkflow = read(".github/workflows/deploy-worker.yml");
+  assert.match(federationRuntime, /path === "\/\.well-known\/nodeinfo"/);
+  assert.match(federationRuntime, /path === "\/nodeinfo\/2\.0"/);
+  assert.match(federationRuntime, /COALESCE\(pc\.is_private, 0\) = 0/);
+  assert.match(federationIdentityTests, /NodeInfo discovery exposes the API-host schema endpoint/);
+  assert.match(federationIdentityTests, /NodeInfo 2\.0 reports ActivityPub and aggregate counts/);
+  assert.match(workerReleaseWorkflow, /nodeInfoDiscovery = await request/);
+  assert.match(workerReleaseWorkflow, /nodeInfo = await request/);
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
   assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
   assert.equal(contract.universal_media_orchestration_policy.delivered_image_limit_bytes, 3145728);

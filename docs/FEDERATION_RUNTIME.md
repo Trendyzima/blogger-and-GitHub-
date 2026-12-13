@@ -137,3 +137,8 @@ The GitHub PR build does not deploy the Worker or change production routes. Depl
 Inbound Mastodon-compatible `Create` Notes are imported only from actors followed by at least one Testagram member or when they reply to an explicitly federated local post. Signed `Update` activities may change only an existing Note owned by the signing actor. If a remote Note becomes followers-only, its public body and attachment references are cleared from Testagram's public federated feed. Signed actor-profile `Update` requests refresh the cached remote actor document through the verified actor key. Remote actor lookup signs the GET with the requesting Testagram member's actor key when the remote instance requires Authorized Fetch, and retries with RFC9421 if the server rejects the legacy signature.
 
 Outbound sharing is explicit per member and per Blogger post. Re-running Share/Sync fetches the live Blogger post again; if its content changed, Testagram sends an ActivityPub `Update` against the original Note ID so Mastodon edits the existing status rather than creating a duplicate. Unchanged posts are not redelivered. Remote image previews remain origin-hosted; no unverified media copy is created.
+
+
+### NodeInfo 2.0
+
+The Worker now serves `/.well-known/nodeinfo` and `/nodeinfo/2.0` on the API host. Counts are deliberately restricted to enabled public federation accounts and their local public objects; no private-profile totals are exposed. The deployment smoke test validates discovery links, schema version, ActivityPub protocol, closed registration and aggregate usage. The source is not live until a controlled Worker release; the apex/`www` route still requires a separate reviewed handoff.

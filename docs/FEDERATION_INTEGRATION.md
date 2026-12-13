@@ -69,3 +69,8 @@ When Testagram exports a Blogger-owned post, it extracts only HTTPS image/video 
 When Testagram imports a remote ActivityPub post, it stores only the remote attachment references in federation metadata. The Home discovery API returns those validated HTTPS references and the Testagram feed card renders remote images, video and audio from their originating hosts. Remote binaries are not copied into Blogger, D1, R2 or Worker storage. The UI labels this clearly as origin-hosted remote media.
 
 Regression coverage: `npm run test:federation-media`. This verifies outbound Blogger image/video attachment extraction, host and protocol rejection, duplicate/count limits, and remote Home-feed media rendering. Protocol delivery still requires a live Mastodon/ActivityPub server test; unit tests do not claim live delivery.
+
+
+## NodeInfo discovery
+
+The API Worker source now exposes `/.well-known/nodeinfo` and `/nodeinfo/2.0`. The discovery document advertises the NodeInfo 2.0 schema on the API host. The schema reports ActivityPub support, closed registrations, and aggregate counts limited to federation-enabled public profiles and their public local objects; private profiles are excluded. Handler-level regression tests and post-deployment smoke checks are in place. This source change is merged only after CI; until the next justified Worker deployment, production still returns 404 for NodeInfo on the API host. The public apex and `www` well-known route handoff remains separate and unmodified.
