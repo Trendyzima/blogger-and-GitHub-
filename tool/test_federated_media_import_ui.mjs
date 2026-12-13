@@ -67,3 +67,7 @@ assert.match(runtime, /job.status!=="awaiting_native_editor"/);
 
 assert.match(runtime, /JOIN media_assets a ON a.owner_id=j.owner_id AND a.blog_id=j.blog_id AND a.media_url=j.provider_media_url/);
 assert.match(runtime, /That URL is not yet verified in your connected Blogger media library\. Synchronize the Blogger post first\./);
+
+assert.match(card, /isNativeBloggerVideoUrl/);
+assert.match(card, /<iframe src=\{bloggerUrl\}/);
+assert.match(card, /www\.blogger\.com\/video\.g\?token/);
