@@ -73,10 +73,11 @@
     "test:youtube-source": "node --experimental-strip-types tool/test_youtube_source_sync.mjs",
     "test:source-federation": "node --experimental-strip-types tool/test_youtube_source_sync.mjs && node --experimental-strip-types tool/test_federation_identity.mjs",
     "test:startup-rendering": "node --test tool/test-startup-rendering.mjs",
-    "test:federation-hashtags": "node --test tool/test_federation_hashtags.mjs"
+    "test:federation-hashtags": "node --test tool/test_federation_hashtags.mjs",
+    "test:advanced-search": "node --experimental-strip-types --test tool/test_advanced_search.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2d4f73da6d6ac2b58941e4e5eb2023de1f4cd8ed.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/f8e420f5ca8d37ca7136edeb060e3d3c189bf917.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
