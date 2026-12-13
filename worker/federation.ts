@@ -1280,11 +1280,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
     )
     SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
+    const importedMedia=await loadVerifiedImportedMedia(env,user.id,(rows.results||[]).map(row=>String(row.object_id)));
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
       let rawAttachments:any[]=[];try{rawAttachments=JSON.parse(String(x.attachments_json||"[]"))}catch{}
-      const attachments=attachmentRefs({attachment:rawAttachments}).map((item:any)=>({...item,storage:"remote-reference",importRequired:true}));
+      const attachments=applyVerifiedImportedMedia(attachmentRefs({attachment:rawAttachments}),String(x.object_id),importedMedia);
       return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,objectId:x.object_id,likes:Number(x.likes||0),replies:Number(x.replies||0),reposts:Number(x.reposts||0),liked:!!x.liked,boosted:!!x.boosted,attachments};
     });
     return json({posts});
@@ -1301,8 +1302,13 @@ export async function handleFederationRequest(request: Request, env: FederationE
       JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted'
       WHERE o.deleted=0 AND o.visibility='public' AND a.disabled=0 AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) AND (?='' OR o.object_id=?) ORDER BY o.published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,objectId,objectId,limit).all<any>();
     const boosts = await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attributed_to,o.content_text,o.canonical_url,o.published_at,o.in_reply_to,o.attachments_json,a.display_name,a.preferred_username,a.domain,r.actor_url AS boosted_by,r.activity_id AS boost_activity_id,r.created_at AS boosted_at,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Like') AS liked,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Announce') AS boosted FROM federation_remote_announces r JOIN federation_objects o ON o.object_id=r.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url JOIN federation_follows f ON f.remote_actor_url=r.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' WHERE o.deleted=0 AND o.visibility='public' AND (?='' OR o.object_id=?) AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND (b.actor_url=o.actor_url OR b.actor_url=r.actor_url)) ORDER BY r.created_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,objectId,objectId,limit).all<any>();
-    const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,url:a.url,storage:"remote-reference",importRequired:true}))}));
-    const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:JSON.parse(x.attachments_json||"[]").map((a:any)=>({type:a.type,mediaType:a.mediaType,name:a.name,url:a.url,storage:"remote-reference",importRequired:true}))}));
+    const importedMedia=await loadVerifiedImportedMedia(env,user.id,[...(rows.results||[]),...(boosts.results||[])].map(row=>String(row.object_id)));
+    const mapAttachments=(row:any)=>{
+      let raw:any[]=[];try{raw=JSON.parse(String(row.attachments_json||"[]"))}catch{}
+      return applyVerifiedImportedMedia(attachmentRefs({attachment:raw}),String(row.object_id),importedMedia);
+    };
+    const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:mapAttachments(x)}));
+    const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:mapAttachments(x)}));
     return json({ posts:[...posts,...boosted].sort((a:any,b:any)=>String(b.boosted_at||b.published_at).localeCompare(String(a.boosted_at||a.published_at))).slice(0,limit) });
   }
   return null;
