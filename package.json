@@ -72,7 +72,7 @@
     "test:federation-runtime": "node --experimental-strip-types tool/test_federation_runtime_integration.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/8725f8bfa88a6b551ad595ae9f8c98059cf14f34.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/fc34e3d6751487a4a0d79d95281b00aa6504e7f6.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
