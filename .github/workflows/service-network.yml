@@ -16,6 +16,9 @@ on:
       - media-integrity
       - youtube-sources
       - automation-health
+      - notifications
+      - search-discovery
+      - community-commerce
   workflow_dispatch:
     inputs:
       service:
@@ -31,6 +34,9 @@ on:
           - media-integrity
           - youtube-sources
           - automation-health
+          - notifications
+          - search-discovery
+          - community-commerce
 
 permissions:
   contents: read
@@ -75,3 +81,21 @@ jobs:
     uses: ./.github/workflows/service-lane.yml
     with:
       service: automation-health
+
+  notifications:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'notifications' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'notifications'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: notifications
+
+  search-discovery:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'search-discovery' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'search-discovery'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: search-discovery
+
+  community-commerce:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'community-commerce' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'community-commerce'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: community-commerce
