@@ -271,6 +271,12 @@ async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Prom
   const domain = handle.split("@")[1];
   const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + handle);
   const document = await fetchJson(webfingerUrl, 32768, undefined, "application/jrd+json, application/json");
+  const subject = /^acct:([^@]+)@([^@]+)$/i.exec(String(document?.subject || ""));
+  const [expectedUsername, expectedDomain] = handle.split("@");
+  if (!subject || subject[1].toLowerCase() !== expectedUsername.toLowerCase() ||
+      subject[2].toLowerCase() !== expectedDomain.toLowerCase()) {
+    throw new TypeError("Remote WebFinger subject does not match the requested account");
+  }
   const links = Array.isArray(document.links) ? document.links : [];
   const self = links.find((link:any) => link?.rel === "self" && typeof link.href === "string" &&
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
