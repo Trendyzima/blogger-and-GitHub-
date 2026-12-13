@@ -23,6 +23,7 @@ function pendingStorageKey(ownerId:string,blogId:string,purpose:string,mediaType
   return PENDING_PREFIX+encodeURIComponent(JSON.stringify([ownerId,blogId,purpose,mediaType]));
 }
 function readPending(ownerId:string,blogId:string,purpose:string,mediaType:string):PreparedBloggerMediaUpload|null{
+  if(!ownerId)return null;
   try{
     if(typeof localStorage==="undefined")return null;
     const raw=localStorage.getItem(pendingStorageKey(ownerId,blogId,purpose,mediaType));
@@ -35,6 +36,7 @@ function readPending(ownerId:string,blogId:string,purpose:string,mediaType:strin
   }catch{return null}
 }
 function writePending(pending:PreparedBloggerMediaUpload,purpose:string,ownerId:string){
+  if(!ownerId)return;
   try{
     if(typeof localStorage==="undefined")return;
     const {file,...safe}=pending;
@@ -43,6 +45,7 @@ function writePending(pending:PreparedBloggerMediaUpload,purpose:string,ownerId:
   }catch{/* private browsing or storage quota: retain the in-memory pending job */}
 }
 function clearPending(pending:PreparedBloggerMediaUpload,purpose:string,ownerId:string){
+  if(!ownerId)return;
   try{if(typeof localStorage!=="undefined")localStorage.removeItem(pendingStorageKey(ownerId,pending.blogId,purpose,pending.mediaType))}catch{}
 }
 
@@ -79,6 +82,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
 
   const choose=(next:File|null)=>{
     setMessage("");setProgress(null);
+    if(!ownerId){setMessage("Sign in to Testagram before uploading media. Pending uploads are isolated to your account.");return;}
     if(pending)return;
     if(!next){setFile(null);if(inputRef.current)inputRef.current.value="";return}
     const allowed=mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES;
@@ -88,7 +92,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
   };
 
   const verify=async(target:PreparedBloggerMediaUpload)=>{
-    if(disabled)return;
+    if(disabled||!ownerId)return;
     setBusy(true);setMessage("");
     try{
       const asset=await verifyBloggerMediaUpload(apiBase,target,setProgress);
@@ -112,7 +116,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
   },[pending?.key]);
 
   const prepare=async()=>{
-    if(!file||!blogId||busy||disabled||pending)return;
+    if(!ownerId||!file||!blogId||busy||disabled||pending)return;
     setBusy(true);setMessage("");
     try{
       const result=await prepareBloggerMediaUpload({apiBase,blogId,file,altText:"Testagram "+purpose,onProgress:setProgress});
@@ -128,11 +132,11 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
   };
 
   return <section className="blogger-media-picker" aria-busy={busy}>
-    <div className="blogger-media-picker-head"><div><b>{purpose}</b><small>Select a {mediaType} from your device. Blogger remains the permanent media host.</small></div><button type="button" onClick={()=>inputRef.current?.click()} disabled={busy||disabled||!!pending||!eligibleBlogs.length}>Choose {mediaType}</button></div>
-    <input ref={inputRef} type="file" accept={mediaType==="image"?"image/jpeg,image/png,image/gif":"video/mp4,video/webm,video/ogg"} hidden onChange={event=>choose(event.currentTarget.files?.[0]||null)} aria-label={"Choose "+mediaType+" from your device"}/>
+    <div className="blogger-media-picker-head"><div><b>{purpose}</b><small>Select a {mediaType} from your device. Blogger remains the permanent media host.</small></div><button type="button" onClick={()=>inputRef.current?.click()} disabled={busy||disabled||!ownerId||!!pending||!eligibleBlogs.length}>Choose {mediaType}</button></div>
+    <input ref={inputRef} type="file" disabled={!ownerId||disabled} accept={mediaType==="image"?"image/jpeg,image/png,image/gif":"video/mp4,video/webm,video/ogg"} hidden onChange={event=>choose(event.currentTarget.files?.[0]||null)} aria-label={"Choose "+mediaType+" from your device"}/>
     {eligibleBlogs.length>0?<label className="blogger-media-picker-blog">Blogger destination<select value={blogId} onChange={event=>{setBlogId(event.target.value);setMessage("");setProgress(null)}} disabled={busy||disabled||!!pending}>{eligibleBlogs.map(blog=><option key={blog.blog_id} value={blog.blog_id}>{blog.name||"Connected Blogger blog"}</option>)}</select></label>:<p className="blogger-media-picker-note">Connect a Blogger blog in Settings before adding media.</p>}
     {file&&<div className="blogger-media-picker-preview">{mediaType==="image"?<img src={preview} alt={"Local preview for "+purpose}/>:<video src={preview} controls playsInline preload="metadata"/>}<div><b>{file.name}</b><small>{pending?.deliveryMode==="mail2blogger"?"Sent to Blogger · awaiting provider verification":"Local preview only — not uploaded"} · {(file.size/1024/1024).toFixed(2)} MB</small><button type="button" onClick={()=>choose(null)} disabled={busy||!!pending}>Remove selection</button></div></div>}
-    {file&&!pending&&<button type="button" className="blogger-media-picker-primary" onClick={()=>void prepare()} disabled={busy||disabled||!blogId}>{busy?(mediaType==="image"?"Uploading and verifying…":"Preparing Blogger draft…"):(mediaType==="image"?"Upload image to Blogger":"Prepare Blogger video draft")}</button>}
+    {file&&!pending&&<button type="button" className="blogger-media-picker-primary" onClick={()=>void prepare()} disabled={busy||disabled||!ownerId||!blogId}>{busy?(mediaType==="image"?"Uploading and verifying…":"Preparing Blogger draft…"):(mediaType==="image"?"Upload image to Blogger":"Prepare Blogger video draft")}</button>}
     {pending&&pending.deliveryMode==="mail2blogger"&&<div className="blogger-media-picker-steps"><b>Image sent · Blogger verification pending</b><p>Testagram is reconciling the unique upload marker against your Blogger drafts. Do not send the same image again while this upload is pending.</p><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Checking Blogger…":"Check upload status"}</button></div>}
     {pending&&pending.deliveryMode==="blogger_editor"&&<div className="blogger-media-picker-steps"><b>Video draft prepared · not uploaded</b><p>Draft ID: <strong>{pending.postId}</strong></p><p>Open Blogger separately in its app or website and find this draft by its ID. Testagram keeps navigation inside the app.</p><ol><li>Open the exact draft in Blogger's web editor.</li><li>Use Blogger's Insert video control to add the selected local video.</li><li>Save the draft, return here and verify the media.</li></ol><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Verifying Blogger media…":"Verify and select video"}</button></div>}
     {busy&&progress&&<p className="blogger-media-picker-status" role="status">{progress.message}</p>}
