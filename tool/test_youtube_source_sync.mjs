@@ -133,7 +133,7 @@ test("one YouTube channel cannot be claimed by two Testagram accounts, including
   assert.ok(worker.includes("SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?"));
   assert.ok(worker.includes("const connectionWrite=await e.DB.prepare"));
   assert.ok(worker.includes("if(!connectionWrite)return new Response"));
-  assert.ok(worker.includes("?youtube=channel_already_linked"));
+  assert.ok(worker.includes("?channel_already_linked:"));
 });
 
 test("D1 stores metadata and encrypted credentials, never audiovisual bytes", () => {
@@ -191,8 +191,8 @@ test("failed YouTube token refresh and scheduled sync release their leases immed
 test("YouTube OAuth outcomes are visible to the member in the existing account panel", () => {
   for (const token of [
     'url.searchParams.get("youtube")',
-    'youtube=account_changed',
-    'youtube=channel_already_linked',
+    'account_changed:',
+    'channel_already_linked:',
     'Your YouTube channel is connected.',
     'window.history.replaceState',
   ]) assert.ok(app.includes(token), "Account panel is missing YouTube outcome handling: " + token);
