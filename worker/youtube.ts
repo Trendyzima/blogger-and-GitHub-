@@ -84,6 +84,7 @@ export async function discoverMyYouTubeVideos(
   token: string,
   fetcher: typeof fetch = fetch,
   pageLimit = 4,
+  startPageToken: string | null = null,
 ): Promise<{ channelId: string; channelTitle: string; videos: YouTubeVideo[]; nextPageToken: string | null }> {
   if (!token || token.length > 8192) throw new Error("A valid YouTube OAuth access token is required");
   const channels = await apiGet("channels", token, { part: "snippet,contentDetails", mine: "true", maxResults: "1" }, fetcher);
@@ -93,7 +94,7 @@ export async function discoverMyYouTubeVideos(
   const uploadsPlaylist = safeText(channel?.contentDetails?.relatedPlaylists?.uploads, 64);
   if (!channelId || !uploadsPlaylist) throw new Error("The authorized Google account has no accessible YouTube channel");
   const videos: YouTubeVideo[] = [];
-  let pageToken = "";
+  let pageToken = safeText(startPageToken, 256);
   const boundedPages = Math.max(1, Math.min(10, Math.floor(pageLimit)));
   for (let page = 0; page < boundedPages; page++) {
     const params: Record<string, string> = { part: "snippet,contentDetails,status", playlistId: uploadsPlaylist, maxResults: "50" };
