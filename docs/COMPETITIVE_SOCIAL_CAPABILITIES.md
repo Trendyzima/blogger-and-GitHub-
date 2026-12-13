@@ -34,6 +34,7 @@ This document distinguishes existing source-backed capabilities from new work an
 - Query validation for invalid dates, reversed date ranges, malformed handles and unsupported filters.
 - Unified filtering across loaded Blogger and eligible Fediverse discovery entries.
 - Clear disclosure that client-side advanced filters apply to the currently loaded discovery window, not the full historical archive.
+- Per-user saved searches in Explore, including create/list/delete, case-insensitive query deduplication, authenticated ownership scoping, a 50-item cap, rate limiting, and accessible loading/error/busy feedback. This uses the existing Worker and D1 owner model.
 
 ### Implemented in this coordinated feature branch
 
@@ -139,4 +140,4 @@ Each feature's acceptance checklist must cover:
 
 ## Current branch delivery
 
-The coordinated branch implements two concrete capabilities now: X-style structured search in Explore and Mastodon-compatible hashtag serialization/validation. It also updates the immutable Federation dependency pin and adds CI/Actions Rank contract coverage. This is a first implementation slice, not a claim that every remaining capability above has already shipped.
+The coordinated branch implements X-style structured search and per-user saved searches in Explore, plus Mastodon-compatible hashtag serialization/validation and Create/Update regression coverage. It also updates the immutable Federation dependency pin and adds CI/Actions Rank contract coverage. This is a first implementation slice, not a claim that every remaining capability above has already shipped.
