@@ -58,6 +58,7 @@ jobs:
           npm run test:profile-avatar-upload
           npm run test:federation-storage
           npm run test:federation-media
+          npm run test:federation-runtime
           npm run test:federated-media-ingestion
           npm run test:federated-media-import-ui
           npm run test:deploy-search-contract
