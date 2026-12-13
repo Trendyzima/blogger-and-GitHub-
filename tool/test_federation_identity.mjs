@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
 import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, parseLocalWebFingerResource, webfingerJson } from "../worker/federation.ts";
+import { readFileSync } from "node:fs";
+const federationUi = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 
 const federationOrigin = "https://api.flixnet.testagram.site";
 const stableActorUrl = federationOrigin + "/ap/actors/user_immutable_123";
@@ -95,4 +97,10 @@ test("WebFinger JRD responses expose CORS and filter requested relations", async
   assert.deepEqual(filterWebFingerLinks(links, []), links);
   assert.deepEqual(filterWebFingerLinks(links, ["self"]), [links[0]]);
   assert.deepEqual(filterWebFingerLinks(links, ["https://unknown.example/relation"]), []);
+});
+
+ 
+test("Federation UI explains a pending Worker handle rollout instead of showing a broken handle", () => {
+  assert.ok(federationUi.includes("Your WebFinger handle will appear after the federation Worker update is deployed."));
+  assert.ok(!federationUi.includes("not available"));
 });
