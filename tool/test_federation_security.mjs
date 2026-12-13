@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFederationInstance, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFederationInstance, handleFederationRequest, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
@@ -147,4 +147,25 @@ test("Instance discovery is available to signed-in users before they enable thei
   const discovery = federationSettings.indexOf('federation-instance-discovery');
   const enableGate = federationSettings.indexOf("{settings?.enabled&&<>");
   assert.ok(discovery >= 0 && enableGate >= 0 && discovery < enableGate);
+});
+
+test("Mastodon instance discovery route enforces authentication and scoped rate limits", async () => {
+  const unauthenticated = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances?domain=mastodon.social"),
+    {},
+    {current:async()=>null}
+  );
+  assert.equal(unauthenticated?.status,401);
+  const throttled = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances?domain=mastodon.social"),
+    {},
+    {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>true}
+  );
+  assert.equal(throttled?.status,429);
+  const missingDomain = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances"),
+    {},
+    {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+  );
+  assert.equal(missingDomain?.status,400);
 });
