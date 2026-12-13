@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIVITYPUB_POST_CONTENT_TYPE, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
@@ -76,4 +76,12 @@ test("outbound ActivityPub deliveries use the normative JSON-LD ActivityStreams 
   assert.equal(ACTIVITYPUB_POST_CONTENT_TYPE, 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"');
   assert.ok(federationWorker.includes('"content-type":ACTIVITYPUB_POST_CONTENT_TYPE'));
   assert.equal((federationWorker.match(/"content-type":ACTIVITYPUB_POST_CONTENT_TYPE/g) || []).length, 2, "legacy-signature and RFC 9421 deliveries must use the same protocol media type");
+});
+
+ 
+test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", () => {
+  assert.equal(activityResponseContentType('application/ld+json; profile="https://www.w3.org/ns/activitystreams"'), ACTIVITYPUB_POST_CONTENT_TYPE);
+  assert.equal(activityResponseContentType("application/activity+json"), "application/activity+json");
+  assert.equal(activityResponseContentType("application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""), ACTIVITYPUB_POST_CONTENT_TYPE);
+  assert.equal(activityResponseContentType(null), "application/activity+json");
 });
