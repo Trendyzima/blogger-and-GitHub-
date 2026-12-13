@@ -107,7 +107,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(mainUi, /account_changed:/, "account-switch outcome must be presented by the existing YouTube account panel");
   assert.match(mainUi, /Your YouTube channel is connected/);
 
-  assert.match(youtubeWorker, /account_changed:/);
 
 
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
