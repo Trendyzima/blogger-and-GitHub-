@@ -128,7 +128,7 @@ assert.ok(!component.includes('post.authorUrl || "", post.html || ""') && !compo
 
 assert.ok(component.includes('parsedSearch.invalid.length > 0') && component.includes('role="alert"'), "Invalid advanced-search filters must be announced accessibly");
 assert.ok(component.includes("hasAudio:") && component.includes("hasDocument:"), "Explore must classify safe audio and document attachments for search");
-assert.ok(component.includes("has:audio|document"), "Explore must document audio and document search operators");
+assert.ok(component.includes("has:media|image|video|audio|document|link"), "Explore must document audio and document search operators");
 assert.ok(component.includes('aria-live="polite"') && component.includes("matching posts in the loaded discovery window"), "Search result counts must be announced and scope-qualified");
 assert.ok(component.includes("/api/saved-searches") && component.includes("removeSavedSearch") && component.includes("saveCurrentSearch"), "Saved searches must use the authenticated Worker API");
 assert.ok(component.includes("savedSearchBusy") && component.includes("savedSearchError"), "Saved search writes must expose busy and failure states");
