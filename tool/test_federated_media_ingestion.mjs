@@ -18,6 +18,11 @@ const image = normalizeFederatedAttachment({
 assert.equal(image.mediaType, "image/jpeg");
 assert.equal(image.name, "original photograph");
 
+assert.throws(() => normalizeFederatedAttachment({
+  type: "Video", mediaType: "image/jpeg",
+  url: "https://media.example.social/files/wrong-type.jpg"
+}), /does not match/);
+
 for (const url of [
   "http://media.example.social/image.jpg",
   "https://user:pass@media.example.social/image.jpg",
