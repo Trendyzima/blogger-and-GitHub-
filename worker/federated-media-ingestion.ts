@@ -406,11 +406,14 @@ export async function reconcileFederatedMediaImportJobs(env: FederatedMediaJobEn
         .bind(row.media_asset_id,row.media_url,row.import_id).run();
       changed += Number(result.meta?.changes || 0);
     } else if (row.upload_status === "failed") {
-      const result = await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='retryable_failure',
-        next_attempt_at=datetime('now','+5 minutes'),last_error_code=COALESCE(?, 'blogger_upload_failed'),
+      const permanent = row.error_code === "mail2blogger_published_immediately" ||
+        row.error_code === "mail2blogger_draft_marker_ambiguous";
+      const result = await env.DB.prepare(`UPDATE federated_media_import_jobs SET status=?,
+        next_attempt_at=CASE WHEN ?=1 THEN NULL ELSE datetime('now','+5 minutes') END,
+        last_error_code=COALESCE(?, 'blogger_upload_failed'),
         provider_upload_job_id=NULL,updated_at=CURRENT_TIMESTAMP
         WHERE id=? AND status='uploading'`)
-        .bind(row.error_code,row.import_id).run();
+        .bind(permanent ? "permanent_failure" : "retryable_failure",permanent ? 1 : 0,row.error_code,row.import_id).run();
       changed += Number(result.meta?.changes || 0);
     }
   }
