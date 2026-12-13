@@ -177,6 +177,8 @@ jobs:
         run: npm run test:native-post-publishing
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
+      - name: Test Mastodon hashtag interoperability
+        run: node --test tool/test_federation_hashtags.mjs
       - name: Test signed inbound and outbound federation lifecycle against SQLite D1
         run: npm run test:federation-runtime
       - name: Test immutable ActivityPub actor identity binding
