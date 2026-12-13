@@ -20,7 +20,7 @@ function attributes(tag: string): Record<string, string> {
 function bloggerUrl(value: string): string {
   try {
     const url = new URL(value);
-    const nativeBloggerVideo = url.hostname.toLowerCase() === "www.blogger.com" && url.pathname === "/video.g";
+    const nativeBloggerVideo = url.hostname.toLowerCase() === "www.blogger.com" && url.pathname === "/video.g" && (url.searchParams.get("token") || "").length >= 8;
     if (url.protocol !== "https:" || !(BLOGGER_MEDIA_HOST.test(url.hostname) || nativeBloggerVideo) || url.username || url.password || url.port) return "";
     return url.href;
   } catch { return ""; }
@@ -61,7 +61,8 @@ export function extractBloggerMediaAttachments(html: string, knownMimeByUrl: Rec
     const attrs = attributes(match[1] || "");
     const url = bloggerUrl(attrs.src || "");
     if (!url) continue;
-    const mime = videoMime(url, knownMimeByUrl[url] || "", knownMimeByUrl);
+    const declaredMime = String(knownMimeByUrl[url] || "").split(";",1)[0].trim().toLowerCase();
+    const mime = declaredMime === "video/x-blogger-embed" ? "text/html" : videoMime(url, declaredMime, knownMimeByUrl);
     if (mime) add({ type: "Document", mediaType: mime, url, ...(attrs.title ? { name: attrs.title.slice(0, 300) } : {}) });
   }
 
