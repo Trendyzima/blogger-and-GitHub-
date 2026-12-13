@@ -179,6 +179,8 @@ jobs:
         run: node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
       - name: Run pinned ActivityPub protocol conformance tests
         run: npm test --prefix federation-protocol
+      - name: Verify Google crawler and social metadata foundation
+        run: npm run test:seo-foundation
       - name: Typecheck frontend and Worker
         run: npm run typecheck
       - name: Build production frontend and Worker types
