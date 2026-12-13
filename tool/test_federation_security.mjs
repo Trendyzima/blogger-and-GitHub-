@@ -87,3 +87,15 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
   assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
 });
+
+test("Mastodon instance discovery is bounded, authenticated, and reads public instance metadata", () => {
+  assert.ok(federationWorker.includes('path === "/api/federation/instances"'));
+  assert.ok(federationWorker.includes('federation-instance-discovery:'));
+  assert.ok(federationWorker.includes('base+"api/v2/instance"'));
+  assert.ok(federationWorker.includes('base+"api/v1/instance"'));
+  assert.ok(federationWorker.includes('base+".well-known/nodeinfo"'));
+  assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
+  assert.ok(federationWorker.includes('redirect: "error"'));
+  assert.ok(federationWorker.includes('slice(0,500)'));
+  assert.ok(federationWorker.includes('Enter only the instance domain'));
+});
