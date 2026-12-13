@@ -1518,5 +1518,6 @@ CREATE TABLE IF NOT EXISTS youtube_sync_state (
   crawl_started_at TEXT,
   last_synced_at TEXT,
   last_error_code TEXT,
+  lease_until TEXT,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
