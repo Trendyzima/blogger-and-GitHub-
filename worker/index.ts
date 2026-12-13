@@ -732,7 +732,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    }
    const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tok.access_token),{signal:AbortSignal.timeout(8000)});
    const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
-   const grantedScopes=String(accessInfo?.scope||"").split(/\\s+/).filter(Boolean);
+   const grantedScopes=String(accessInfo?.scope||tok.scope||"").split(/\s+/).filter(Boolean);
    if(!grantedScopes.includes("https://www.googleapis.com/auth/blogger")){
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','blogger_scope_missing',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='blogger_scope_missing',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=scope_missing","set-cookie":clearCookie}});
