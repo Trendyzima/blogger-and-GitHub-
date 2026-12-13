@@ -7,7 +7,7 @@ const runtime = fs.readFileSync("worker/federation.ts", "utf8");
 const ingestion = fs.readFileSync("worker/federated-media-ingestion.ts", "utf8");
 const policy = fs.readFileSync("docs/FEDIVERSE_MEDIA_INGESTION.md", "utf8");
 
-assert.match(card, /I have permission to redistribute and re-host the media/);
+assert.match(card, /I have permission to redistribute and re-host this media/);
 assert.match(card, /Import media to Blogger/);
 assert.match(card, /onImportMedia\(post, true\)/);
 assert.match(app, /\/api\/federation\/media\/import/);
