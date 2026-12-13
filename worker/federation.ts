@@ -951,6 +951,74 @@ export async function handleFederationRequest(request: Request, env: FederationE
       return json({ error: "This Fediverse account could not be resolved." }, 404);
     }
   }
+  if (path === "/.well-known/nodeinfo" && request.method === "GET") {
+    return new Response(JSON.stringify({
+      links: [{
+        rel: "http://nodeinfo.diaspora.software/ns/schema/2.0",
+        href: `${origin(env)}/nodeinfo/2.0`,
+      }],
+    }), {
+      status: 200,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=300",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+
+  if (path === "/nodeinfo/2.0" && request.method === "GET") {
+    const stats = await env.DB.prepare(`
+      SELECT
+        (
+          SELECT COUNT(*)
+          FROM federation_accounts fa
+          JOIN social_profiles sp ON sp.user_id = fa.user_id
+          LEFT JOIN member_profile_controls pc ON pc.user_id = fa.user_id
+          WHERE fa.enabled = 1 AND COALESCE(pc.is_private, 0) = 0
+        ) AS users,
+        (
+          SELECT COUNT(*)
+          FROM federation_local_objects flo
+          JOIN federation_accounts fa ON fa.user_id = flo.user_id
+          JOIN social_profiles sp ON sp.user_id = flo.user_id
+          LEFT JOIN member_profile_controls pc ON pc.user_id = flo.user_id
+          WHERE fa.enabled = 1 AND COALESCE(pc.is_private, 0) = 0
+        ) AS local_posts
+    `).first<{ users: number; local_posts: number }>();
+
+    return new Response(JSON.stringify({
+      version: "2.0",
+      software: {
+        name: "testagram",
+        version: "unknown",
+      },
+      protocols: ["activitypub"],
+      services: {
+        inbound: [],
+        outbound: [],
+      },
+      openRegistrations: false,
+      usage: {
+        users: { total: Number(stats?.users || 0) },
+        localPosts: Number(stats?.local_posts || 0),
+      },
+      metadata: {
+        nodeName: "Testagram",
+        nodeDescription: "Member-opt-in federation for public profiles and posts. Private profiles and content are excluded.",
+      },
+    }), {
+      status: 200,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=300",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
     if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
