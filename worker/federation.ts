@@ -1,4 +1,4 @@
-import { extractBloggerMediaAttachments } from "./federation-media.ts";
+import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "./federation-media.ts";
 import { enqueueFederatedMediaImportJobs } from "./federated-media-ingestion.ts";
 import {
   ACTIVITYSTREAMS_PUBLIC,
@@ -296,6 +296,34 @@ function attachmentRefs(note: any) {
       const url = safeRemoteUrl(String(item.url || ""), "remote attachment");
       return [{ type: item.type, url, mediaType: String(item.mediaType || "").slice(0, 100), name: String(item.name || "").slice(0, 200) }];
     } catch { return []; }
+  });
+}
+
+async function loadVerifiedImportedMedia(env:FederationEnv,userId:string,objectIds:string[]) {
+  const map=new Map<string,{provider_media_url:string;source_media_type:string}>();
+  const unique=Array.from(new Set(objectIds.filter(Boolean))).slice(0,100);
+  for(let offset=0;offset<unique.length;offset+=80){
+    const batch=unique.slice(offset,offset+80),placeholders=batch.map(()=>"?").join(",");
+    const rows=await env.DB.prepare(`SELECT object_id,source_media_url,source_media_type,provider_media_url
+      FROM federated_media_import_jobs WHERE owner_id=? AND status='verified'
+        AND provider_media_url IS NOT NULL AND object_id IN (${placeholders})`)
+      .bind(userId,...batch).all<any>();
+    for(const row of rows.results||[]){
+      if(!isBloggerMediaUrl(String(row.provider_media_url||"")))continue;
+      map.set(String(row.object_id)+"\\u0000"+String(row.source_media_url),{
+        provider_media_url:String(row.provider_media_url),source_media_type:String(row.source_media_type)
+      });
+    }
+  }
+  return map;
+}
+function applyVerifiedImportedMedia(attachments:any[],objectId:string,imported:Map<string,{provider_media_url:string;source_media_type:string}>) {
+  return attachments.map(item=>{
+    const match=imported.get(objectId+"\\u0000"+String(item.url||""));
+    if(match&&match.source_media_type===String(item.mediaType||"").split(";",1)[0].toLowerCase()){
+      return {...item,sourceUrl:item.url,url:match.provider_media_url,storage:"blogger",importRequired:false,importStatus:"verified"};
+    }
+    return {...item,storage:"remote-reference",importRequired:true};
   });
 }
 async function localProfile(env: FederationEnv, username: string): Promise<LocalProfile | null> {
