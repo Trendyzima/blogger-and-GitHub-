@@ -581,3 +581,9 @@ test("Blogger linked Google identity migration preserves legacy account ownershi
  assert.match(migration,/SELECT email FROM users WHERE users\.id=blogger_onboarding\.user_id/);
  assert.match(migration,/EXISTS\(SELECT 1 FROM oauth_credentials/);
 });
+
+
+test("Blogger publishing instructions do not confuse Testagram sign-in with Blogger authorization",()=>{
+ assert.ok(ui.includes("Use the Google account connected to Blogger and the selected blog."));
+ assert.ok(!ui.includes("Use the same Google account connected to Testagram and the selected blog."));
+});
