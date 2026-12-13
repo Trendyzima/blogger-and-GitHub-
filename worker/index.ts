@@ -299,15 +299,23 @@ async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:Normalize
  let recipient="";try{recipient=normalizeMail2BloggerAddress(await decrypt(settings.encrypted_email_address,e))||""}catch{}
  if(!recipient)throw new Error("The connected Blogger Mail2Blogger address could not be decrypted");
  const contentHash=b64(await crypto.subtle.digest("SHA-256",bytes));
- const requestFingerprint=await digest(JSON.stringify([ownerId,blogId,job.fingerprint,mimeType,bytes.byteLength,contentHash]));
+ const requestFingerprint=await digest(JSON.stringify([ownerId,blogId,mimeType,bytes.byteLength,contentHash]));
  const attempt=Math.max(1,Number(job.attempts||0)+1);
- let idempotencyKey="fed-"+String(job.fingerprint).slice(0,40)+"-"+attempt;
+ const baseIdempotencyKey="fed-"+contentHash.slice(0,40);
+ let idempotencyKey=baseIdempotencyKey;
  const prior=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
   .bind(ownerId,idempotencyKey).first<any>();
  if(prior){
-  if(prior.blog_id!==blogId||prior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse upload idempotency fingerprint collision");
+  if(prior.blog_id!==blogId||prior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse upload content fingerprint collision");
   if(prior.status!=="failed")return {uploadJobId:String(prior.id)};
-  idempotencyKey+="r";
+  idempotencyKey=baseIdempotencyKey+"-retry-"+attempt;
+  const retryPrior=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
+   .bind(ownerId,idempotencyKey).first<any>();
+  if(retryPrior){
+   if(retryPrior.blog_id!==blogId||retryPrior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse retry idempotency fingerprint collision");
+   if(retryPrior.status!=="failed")return {uploadJobId:String(retryPrior.id)};
+   idempotencyKey+="-"+String(job.id).slice(-6);
+  }
  }
  let mailToken:string;try{mailToken=await mail2bloggerAccessToken(ownerId,e)}catch(error){throw new Error(error instanceof Error?error.message:"Gmail authorization failed")}
  await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')")
@@ -317,8 +325,14 @@ async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:Normalize
  if(!identity||identity.status!=="active")throw new Error("Testagram media identity is not active");
  const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
  const filename=safeMailAttachmentFilename(attachment.name||"fediverse-image").slice(0,120);
- await e.DB.prepare("INSERT INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,ingestion_method,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,'mail2blogger','image',?,?,?,?,?,'sending_fediverse_mail2blogger_email')")
+ const inserted=await e.DB.prepare("INSERT OR IGNORE INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,ingestion_method,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,'mail2blogger','image',?,?,?,?,?,'sending_fediverse_mail2blogger_email')")
   .bind(uploadId,ownerId,identity.id,blogId,idempotencyKey,requestFingerprint,marker,mimeType,filename,bytes.byteLength,attachment.name.slice(0,300)).run();
+ if(Number(inserted.meta?.changes||0)!==1){
+  const duplicate=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
+   .bind(ownerId,idempotencyKey).first<any>();
+  if(duplicate&&duplicate.blog_id===blogId&&duplicate.request_fingerprint===requestFingerprint&&duplicate.status!=="failed")return {uploadJobId:String(duplicate.id)};
+  throw new Error("Could not claim the idempotent Blogger media upload");
+ }
  let raw:string;
  try{raw=buildMail2BloggerMimeMessage({to:recipient,marker,filename,mimeType,bytes})}
  catch(error){
