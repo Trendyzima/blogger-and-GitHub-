@@ -27,7 +27,12 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     return [...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0));
   }
   const ranked = rankSocialFeed(eligible.map(item => ({
-    item,
+    // rankSocialFeed reads sourceKey from the rankable item itself. Keep the
+    // source label on the returned item too, so provider diversity caps apply.
+    item: {
+      ...item,
+      sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
+    },
     id: item.id,
     title: item.title,
     sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
