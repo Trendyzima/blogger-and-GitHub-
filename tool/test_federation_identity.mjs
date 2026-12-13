@@ -88,7 +88,7 @@ test("WebFinger handle domain is derived from the configured federation origin",
   assert.equal(parseLocalWebFingerTarget("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin, "https://testagram.site"), "alice", "legacy API-host alias remains resolvable");
   const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
-  assert.ok(federationRuntime.includes("parseLocalWebFingerResource(resource, origin(env), publicOrigin(env))"));
+  assert.ok(federationRuntime.includes("parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env))"));
   assert.ok(federationRuntime.includes("const target = parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env))"));
   assert.ok(federationRuntime.includes('const handle = profile.username + "@" + target.host'));
   assert.equal(parseLocalWebFingerResource("acct:alice@www.testagram.site", apiOrigin, "https://testagram.site"), null, "www is not a second canonical handle domain");
