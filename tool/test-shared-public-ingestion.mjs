@@ -8,6 +8,8 @@ const explore=readFileSync(new URL("../src/explore-studio.tsx",import.meta.url),
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 const migration=readFileSync(new URL("../worker/migrations/20261211_shared_public_ingestion_topics.sql",import.meta.url),"utf8");
 const deploy=readFileSync(new URL("../.github/workflows/deploy-worker.yml",import.meta.url),"utf8");
+const packageManifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+const packageLock=JSON.parse(readFileSync(new URL("../package-lock.json",import.meta.url),"utf8"));
 
 const manual=worker.slice(worker.indexOf('if(p==="/api/videos/sync"'),worker.indexOf('if(p==="/api/public/videos"'));
 const scheduled=worker.slice(worker.indexOf('async function syncPublicCreatorContent'),worker.indexOf('export default'));
@@ -44,5 +46,7 @@ assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,3,"OAuth cal
 assert.ok(ownedDestinationChecks>=10,"publishing, media upload, draft synchronization and Blogger settings must re-check user ownership and reject the platform blog");
 assert.ok(creatorSync.includes("cb.blog_id<>?")&&creatorSync.includes("PARTITION BY cb.user_id")&&creatorSync.includes("creator_rank=1"),"scheduled shared ingestion must preserve per-creator fair scheduling while excluding the platform Blogger account");
 assert.ok(manual.includes("blog_id<>?")&&manual.includes("platformBloggerBlogId(e)"),"interactive video synchronization must never scan the platform Blogger account as a creator blog");
+assert.equal(packageLock.packages[""].dependencies["@testagram/federation"],packageManifest.dependencies["@testagram/federation"],"the root package manifest and lockfile must resolve Federation to the same immutable revision");
+assert.equal(packageLock.packages["node_modules/@testagram/federation"].resolved,packageManifest.dependencies["@testagram/federation"],"the installed Federation package must match the exact immutable source revision declared by the application");
 
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
