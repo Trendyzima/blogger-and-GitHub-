@@ -802,7 +802,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const title=String(payload?.title||"").trim().slice(0,120);
   const body=String(payload?.body||"").trim();
   if(!body||body.length>5000)return json({error:"Write a post of 1–5,000 characters before publishing."},400);
-  const labels=Array.isArray(payload?.labels)?Array.from(new Set(payload.labels.map((value:unknown)=>String(value||"").trim().replace(/^#/,"").slice(0,48)).filter((value:string)=>/^[\\p{L}\\p{N}_-]{2,48}$/u.test(value)).map((value:string)=>value.toLowerCase()))).slice(0,20):[];
+  const labels=Array.isArray(payload?.labels)?Array.from(new Set(payload.labels.map((value:unknown)=>String(value||"").trim().replace(/^#/,"").slice(0,48)).filter((value:string)=>/^[\p{L}\p{N}_-]{2,48}$/u.test(value)).map((value:string)=>value.toLowerCase()))).slice(0,20):[];
   if(!generalAudienceTextAllowed([title,body,...labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
   if(await rateLimited(r,e,"testagram:native-publish",10,60,me.id))return json({error:"Testagram publishing is temporarily rate limited. Try again shortly."},429);
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
@@ -811,10 +811,10 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const previous=await e.DB.prepare("SELECT id,post_key,title,payload_hash,published_at FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(previous){if(previous.payload_hash!==payloadHash)return json({error:"This Idempotency-Key was already used for different post content"},409);return json({id:previous.id,url:previous.post_key,postKey:previous.post_key,title:previous.title,published:true,publishStatus:"succeeded",alreadyPublished:true,publishedAt:previous.published_at},200)}
   const postId="tgp_"+crypto.randomUUID().replace(/-/g,"");
-  const appOrigin=(e.APP_ORIGIN||"https://testagram.site").replace(/\\/+$/,"");
+  const appOrigin=(e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"");
   const postKey=appOrigin+"/#/post?key="+encodeURIComponent(postId);
   const escapeHtml=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-  const contentHtml=body.split(/\\r?\\n/).map((line:string)=>line.trim()?("<p>"+escapeHtml(line)+"</p>"):"").filter(Boolean).join("");
+  const contentHtml=body.split(/\r?\n/).map((line:string)=>line.trim()?("<p>"+escapeHtml(line)+"</p>"):"").filter(Boolean).join("");
   const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number}>();
   const visibility=privacy?.is_private?"followers":"public";
   const publishedAt=new Date().toISOString();
