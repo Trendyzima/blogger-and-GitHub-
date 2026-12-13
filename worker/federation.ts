@@ -50,6 +50,18 @@ const MAX_ACTIVITY_BYTES = 256 * 1024;
 const te = new TextEncoder();
 const json = (value: unknown, status = 200, type = "application/json") =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+
+/** WebFinger is a cross-origin discovery resource and must expose its JRD to browsers. */
+export function webfingerJson(value: unknown, status = 200): Response {
+  const response = json(value, status, "application/jrd+json");
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", "*");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+export function filterWebFingerLinks<T extends { rel: string }>(links: T[], requestedRelations: string[]): T[] {
+  return requestedRelations.length ? links.filter(link => requestedRelations.includes(link.rel)) : links;
+}
 const id = (prefix = "fed") => prefix + "_" + Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.flixnet.testagram.site";
@@ -803,13 +815,16 @@ export async function handleFederationRequest(request: Request, env: FederationE
   }
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
+    if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
     const username = parseLocalWebFingerResource(resource, origin(env));
-    if (!username) return json({ error: "Unknown WebFinger resource" }, 404);
+    if (!username) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
     const profile = await localProfile(env, username);
-    if (!profile || !profile.enabled || profile.is_private) return json({ error: "Federated account not found" }, 404);
+    if (!profile || !profile.enabled || profile.is_private) return webfingerJson({ error: "Federated account not found" }, 404);
     const handle = profile.username + "@" + new URL(origin(env)).hostname;
-    return json({ subject: "acct:" + handle, aliases: [profile.actor_url],
-      links: [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }] }, 200, "application/jrd+json");
+    const links = [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }];
+    const requestedRelations = url.searchParams.getAll("rel").filter(Boolean);
+    return webfingerJson({ subject: "acct:" + handle, aliases: [profile.actor_url],
+      links: filterWebFingerLinks(links, requestedRelations) }, 200);
   }
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
