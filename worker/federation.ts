@@ -1198,7 +1198,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       .bind(user.id,job.blog_id,providerUrl).first<{media_url:string;mime_type:string}>();
     if(!asset||!isBloggerMediaUrl(asset.media_url))return json({error:"That URL is not yet verified in your connected Blogger media library. Synchronize the Blogger post first."},409);
     const sourceMime=String(job.source_media_type||"").split(";",1)[0].trim().toLowerCase(),assetMime=String(asset.mime_type||"").split(";",1)[0].trim().toLowerCase();
-    if(sourceMime!==assetMime||!["video/mp4","video/webm","video/ogg"].includes(assetMime))return json({error:"The Blogger video MIME type does not match the original attachment"},409);
+    if(!sourceMime.startsWith("video/")||!(assetMime==="video/x-blogger-embed"||sourceMime===assetMime&&["video/mp4","video/webm","video/ogg"].includes(assetMime)))return json({error:"The Blogger video player or file MIME type does not match the original attachment"},409);
     const updated=await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='verified',provider_media_url=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND owner_id=? AND status='awaiting_native_editor'`).bind(asset.media_url,jobId,user.id).run();
     if(Number(updated.meta?.changes||0)!==1)return json({error:"Media import status changed; refresh and try again"},409);
