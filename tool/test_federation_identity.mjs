@@ -157,7 +157,7 @@ test("NodeInfo 2.0 reports ActivityPub and aggregate counts without private prof
   assert.equal(body.software.name, "testagram");
   assert.deepEqual(body.protocols, ["activitypub"]);
   assert.deepEqual(body.services, { inbound: [], outbound: [] });
-  assert.equal(body.openRegistrations, false);
+  assert.equal(body.openRegistrations, true);
   assert.deepEqual(body.usage, { users: { total: 3 }, localPosts: 11 });
   assert.equal(body.metadata.nodeName, "Testagram");
   assert.match(query, /federation_accounts/);
