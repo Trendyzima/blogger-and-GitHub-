@@ -20,6 +20,15 @@ test("React mounts App without an application-wide Suspense gate", () => {
   assert.doesNotMatch(main.slice(main.lastIndexOf("const rootElement=")), /<React\.Suspense/);
 });
 
+test("secondary discovery destinations are split from the initial Home bundle", () => {
+  assert.match(main, /const ExploreStudio=React\\.lazy\\(\\(\\)=>import\\("\\.\\/explore-studio"\\)/);
+  assert.match(main, /const FeedDirectory=React\\.lazy\\(\\(\\)=>import\\("\\.\\/feed-directory"\\)/);
+  assert.match(main, /const TrendingDiscovery=React\\.lazy\\(\\(\\)=>import\\("\\.\\/trending-discovery"\\)/);
+  assert.match(main, /Opening Explore…/);
+  assert.match(main, /Opening your feeds…/);
+  assert.match(main, /Opening Trending…/);
+});
+
 test("every lazy page/component is isolated behind a local Suspense and error boundary", () => {
   const lazyNames = [...main.matchAll(/const\s+(\w+)\s*=\s*React\.lazy/g)].map(match => match[1]);
   assert.ok(lazyNames.length >= 15, "expected the existing lazy-loaded feature set");
