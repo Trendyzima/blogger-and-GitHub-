@@ -27,6 +27,24 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
+test("YouTube source integration remains external and policy-bounded", () => {
+  const adapter = read("worker/youtube.ts");
+  const migration = read("worker/migrations/20261213_youtube_source_sync.sql");
+  const docs = read("docs/YOUTUBE_SOURCE_SYNC.md");
+  assert.match(adapter, /youtube\.readonly/);
+  assert.match(adapter, /playlistItems/);
+  assert.match(adapter, /videos/);
+  assert.match(adapter, /privacyStatus !== "public"/);
+  assert.match(adapter, /canonicalUrl/);
+  assert.doesNotMatch(adapter, /googlevideo\.com|videoplayback|\.mp4/);
+  assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
+  assert.match(migration, /encrypted_refresh_token/);
+  assert.match(docs, /Blogger remains the canonical permanent host/);
+  assert.match(docs, /Federation/);
+  assert.match(docs, /actions-rank/);
+  assert.match(docs, /30 calendar days/);
+});
+
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   assert.equal(contract.source_repository, "Trendyzima/blogger-and-GitHub-");
