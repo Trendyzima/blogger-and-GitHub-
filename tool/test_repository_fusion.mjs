@@ -120,7 +120,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:federation-media"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Remote media is not loaded automatically for privacy"));
-  assert.ok(contract.required_federated_media_privacy_tokens.includes("safeBloggerMediaUrl"));
+  assert.ok(contract.required_federated_media_privacy_tokens.includes("function safeBloggerMediaUrl"));
   assert.ok(contract.required_federation_media_test_tokens.includes("assert.match(feedCard, /const bloggerUrl"));
   const mediaPrivacyFeatures = contract.required_runtime_features["src/federated-feed-card.tsx"] || [];
   assert.ok(mediaPrivacyFeatures.includes("safeBloggerMediaUrl"));
