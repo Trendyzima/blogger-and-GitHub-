@@ -9,8 +9,8 @@ import { buildTestagramDeepLink, buildTestagramHash, parseTestagramHash } from "
 import { ActionHub } from "./action-hub";
 import { HomeFeatureMosaic } from "./home-feature-mosaic";
 
-import { ExploreStudio } from "./explore-studio";
-import { FeedDirectory } from "./feed-directory";
+const ExploreStudio=React.lazy(()=>import("./explore-studio").then(module=>({default:module.ExploreStudio})));
+const FeedDirectory=React.lazy(()=>import("./feed-directory").then(module=>({default:module.FeedDirectory})));
 const CommunityEvents=React.lazy(()=>import("./community-events").then(module=>({default:module.CommunityEvents})));
 import { LazySection } from "./progressive-loading";
 import type { PageSection } from "./page-experience";
@@ -43,7 +43,7 @@ import { rankVideoFeed, rankVideoTopics, rankDiscoveryTopics } from "./video-fee
 import { readFeedExposures, recordFeedExposure, summarizeFeedExposures } from "./feed-session";
 import { rankTrendingVelocity } from "./trending-velocity";
 import { rankCommunityPulse } from "./community-intelligence";
-import { TrendingDiscovery } from "./trending-discovery";
+const TrendingDiscovery=React.lazy(()=>import("./trending-discovery").then(module=>({default:module.TrendingDiscovery})));
 import { FederatedDiscoveryCard } from "./federated-feed-card";
 const FederationPanel=React.lazy(()=>import("./federation").then(module=>({default:module.FederationPanel})));
 const ModerationCenter=React.lazy(()=>import("./moderation-center").then(module=>({default:module.ModerationCenter})));
@@ -755,7 +755,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
     {page==="feeds"&&<section className="directory-panel feed-hub">
 <header className="feed-hub-hero"><div className="feed-hub-hero-copy"><span className="feed-hub-kicker">YOUR DISCOVERY WORKSPACE</span><h2>Build a feed that feels like <em>yours.</em></h2><p>Bring the conversations, creators and ideas you care about into one focused timeline. Your feeds use Blogger posts, with definitions and subscriptions managed by Testagram.</p><div className="feed-hub-highlights"><span>✦ Topic-led discovery</span><span>◉ Your filters, your rules</span><span>⌁ Pinned to Home</span></div></div><div className="feed-hub-stats"><div><b>{customFeeds.length}</b><span>Available feeds</span></div><div><b>{pinnedFeedIds.length}/12</b><span>Pinned timelines</span></div><div><b>{customFeeds.filter(feed=>feed.is_following).length}</b><span>Following</span></div></div></header>
 {feedError&&<p className="notice" role="alert">{feedError}</p>}
-<FeedDirectory feeds={customFeeds} signedIn={!!accountUser} busy={feedBusy||feedPreferencesBusy} pinnedIds={pinnedFeedIds} onOpen={selectCustomFeed} onToggleFollow={toggleCustomFeed} onTogglePin={togglePinnedFeed} onEdit={editCustomFeed} onDelete={deleteCustomFeed} onSignIn={()=>setAccountOpen(true)}/><div className="feed-builder-intro"><div><span className="feed-hub-kicker">PERSONALIZE YOUR TIMELINE</span><h3>{editingFeedId?"Edit your discovery feed":"Create your own discovery feed"}</h3><p>Choose what belongs in your feed. Adjust the rules any time by creating a new feed.</p></div><span className="feed-builder-step">01 <i> / </i> BUILD</span></div>
+<DeferredSectionBoundary><React.Suspense fallback={<div className="lazy-section-fallback" role="status" aria-live="polite">Opening your feeds…</div>}><FeedDirectory feeds={customFeeds} signedIn={!!accountUser} busy={feedBusy||feedPreferencesBusy} pinnedIds={pinnedFeedIds} onOpen={selectCustomFeed} onToggleFollow={toggleCustomFeed} onTogglePin={togglePinnedFeed} onEdit={editCustomFeed} onDelete={deleteCustomFeed} onSignIn={()=>setAccountOpen(true)}/></React.Suspense></DeferredSectionBoundary><div className="feed-builder-intro"><div><span className="feed-hub-kicker">PERSONALIZE YOUR TIMELINE</span><h3>{editingFeedId?"Edit your discovery feed":"Create your own discovery feed"}</h3><p>Choose what belongs in your feed. Adjust the rules any time by creating a new feed.</p></div><span className="feed-builder-step">01 <i> / </i> BUILD</span></div>
 <div className="feed-builder-layout">
 <form className="feed-builder-form" onSubmit={createCustomFeed}>
 <div className="feed-form-section"><div className="feed-form-section-heading"><span>01</span><div><b>Give your feed an identity</b><small>Name it and tell people what they'll discover.</small></div></div>
