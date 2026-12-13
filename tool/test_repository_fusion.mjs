@@ -101,6 +101,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(youtubeWorker, /lease_until<datetime\('now'\)/);
   assert.match(youtubeWorker, /A different YouTube channel was connected during synchronization/);
   assert.match(youtubeWorker, /initiatingUserId/);
+  assert.match(youtubeWorker, /initiatingUserId!==me.id/);
   assert.match(youtubeWorker, /youtube=account_changed/);
 
 
