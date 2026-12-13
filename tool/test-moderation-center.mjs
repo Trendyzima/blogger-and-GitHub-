@@ -9,7 +9,7 @@ const packageJson = JSON.parse(read("package.json"));
 const workflow = read(".github/workflows/testagram-ci.yml");
 
 assert.ok(app.includes('React.lazy(()=>import("./moderation-center")'), "Moderation must be lazy-loaded as its own route");
-assert.ok(app.includes('page==="moderation"&&<ModerationCenter'), "The registered moderation route must render a dedicated moderation screen");
+assert.ok(app.includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'), "The registered moderation route must render a dedicated moderation screen");
 assert.ok(app.includes('page!=="moderation"'), "The moderation route must not also render the generic feed");
 assert.ok(app.includes('isModerator={!!accountUser?.isModerator}'), "The moderation UI must receive the authenticated moderator capability");
 assert.ok(component.includes("/api/moderation/reports"), "The report queue must use the protected report endpoint");
