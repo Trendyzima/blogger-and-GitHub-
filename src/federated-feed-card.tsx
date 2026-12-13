@@ -128,7 +128,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
             {item.storage === "blogger" && sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
           </div>;
         })}
-        {attachments.every(item => item.storage === "blogger" && !!safeBloggerMediaUrl(item.url)) ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Remote media is not loaded automatically for privacy. Open an original attachment only when you choose, or import eligible media into your connected Blogger blog.</small>}
+        {attachments.every(item => item.storage === "blogger" && !!safeBloggerMediaUrl(item.url)) ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Remote media is not loaded automatically for privacy. Open an original attachment only when you choose. Import eligible attachments into your connected Blogger blog after confirming redistribution rights.</small>}
         {attachments.some(item => item.storage !== "blogger") && <div className="federated-media-import">
           <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host this media, and understand Blogger copies are publicly accessible.</label>
           <button type="button" disabled={!rightsConfirmed || importBusy || importQueued} onClick={async () => {
