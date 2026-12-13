@@ -7,6 +7,7 @@ const read=path=>readFileSync(path,"utf8");
 const worker=read("worker/index.ts");
 const schema=read("worker/schema.sql");
 const composer=read("src/main.tsx");
+const federation=read("worker/federation.ts");
 
 test("native text posts validate without a Blogger blog ID",()=>{
  const result=validateNativePostInput({provider:"testagram",title:"Hello Testagram",content:"<p>A native post.</p>",labels:["community"]});
@@ -40,6 +41,12 @@ test("native post storage is provider-independent and indexed for public feed re
 test("public feed merges Blogger and native posts while preserving profile privacy",()=>{
  assert.ok(worker.includes("FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id FROM testagram_native_posts"));
  assert.ok(worker.includes("WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC"));
+});
+
+test("ActivityPub accepts native Testagram posts without requesting a Blogger token",()=>{
+ assert.ok(federation.includes("SELECT id,title,content_html,published_at FROM testagram_native_posts WHERE post_key=? AND owner_id=? AND status='published'"));
+ assert.ok(federation.includes("Only a published post owned by your account can be federated"));
+ assert.ok(federation.includes('mediaStorage: owner ? "blogger" : "testagram"'));
 });
 
 test("composer offers native text publishing when no Blogger destination is connected",()=>{
