@@ -137,6 +137,7 @@ jobs:
         run: npm run test:blogger-media-picker
       - name: Test Blogger media URL, binary signature and range verification
         run: npm run test:blogger-media-security
+      # Required by the Actions Rank v60 Fediverse media privacy contract.
       - name: Test Blogger-owned and remote Fediverse image/video attachments
         run: npm run test:federation-media
       - name: Test Fediverse-to-Blogger media import policy and bounded binary ingestion
