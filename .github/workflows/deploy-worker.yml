@@ -611,6 +611,20 @@ jobs:
           }
           if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
           if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
+          const nodeInfoDiscovery = await request("/.well-known/nodeinfo");
+          const nodeInfoDiscoveryData = await nodeInfoDiscovery.json();
+          const nodeInfoDiscoveryType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfoDiscovery.status !== 200 || nodeInfoDiscoveryType !== "application/json") throw new Error("NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + nodeInfoDiscoveryType + ")");
+          if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo discovery must allow cross-origin reads.");
+          const nodeInfoLink = (nodeInfoDiscoveryData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("NodeInfo discovery must advertise the schema 2.0 document.");
+          const nodeInfo = await request("/nodeinfo/2.0");
+          const nodeInfoData = await nodeInfo.json();
+          const nodeInfoType = (nodeInfo.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfo.status !== 200 || nodeInfoType !== "application/json") throw new Error("NodeInfo 2.0 must return HTTP 200 application/json; got " + nodeInfo.status + " (" + nodeInfoType + ")");
+          if (nodeInfo.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo 2.0 must allow cross-origin reads.");
+          if (nodeInfoData.version !== "2.0" || nodeInfoData.software?.name !== "testagram" || !Array.isArray(nodeInfoData.protocols) || !nodeInfoData.protocols.includes("activitypub")) throw new Error("NodeInfo 2.0 must identify Testagram and its ActivityPub protocol.");
+          if (nodeInfoData.openRegistrations !== false || !Number.isInteger(nodeInfoData.usage?.users?.total) || !Number.isInteger(nodeInfoData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose closed registration and aggregate-only public usage counts.");
           for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
