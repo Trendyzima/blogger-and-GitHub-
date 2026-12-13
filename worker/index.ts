@@ -3416,6 +3416,9 @@ async function syncPublicCreatorContent(e:Env){
 
 /** Refresh a small, fair batch of connected YouTube channels; never fetch media bytes. */
 async function syncConnectedYouTubeSources(e:Env){
+ // Enforce Google's 30-day API-data retention even when a channel's refresh token is revoked or repeatedly failing.
+ const retention=await e.DB.prepare("DELETE FROM youtube_public_videos WHERE metadata_refreshed_at<datetime('now','-30 days')").run();
+ const retentionRemoved=Number(retention.meta?.changes||0);
  const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-1 hour')) AND (s.lease_until IS NULL OR s.lease_until<datetime('now')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
  let synced=0,failed=0,discoveredCount=0,removedCount=0;
  for(const account of due.results||[]){
@@ -3453,8 +3456,8 @@ async function syncConnectedYouTubeSources(e:Env){
    console.warn("YouTube source sync failed",code);
   }
  }
- if(discoveredCount||removedCount)await invalidateBloggerPublicPostsCache(new Request("https://testagram.site/")).catch(error=>console.warn("YouTube public feed cache invalidation failed",error instanceof Error?error.name:"unknown"));
-  return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount};
+ if(discoveredCount||removedCount||retentionRemoved)await invalidateBloggerPublicPostsCache(new Request("https://testagram.site/")).catch(error=>console.warn("YouTube public feed cache invalidation failed",error instanceof Error?error.name:"unknown"));
+  return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount,retentionRemoved};
 }
 
 export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
