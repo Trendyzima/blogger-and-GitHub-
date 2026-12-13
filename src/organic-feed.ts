@@ -17,7 +17,7 @@ export type FederatedDiscoveryPost = {
   reposts?: number;
   liked?: boolean;
   boosted?: boolean;
-  attachments?: Array<{ type:string; mediaType:string; name?:string; url:string; storage?:string; importRequired?:boolean }>;
+  attachments?: Array<{ type:string; mediaType:string; name?:string; url:string; sourceUrl?:string; storage?:string; importRequired?:boolean; importStatus?:string }>;
 };
 
 export type CommunityFeedEntry =
