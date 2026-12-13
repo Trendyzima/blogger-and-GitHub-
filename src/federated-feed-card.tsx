@@ -32,7 +32,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   const fullText = post.title.trim();
   const preview = fullText.length > 360 ? fullText.slice(0, 357) + "…" : fullText;
   const attachments: Array<{ type:string; mediaType:string; name?:string; url:string; kind:"image"|"video"|"audio"|"link" }> = [];
-  for (const item of (post.attachments || []).slice(0, 8)) {
+  for (const item of (post.attachments || []).slice(0, 20)) {
     const url = safeHttpsUrl(item.url);
     const mediaType = String(item.mediaType || "").toLowerCase();
     if (!url) continue;
