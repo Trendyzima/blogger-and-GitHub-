@@ -143,6 +143,39 @@ async function reconcileMediaUploadJobs(e:Env){
  // retained until reconciled because they may reference a real Blogger draft.
  await e.DB.prepare("DELETE FROM media_upload_jobs WHERE status IN ('verified','failed') AND updated_at<datetime('now','-90 days')").run();
 }
+
+/** Background reconciliation for Fediverse-originated Mail2Blogger uploads.
+ * These jobs have no browser polling /api/media/upload-status, so the cron
+ * worker must perform the same exact Blogger draft discovery and verification.
+ */
+async function reconcileFederatedBloggerUploads(e:Env){
+ const rows=await e.DB.prepare(`SELECT u.* FROM federated_media_import_jobs f
+   JOIN media_upload_jobs u ON u.id=f.provider_upload_job_id AND u.owner_id=f.owner_id
+   WHERE f.status='uploading' AND u.ingestion_method='mail2blogger'
+     AND u.status IN ('unknown','verifying')
+   ORDER BY f.updated_at ASC LIMIT 20`).all<any>();
+ let verified=0,checked=0;
+ for(const row of rows.results||[]){
+  if(row.status==="unknown"&&!isMail2BloggerReconciliationDue(row.updated_at))continue;
+  try{
+   const token=await accessToken(String(row.owner_id),e);
+   const result=await reconcileMail2BloggerUploadJob(e,String(row.owner_id),token,row);
+   checked++;
+   if(result.uploadStatus==="verified")verified++;
+   else if(row.status==="unknown"){
+    await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'")
+     .bind(row.id,row.owner_id).run();
+   }
+  }catch(error){
+   console.warn("Background Fediverse Blogger reconciliation deferred",error instanceof Error?error.name:"unknown");
+   if(row.status==="unknown"){
+    try{await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'")
+     .bind(row.id,row.owner_id).run()}catch{}
+   }
+  }
+ }
+ return {checked,verified};
+}
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
@@ -3228,4 +3261,4 @@ async function syncPublicCreatorContent(e:Env){
  return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
