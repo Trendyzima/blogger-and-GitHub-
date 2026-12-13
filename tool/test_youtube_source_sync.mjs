@@ -175,6 +175,14 @@ test("manual and scheduled YouTube synchronization use expiring leases and reche
   assert.ok(schema.includes("lease_until TEXT"));
 });
 
+test("manual YouTube sync always releases its lease on success, conflict, or thrown provider failure", () => {
+  const routeStart=worker.indexOf('if(p==="/api/youtube/sync"');
+  const routeEnd=worker.indexOf('if(p==="/api/youtube/pause"', routeStart);
+  const route=worker.slice(routeStart,routeEnd);
+  assert.ok(route.includes("try{"));
+  assert.ok(route.includes("finally{await e.DB.prepare(\"UPDATE youtube_sync_state SET lease_until=NULL"));
+});
+
 test("failed YouTube token refresh and scheduled sync release their leases immediately", () => {
   assert.ok(worker.includes("last_error_code='token_refresh_failed',lease_until=NULL"));
   assert.ok(worker.includes("last_error_code=excluded.last_error_code,lease_until=NULL"));
