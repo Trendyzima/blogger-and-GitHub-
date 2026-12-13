@@ -23,6 +23,6 @@ assert.match(ingestion, /BLOGGER_MAIL2BLOGGER_MAX_BYTES/);
 assert.match(ingestion, /rights_confirmed_at IS NOT NULL/);
 assert.match(ingestion, /reconcileFederatedMediaImportJobs/);
 assert.match(policy, /Never persist media bytes in D1, KV, Durable Objects, Cache API, R2 or Worker static assets/);
-assert.match(policy, /Private, followers-only, encrypted, direct-message, private-community/);
+assert.match(policy, /Followers-only, private, encrypted, direct-message, private-community/);
 
 console.log("Fediverse media import UI and runtime contract: all checks passed");
