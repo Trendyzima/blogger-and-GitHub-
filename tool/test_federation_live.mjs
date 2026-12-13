@@ -93,7 +93,7 @@ async function main() {
   assert.equal(nodeInfo.version, "2.0");
   assert.equal(nodeInfo.software?.name, "testagram");
   assert.ok(nodeInfo.protocols?.includes("activitypub"));
-  assert.equal(typeof nodeInfo.openRegistrations, "boolean");
+  assert.equal(nodeInfo.openRegistrations, true, "Google OAuth self-registration is open");
   assert.ok(Number.isSafeInteger(nodeInfo.usage?.users?.total) && nodeInfo.usage.users.total >= 0);
   assert.ok(Number.isSafeInteger(nodeInfo.usage?.localPosts) && nodeInfo.usage.localPosts >= 0);
 
