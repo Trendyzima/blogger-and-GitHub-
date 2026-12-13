@@ -80,3 +80,27 @@ test("pending media recovery is isolated to a signed-in owner",()=>{
  assert.match(picker,/if\(!ownerId\|\|!file\|\|!blogId\|\|busy\|\|disabled\|\|pending\)return;/);
  assert.match(picker,/disabled=\{busy\|\|disabled\|\|!ownerId\|\|!!pending\|\|!eligibleBlogs.length\}/);
 });
+
+test("composer can publish selected local photos in one action",()=>{
+ assert.match(main,/for\(const item of localMedia\)\{const prepared=await prepareBloggerMediaUpload/);
+ assert.match(main,/uploadedLocalAssets\.push\(asset\)/);
+ assert.doesNotMatch(main,/disabled=\{publishBusy\|\|!accountUser\|\|!hasValidDraftBlog\|\|!!localMedia\.length/);
+ assert.match(main,/localMedia\.some\(item=>item\.file\.type\.startsWith\("video\/"\)\)\?"Prepare video first":"Publish to Testagram"/);
+});
+test("Blogger post synchronization uses the documented posts.get query contract",()=>{
+ const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
+ const syncEnd=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',syncStart);
+ assert.ok(syncStart>=0&&syncEnd>syncStart);
+ const syncRoute=worker.slice(syncStart,syncEnd);
+ const getStart=syncRoute.indexOf('const postUrl=bloggerApiUrl(');
+ const getEnd=syncRoute.indexOf('let upstream:Response',getStart);
+ const postGetRequest=syncRoute.slice(getStart,getEnd);
+ assert.match(postGetRequest,/postUrl\.searchParams\.set\("view","AUTHOR"\)/);
+ assert.doesNotMatch(postGetRequest,/fetchBody|fetchImages/);
+});
+test("successful Blogger source synchronization selects verified media into the composer",()=>{
+ assert.match(main,/const syncedImages=\(data\.media\?\.registeredImages\|\|\[\]\)/);
+ assert.match(main,/const syncedVideos=\(data\.media\?\.registeredVideos\|\|\[\]\)/);
+ assert.match(main,/setDraftSelectedImages\(current=>Array\.from\(new Set\(\[\.\.\.current,\.\.\.syncedImages\.map/);
+ assert.match(main,/setDraftVideoUrl\(syncedVideos\[0\]\.media_url\)/);
+});
