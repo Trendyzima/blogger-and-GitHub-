@@ -11,7 +11,8 @@ test("production search smoke test matches the Worker response contract", () => 
   const routeEnd = worker.indexOf('if(p==="/api/profile/links"', routeStart);
   assert.ok(routeEnd > routeStart, "search handler boundary must be discoverable");
   const route = worker.slice(routeStart, routeEnd);
-  const response = route.match(/return json\(\{query:raw,([\s\S]*?)\}\);/);
+  const responses = [...route.matchAll(/return json\(\{query:raw,([\s\S]*?)\}\);/g)];
+  const response = responses.at(-1);
   assert.ok(response, "search handler must return a structured response");
   const expectedKeys = ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"];
   for (const key of expectedKeys) {
