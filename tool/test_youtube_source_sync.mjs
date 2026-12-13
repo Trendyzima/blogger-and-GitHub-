@@ -146,6 +146,10 @@ test("manual and scheduled YouTube synchronization use expiring leases and reche
     "if(!Number(claim.meta?.changes||0))continue",
     "SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?",
     "The YouTube connection changed during synchronization",
+    "The YouTube connection was removed during synchronization.",
+    "A different YouTube channel was connected during synchronization.",
+    "INSERT OR IGNORE INTO youtube_sync_state(user_id) VALUES(?)",
+    "bind(result.nextPageToken,result.nextPageToken?crawlStartedAt:null,account.user_id)",
     "lease_until=NULL",
   ]) assert.ok(worker.includes(token), "Missing concurrency safeguard: " + token);
   assert.ok(migration.includes("lease_until TEXT"));
