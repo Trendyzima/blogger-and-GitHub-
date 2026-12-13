@@ -39,7 +39,7 @@ const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.
 function safeBloggerMediaUrl(value: string): string {
   const safe = safeHttpsUrl(value);
   if (!safe) return "";
-  try { const url=new URL(safe);return BLOGGER_MEDIA_HOST.test(url.hostname)||url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"?safe:""; }
+  try { const url=new URL(safe);return BLOGGER_MEDIA_HOST.test(url.hostname)||url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"&&(url.searchParams.get("token")||"").length>=8?safe:""; }
   catch { return ""; }
 }
 
