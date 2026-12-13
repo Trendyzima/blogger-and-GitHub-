@@ -36,104 +36,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: testagram-service-network-${{ github.event_name == 'workflow_dispatch' && inputs.service || 'scheduled' }}
+  group: testagram-service-network-${{ github.event_name == 'workflow_dispatch' && inputs.service || github.event_name == 'repository_dispatch' && github.event.action || 'all' }}
   cancel-in-progress: false
 
 jobs:
-  service:
-    name: "${{ matrix.service }} service checks"
-    if: (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == matrix.service)) || (github.event_name != 'repository_dispatch' && github.event_name != 'workflow_dispatch') || (github.event_name == 'workflow_dispatch' && (inputs.service == 'all' || inputs.service == matrix.service))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        service:
-          - feed-ranking
-          - suggestions
-          - federation
-          - media-integrity
-          - youtube-sources
-          - automation-health
-    steps:
-      - name: Checkout authoritative Testagram runtime
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+  feed-ranking:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'feed-ranking' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'feed-ranking'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: feed-ranking
 
-      - name: Set up Node.js
-        if: matrix.service != 'automation-health'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+  suggestions:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'suggestions' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'suggestions'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: suggestions
 
-      - name: Install locked runtime dependencies
-        if: matrix.service != 'automation-health'
-        run: npm ci --no-audit --no-fund
+  federation:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'federation' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'federation'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: federation
 
-      - name: Checkout pinned federation protocol library
-        if: matrix.service == 'federation'
-        uses: actions/checkout@v4
-        with:
-          repository: Trendyzima/federation
-          ref: 2da40b6909e7a4260a7bd11ff822acddf2bbb33f
-          path: federation-protocol
-          persist-credentials: false
+  media-integrity:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'media-integrity' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'media-integrity'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: media-integrity
 
-      - name: Feed ranking and freshness lane
-        if: matrix.service == 'feed-ranking'
-        run: |
-          node --experimental-strip-types tool/test_social_feed_ranking.mjs
-          node --experimental-strip-types tool/test_organic_feed.mjs
-          node --experimental-strip-types tool/test_trending_velocity.mjs
-          node --experimental-strip-types tool/test_feed_session.mjs
-          node --experimental-strip-types tool/test_video_feed_ranking.mjs
+  youtube-sources:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'youtube-sources' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'youtube-sources'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: youtube-sources
 
-      - name: Suggestions and discovery lane
-        if: matrix.service == 'suggestions'
-        run: |
-          node --experimental-strip-types tool/test_discovery_signals.mjs
-          node --experimental-strip-types tool/test_gemini_feed_topics.mjs
-          node --experimental-strip-types tool/test_home_discovery_ui.mjs
-          node --experimental-strip-types tool/test_explore_studio.mjs
-
-      - name: Federation interoperability lane
-        if: matrix.service == 'federation'
-        run: |
-          node --experimental-strip-types tool/test_federation_runtime_integration.mjs
-          node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
-          node --experimental-strip-types tool/test_federation_identity.mjs
-          npm test --prefix federation-protocol
-
-      - name: Blogger and federated media integrity lane
-        if: matrix.service == 'media-integrity'
-        run: |
-          npm run test:blogger-media-security
-          npm run test:federated-media-ingestion
-          npm run test:federated-media-import-ui
-          npm run test:blogger-media-bridge
-
-      - name: YouTube source synchronization and playback lane
-        if: matrix.service == 'youtube-sources'
-        run: |
-          node --experimental-strip-types tool/test_youtube_source_sync.mjs
-          node --experimental-strip-types tool/test_video_feed_ranking.mjs
-          node --experimental-strip-types tool/test_video_experience.mjs
-
-      - name: Editorial automation health lane
-        if: matrix.service == 'automation-health'
-        run: |
-          python3 -m py_compile scripts/testagram_editorial_publish.py scripts/testagram_automation_health.py
-          python3 scripts/testagram_automation_health.py
-
-      - name: Record service-lane boundary
-        if: always()
-        run: |
-          {
-            echo "### ${{ matrix.service }}"
-            echo "- Revision: ${GITHUB_SHA}"
-            echo "- Trigger: ${GITHUB_EVENT_NAME}"
-            echo "- This lane runs bounded checks and maintenance validation."
-            echo "- It does not impersonate a member, access private feeds, publish to Blogger, mutate production D1, or act as an always-on VPS."
-          } >> "$GITHUB_STEP_SUMMARY"
+  automation-health:
+    if: (github.event_name != 'workflow_dispatch' && github.event_name != 'repository_dispatch') || inputs.service == 'all' || inputs.service == 'automation-health' || (github.event_name == 'repository_dispatch' && (github.event.action == 'all' || github.event.action == 'automation-health'))
+    uses: ./.github/workflows/service-lane.yml
+    with:
+      service: automation-health
