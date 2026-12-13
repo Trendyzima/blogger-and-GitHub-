@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
-import { bindStableActorIdentity, buildStableUndo } from "../worker/federation.ts";
+import { bindStableActorIdentity, buildStableUndo, parseLocalWebFingerResource } from "../worker/federation.ts";
 
 const federationOrigin = "https://api.flixnet.testagram.site";
 const stableActorUrl = federationOrigin + "/ap/actors/user_immutable_123";
@@ -68,4 +68,16 @@ test("Undo preserves the exact actor identity used by the original activity", ()
     activityId: "undo-forged",
     originalActivity: { ...stableFollow, actor: "https://evil.example/actors/mallory" }
   }), /owned by this Testagram account/);
+});
+
+ 
+test("WebFinger handle domain is derived from the configured federation origin", () => {
+  const apiOrigin = "https://api.flixnet.testagram.site";
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", apiOrigin), "alice");
+  assert.equal(parseLocalWebFingerResource("acct:alice@API.FLIXNET.TESTAGRAM.SITE", apiOrigin), "alice");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:../admin@api.flixnet.testagram.site", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("not-an-acct-resource", apiOrigin), null);
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.flixnet.testagram.site", "http://api.flixnet.testagram.site"), null);
 });
