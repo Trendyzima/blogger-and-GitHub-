@@ -1,4 +1,5 @@
 import { extractBloggerMediaAttachments } from "./federation-media.ts";
+import { enqueueFederatedMediaImportJobs } from "./federated-media-ingestion.ts";
 import {
   ACTIVITYSTREAMS_PUBLIC,
   buildActor,
@@ -887,6 +888,47 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
       webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
+  }
+  if (path === "/api/federation/media/import" && request.method === "POST") {
+    const user = await services.current();
+    if (!user) return json({ error:"Sign in required" },401);
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-media-import:"+user.id,3,60)) {
+      return json({ error:"Fediverse media imports are temporarily rate limited" },429);
+    }
+    let body:{objectId?:string;blogId?:string;rightsConfirmed?:boolean;rightsBasis?:string};
+    try { body = await request.json() as typeof body; } catch { return json({error:"Invalid import request"},400); }
+    const objectId=String(body.objectId||"").trim(),blogId=String(body.blogId||"").trim();
+    if(!objectId||objectId.length>2048||!/^\\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
+    if(body.rightsConfirmed!==true)return json({error:"Confirm that you have permission to redistribute these public attachments before importing them"},412);
+    const blog=await env.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,user.id).first();
+    if(!blog)return json({error:"The selected Blogger blog is not connected to this account"},403);
+    const source=await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attachments_json,o.visibility,o.deleted,a.disabled
+      FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
+      WHERE o.object_id=? AND o.visibility='public' AND o.deleted=0 AND a.disabled=0
+        AND EXISTS(SELECT 1 FROM federation_follows f WHERE f.local_user_id=? AND f.remote_actor_url=o.actor_url AND f.direction='outbound' AND f.status='accepted')
+        AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
+        AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
+    `).bind(objectId,user.id,user.id).first<any>();
+    if(!source)return json({error:"This Fediverse post is unavailable, restricted, blocked, moderated or no longer followed"},404);
+    let attachments:any[]=[];
+    try{attachments=JSON.parse(String(source.attachments_json||"[]"))}catch{return json({error:"The remote attachment metadata is invalid"},422)}
+    if(!attachments.length)return json({error:"This post has no eligible media attachments"},422);
+    const hasAutomatedImage=attachments.some(item=>["image/jpeg","image/png","image/gif"].includes(String(item?.mediaType||"").split(";",1)[0].toLowerCase()));
+    if(hasAutomatedImage){
+      const settings=await env.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(user.id,blogId).first<{draft_mode_confirmed_at:string}>();
+      const grant=await env.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(user.id).first<{granted_scopes:string}>();
+      if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
+        return json({error:"Configure Blogger Post using email and authorize Gmail sending before importing images"},412);
+      }
+    }
+    const jobs=await enqueueFederatedMediaImportJobs(env,{
+      ownerId:user.id,blogId,objectId:source.object_id,actorUrl:source.actor_url,
+      attachments,visibility:"public",rightsConfirmed:true,
+      rightsBasis:String(body.rightsBasis||"member-confirmed").slice(0,120)
+    });
+    return json({accepted:true,objectId,blogId,jobs,queued:jobs.filter(job=>job.status==="queued").length,
+      awaitingNativeEditor:jobs.filter(job=>job.status==="awaiting_native_editor").length,
+      awaitingExternalHost:jobs.filter(job=>job.status==="awaiting_external_host").length},202);
   }
   if (path === "/api/federation/discovery" && request.method === "GET") {
     const user = await services.current();
