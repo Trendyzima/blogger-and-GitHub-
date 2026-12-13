@@ -24,7 +24,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
-  assert.equal(actionsRankPin, "0e282900332020cb6247cee93d7c2d961ad184ce", "workflow must pin the merged Actions Rank v59 commit");
+  assert.equal(actionsRankPin, "2be0528d717a27a970f417d1b9554644cb4b9613", "workflow must pin the merged Actions Rank v60 commit");
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
@@ -117,8 +117,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
   assert.equal(contract.federation_commit, federationCommit);
-  const actionsRankCommit = "2be0528d717a27a970f417d1b9554644cb4b9613";
-  assert.equal(actionsRankPin, actionsRankCommit, "workflow must pin the merged Actions Rank v60 commit");
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:federation-media"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Remote media is not loaded automatically for privacy"));
   assert.ok(contract.required_federated_media_privacy_tokens.includes("safeBloggerMediaUrl"));
