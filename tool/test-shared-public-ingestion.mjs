@@ -8,6 +8,8 @@ const explore=readFileSync(new URL("../src/explore-studio.tsx",import.meta.url),
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 const migration=readFileSync(new URL("../worker/migrations/20261211_shared_public_ingestion_topics.sql",import.meta.url),"utf8");
 const deploy=readFileSync(new URL("../.github/workflows/deploy-worker.yml",import.meta.url),"utf8");
+const packageManifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+const packageLock=JSON.parse(readFileSync(new URL("../package-lock.json",import.meta.url),"utf8"));
 
 const manual=worker.slice(worker.indexOf('if(p==="/api/videos/sync"'),worker.indexOf('if(p==="/api/public/videos"'));
 const scheduled=worker.slice(worker.indexOf('async function syncPublicCreatorContent'),worker.indexOf('export default'));
@@ -37,9 +39,15 @@ assert.ok(worker.includes("function platformBloggerBlogId(e:Env)")&&!meRoute.inc
 assert.ok(meRoute.includes("blog_id<>? ORDER BY name,blog_id")&&meRoute.includes("const preferredBlogId=String((blogs.results||[])[0]?.blog_id||\"\")"),"the account panel must expose only the user's own non-platform blogs and choose from that owned list");
 assert.ok(!meRoute.includes("DELETE FROM connected_blogs")&&!meRoute.includes("ON CONFLICT(user_id) DO UPDATE SET status="),"the account read endpoint must not mutate Blogger connections or onboarding state on every request");
 assert.ok(meRoute.includes("resolvedOnboardingStatus")&&meRoute.includes("bloggerGrant"),"the account endpoint must derive stale central-blog-only onboarding state from actual member-owned blogs and OAuth authorization");
+assert.ok(worker.includes('const existingUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?")')&&worker.includes('?connected=1"+(existingUser?"":"&welcome=1")'),"only genuinely new Testagram identities receive the first-login Blogger onboarding marker");
+assert.ok(app.includes('needsBloggerPrompt=onboardingReturn.searchParams.get("welcome")==="1"||onboardingReturn.searchParams.has("blogger")')&&app.includes("setAccountOpen(true)")&&app.includes('onboardingReturn.searchParams.delete("welcome")'),"first-login members and members returning from Blogger OAuth are prompted without interrupting existing signed-in members");
+assert.ok(app.includes("Connect my Blogger account")&&app.includes("Create my Blogger blog")&&app.includes('/api/blogs/refresh'),"Blogger onboarding must authorize and discover the member's blogs, guide members with no blog through Blogger setup, then re-discover the owned blog");
+assert.ok(app.includes("Testagram never publishes through a central platform blog"),"first-login onboarding must explicitly preserve per-member Blogger ownership");
 assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,3,"OAuth callback, legacy grant refresh and explicit blog refresh must exclude the platform Blogger blog");
 assert.ok(ownedDestinationChecks>=10,"publishing, media upload, draft synchronization and Blogger settings must re-check user ownership and reject the platform blog");
 assert.ok(creatorSync.includes("cb.blog_id<>?")&&creatorSync.includes("PARTITION BY cb.user_id")&&creatorSync.includes("creator_rank=1"),"scheduled shared ingestion must preserve per-creator fair scheduling while excluding the platform Blogger account");
 assert.ok(manual.includes("blog_id<>?")&&manual.includes("platformBloggerBlogId(e)"),"interactive video synchronization must never scan the platform Blogger account as a creator blog");
+assert.equal(packageLock.packages[""].dependencies["@testagram/federation"],packageManifest.dependencies["@testagram/federation"],"the root package manifest and lockfile must resolve Federation to the same immutable revision");
+assert.equal(packageLock.packages["node_modules/@testagram/federation"].resolved,packageManifest.dependencies["@testagram/federation"],"the installed Federation package must match the exact immutable source revision declared by the application");
 
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
