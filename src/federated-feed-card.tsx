@@ -109,6 +109,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   }
   // Promote the current card to a validated Blogger copy as soon as its owner-scoped import job verifies; the status URL is never public.
   // Preserve the source URL only as an explicit attribution link, never as a media embed.
+  // A pending, failed or unmatched import never promotes the original remote URL.
   const resolvedAttachments = attachments.map(item => {
     const verifiedJob = importJobs.find(job =>
       job.status === "verified" &&
