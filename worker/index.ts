@@ -784,6 +784,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const token=await tokenResponse.json() as {access_token?:string;refresh_token?:string;scope?:string;error?:string};
   if(!tokenResponse.ok||!token.access_token||!token.refresh_token||!(token.scope||"").split(" ").includes(YOUTUBE_READONLY_SCOPE))return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=authorization_failed","set-cookie":clear}});
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,1);
+  const channelOwner=await e.DB.prepare("SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?").bind(discovered.channelId,me.id).first<{user_id:string}>();
+  if(channelOwner)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=channel_already_linked","set-cookie":clear}});
   await e.DB.prepare("INSERT INTO youtube_connections(user_id,channel_id,channel_title,encrypted_refresh_token,granted_scopes,sync_enabled) VALUES(?,?,?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET channel_id=excluded.channel_id,channel_title=excluded.channel_title,encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,sync_enabled=1,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.channelId,discovered.channelTitle,await encrypt(token.refresh_token,e),token.scope).run();
   const crawlStartedAt=new Date().toISOString();
   await e.DB.prepare("INSERT OR IGNORE INTO youtube_sync_state(user_id) VALUES(?)").bind(me.id).run();
