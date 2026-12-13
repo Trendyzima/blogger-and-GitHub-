@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
@@ -11,6 +11,7 @@ type Props = {
   onLike: () => void;
   onRepost: () => void;
   onImportMedia: (post: FederatedDiscoveryPost, rightsConfirmed: boolean) => Promise<void>;
+  onImportStatus: (objectId: string) => Promise<{ jobs: Array<{ status: string; last_error_code?: string | null }> }>;
 };
 
 function safeHttpsUrl(value: string): string {
@@ -22,13 +23,58 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost, onImportMedia }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost, onImportMedia, onImportStatus }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importQueued, setImportQueued] = useState(false);
   const [importMessage, setImportMessage] = useState("");
+  const importStatusFetcher = useRef(onImportStatus);
+  useEffect(() => { importStatusFetcher.current = onImportStatus; }, [onImportStatus]);
+  useEffect(() => {
+    if (!importQueued || !post.objectId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const poll = async () => {
+      attempts += 1;
+      try {
+        const result = await importStatusFetcher.current(post.objectId!);
+        if (cancelled) return;
+        const jobs = Array.isArray(result.jobs) ? result.jobs : [];
+        if (!jobs.length) {
+          setImportMessage("No import status is available yet. The background Blogger reconciliation may still be starting.");
+        } else {
+          const verified = jobs.filter(job => job.status === "verified").length;
+          const pending = jobs.filter(job => ["queued", "fetching", "validated", "uploading", "retryable_failure"].includes(job.status)).length;
+          const native = jobs.filter(job => job.status === "awaiting_native_editor").length;
+          const external = jobs.filter(job => job.status === "awaiting_external_host").length;
+          const failed = jobs.filter(job => ["blocked", "permanent_failure"].includes(job.status));
+          if (pending && attempts < 24) {
+            setImportMessage("Blogger verification in progress: " + verified + " of " + jobs.length + " attachment(s) verified.");
+            timer = setTimeout(poll, 5000);
+            return;
+          }
+          const messages: string[] = [];
+          if (verified) messages.push(verified + " Blogger-hosted attachment(s) verified.");
+          if (native) messages.push(native + " video(s) still require the Blogger native editor.");
+          if (external) messages.push(external + " audio/document attachment(s) still need an approved host.");
+          if (failed.length) messages.push(failed.length + " attachment(s) could not be imported: " + String(failed[0].last_error_code || "check import status") + ".");
+          if (pending) messages.push("Some imports are still pending; check again later.");
+          setImportMessage(messages.join(" ") || "No completed Blogger media imports were reported yet.");
+        }
+        if (attempts < 24 && (!jobs.length || jobs.some(job => ["queued", "fetching", "validated", "uploading", "retryable_failure"].includes(job.status)))) {
+          timer = setTimeout(poll, 5000);
+        }
+      } catch {
+        if (!cancelled && attempts < 24) timer = setTimeout(poll, 5000);
+        else if (!cancelled) setImportMessage("Import was queued, but its verification status is temporarily unavailable. Check again later.");
+      }
+    };
+    timer = setTimeout(poll, 2000);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [importQueued, post.objectId]);
   const fullText = post.title.trim();
   const preview = fullText.length > 360 ? fullText.slice(0, 357) + "…" : fullText;
   const attachments: Array<{ type:string; mediaType:string; name?:string; url:string; sourceUrl?:string; storage?:string; importStatus?:string; kind:"image"|"video"|"audio"|"link" }> = [];
