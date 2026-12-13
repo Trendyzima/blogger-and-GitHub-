@@ -4,6 +4,7 @@ import "./explore-studio.css";
 import type { SocialPost } from "./blogger";
 import { rankSocialFeed } from "./social-feed-ranking.ts";
 import { mixCommunityFeed, type FederatedDiscoveryPost } from "./organic-feed";
+import { matchesAdvancedSearch, parseAdvancedSearchQuery } from "./advanced-search";
 
 type DiscoveryPost = SocialPost;
 type DiscoveryEntry = { source: "blogger"; post: SocialPost } | { source: "federation"; post: FederatedDiscoveryPost };
@@ -106,10 +107,21 @@ export function ExploreStudio({
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
 
   const visibleEntries = React.useMemo(() => {
-    const needle = normalize(query);
+    const search = parseAdvancedSearchQuery(query);
     const filteredBlogger = posts.filter((post) => {
-      const text = normalize([post.title || "", post.author || "", post.html || "", ...(post.labels || [])].join(" "));
-      const matchesQuery = !needle || text.includes(needle);
+      const rawText = [post.title || "", post.author || "", post.authorUrl || "", post.html || "", ...(post.labels || [])].join(" ");
+      const text = normalize(rawText);
+      const matchesQuery = matchesAdvancedSearch(search, {
+        text: rawText,
+        author: post.authorUrl || post.author,
+        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80})/g), match => match[1]),
+        tags: [...(post.labels || []), ...Array.from(rawText.matchAll(/#([\\p{L}\\p{N}_]{2,64})/gu), match => match[1])],
+        published: post.published,
+        source: "blogger",
+        hasMedia: Boolean(post.image || post.images?.length || post.video),
+        hasVideo: Boolean(post.video),
+        hasImage: Boolean(post.image || post.images?.length),
+      });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
@@ -118,12 +130,24 @@ export function ExploreStudio({
     });
     const filteredFederated = federatedPosts.filter((post) => {
       if (!safeRemoteUrl(post.url)) return false;
-      const text = normalize([post.title || "", post.author || "", post.handle || "", ...(post.labels || [])].join(" "));
-      const matchesQuery = !needle || text.includes(needle);
+      const rawText = [post.title || "", post.author || "", post.handle || "", post.actorUrl || "", ...(post.labels || [])].join(" ");
+      const text = normalize(rawText);
+      const media = remoteMedia(post);
+      const matchesQuery = matchesAdvancedSearch(search, {
+        text: rawText,
+        author: post.handle || post.actorUrl || post.author,
+        mentions: Array.from(rawText.matchAll(/@([a-zA-Z0-9_.-]{2,80})/g), match => match[1]),
+        tags: [...(post.labels || []), ...Array.from(rawText.matchAll(/#([\\p{L}\\p{N}_]{2,64})/gu), match => match[1])],
+        published: post.published,
+        source: "federation",
+        hasMedia: media.length > 0,
+        hasVideo: media.some(item => item.kind === "video"),
+        hasImage: media.some(item => item.kind === "image"),
+      });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
         normalize(post.title || "").includes(normalize(activeTopic));
-      const hasVisual = remoteMedia(post).length > 0;
+      const hasVisual = media.length > 0;
       return matchesQuery && matchesTopic && matchesCategory && (mode !== "visual" || hasVisual);
     });
     const mixed = mixCommunityFeed(filteredBlogger, filteredFederated, mixWindow);
@@ -231,9 +255,10 @@ export function ExploreStudio({
 
       <label className="explore-studio-search">
         <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search community posts" aria-label="Search discovery posts and creators" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search posts · from:alice #Kenya has:video" aria-label="Search discovery posts and creators" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
+      <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
 
       <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
         <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => { setCategory("explore"); setMode("for-you"); }}>Explore</button>
