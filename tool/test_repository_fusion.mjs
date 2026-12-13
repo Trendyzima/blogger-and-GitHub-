@@ -59,7 +59,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 57);
+  assert.equal(contract.contract_version, 58);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
@@ -114,6 +114,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
   assert.equal(contract.federation_commit, federationCommit);
+  assert.ok(contract.required_federation_protocol_tokens.includes('if(component==="@query")return url.search;'));
+  assert.ok(contract.required_federation_test_tokens.includes("RFC9421 @query is the empty string when the target URI has no query component"));
+  const federationSource = read("federation-protocol/src/index.js");
+  const federationTests = read("federation-protocol/test/activitypub.test.js");
+  assert.ok(federationSource.includes('if(component==="@query")return url.search;'));
+  assert.ok(federationTests.includes("RFC9421 @query is the empty string when the target URI has no query component"));
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
     "worker/migrations/20261209_testagram_universal_identity.sql",
