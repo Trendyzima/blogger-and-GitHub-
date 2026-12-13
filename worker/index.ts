@@ -810,6 +810,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const connection=await e.DB.prepare("SELECT encrypted_refresh_token,channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string;channel_id:string;sync_enabled:number}>();
   if(!connection)return json({error:"Connect a YouTube channel first",connectUrl:"/auth/youtube/start"},409);
   if(!connection.sync_enabled)return json({error:"YouTube synchronization is paused"},409);
+  const lease=await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=datetime('now','+5 minutes'),updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND (lease_until IS NULL OR lease_until<datetime('now'))").bind(me.id).run();
+  if(!Number(lease.meta?.changes||0))return json({error:"YouTube synchronization is already running. Try again shortly."},409);
   const refresh=await decrypt(connection.encrypted_refresh_token,e);
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
   const token=await tokenResponse.json() as {access_token?:string;error?:string};
