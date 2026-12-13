@@ -68,3 +68,14 @@ assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('to:alice'), { ...fe
 assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('has:link'), { ...federated, hasLink: false, text: 'author profile https://example.org/@alice' }), false, 'author profile URLs must not satisfy has:link');
 assert.equal(parseAdvancedSearchQuery('#Kenya,').hashtags[0], 'kenya');
 assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery('has:media'), { ...sample, hasMedia: undefined, hasImage: true }), true);
+
+
+test("audio and document attachment filters work for supported media", () => {
+  const audio = { ...sample, hasAudio: true, hasMedia: true };
+  const document = { ...sample, hasDocument: true, hasMedia: true };
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:audio"), audio), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:audio"), document), false);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:document"), document), true);
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("has:document"), audio), false);
+  assert.deepEqual(parseAdvancedSearchQuery("has:AUDIO has:document").media, ["audio", "document"]);
+});
