@@ -290,3 +290,17 @@
 }
 .compose-modal .compose-blog-destination small{font-size:11px;line-height:1.4;color:#64718a}
 .compose-modal .compose-blog-destination select:focus-visible{outline:3px solid #9bb1ff;outline-offset:2px}
+
+
+/* Composer upload recovery: durable provider-specific pending jobs. */
+.compose-pending-uploads{display:grid;gap:10px;margin:14px 0;padding:14px;border:1px solid var(--border-color,rgba(127,127,127,.24));border-radius:16px;background:var(--surface-soft,rgba(127,127,127,.06))}
+.compose-pending-uploads-heading{display:grid;gap:3px}
+.compose-pending-uploads-heading b{font-size:.92rem}
+.compose-pending-uploads-heading small,.compose-pending-upload small{color:var(--muted-text,#777);font-size:.78rem;line-height:1.4}
+.compose-pending-upload{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border-radius:12px;background:var(--surface,#fff)}
+.compose-pending-upload-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:var(--surface-soft,rgba(127,127,127,.1));font-weight:700}
+.compose-pending-upload>div{display:grid;gap:3px;min-width:0;flex:1}
+.compose-pending-upload>div>b{overflow-wrap:anywhere;font-size:.84rem}
+.compose-pending-upload a{width:max-content;max-width:100%;font-size:.8rem;font-weight:650;text-decoration:none}
+.compose-pending-upload-state{flex:0 0 auto;color:var(--muted-text,#777);font-size:.72rem}
+@media(max-width:520px){.compose-pending-upload{align-items:flex-start;flex-wrap:wrap}.compose-pending-upload-state{margin-left:46px}}
