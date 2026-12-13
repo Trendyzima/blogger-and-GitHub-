@@ -124,6 +124,28 @@ export function normalizeFederatedAttachment(value: unknown): NormalizedFederate
   };
 }
 
+/** Match stored ActivityPub attachment metadata by normalized URL and MIME type.
+ * Some servers serialize url as an array of Link objects; raw JSON equality
+ * would silently strand valid imports when the worker later re-reads the post.
+ */
+export function findMatchingFederatedAttachment(
+  attachments: unknown[],
+  sourceUrl: string,
+  sourceMediaType: string
+): unknown | null {
+  for (const item of attachments) {
+    try {
+      const normalized = normalizeFederatedAttachment(item);
+      if (normalized.url === sourceUrl && normalized.mediaType === normalizedMime(sourceMediaType)) {
+        return item;
+      }
+    } catch {
+      // Ignore malformed or unsupported attachments; never fetch them.
+    }
+  }
+  return null;
+}
+
 export function classifyFederatedMedia(attachment: NormalizedFederatedAttachment): FederatedMediaClass {
   if (attachment.mediaType.startsWith("image/")) return "image";
   if (attachment.mediaType.startsWith("video/")) return "video";
@@ -363,8 +385,9 @@ export async function dispatchFederatedMediaImportJobs(
       }
       let attachments: unknown[] = [];
       try { attachments = JSON.parse(String(source.attachments_json || "[]")); } catch { attachments = []; }
-      const raw = attachments.find((item: any) =>
-        item && item.url === job.source_media_url && normalizedMime(item.mediaType) === job.source_media_type);
+      const raw = findMatchingFederatedAttachment(
+        attachments, String(job.source_media_url || ""), String(job.source_media_type || "")
+      );
       if (!raw) {
         await env.DB.prepare("UPDATE federated_media_import_jobs SET status='blocked',last_error_code='source_attachment_removed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='fetching'")
           .bind(job.id).run();
