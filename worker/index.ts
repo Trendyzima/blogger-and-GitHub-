@@ -822,7 +822,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,10,syncCursor?.next_page_token||null);
   if(discovered.channelId!==connection.channel_id)return json({error:"The authorized YouTube channel changed. Reconnect to confirm ownership."},409);
   const stillConnected=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{channel_id:string;sync_enabled:number}>();
-  if(!stillConnected||stillConnected.channel_id!==connection.channel_id||!stillConnected.sync_enabled)return json({error:"The YouTube connection changed during synchronization. Refresh and try again."},409);
+  if(!stillConnected||stillConnected.channel_id!==connection.channel_id)return json({error:"The YouTube connection changed during synchronization. Refresh and try again."},409);
+  if(!stillConnected.sync_enabled){await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();return json({error:"YouTube synchronization was paused during the request."},409)}
   const eligibleIds=new Set(discovered.videos.map(video=>video.videoId));
   const unavailableIds=discovered.checkedVideoIds.filter(id=>!eligibleIds.has(id));
   if(unavailableIds.length)await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(me.id,id)));
