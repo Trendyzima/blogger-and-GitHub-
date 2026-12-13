@@ -55,7 +55,7 @@ Provider-specific pending states include awaiting_native_editor and awaiting_ext
 
 ## Current implementation boundary
 
-The initial implementation foundation provides attachment normalization, public/rights policy evaluation, provider classification, bounded image retrieval and a metadata-only D1 job table. It does not yet constitute a complete production import endpoint or automated video/audio/document ingestion. Those require the authenticated import route, shared Blogger delivery/reconciliation integration, provider credentials, user-interface action, lifecycle dispatcher, provider acceptance tests and production verification.
+The current implementation branch now includes the authenticated member-triggered import endpoint, explicit rights-consent UI, per-member/per-blog D1 jobs, bounded image retrieval, scheduled Mail2Blogger delivery, exact Blogger draft reconciliation, verified feed URL replacement and metadata-only storage. It is not yet production-complete: CI must pass, the migration must be applied, and real connected-Blogger acceptance must prove the complete image path. Video still requires Blogger's native editor; audio, documents and unsupported image formats remain pending until their Google-hosted provider/conversion integrations are implemented and verified.
 
 ## Acceptance criteria
 
