@@ -571,3 +571,13 @@ test("Blogger connection settings make account ownership and next steps clear",(
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
  assert.ok(connectionUi.includes("Publish to blogs you own"));
 });
+
+
+test("Blogger linked Google identity migration preserves legacy account ownership",()=>{
+ const migration=readFileSync("worker/migrations/20261213_blogger_connected_google_identity.sql","utf8");
+ assert.match(migration,/ADD COLUMN google_sub TEXT/);
+ assert.match(migration,/ADD COLUMN google_email TEXT/);
+ assert.match(migration,/SELECT google_sub FROM users WHERE users\.id=blogger_onboarding\.user_id/);
+ assert.match(migration,/SELECT email FROM users WHERE users\.id=blogger_onboarding\.user_id/);
+ assert.match(migration,/EXISTS\(SELECT 1 FROM oauth_credentials/);
+});
