@@ -337,6 +337,19 @@ try {
   assert.ok(desktopHomeHierarchy.composerTop < desktopHomeHierarchy.firstPostTop, "Desktop Home composer must precede the public timeline");
   assert.equal(desktopHomeHierarchy.discoveryOnHome, false, "Large discovery panels must not interrupt the primary Home timeline");
   await desktop.locator(".home-feature-mosaic").waitFor({ timeout: 10000 });
+  const sidebarIdentity = await desktop.locator(".sidebar-community-card").evaluate(card => {
+    const title = card.querySelector("b");
+    const stats = card.querySelector(".community-stats");
+    return {
+      cardWidth: card.clientWidth,
+      titleWidth: title?.getBoundingClientRect().width || 0,
+      statsDisplay: stats ? getComputedStyle(stats).display : "",
+      statsDirection: stats ? getComputedStyle(stats).flexDirection : "",
+    };
+  });
+  assert.ok(sidebarIdentity.cardWidth >= 180 && sidebarIdentity.titleWidth >= 150, "Desktop sidebar community identity must retain a readable title width");
+  assert.equal(sidebarIdentity.statsDisplay, "flex", "Sidebar community statistics must remain a horizontal row");
+  assert.equal(sidebarIdentity.statsDirection, "row", "Sidebar community statistics must not collapse into a vertical column");
   assert.equal(await desktop.locator(".home-feature-group").count(), 1, "Home should contain only its focused discovery destination group");
   assert.equal(await desktop.locator(".home-feature-tile").count(), 7, "Home mosaic should expose only the seven discovery destinations");
   await desktop.locator(".home-feature-tile").filter({ hasText: "Search everything" }).click();
