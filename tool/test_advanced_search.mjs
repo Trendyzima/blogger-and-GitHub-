@@ -53,3 +53,8 @@ test("federated handles and source operators are case-insensitive", () => {
   assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("from:@alice@mastodon.social"), federated), true);
   assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("source:FEDERATION"), federated), true);
 });
+
+test("recipient matching supports full ActivityPub handles", () => {
+  const remote = { ...sample, mentions: ["alice@mastodon.social"], text: sample.text + " @alice@mastodon.social" };
+  assert.equal(matchesAdvancedSearch(parseAdvancedSearchQuery("to:alice@mastodon.social"), remote), true);
+});
