@@ -41,13 +41,17 @@ export function normalizeYouTubeVideo(item: Record<string, any>): YouTubeVideo |
   const snippet = item.snippet && typeof item.snippet === "object" ? item.snippet : {};
   const details = item.contentDetails && typeof item.contentDetails === "object" ? item.contentDetails : {};
   const status = item.status && typeof item.status === "object" ? item.status : {};
-  if (!canonicalUrl || status.privacyStatus !== "public" || status.embeddable === false) return null;
+  if (!canonicalUrl || status.privacyStatus !== "public" || status.embeddable !== true) return null;
   const publishedAt = safeText(snippet.publishedAt, 40);
   if (!publishedAt || !Number.isFinite(Date.parse(publishedAt))) return null;
   const thumbnails = snippet.thumbnails && typeof snippet.thumbnails === "object" ? snippet.thumbnails : {};
   const thumbnail = [thumbnails.maxres, thumbnails.standard, thumbnails.high, thumbnails.medium, thumbnails.default]
     .map((entry: any) => entry?.url)
-    .find((url: unknown) => typeof url === "string" && (url as string).startsWith("https://"));
+    .find((value: unknown) => {
+      if (typeof value !== "string") return false;
+      try { const url = new URL(value); return url.protocol === "https:" && ["i.ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com"].includes(url.hostname.toLowerCase()) && !url.username && !url.password; }
+      catch { return false; }
+    });
   return {
     videoId: id,
     canonicalUrl,
@@ -71,7 +75,26 @@ async function apiGet(path: string, token: string, params: Record<string, string
     redirect: "error",
     signal: AbortSignal.timeout(12000),
   });
-  const body = await response.json().catch(() => ({})) as YouTubeApi;
+  if (!response.body) throw new Error("YouTube API returned an empty response");
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > 2 * 1024 * 1024) { await response.body.cancel(); throw new Error("YouTube API response exceeded the safe limit"); }
+  const reader = response.body.getReader(), chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > 2 * 1024 * 1024) { await reader.cancel(); throw new Error("YouTube API response exceeded the safe limit"); }
+      chunks.push(part.value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let body: YouTubeApi;
+  try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)) as YouTubeApi; }
+  catch { throw new Error("YouTube API returned invalid JSON"); }
   if (!response.ok) {
     const reason = safeText(body.error?.errors?.[0]?.reason || body.error?.message, 100);
     throw new Error("YouTube API " + response.status + (reason ? ": " + reason : ""));
@@ -85,7 +108,7 @@ export async function discoverMyYouTubeVideos(
   fetcher: typeof fetch = fetch,
   pageLimit = 4,
   startPageToken: string | null = null,
-): Promise<{ channelId: string; channelTitle: string; videos: YouTubeVideo[]; nextPageToken: string | null }> {
+): Promise<{ channelId: string; channelTitle: string; videos: YouTubeVideo[]; checkedVideoIds: string[]; nextPageToken: string | null }> {
   if (!token || token.length > 8192) throw new Error("A valid YouTube OAuth access token is required");
   const channels = await apiGet("channels", token, { part: "snippet,contentDetails", mine: "true", maxResults: "1" }, fetcher);
   const channel = channels.items?.[0];
@@ -94,6 +117,7 @@ export async function discoverMyYouTubeVideos(
   const uploadsPlaylist = safeText(channel?.contentDetails?.relatedPlaylists?.uploads, 64);
   if (!channelId || !uploadsPlaylist) throw new Error("The authorized Google account has no accessible YouTube channel");
   const videos: YouTubeVideo[] = [];
+  const checkedVideoIds: string[] = [];
   let pageToken = safeText(startPageToken, 256);
   const boundedPages = Math.max(1, Math.min(10, Math.floor(pageLimit)));
   for (let page = 0; page < boundedPages; page++) {
@@ -101,6 +125,7 @@ export async function discoverMyYouTubeVideos(
     if (pageToken) params.pageToken = pageToken;
     const playlist = await apiGet("playlistItems", token, params, fetcher);
     const ids = (playlist.items || []).map(item => safeText(item.contentDetails?.videoId, 32)).filter(id => !!youtubeVideoUrl(id));
+    checkedVideoIds.push(...ids);
     if (ids.length) {
       const details = await apiGet("videos", token, { part: "snippet,status", id: ids.join(",") }, fetcher);
       for (const item of details.items || []) {
@@ -109,8 +134,8 @@ export async function discoverMyYouTubeVideos(
       }
     }
     const next = safeText(playlist.nextPageToken, 256);
-    if (!next || next === pageToken) return { channelId, channelTitle, videos, nextPageToken: null };
+    if (!next || next === pageToken) return { channelId, channelTitle, videos, checkedVideoIds, nextPageToken: null };
     pageToken = next;
   }
-  return { channelId, channelTitle, videos, nextPageToken: pageToken || null };
+  return { channelId, channelTitle, videos, checkedVideoIds, nextPageToken: pageToken || null };
 }
