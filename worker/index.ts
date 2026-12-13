@@ -794,8 +794,9 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const connection=await e.DB.prepare("SELECT channel_id,channel_title,sync_enabled,connected_at,updated_at FROM youtube_connections WHERE user_id=?").bind(me.id).first<any>();
   const count=await e.DB.prepare("SELECT COUNT(*) AS total FROM youtube_public_videos WHERE owner_id=? AND excluded_at IS NULL").bind(me.id).first<{total:number}>();
+  const videos=await e.DB.prepare("SELECT video_id,title,canonical_url,published_at,thumbnail_url,excluded_at FROM youtube_public_videos WHERE owner_id=? ORDER BY published_at DESC,video_id LIMIT 50").bind(me.id).all<any>();
   const sync=await e.DB.prepare("SELECT last_synced_at,last_error_code FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<any>();
-  return json({connected:!!connection,connection:connection||null,eligibleVideos:Number(count?.total||0),sync:sync||null});
+  return json({connected:!!connection,connection:connection||null,eligibleVideos:Number(count?.total||0),videos:videos.results||[],sync:sync||null});
  }
  if(p==="/api/youtube/sync"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
