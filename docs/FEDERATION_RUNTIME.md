@@ -21,6 +21,8 @@ The canonical `testagram.site` WebFinger route remains behind its separate legac
 ## Stable identity and discovery
 The API-host WebFinger alias returns a JRD `subject` on the exact requested handle host (for example, `acct:alice@api.flixnet.testagram.site` remains that subject). The public `acct:alice@testagram.site` alias is accepted by the API handler for the future gated handoff, but the API Worker must not rewrite the requested host in the JRD subject. WebFinger fetches explicitly advertise `application/jrd+json`; actor, followers and outbox documents vary on `Accept`; actor inbox GETs return 405 with `Allow: POST`.
 
+NodeInfo 2.0 reports `openRegistrations: true` because Google OAuth currently permits new users to create accounts; its public aggregate counts deliberately exclude private profiles and content.
+
 
 ### Public WebFinger route ownership gate
 
