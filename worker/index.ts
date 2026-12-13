@@ -824,7 +824,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const refresh=await decrypt(connection.encrypted_refresh_token,e);
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
   const token=await tokenResponse.json() as {access_token?:string;error?:string};
-  if(!tokenResponse.ok||!token.access_token){await e.DB.prepare("UPDATE youtube_sync_state SET last_error_code='token_refresh_failed',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();return json({error:"YouTube authorization expired. Reconnect the channel."},401)}
+  if(!tokenResponse.ok||!token.access_token){await e.DB.prepare("UPDATE youtube_sync_state SET last_error_code='token_refresh_failed',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();return json({error:"YouTube authorization expired. Reconnect the channel."},401)}
   const syncCursor=await e.DB.prepare("SELECT next_page_token,crawl_started_at FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<{next_page_token:string|null;crawl_started_at:string|null}>();
   const crawlStartedAt=syncCursor?.next_page_token&&syncCursor.crawl_started_at?syncCursor.crawl_started_at:new Date().toISOString();
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,10,syncCursor?.next_page_token||null);
@@ -3453,7 +3453,7 @@ async function syncConnectedYouTubeSources(e:Env){
    synced++;discoveredCount+=result.videos.length;
   }catch(error){
    failed++;const code=(error instanceof Error?error.message:"youtube_sync_failed").replace(/[^a-zA-Z0-9_.:-]/g,"_").slice(0,80);
-   await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,last_error_code) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(account.user_id,code).run().catch(()=>{});
+   await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,last_error_code) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_error_code=excluded.last_error_code,lease_until=NULL,updated_at=CURRENT_TIMESTAMP").bind(account.user_id,code).run().catch(()=>{});
    console.warn("YouTube source sync failed",code);
   }
  }
