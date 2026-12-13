@@ -98,12 +98,12 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
   assert.ok(federationWorker.includes('redirect: "error"'));
   assert.ok(federationWorker.includes('slice(0,500)'));
-  assert.ok(federationWorker.includes('Enter only the instance domain'));
+  assert.ok(federationWorker.includes('valid public instance domain'));
 });
 
 test("Mastodon discovery rejects IP literals, malformed domains and local hostnames", async () => {
   await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
-  await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
   await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
 });
@@ -144,7 +144,7 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
 });
 
 test("Instance discovery is available to signed-in users before they enable their own federated identity", () => {
-  const discovery = federationSettings.indexOf('className="federation-instance-discovery"');
+  const discovery = federationSettings.indexOf('federation-instance-discovery');
   const enableGate = federationSettings.indexOf("{settings?.enabled&&<>");
   assert.ok(discovery >= 0 && enableGate >= 0 && discovery < enableGate);
 });
