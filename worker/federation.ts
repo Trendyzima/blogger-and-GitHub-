@@ -257,6 +257,12 @@ async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Prom
   if (!self) throw new TypeError("Remote WebFinger did not publish an ActivityPub actor link");
   return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"),undefined,signer);
 }
+function isPublicFederationDomain(value:string):boolean{
+  const domain=value.toLowerCase();
+  const labels=domain.split(".");
+  if(domain.length>253||labels.length<2||labels.some(label=>label.length<1||label.length>63||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label))||labels.every(label=>/^[0-9]+$/.test(label)))return false;
+  try{return new URL(safeRemoteUrl("https://"+domain,"instance domain")).hostname.toLowerCase()===domain;}catch{return false;}
+}
 export type DiscoveredFederationInstance = {
   domain:string; url:string; software:string|null; version:string|null; title:string;
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
@@ -270,9 +276,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
   const base=safeRemoteUrl("https://"+raw,"Fediverse instance");
   const parsed=new URL(base),domain=parsed.hostname.toLowerCase();
-  const labels=domain.split(".");
-  const validDomain=domain.length<=253&&labels.length>=2&&labels.every(label=>label.length>=1&&label.length<=63&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label));
-  if(!validDomain||labels.every(label=>/^[0-9]+$/.test(label))||parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter a valid public instance domain without a path or port");
+  if(!isPublicFederationDomain(domain)||parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter a valid public instance domain without a path or port");
   let instance:any=null;
   for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
     try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object"&&(instance.domain||instance.title||instance.stats))break;instance=null}catch{}
@@ -294,7 +298,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   let peers:string[]=[];
   try{
     const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
-    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&x.length<=253&&/^(?=.{1,253}$)[a-z0-9.-]+$/i.test(x)).map((x:string)=>x.toLowerCase()))).slice(0,500);
+    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.toLowerCase()))).slice(0,500);
   }catch{}
   if(!instance&&!nodeInfo&&!peers.length)throw new Error("The server did not publish supported Mastodon or NodeInfo discovery metadata");
   const stats=instance?.stats||{};
