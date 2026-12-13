@@ -3,6 +3,7 @@ import {
   BLOGGER_MAIL2BLOGGER_MAX_BYTES,
   fetchBloggerImportImage,
   federatedMediaFingerprint,
+  findMatchingFederatedAttachment,
   normalizeFederatedAttachment,
   planFederatedMediaImport
 } from "../worker/federated-media-ingestion.ts";
@@ -23,7 +24,14 @@ const linkedImage = normalizeFederatedAttachment({
   mediaType: "image/png",
   url: [{ type: "Link", href: "https://media.example.social/files/linked.png" }]
 });
+
 assert.equal(linkedImage.url, "https://media.example.social/files/linked.png");
+assert.equal(findMatchingFederatedAttachment([
+  { type: "Document", mediaType: "image/png", url: [{ type: "Link", href: "https://media.example.social/files/linked.png" }] }
+], linkedImage.url, "image/png") !== null, true);
+assert.equal(findMatchingFederatedAttachment([
+  { type: "Image", mediaType: "image/jpeg", url: "https://media.example.social/files/other.jpg" }
+], linkedImage.url, "image/png"), null);
 
 assert.throws(() => normalizeFederatedAttachment({
   type: "Video", mediaType: "image/jpeg",
