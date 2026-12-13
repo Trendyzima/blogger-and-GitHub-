@@ -61,9 +61,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 58);
+  assert.equal(contract.contract_version, 59);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
+  for (const token of ["function safeBloggerMediaUrl", "Remote media is not loaded automatically for privacy", "Remote avatar not loaded for privacy"]) {
+    assert.ok(contract.required_federation_media_privacy_tokens.includes(token), token);
+  }
+  assert.ok(contract.required_federation_media_ui_test_tokens.includes("assert.doesNotMatch(card"));
+  assert.ok(contract.required_federation_media_test_tokens.includes("assert.doesNotMatch(feedCard"));
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
   assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
   assert.equal(contract.universal_media_orchestration_policy.delivered_image_limit_bytes, 3145728);
@@ -425,7 +431,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 58);
+  assert.equal(contract.contract_version, 59);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -489,9 +495,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 58/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 59/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 58 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 59 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
