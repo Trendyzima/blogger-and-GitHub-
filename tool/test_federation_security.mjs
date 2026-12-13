@@ -129,8 +129,8 @@ test("remote actor resolution requests WebFinger JRD and validates Mastodon/Miss
     if (url.includes("/.well-known/webfinger")) {
       const resource = new URL(url).searchParams.get("resource");
       return new Response(JSON.stringify({
-        subject: resource,
-        links: [{ rel: "self", type: "application/activity+json", href: actor.id }]
+        subject: domain === "spoof.example" ? "acct:mallory@spoof.example" : resource,
+        links: [{ rel: "self", type: "application/activity+json", href: actor?.id || "https://spoof.example/users/mallory" }]
       }), { headers: { "content-type": "application/jrd+json" } });
     }
     if (actor && url === actor.id) {
@@ -153,6 +153,14 @@ test("remote actor resolution requests WebFinger JRD and validates Mastodon/Miss
       assert.equal(result.actorUrl, expectedActor.id);
       assert.equal(result.profileUrl, expectedActor.url);
     }
+    const mismatchedSubject = await handleFederationRequest(
+      new Request("https://api.testagram.example/api/federation/resolve?handle=alice%40spoof.example"),
+      {},
+      { current: async () => null }
+    );
+    assert.equal(mismatchedSubject?.status, 404, "a JRD subject for another account must be rejected");
+    assert.ok(!requests.some(item => item.url === "https://spoof.example/users/mallory"),
+      "a mismatched WebFinger subject must be rejected before actor dereferencing");
     const webfingerRequests = requests.filter(item => item.url.includes("/.well-known/webfinger"));
     assert.equal(webfingerRequests.length, 2);
     assert.ok(webfingerRequests.every(item => item.accept.includes("application/jrd+json")),
