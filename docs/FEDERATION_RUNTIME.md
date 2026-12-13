@@ -141,4 +141,4 @@ Outbound sharing is explicit per member and per Blogger post. Re-running Share/S
 
 ### NodeInfo 2.0
 
-The Worker now serves `/.well-known/nodeinfo` and `/nodeinfo/2.0` on the API host. Counts are deliberately restricted to enabled public federation accounts and their local public objects; no private-profile totals are exposed. The deployment smoke test validates discovery links, schema version, ActivityPub protocol, closed registration and aggregate usage. The source is not live until a controlled Worker release; the apex/`www` route still requires a separate reviewed handoff.
+The Worker source now defines `/.well-known/nodeinfo` and `/nodeinfo/2.0` on the API host; production remains on the previously deployed version until a justified release. Counts are deliberately restricted to enabled public federation accounts and their local public objects; no private-profile totals are exposed. The deployment smoke test validates discovery links, schema version, ActivityPub protocol, closed registration and aggregate usage. The source is not live until a controlled Worker release; the apex/`www` route still requires a separate reviewed handoff.
