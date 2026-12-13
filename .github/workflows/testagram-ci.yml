@@ -287,6 +287,9 @@ jobs:
               "idx_community_submissions_queue",
               "idx_community_submissions_author",
               "idx_community_role_permissions_role",
+              "idx_federated_media_import_due",
+              "idx_federated_media_import_owner",
+              "idx_federated_media_import_object",
           }
           existing_indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
           if not {"idx_publish_requests_owner", "idx_publish_requests_status"}.issubset(existing_indexes):
