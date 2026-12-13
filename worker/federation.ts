@@ -306,11 +306,12 @@ async function loadVerifiedImportedMedia(env:FederationEnv,userId:string,objectI
     const batch=unique.slice(offset,offset+80),placeholders=batch.map(()=>"?").join(",");
     const rows=await env.DB.prepare(`SELECT object_id,source_media_url,source_media_type,provider_media_url
       FROM federated_media_import_jobs WHERE owner_id=? AND status='verified'
-        AND provider_media_url IS NOT NULL AND object_id IN (${placeholders})`)
+        AND provider_media_url IS NOT NULL AND object_id IN (${placeholders}) ORDER BY updated_at DESC`)
       .bind(userId,...batch).all<any>();
     for(const row of rows.results||[]){
       if(!isBloggerMediaUrl(String(row.provider_media_url||"")))continue;
-      map.set(String(row.object_id)+"\\u0000"+String(row.source_media_url),{
+      const key=String(row.object_id)+"\\u0000"+String(row.source_media_url);
+      if(!map.has(key))map.set(key,{
         provider_media_url:String(row.provider_media_url),source_media_type:String(row.source_media_type)
       });
     }
@@ -968,6 +969,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       attachments,visibility:"public",rightsConfirmed:true,
       rightsBasis:String(body.rightsBasis||"member-confirmed").slice(0,120)
     });
+    if(!jobs.length)return json({error:"No supported media attachments were found for import."},422);
     return json({accepted:true,objectId,blogId,jobs,queued:jobs.filter(job=>job.status==="queued").length,
       awaitingNativeEditor:jobs.filter(job=>job.status==="awaiting_native_editor").length,
       awaitingExternalHost:jobs.filter(job=>job.status==="awaiting_external_host").length},202);
