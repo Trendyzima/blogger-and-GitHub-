@@ -282,7 +282,7 @@ async function mail2bloggerAccessToken(userId:string,e:Env){
 }
 async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:NormalizedFederatedAttachment,bytes:Uint8Array){
  const ownerId=String(job.owner_id||""),blogId=String(job.blog_id||""),mimeType=attachment.mediaType;
- if(!ownerId||!/^\\d{5,30}$/.test(blogId)||bytes.byteLength<1||bytes.byteLength>MAIL2BLOGGER_IMAGE_MAX_BYTES||
+ if(!ownerId||!/^\d{5,30}$/.test(blogId)||bytes.byteLength<1||bytes.byteLength>MAIL2BLOGGER_IMAGE_MAX_BYTES||
    !["image/jpeg","image/png","image/gif"].includes(mimeType)||!bloggerMediaSignatureMatches(mimeType,bytes.subarray(0,64))){
   throw new TypeError("Fediverse image failed Blogger ingestion validation");
  }
@@ -292,7 +292,7 @@ async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:Normalize
   e.DB.prepare("SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(ownerId,blogId).first<{encrypted_email_address:string;draft_mode_confirmed_at:string}>(),
   e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(ownerId).first<{granted_scopes:string}>()
  ]);
- if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
+ if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
   throw new Error("Blogger Mail2Blogger settings or Gmail send authorization are not configured");
  }
  let recipient="";try{recipient=normalizeMail2BloggerAddress(await decrypt(settings.encrypted_email_address,e))||""}catch{}
