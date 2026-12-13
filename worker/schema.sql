@@ -1515,6 +1515,7 @@ CREATE INDEX IF NOT EXISTS idx_youtube_public_videos_refresh ON youtube_public_v
 CREATE TABLE IF NOT EXISTS youtube_sync_state (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   next_page_token TEXT,
+  crawl_started_at TEXT,
   last_synced_at TEXT,
   last_error_code TEXT,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
