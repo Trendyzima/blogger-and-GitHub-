@@ -61,7 +61,11 @@ async function bloggerRequest(url: URL, token: string, init: RequestInit = {}) {
 async function listPublicVideos(ids: string[], token: string): Promise<Video[]> {
   if(!ids.length)return [];
   const data=await youtubeJson<{items?:Video[]}>(apiUrl("videos",{part:"id,snippet,status",id:ids.join(","),maxResults:String(Math.min(50,ids.length))}),token);
-  return (data.items||[]).filter(v=>VIDEO_ID.test(String(v.id||""))&&v.status?.privacyStatus==="public"&&v.status?.embeddable===true);
+  return (data.items||[]).filter(v=>VIDEO_ID.test(String(v.id||"")));
+}
+async function setBloggerPostVisibility(blogId:string,postId:string,token:string,publish:boolean) {
+  const url=new URL("https://www.googleapis.com/blogger/v3/blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId)+(publish?"/publish":"/revert"));
+  await bloggerRequest(url,token,{method:"POST"});
 }
 async function publishVideoToBlogger(env: YouTubeSyncEnv,userId: string,blogId: string,token: string,video: Video) {
   const id=String(video.id),title=String(video.snippet?.title||"YouTube video").slice(0,300);
@@ -95,12 +99,25 @@ export async function syncYouTubeCreatorContent(env: YouTubeSyncEnv,deps: YouTub
         const ids=(data.items||[]).map(item=>String(item.contentDetails?.videoId||item.snippet?.resourceId?.videoId||"")).filter(id=>VIDEO_ID.test(id));
         scanned+=ids.length;
         const videos=await listPublicVideos(ids,youtubeToken);
-        const publicIds=new Set(videos.map(v=>v.id));
-        skipped+=ids.length-publicIds.size;
-        for(const video of videos){
-          const existing=await env.DB.prepare("SELECT blogger_post_id FROM youtube_video_posts WHERE owner_id=? AND blog_id=? AND video_id=?").bind(account.user_id,account.blog_id,video.id).first<{blogger_post_id:string}>();
-          if(existing){await env.DB.prepare("UPDATE youtube_video_posts SET last_seen_at=CURRENT_TIMESTAMP,source_status='public',updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND blog_id=? AND video_id=?").bind(account.user_id,account.blog_id,video.id).run();continue;}
-          await publishVideoToBlogger(env,account.user_id,account.blog_id,bloggerToken,video);published++;
+        const byId=new Map(videos.map(video=>[video.id,video]));
+        for(const videoId of ids){
+          const video=byId.get(videoId);
+          const existing=await env.DB.prepare("SELECT blogger_post_id,source_status FROM youtube_video_posts WHERE owner_id=? AND blog_id=? AND video_id=?").bind(account.user_id,account.blog_id,videoId).first<{blogger_post_id:string;source_status:string}>();
+          const eligible=!!video&&video.status?.privacyStatus==="public"&&video.status?.embeddable===true;
+          if(!eligible){
+            skipped++;
+            if(existing&&existing.source_status!=="unavailable"){
+              await setBloggerPostVisibility(account.blog_id,existing.blogger_post_id,bloggerToken,false);
+              await env.DB.prepare("UPDATE youtube_video_posts SET source_status='unavailable',updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND blog_id=? AND video_id=?").bind(account.user_id,account.blog_id,videoId).run();
+            }
+            continue;
+          }
+          if(existing){
+            if(existing.source_status==="unavailable")await setBloggerPostVisibility(account.blog_id,existing.blogger_post_id,bloggerToken,true);
+            await env.DB.prepare("UPDATE youtube_video_posts SET last_seen_at=CURRENT_TIMESTAMP,source_status='public',updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND blog_id=? AND video_id=?").bind(account.user_id,account.blog_id,videoId).run();
+            continue;
+          }
+          await publishVideoToBlogger(env,account.user_id,account.blog_id,bloggerToken,video!);published++;
         }
         const next=String(data.nextPageToken||"");
         if(next&&next===pageToken)throw new Error("youtube_pagination_cursor_did_not_advance");
