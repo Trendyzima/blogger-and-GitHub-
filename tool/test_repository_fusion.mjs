@@ -81,7 +81,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_federated_media_status_ui_test_tokens.includes("provider_media_url"));
   assert.ok(contract.required_nodeinfo_test_tokens.includes("NodeInfo 2.0 reports ActivityPub and aggregate counts"));
   const rankIntegrationWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(actionsRankWorkflow, /Verify NodeInfo 2\.0 and public aggregate privacy/);
+  assert.match(rankIntegrationWorkflow, /Verify NodeInfo 2\.0 and public aggregate privacy/);
   const federationRuntime = read("worker/federation.ts");
   const federationIdentityTests = read("tool/test_federation_identity.mjs");
   const workerReleaseWorkflow = read(".github/workflows/deploy-worker.yml");
