@@ -165,6 +165,8 @@ jobs:
         run: npm run test:private-message-media-security
       - name: Test safe Blogger publishing payloads
         run: node --experimental-strip-types tool/test_publishing_safety.mjs
+      - name: Test provider-independent native text publishing
+        run: npm run test:native-post-publishing
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test immutable ActivityPub actor identity binding
@@ -226,6 +228,7 @@ jobs:
               "publish_requests",
               "quote_posts",
               "blogger_public_posts",
+              "testagram_native_posts",
               "blogger_media_sources",
               "blogger_mail_credentials",
               "blogger_mail2blogger_settings",
@@ -269,6 +272,8 @@ jobs:
               "idx_federation_local_replies_object",
               "idx_quote_posts_original",
               "idx_blogger_public_posts_published",
+              "idx_testagram_native_posts_feed",
+              "idx_testagram_native_posts_owner",
               "idx_community_submissions_queue",
               "idx_community_submissions_author",
               "idx_community_role_permissions_role",

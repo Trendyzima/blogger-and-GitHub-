@@ -677,25 +677,34 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   const account = await localAccount(env, user.id);
   if (!account || !account.enabled || account.is_private) throw new Error("Enable federation on a public profile first");
   const owner = await env.DB.prepare("SELECT blog_id,blogger_post_id,post_key FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(postKey, user.id).first<any>();
-  if (!owner) throw new Error("Only a Blogger post owned by your account can be federated");
+  let nativePost:any=null;
+  let post:any=null;
+  let canonicalUrl:string;
+  let rawContent:string;
+  if(owner){
+    const token=await services.accessToken(user.id);
+    const blogResponse=await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}?view=ADMIN`,{headers:{authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});
+    if(!blogResponse.ok)throw new Error("Blogger could not verify the connected blog visibility");
+    const blog=await blogResponse.json() as any;
+    if(blog.isPrivate===true)throw new Error("Private Blogger blogs cannot be federated publicly");
+    const response=await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}/posts/${encodeURIComponent(owner.blogger_post_id)}?fetchBody=true`,{headers:{authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw new Error("Blogger could not verify the canonical post");
+    post=await response.json() as any;
+    if(post.status!=="LIVE"||!post.url||!post.content)throw new Error("Only published Blogger posts can be federated");
+    canonicalUrl=requireHttpsUrl(post.url,"canonical Blogger post URL");
+    rawContent=String(post.content);
+  }else{
+    nativePost=await env.DB.prepare("SELECT id,title,content_html,published_at FROM testagram_native_posts WHERE post_key=? AND owner_id=? AND status='published'").bind(postKey,user.id).first<any>();
+    if(!nativePost)throw new Error("Only a published post owned by your account can be federated");
+    canonicalUrl=requireHttpsUrl(postKey,"canonical Testagram post URL");
+    rawContent=String(nativePost.content_html||"");
+    post={published:nativePost.published_at,content:rawContent};
+  }
   const existing = await env.DB.prepare("SELECT object_id,content_html,canonical_url,activity_json FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string;content_html:string;canonical_url:string;activity_json:string}>();
-  const token = await services.accessToken(user.id);
-  const blogResponse = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}?view=ADMIN`, { headers:{authorization:"Bearer "+token}, signal:AbortSignal.timeout(10000) });
-  if (!blogResponse.ok) throw new Error("Blogger could not verify the connected blog visibility");
-  const blog = await blogResponse.json() as any;
-  if (blog.isPrivate === true) throw new Error("Private Blogger blogs cannot be federated publicly");
-  const response = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(owner.blog_id)}/posts/${encodeURIComponent(owner.blogger_post_id)}?fetchBody=true`, {
-    headers: { authorization: "Bearer " + token }, signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("Blogger could not verify the canonical post");
-  const post = await response.json() as any;
-  if (post.status !== "LIVE" || !post.url || !post.content) throw new Error("Only published Blogger posts can be federated");
-  const canonicalUrl = requireHttpsUrl(post.url, "canonical Blogger post URL");
-  const rawContent = String(post.content);
   const html = sanitizeHtml(rawContent);
-  const note = buildNote({ origin: origin(env), username: account.username, postId: owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision"),
+  const note = buildNote({ origin: origin(env), username: account.username, postId: owner ? owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision") : String(nativePost.id),
     content: html, published: post.published || new Date().toISOString(), canonicalUrl }) as any;
-  const registeredMedia = await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? ORDER BY created_at DESC LIMIT 200").bind(user.id,owner.blog_id).all<{media_url:string;mime_type:string}>();
+  const registeredMedia = owner ? await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? ORDER BY created_at DESC LIMIT 200").bind(user.id,owner.blog_id).all<{media_url:string;mime_type:string}>() : {results:[] as Array<{media_url:string;mime_type:string}>};
   const knownMimeByUrl = Object.fromEntries((registeredMedia.results||[]).map(item=>[item.media_url,item.mime_type]));
   note.attachment = extractBloggerMediaAttachments(rawContent,knownMimeByUrl);
   note.attributedTo = account.actor_url;
@@ -729,7 +738,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
     VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(activity)).run();
   if (Number(stored.meta?.changes||0)!==1) return { published:false, alreadyPublished:true, objectId:note.id };
   await deliverToFollowers(env, user.id, activity);
-  return { published: true, objectId: note.id, recipientsQueued: true, mediaStorage: "blogger" };
+  return { published: true, objectId: note.id, recipientsQueued: true, mediaStorage: owner ? "blogger" : "testagram" };
 }
 export async function handleFederationRequest(request: Request, env: FederationEnv, services: FederationServices): Promise<Response | null> {
   const url = new URL(request.url);

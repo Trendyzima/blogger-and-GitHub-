@@ -1,5 +1,5 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
-import { extractBloggerMediaReferences, validateBloggerPostInput } from "./publishing";
+import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
@@ -748,8 +748,8 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   }));
  }
  const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
+  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id FROM testagram_native_posts WHERE status='published') p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT COUNT(*) AS total FROM (SELECT post_key,owner_id FROM blogger_public_posts UNION ALL SELECT post_key,owner_id FROM testagram_native_posts WHERE status='published') p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
  ]);
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}
@@ -798,6 +798,29 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
  if(p==="/api/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   let payload:unknown;try{const bytes=await readBoundedRequestBody(r,128*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Post request exceeds the 128 KB limit":"Invalid or incomplete post request"},error instanceof RangeError?413:400)}
+  if(payload&&typeof payload==="object"&&!Array.isArray(payload)&&(payload as Record<string,unknown>).provider==="testagram"){
+   const checkedNative=validateNativePostInput(payload);if(!checkedNative.ok)return json({error:checkedNative.error},400);
+   const native=checkedNative.value;
+   if(!generalAudienceTextAllowed([native.title,native.content,...native.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
+   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
+   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
+   const payloadHash=await digest(JSON.stringify(native));
+   const prior=await e.DB.prepare("SELECT id,post_key,title,payload_hash FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<{id:string;post_key:string;title:string;payload_hash:string}>();
+   if(prior){
+    if(prior.payload_hash!==payloadHash)return json({error:"This Idempotency-Key was already used for a different native post"},409);
+    return json({id:prior.id,url:prior.post_key,title:prior.title,draft:false,published:true,publishStatus:"succeeded",replayed:true});
+   }
+   const nativeId="tn_"+rnd(18),postKey=new URL("/#/post?key="+encodeURIComponent(nativeId),(e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/").href;
+   const publishedAt=new Date().toISOString();
+   const inserted=await e.DB.prepare("INSERT OR IGNORE INTO testagram_native_posts(id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash) VALUES(?,?,?,?,?,?,?,?,'published',?,?)").bind(nativeId,postKey,me.id,native.title,native.content,JSON.stringify(native.labels),publishedAt,publishedAt,idempotencyKey,payloadHash).run();
+   if(Number(inserted.meta?.changes||0)!==1){
+    const raced=await e.DB.prepare("SELECT id,post_key,title,payload_hash FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<{id:string;post_key:string;title:string;payload_hash:string}>();
+    if(!raced||raced.payload_hash!==payloadHash)return json({error:"Native publishing could not reserve this request safely. Retry with the same key."},409);
+    return json({id:raced.id,url:raced.post_key,title:raced.title,draft:false,published:true,publishStatus:"succeeded",replayed:true});
+   }
+   await invalidateBloggerPublicPostsCache(r);
+   return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
+  }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
   if(!generalAudienceTextAllowed([b.title,b.content,...b.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(b.blogId,me.id).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);

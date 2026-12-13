@@ -142,6 +142,24 @@ function safePostMarkup(content: string): boolean {
   return !/[<>]/.test(withoutTags);
 }
 
+export type NativePostInput = { title:string; content:string; labels:string[] };
+
+export function validateNativePostInput(value: unknown): { ok:true; value:NativePostInput } | { ok:false; error:string } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok:false, error:"Invalid native post payload" };
+  const input=value as Record<string,unknown>;
+  const title=typeof input.title==="string"?input.title.trim():"";
+  const content=typeof input.content==="string"?input.content.trim():"";
+  if(!title||title.length>300)return {ok:false,error:"Post title must contain 1–300 characters"};
+  if(!content||content.length>100_000)return {ok:false,error:"Post content must contain 1–100,000 characters"};
+  if(!safePostMarkup(content))return {ok:false,error:"Post content contains unsupported HTML or an unsafe link"};
+  if(extractBloggerMediaReferences(content).length)return {ok:false,error:"Native publishing currently accepts text and links only; use the verified media provider for attachments"};
+  const rawLabels=input.labels===undefined?[]:input.labels;
+  if(!Array.isArray(rawLabels)||rawLabels.length>20||rawLabels.some(label=>typeof label!=="string"||!label.trim()||label.trim().length>100))return {ok:false,error:"A post can have up to 20 labels, each 1–100 characters"};
+  const labels=Array.from(new Set(rawLabels.map(label=>(label as string).trim().replace(/^#/,""))));
+  if(labels.some(label=>!label))return {ok:false,error:"Post labels cannot be empty"};
+  return {ok:true,value:{title,content,labels}};
+}
+
 export function validateBloggerPostInput(value: unknown): { ok: true; value: BloggerPostInput } | { ok: false; error: string } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Invalid post payload" };
   const input = value as Record<string, unknown>;

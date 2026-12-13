@@ -1454,3 +1454,23 @@ CREATE TABLE IF NOT EXISTS community_event_rsvps(
 );
 CREATE INDEX IF NOT EXISTS idx_community_event_rsvps_attendees
  ON community_event_rsvps(event_id,status,created_at);
+
+
+-- Provider-independent public text posts. Blogger posts remain in their existing tables;
+-- native posts have their own stable Testagram identity and idempotency boundary.
+CREATE TABLE IF NOT EXISTS testagram_native_posts(
+ id TEXT PRIMARY KEY,
+ post_key TEXT NOT NULL UNIQUE,
+ owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 300),
+ content_html TEXT NOT NULL CHECK(length(content_html) BETWEEN 1 AND 100000),
+ labels_json TEXT NOT NULL DEFAULT '[]',
+ published_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ status TEXT NOT NULL DEFAULT 'published' CHECK(status IN ('published','deleted')),
+ idempotency_key TEXT NOT NULL,
+ payload_hash TEXT NOT NULL,
+ UNIQUE(owner_id,idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_testagram_native_posts_feed ON testagram_native_posts(status,published_at DESC,post_key);
+CREATE INDEX IF NOT EXISTS idx_testagram_native_posts_owner ON testagram_native_posts(owner_id,published_at DESC);
