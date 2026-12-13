@@ -22,7 +22,7 @@ for (const token of [
   'Private profiles, blocked accounts and moderator-hidden posts',
 ]) assert.ok(component.includes(token), `Trending discovery missing capability: ${token}`);
 
-assert.ok(app.includes('import { TrendingDiscovery } from "./trending-discovery"'));
+assert.ok(app.includes('const TrendingDiscovery=React.lazy(()=>import("./trending-discovery")'), "Trending is loaded as a route-level chunk");
 assert.ok(app.includes("<TrendingDiscovery apiBase={API_BASE}"));
 assert.ok(app.includes("followedTopics={topics.filter(topic=>topic.following).map(topic=>topic.name)}"), "Trending must receive the canonical app-owned followed topics");
 assert.ok(component.includes("followedTopics: string[]") && component.includes("const followed = followedTopics;"), "Trending must render the shared topic state rather than fetching its own copy");
