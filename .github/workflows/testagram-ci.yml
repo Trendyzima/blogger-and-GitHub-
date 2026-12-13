@@ -181,6 +181,8 @@ jobs:
         run: npm test --prefix federation-protocol
       - name: Verify Google crawler and social metadata foundation
         run: npm run test:seo-foundation
+      - name: Verify production search smoke contract
+        run: npm run test:deploy-search-contract
       - name: Typecheck frontend and Worker
         run: npm run typecheck
       - name: Build production frontend and Worker types

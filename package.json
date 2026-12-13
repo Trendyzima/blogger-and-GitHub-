@@ -66,7 +66,8 @@
     "test:federated-media-ingestion": "node --experimental-strip-types --test tool/test_federated_media_ingestion.mjs",
     "db:migrate-federated-media-ingestion": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql",
     "test:federated-media-import-ui": "node tool/test_federated_media_import_ui.mjs && python3 -m unittest tests.federated_media_import_jobs_test -v",
-    "test:seo-foundation": "node --test tool/test_seo_foundation.mjs"
+    "test:seo-foundation": "node --test tool/test_seo_foundation.mjs",
+    "test:deploy-search-contract": "node --test tool/test_deploy_search_smoke_contract.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/ec8735f8eb1f6ce58771a153a738701b49e2aa7c.tar.gz",
