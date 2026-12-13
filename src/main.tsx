@@ -1,6 +1,7 @@
 import React from "react";
 import { ProfileAvatarUpload } from "./ProfileAvatarUpload";
 import { BloggerMail2BloggerSettings } from "./BloggerMail2BloggerSettings";
+import { BloggerConnectionSettings } from "./BloggerConnectionSettings";
 import { BloggerMediaPicker } from "./BloggerMediaPicker";
 import { prepareBloggerMediaUpload, verifyBloggerMediaUpload, type BloggerMediaAsset } from "./media-upload-orchestrator";
 import { APP_NAV_ITEMS, MOBILE_NAV_ITEMS, PRIMARY_NAV_ITEMS, type AppPage } from "./app-navigation";
