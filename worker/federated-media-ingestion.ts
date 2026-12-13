@@ -105,6 +105,11 @@ export function normalizeFederatedAttachment(value: unknown): NormalizedFederate
       : "";
   const mediaType = normalizedMime(item.mediaType);
   if (!mediaType) throw new TypeError("Fediverse attachment is missing its media type");
+  if ((item.type === "Image" && !mediaType.startsWith("image/")) ||
+      (item.type === "Video" && !mediaType.startsWith("video/")) ||
+      (item.type === "Audio" && !mediaType.startsWith("audio/"))) {
+    throw new TypeError("ActivityPub attachment type does not match its declared media type");
+  }
   const url = validateFederatedMediaUrl(urlValue);
   const name = typeof item.name === "string" ? item.name.trim().slice(0, 300) : "";
   return {
@@ -116,9 +121,9 @@ export function normalizeFederatedAttachment(value: unknown): NormalizedFederate
 }
 
 export function classifyFederatedMedia(attachment: NormalizedFederatedAttachment): FederatedMediaClass {
-  if (attachment.mediaType.startsWith("image/") || attachment.type === "Image") return "image";
-  if (attachment.mediaType.startsWith("video/") || attachment.type === "Video") return "video";
-  if (attachment.mediaType.startsWith("audio/") || attachment.type === "Audio") return "audio";
+  if (attachment.mediaType.startsWith("image/")) return "image";
+  if (attachment.mediaType.startsWith("video/")) return "video";
+  if (attachment.mediaType.startsWith("audio/")) return "audio";
   return "document";
 }
 
@@ -144,9 +149,14 @@ export function planFederatedMediaImport(
   if (mediaClass === "video" && VIDEO_TYPES.has(attachment.mediaType)) {
     return { mediaClass, destination: "blogger_native_editor", status: "awaiting_native_editor", reason: "Blogger video ingestion requires its supported native editor workflow." };
   }
-  if (mediaClass === "audio" || mediaClass === "document" ||
-      (mediaClass === "image" && !BLOGGER_MAIL2BLOGGER_IMAGE_TYPES.has(attachment.mediaType))) {
-    return { mediaClass, destination: "google_hosted_pending", status: "awaiting_external_host", reason: "No verified direct Blogger binary-ingestion route exists for this format." };
+  if (mediaClass === "audio" && AUDIO_TYPES.has(attachment.mediaType)) {
+    return { mediaClass, destination: "google_hosted_pending", status: "awaiting_external_host", reason: "Blogger has no native audio upload; an approved Google-hosted audio provider is required." };
+  }
+  if (mediaClass === "document" && DOCUMENT_TYPES.has(attachment.mediaType)) {
+    return { mediaClass, destination: "google_hosted_pending", status: "awaiting_external_host", reason: "An approved Google-hosted document provider is required before this file can be embedded in Blogger." };
+  }
+  if (mediaClass === "image" && !BLOGGER_MAIL2BLOGGER_IMAGE_TYPES.has(attachment.mediaType)) {
+    return { mediaClass, destination: "google_hosted_pending", status: "awaiting_external_host", reason: "This image format needs a verified conversion path before Blogger ingestion." };
   }
   return { mediaClass, destination: "unsupported", status: "unsupported", reason: "No approved storage provider is configured for this media format." };
 }
