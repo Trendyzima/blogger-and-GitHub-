@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFederationInstance, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
@@ -98,4 +98,44 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('redirect: "error"'));
   assert.ok(federationWorker.includes('slice(0,500)'));
   assert.ok(federationWorker.includes('Enter only the instance domain'));
+});
+
+test("Mastodon discovery rejects IP literals, malformed domains and local hostnames", async () => {
+  await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
+});
+
+test("Mastodon discovery reads instance metadata and only exposes safe peer domains", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input); requests.push(url);
+    if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
+      domain:"mastodon.example", title:"Mastodon Example", description:"<p>Public server</p>",
+      stats:{user_count:1200,active_month:300,status_count:9000}, languages:["en"]
+    }), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/.well-known/nodeinfo")) return new Response(JSON.stringify({links:[
+      {rel:"https://attacker.example/nodeinfo",href:"https://attacker.example/nodeinfo"},
+      {rel:"http://nodeinfo.diaspora.software/ns/schema/2.1",href:"https://mastodon.example/nodeinfo/2.1"}
+    ]}), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/nodeinfo/2.1")) return new Response(JSON.stringify({
+      software:{name:"mastodon",version:"4.3.0"},metadata:{nodeName:"Mastodon Example"}
+    }), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/api/v1/instance/peers")) return new Response(JSON.stringify([
+      "peer.example","localhost","127.0.0.1","bad_domain.example","another-peer.example"
+    ]), {headers:{"content-type":"application/json"}});
+    throw new Error("Unexpected discovery request: "+url);
+  };
+  try {
+    const result = await discoverFederationInstance("mastodon.example");
+    assert.equal(result.domain,"mastodon.example");
+    assert.equal(result.software,"mastodon");
+    assert.equal(result.users,1200);
+    assert.equal(result.description,"Public server");
+    assert.deepEqual(result.peers,["peer.example","another-peer.example"]);
+    assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.example"));
+    assert.ok(!requests.some(url=>url.includes("attacker.example")));
+  } finally { globalThis.fetch = originalFetch; }
 });
