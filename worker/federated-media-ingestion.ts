@@ -281,7 +281,7 @@ export async function enqueueFederatedMediaImportJobs(
   if (!input.rightsConfirmed) throw new TypeError("Redistribution rights confirmation is required");
   if (input.visibility !== "public") throw new TypeError("Only public Fediverse media may be imported to Blogger");
   const results: Array<{ id: string; mediaType: string; status: string; destination: string }> = [];
-  for (const raw of input.attachments.slice(0, 8)) {
+  for (const raw of input.attachments.slice(0, 20)) {
     let attachment: NormalizedFederatedAttachment;
     try { attachment = normalizeFederatedAttachment(raw); }
     catch { continue; }
