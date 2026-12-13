@@ -39,6 +39,6 @@ test("Explore exposes saved search load, save, run and delete controls", () => {
 test("D1 migration is gated behind explicit deployment inputs and verified", () => {
   assert.match(deploy, /Apply saved searches schema/);
   assert.match(deploy, /inputs\.apply_d1_migrations && !inputs\.audit_only/);
-  assert.match(deploy, /Verify saved searches schema\\s+if: \\$\\{\\{ inputs\\.apply_d1_migrations && !inputs\\.audit_only \\}\\}/);
+  assert.match(deploy, /Verify saved searches schema\s+if: \$\{\{ inputs\.apply_d1_migrations && !inputs\.audit_only \}\}/);
   assert.match(deploy, /SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0/);
 });
