@@ -189,6 +189,7 @@ test("failed YouTube token refresh and scheduled sync release their leases immed
 });
 
 test("YouTube OAuth outcomes are visible to the member in the existing account panel", () => {
+  assert.ok(app.includes('{youtubeStatus&&<><div className="account-connected"'), "hide YouTube controls until the Worker status endpoint is deployed");
   for (const token of [
     'url.searchParams.get("youtube")',
     'account_changed:',
