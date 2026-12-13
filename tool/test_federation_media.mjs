@@ -20,6 +20,13 @@ test("outbound ActivityPub attachments include Blogger images and registered Blo
   assert.equal(attachments[2].url, "https://blogger.googleusercontent.com/video/a/clip");
 });
 
+test("verified Blogger copies become visible in the same federated card after status polling", () => {
+  assert.match(worker, /SELECT id,source_media_url,source_media_type/);
+  assert.match(feedCard, /const verifiedJob = importJobs\\.find/);
+  assert.match(feedCard, /safeBloggerMediaUrl\\(verifiedJob\\?\\.provider_media_url/);
+  assert.match(feedCard, /resolvedAttachments\\.every/);
+});
+
 test("verified inbound media display accepts only Blogger media hosts", () => {
   assert.equal(isBloggerMediaUrl("https://blogger.googleusercontent.com/img/a/copy.jpg"), true);
   assert.equal(isBloggerMediaUrl("https://bp.blogspot.com/img/a/copy.jpg"), true);
