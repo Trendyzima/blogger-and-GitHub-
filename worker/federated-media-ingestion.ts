@@ -99,10 +99,13 @@ export function normalizeFederatedAttachment(value: unknown): NormalizedFederate
   if (!["Image", "Video", "Audio", "Document"].includes(String(item.type))) {
     throw new TypeError("Unsupported ActivityPub attachment type");
   }
-  const urlValue = typeof item.url === "string"
-    ? item.url
-    : item.url && typeof item.url === "object" && !Array.isArray(item.url)
-      ? String((item.url as Record<string, unknown>).href || "")
+  const rawUrl = Array.isArray(item.url)
+    ? item.url.find(entry => typeof entry === "string" || (entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).href === "string"))
+    : item.url;
+  const urlValue = typeof rawUrl === "string"
+    ? rawUrl
+    : rawUrl && typeof rawUrl === "object" && !Array.isArray(rawUrl)
+      ? String((rawUrl as Record<string, unknown>).href || "")
       : "";
   const mediaType = normalizedMime(item.mediaType);
   if (!mediaType) throw new TypeError("Fediverse attachment is missing its media type");
