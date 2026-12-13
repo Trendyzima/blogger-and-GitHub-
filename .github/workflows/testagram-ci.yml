@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: b11ccdf2b44901dbd4a80234c7f5cf43392e6a99
+          ref: 8725f8bfa88a6b551ad595ae9f8c98059cf14f34
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
