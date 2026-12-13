@@ -45,6 +45,7 @@ test("discovery reads only the authenticated channel uploads playlist and bounds
   assert.equal(result.videos.length, 1);
   assert.equal(result.videos[0].videoId, "abcdefghijk");
   assert.equal(result.nextPageToken, null);
+  assert.deepEqual(result.checkedVideoIds, ["abcdefghijk", "lmnopqrstuv"]);
   assert.equal(calls.length, 3);
   assert.ok(calls.every(call => call.init.headers.authorization === "Bearer access-token"));
   assert.equal(calls[0].url.searchParams.get("mine"), "true");
@@ -79,6 +80,11 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
     "sync_enabled",
     "metadata_refreshed_at<datetime('now','-30 days')",
     "syncConnectedYouTubeSources(e)",
+    "checkedVideoIds",
+    "YOUTUBE_PUBLIC_FEED_ENABLED",
+    "unavailableIds",
+    "DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?",
+    "invalidateBloggerPublicPostsCache",
   ]) assert.ok(worker.includes(token), "Worker missing " + token);
 });
 
@@ -91,6 +97,8 @@ test("existing public video endpoint adds YouTube without changing the response 
   assert.ok(worker.includes("y.embeddable=1"));
   assert.ok(worker.includes("COALESCE(c.is_private,0)=0"));
   assert.ok(worker.includes("y.excluded_at IS NULL"));
+  assert.ok(worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'));
+  assert.ok(worker.includes("AND ?='true'"));
   assert.ok(worker.includes("openSearch$totalResults"));
   assert.doesNotMatch(worker, /youtube\.com\/get_video|googlevideo\.com\/videoplayback/);
 });
