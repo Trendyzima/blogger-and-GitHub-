@@ -60,4 +60,10 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
   }
   assert.match(deploy, /refusing to create a new database during a release/);
   assert.doesNotMatch(deploy, /CREATED=\$\(curl -sS -X POST/);
+  assert.match(deploy, /audit_only:[\\s\\S]*?default: false/);
+  assert.match(deploy, /if: \\$\\{\\{ inputs\\.audit_only \\}\\}/);
+  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Verify callback token exchange accepts the OAuth client", "Smoke test public and protected API boundaries", "Verify public Blogger feed cache behavior"]) {
+    const escaped = name.replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\  assert.doesNotMatch(deploy, /CREATED=\$\(curl -sS -X POST/);");
+    assert.match(deploy, new RegExp("- name: " + escaped + "\\\\n\\\\s+if: \\\\$\\\\{\\\\{ !inputs\\\\.audit_only \\\\}\\\\}"), name + " must be skipped in audit-only mode");
+  }
 });
