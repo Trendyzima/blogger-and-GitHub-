@@ -30,7 +30,7 @@ This document distinguishes existing source-backed capabilities from new work an
 
 ### Implemented in this coordinated feature branch
 
-- Structured Explore search operators: `from:`, `to:`, `#hashtag`, `topic:`, `since:`, `until:`, `has:media`, `has:image`, `has:video`, `has:link`, and `source:blogger|federation`.
+- Structured Explore search operators: `from:`, `to:`, `#hashtag`, `topic:`, `since:`, `until:`, `has:media`, `has:image`, `has:video`, `has:audio`, `has:document`, `has:link`, and `source:blogger|federation`.
 - Query validation for invalid dates, reversed date ranges, malformed handles and unsupported filters.
 - Unified filtering across loaded Blogger and eligible Fediverse discovery entries.
 - Clear disclosure that client-side advanced filters apply to the currently loaded discovery window, not the full historical archive.
