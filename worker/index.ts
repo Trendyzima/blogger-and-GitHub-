@@ -3399,7 +3399,7 @@ async function syncPublicCreatorContent(e:Env){
 
 /** Refresh a small, fair batch of connected YouTube channels; never fetch media bytes. */
 async function syncConnectedYouTubeSources(e:Env){
- const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-6 hours')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
+ const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-1 hour')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
  let synced=0,failed=0,discoveredCount=0,removedCount=0;
  for(const account of due.results||[]){
   try{
@@ -3408,7 +3408,7 @@ async function syncConnectedYouTubeSources(e:Env){
    const token=await response.json() as {access_token?:string;error?:string};
    if(!response.ok||!token.access_token)throw Error("youtube_token_refresh_"+String(token.error||response.status).slice(0,40));
    const crawlStartedAt=account.next_page_token&&account.crawl_started_at?account.crawl_started_at:new Date().toISOString();
-   const result=await discoverMyYouTubeVideos(token.access_token,fetch,2,account.next_page_token||null);
+   const result=await discoverMyYouTubeVideos(token.access_token,fetch,3,account.next_page_token||null);
    if(result.channelId!==account.channel_id)throw Error("youtube_channel_ownership_changed");
    const eligibleIds=new Set(result.videos.map(video=>video.videoId));
    const unavailableIds=result.checkedVideoIds.filter(id=>!eligibleIds.has(id));
