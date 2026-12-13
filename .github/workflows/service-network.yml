@@ -1,6 +1,10 @@
 name: Testagram distributed service network
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -29,7 +33,7 @@ concurrency:
 jobs:
   service:
     name: "${{ matrix.service }} service checks"
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.service == 'all' || inputs.service == matrix.service)
+    if: (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && (github.event_name == 'schedule' || github.event_name == 'pull_request' || inputs.service == 'all' || inputs.service == matrix.service)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
