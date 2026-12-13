@@ -87,6 +87,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
   assert.equal(contract.contract_version, 71);
   assert.equal(contract.federation_commit, federationCommit);
+  assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
   assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
   assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
