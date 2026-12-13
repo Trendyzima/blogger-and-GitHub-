@@ -18,6 +18,23 @@ declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
 function bloggerVideoProxyUrl(value:string|undefined,apiBase:string){if(!value||!apiBase)return value;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");if(url.protocol!=="https:"||!allowed||url.username||url.password||url.port)return value;return apiBase.replace(/\/+$/,"")+"/media/proxy?url="+encodeURIComponent(url.href)}catch{return value}}
+async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
+ const posts=entries.map(entry=>parseEntry(entry,apiBase));
+ if(!apiBase)return posts;
+ await Promise.all(posts.map(async(post,index)=>{
+  if(!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(post.html))return;
+  try{
+   const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+   if(!response.ok)return;
+   const data=await response.json() as {videoUrl?:string};
+   if(typeof data.videoUrl==="string"){
+    try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[index]={...post,video:url.href}}catch{}
+   }
+  }catch(error){console.warn("Blogger native video player resolution deferred",error)}
+ }));
+ return posts;
+}
+
 export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  const html=text(entry.content)||text(entry.summary);
  const media=document.createElement("div");media.innerHTML=html;
@@ -35,7 +52,7 @@ export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
 function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
+ if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
@@ -44,7 +61,7 @@ function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Pro
    window.clearTimeout(timeout);cleanup();
    if(payload.error){reject(new Error(payload.error.message||"Blogger feed unavailable."));return;}
    const feed=payload.feed;
-   resolve({posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)});
+   void parseFeedEntries(feed?.entry||[],apiBase).then(posts=>resolve({posts,total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}),reject);
   };
   script.onerror=()=>{window.clearTimeout(timeout);cleanup();reject(new Error("Could not load the Blogger feed. Check the blog's public visibility and feed settings."));};
   script.src=BLOG_URL+"/feeds/posts/default?alt=json-in-script&max-results="+maxResults+"&start-index="+startIndex+"&orderby=published&callback="+callback;
@@ -65,7 +82,7 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
- return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
+ return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
 export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
@@ -95,7 +112,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
  }
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
- const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
+ const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
