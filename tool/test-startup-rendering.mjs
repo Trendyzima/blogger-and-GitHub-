@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+
+test("initial HTML contains a responsive, accessible Testagram shell", () => {
+  assert.match(index, /<div id="root">\s*<div class="boot-shell"/);
+  assert.match(index, /aria-label="Testagram homepage"/);
+  assert.match(index, /href="#\/home"/);
+  assert.match(index, /href="#\/explore"/);
+  assert.match(index, /href="#\/hashtags"/);
+  assert.match(index, /@media\(max-width:850px\)/);
+  assert.match(index, /src="\/src\/main\.tsx"/);
+});
+
+test("React mounts App without an application-wide Suspense gate", () => {
+  assert.match(main, /createRoot\(rootElement\)\.render\(<React\.StrictMode><App\/><\/React\.StrictMode>\)/);
+  assert.doesNotMatch(main.slice(main.lastIndexOf("const rootElement=")), /<React\.Suspense/);
+});
+
+test("every lazy page/component is isolated behind a local Suspense and error boundary", () => {
+  const lazyNames = [...main.matchAll(/const\s+(\w+)\s*=\s*React\.lazy/g)].map(match => match[1]);
+  assert.ok(lazyNames.length >= 15, "expected the existing lazy-loaded feature set");
+  for (const name of lazyNames) {
+    const usages = [...main.matchAll(new RegExp("<" + name + "\\b", "g"))];
+    for (const usage of usages) {
+      const before = main.slice(0, usage.index);
+      const openBoundary = before.lastIndexOf("<DeferredSectionBoundary>");
+      const closeBoundary = before.lastIndexOf("</DeferredSectionBoundary>");
+      assert.ok(openBoundary > closeBoundary, name + " is not inside a DeferredSectionBoundary");
+      const after = main.slice(usage.index);
+      assert.ok(after.indexOf("</React.Suspense>") >= 0, name + " has no local Suspense close");
+      assert.ok(after.indexOf("</DeferredSectionBoundary>") >= 0, name + " has no local error boundary close");
+    }
+  }
+});
+
+test("failed lazy imports show a recoverable local error instead of replacing the app", () => {
+  assert.match(main, /class DeferredSectionBoundary extends React\.Component/);
+  assert.match(main, /static getDerivedStateFromError/);
+  assert.match(main, /Reload Testagram/);
+  assert.match(main, /Your Testagram homepage is still available/);
+});

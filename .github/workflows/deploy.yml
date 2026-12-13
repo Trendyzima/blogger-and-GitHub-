@@ -52,6 +52,8 @@ jobs:
         run: npm run test:deep-links
       - name: Validate X.com-first Home timeline hierarchy
         run: npm run test:x-home-timeline
+      - name: Test responsive startup shell and isolated lazy page boundaries
+        run: npm run test:startup-rendering
       - name: Typecheck and build
         run: npm run build
         env:
