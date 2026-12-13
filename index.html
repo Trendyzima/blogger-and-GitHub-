@@ -42,7 +42,45 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-shell" role="status" aria-live="polite">
+        <header class="boot-topbar">
+          <a class="boot-brand" href="#/home" aria-label="Testagram home"><span>t.</span> testagram</a>
+          <nav aria-label="Primary navigation">
+            <a href="#/home">Home</a><a href="#/explore">Explore</a><a href="#/hashtags">Topics</a><a href="#/videos">Videos</a>
+          </nav>
+          <a class="boot-signin" href="#/settings">Sign in</a>
+        </header>
+        <main class="boot-layout">
+          <aside class="boot-rail" aria-hidden="true"><div class="boot-card"><b>Welcome to Testagram</b><p>Your community, creators and conversations.</p></div><div class="boot-links"><i></i><i></i><i></i><i></i><i></i></div></aside>
+          <section class="boot-feed" aria-label="Testagram homepage">
+            <div class="boot-heading"><span>HOME</span><h1>Your community</h1><p>Stories worth sharing.</p></div>
+            <div class="boot-compose"><span class="boot-avatar">t.</span><div><b>What's on your mind?</b><small>Start a conversation with the community</small></div></div>
+            <div class="boot-post"><div class="boot-line boot-line-short"></div><div class="boot-line"></div><div class="boot-line boot-line-medium"></div><div class="boot-media"></div></div>
+            <p class="boot-status">Preparing your latest conversations…</p>
+          </section>
+          <aside class="boot-right" aria-hidden="true"><div class="boot-card"><b>Explore what's happening</b><div class="boot-line"></div><div class="boot-line boot-line-medium"></div><div class="boot-line"></div></div></aside>
+        </main>
+      </div>
+    </div>
+    <style>
+      .boot-shell{min-height:100vh;background:#f5f6fa;color:#172033;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+      .boot-topbar{height:64px;background:#fff;border-bottom:1px solid #e5e8ef;display:flex;align-items:center;gap:28px;padding:0 max(18px,calc((100vw - 1240px)/2));}
+      .boot-brand{display:flex;align-items:center;gap:9px;color:#172033;text-decoration:none;font-size:20px;font-weight:800;white-space:nowrap}
+      .boot-brand span{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#1d9bf0;color:#fff}
+      .boot-topbar nav{display:flex;gap:22px;flex:1}.boot-topbar nav a,.boot-signin{color:#475467;text-decoration:none;font-weight:650}
+      .boot-signin{border:1px solid #d8deea;border-radius:9px;padding:8px 13px}
+      .boot-layout{max-width:1240px;margin:24px auto;padding:0 18px;display:grid;grid-template-columns:230px minmax(0,620px) 250px;gap:22px}
+      .boot-feed,.boot-card,.boot-compose,.boot-post{background:#fff;border:1px solid #e7eaf0;border-radius:14px}
+      .boot-heading{padding:22px 4px 16px}.boot-heading span{font-size:10px;letter-spacing:.12em;font-weight:800;color:#667085}.boot-heading h1{font-size:25px;margin:5px 0}.boot-heading p{margin:0;color:#667085}
+      .boot-card{padding:18px}.boot-card p{color:#667085;margin-bottom:0}.boot-links{padding:22px 10px}.boot-links i{display:block;height:11px;background:#edf0f5;border-radius:8px;margin:0 0 20px}
+      .boot-compose{display:flex;align-items:center;gap:12px;padding:16px;margin-bottom:14px}.boot-avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#e7f3ff;color:#1676c5;font-weight:800}.boot-compose small{display:block;color:#667085;margin-top:3px}
+      .boot-post{padding:18px}.boot-line{height:9px;background:#edf0f5;border-radius:8px;margin:12px 0}.boot-line-short{width:28%}.boot-line-medium{width:65%}.boot-media{height:180px;border-radius:10px;background:linear-gradient(110deg,#f0f3f8,#e8edf5,#f0f3f8);margin-top:18px}
+      .boot-status{text-align:center;color:#667085;padding:8px 12px 18px;font-size:12px}
+      @media(max-width:850px){.boot-layout{grid-template-columns:minmax(0,1fr);max-width:680px;margin:12px auto;padding:0 12px}.boot-rail,.boot-right{display:none}.boot-topbar{height:58px;padding:0 13px;gap:12px}.boot-topbar nav{gap:13px;overflow:auto}.boot-topbar nav a{font-size:12px}.boot-signin{font-size:12px;padding:6px 9px}.boot-heading{padding-top:14px}}
+      @media(max-width:420px){.boot-topbar{gap:8px}.boot-brand{font-size:17px}.boot-brand span{width:30px;height:30px}.boot-topbar nav{gap:10px}.boot-topbar nav a:nth-child(4){display:none}}
+      @media(prefers-reduced-motion:no-preference){.boot-media{background-size:200% 100%;animation:boot-shimmer 1.8s ease-in-out infinite}@keyframes boot-shimmer{to{background-position:-200% 0}}}
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
