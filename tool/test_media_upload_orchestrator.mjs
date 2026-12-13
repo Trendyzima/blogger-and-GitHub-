@@ -85,5 +85,5 @@ assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.001Z",reconcil
 assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
 assert.equal(isMail2BloggerReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
 assert.equal(isMail2BloggerReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
-assert.match(worker,/isMail2BloggerReconciliationDue\\(row\\.updated_at\\)/);
-assert.match(worker,/UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=\\? AND owner_id=\\? AND status='unknown'/);
+assert.ok(worker.includes("isMail2BloggerReconciliationDue(row.updated_at)"));
+assert.ok(worker.includes("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'"));
