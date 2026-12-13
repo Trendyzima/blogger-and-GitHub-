@@ -126,9 +126,10 @@ export function ExploreStudio({
     let active = true;
     if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); setSavedSearchAvailable(false); return () => { active = false; }; }
     setSavedSearchLoading(true);
+    setSavedSearchAvailable(false);
     fetch(apiBase + "/api/saved-searches", { credentials: "include", cache: "no-store" })
       .then(async response => {
-        if (response.status === 404) { if (active) { setSavedSearchAvailable(false); setSavedSearchError(""); } return null; }
+        if (response.status === 404) { if (active) { setSavedSearchAvailable(false); setSavedSearches([]); setSaveSearchOpen(false); setSavedSearchError(""); } return null; }
         const data = await response.json().catch(() => ({}));
         if (active) setSavedSearchAvailable(true);
         if (!response.ok) throw new Error(data.error || "Saved searches could not be loaded.");
