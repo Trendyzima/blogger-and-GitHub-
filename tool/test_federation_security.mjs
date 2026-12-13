@@ -85,7 +85,8 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.equal(activityResponseContentType("application/activity+json"), "application/activity+json");
   assert.equal(activityResponseContentType("application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""), ACTIVITYPUB_POST_CONTENT_TYPE);
   assert.equal(activityResponseContentType(null), "application/activity+json");
-  assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
+  assert.ok(federationWorker.includes('accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"'));
+  assert.ok(federationWorker.includes("const headers = new Headers({ accept });"));
   assert.ok(federationWorker.includes("function activityJson(value: unknown, accept: string | null, status = 200)"));
   assert.ok(federationWorker.includes('headers.set("vary", "Accept")'));
   assert.ok(federationWorker.includes('if (!collection) return activityJson(actor, request.headers.get("accept"))'));
