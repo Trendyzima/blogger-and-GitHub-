@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFederationInstance, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
+const federationSettings = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -86,4 +87,64 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.equal(activityResponseContentType(null), "application/activity+json");
   assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
   assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
+});
+
+test("Mastodon instance discovery is bounded, authenticated, and reads public instance metadata", () => {
+  assert.ok(federationWorker.includes('path === "/api/federation/instances"'));
+  assert.ok(federationWorker.includes('federation-instance-discovery:'));
+  assert.ok(federationWorker.includes('base+"api/v2/instance"'));
+  assert.ok(federationWorker.includes('base+"api/v1/instance"'));
+  assert.ok(federationWorker.includes('base+".well-known/nodeinfo"'));
+  assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
+  assert.ok(federationWorker.includes('redirect: "error"'));
+  assert.ok(federationWorker.includes('slice(0,500)'));
+  assert.ok(federationWorker.includes('valid public instance domain'));
+});
+
+test("Mastodon discovery rejects IP literals, malformed domains and local hostnames", async () => {
+  await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain|Unsafe remote hostname/);
+  await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
+});
+
+test("Mastodon discovery reads instance metadata and only exposes safe peer domains", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input); requests.push(url);
+    if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
+      domain:"mastodon.example", title:"Mastodon Example", description:"<p>Public server</p>",
+      usage:{users:{active_month:300}}, version:"4.3.0", languages:["en"]
+    }), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/.well-known/nodeinfo")) return new Response(JSON.stringify({links:[
+      {rel:"https://attacker.example/nodeinfo",href:"https://attacker.example/nodeinfo"},
+      {rel:"http://nodeinfo.diaspora.software/ns/schema/2.1",href:"https://mastodon.example/nodeinfo/2.1"}
+    ]}), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/nodeinfo/2.1")) return new Response(JSON.stringify({
+      software:{name:"mastodon",version:"4.3.0"},metadata:{nodeName:"Mastodon Example"}
+    }), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/api/v1/instance/peers")) return new Response(JSON.stringify([
+      "peer.example","localhost","127.0.0.1","bad_domain.example","another-peer.example"
+    ]), {headers:{"content-type":"application/json"}});
+    throw new Error("Unexpected discovery request: "+url);
+  };
+  try {
+    const result = await discoverFederationInstance("mastodon.example");
+    assert.equal(result.domain,"mastodon.example");
+    assert.equal(result.software,"mastodon");
+    assert.equal(result.users,null,"Mastodon v2 does not expose the legacy v1 total-user counter");
+    assert.equal(result.activeMonth,300,"Mastodon v2 usage.users.active_month must be normalized");
+    assert.equal(result.statuses,null,"Do not invent a v2 status count");
+    assert.equal(result.description,"Public server");
+    assert.deepEqual(result.peers,["peer.example","another-peer.example"]);
+    assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.example"));
+    assert.ok(!requests.some(url=>url.includes("attacker.example")));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Instance discovery is available to signed-in users before they enable their own federated identity", () => {
+  const discovery = federationSettings.indexOf('federation-instance-discovery');
+  const enableGate = federationSettings.indexOf("{settings?.enabled&&<>");
+  assert.ok(discovery >= 0 && enableGate >= 0 && discovery < enableGate);
 });

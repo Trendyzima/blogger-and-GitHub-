@@ -3,6 +3,7 @@ import "./federation.css";
 
 const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
 type FederationSettings = { enabled:boolean; acceptFollowRequests:boolean; actorUrl:string|null; webfingerHandle:string|null; mediaStorage:string; metadataStorage:string };
+type DiscoveredInstance = {domain:string;url:string;software:string|null;version:string|null;title:string;description:string;users:number|null;activeMonth:number|null;statuses:number|null;languages:string[];peers:string[];discoveredAt:string};
 type FollowRequest = { remote_actor_url:string; display_name:string; preferred_username:string; domain:string; avatar_url:string|null; created_at:string };
 type PublishedPost = { post_key:string; object_id:string; canonical_url:string; published_at:string };
 type RemotePost = { object_id:string; actor_url:string; content_text:string; canonical_url:string|null; published_at:string; in_reply_to:string|null; likes:number; liked?:number; boosted?:number; kind?:string; boosted_by?:string; boost_activity_id?:string; boosted_at?:string; display_name:string; preferred_username:string; domain:string; attachments:Array<{type:string;mediaType:string;name:string;url:string;storage:string;importRequired:boolean}> };
@@ -20,6 +21,9 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
  const [posts,setPosts]=React.useState<RemotePost[]>([]);
  const [publishedPosts,setPublishedPosts]=React.useState<PublishedPost[]>([]);
  const [actorUrl,setActorUrl]=React.useState("");
+ const [instanceDomain,setInstanceDomain]=React.useState("");
+ const [discoveredInstance,setDiscoveredInstance]=React.useState<DiscoveredInstance|null>(null);
+ const [discovering,setDiscovering]=React.useState(false);
  const [postKey,setPostKey]=React.useState("");
  const [busy,setBusy]=React.useState(false);
  const [loading,setLoading]=React.useState(false);
@@ -81,6 +85,12 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
   }catch(e){setError(e instanceof Error?e.message:"Could not rotate the ActivityPub signing key")}
   finally{setBusy(false)}
  }
+ async function discoverInstance(){
+  const domain=instanceDomain.trim();if(!domain)return;setDiscovering(true);setError("");setMessage("");setDiscoveredInstance(null);
+  try{const result=await api<{instance:DiscoveredInstance}>("/api/federation/instances?domain="+encodeURIComponent(domain));setDiscoveredInstance(result.instance);setMessage("Instance discovered. You can now follow people by their @name@"+result.instance.domain+" handle.");}
+  catch(e){setError(e instanceof Error?e.message:"Could not discover that instance")}
+  finally{setDiscovering(false)}
+ }
  async function follow(){
   const value=actorUrl.trim();if(!value)return;setBusy(true);setError("");setMessage("");
   try{await api<{pending:boolean;actor:{name?:string;preferredUsername?:string}}>("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:value})});setActorUrl("");setMessage("Follow request sent. It will appear in your following feed after the remote server accepts it.");await refresh()}
@@ -118,6 +128,7 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
    <div className="federation-storage" data-testid="federation-media-policy"><div className="federation-storage-title"><span>MEDIA STORAGE POLICY</span><b>One canonical media home</b></div><div className="federation-storage-grid"><div><small>MEDIA FILES</small><b> Blogger-hosted</b><span>Images and videos authored on Testagram must resolve to Blogger media URLs.</span></div><div><small>FEDERATION DATA</small><b>Cloudflare D1</b><span>Actors, follows, activity IDs, delivery jobs and remote-media references only.</span></div></div><p>Cloudflare R2 and D1 are not media-binary destinations. Remote attachments are shown as clearly attributed origin previews until a verified Blogger binary-import path is available. Testagram never labels a remote URL as an imported Blogger asset.</p></div>
    {!settings.enabled&&<p className="federation-note">Federation is off by default. Enabling it does not publish your existing Blogger posts. You choose which posts to share.</p>}
   </>}
+   <div className="federation-follow-form federation-instance-discovery"><h4>Discover Mastodon & Fediverse instances</h4><form onSubmit={e=>{e.preventDefault();void discoverInstance()}}><input type="text" value={instanceDomain} onChange={e=>setInstanceDomain(e.target.value)} placeholder="mastodon.social or another instance domain" required/><button type="submit" disabled={busy||discovering||!instanceDomain.trim()}>{discovering?"Discovering…":"Discover instance"}</button></form><small>Checks public Mastodon instance metadata, NodeInfo software details and the server's published peer list. It does not crawl servers or automatically follow anyone.</small>{discoveredInstance&&<article className="federation-instance-result"><div><b>{discoveredInstance.title}</b><small>{discoveredInstance.domain} · {discoveredInstance.software||"ActivityPub"} {discoveredInstance.version||""}</small>{discoveredInstance.description&&<p>{discoveredInstance.description}</p>}<small>{discoveredInstance.users===null?"":discoveredInstance.users.toLocaleString()+" users"}{discoveredInstance.activeMonth===null?"":" · "+discoveredInstance.activeMonth.toLocaleString()+" active this month"}{discoveredInstance.statuses===null?"":" · "+discoveredInstance.statuses.toLocaleString()+" posts"}</small></div>{discoveredInstance.peers.length>0&&<details><summary>Known peers ({discoveredInstance.peers.length})</summary><div className="federation-instance-peers">{discoveredInstance.peers.slice(0,30).map(peer=><button type="button" key={peer} onClick={()=>setInstanceDomain(peer)}>{peer}</button>)}</div></details>}</article>}</div>
   {settings?.enabled&&<>
    <div className="federation-publish-form"><h4>Share one of your Blogger posts</h4><form onSubmit={e=>{e.preventDefault();void publish()}}><input type="url" value={postKey} onChange={e=>setPostKey(e.target.value)} placeholder="Paste your published Blogger post URL" required/><button type="submit" disabled={busy||!postKey.trim()}>Share publicly</button></form><small>Only a live post owned by your connected Blogger account can be shared. Existing posts are never exported automatically. Images remain hosted by Blogger.</small></div>
    <div className="federation-published"><h4>Your shared Blogger posts</h4>{publishedPosts.length?publishedPosts.map(p=><article key={p.post_key}><button type="button" onClick={()=>onOpenPostByKey(p.canonical_url)}>Open post in Testagram</button><small>Shared {ago(p.published_at)}</small><button type="button" disabled={busy} onClick={()=>void syncPost(p.post_key)}>Sync latest edits</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void unpublish(p.post_key)}>Withdraw from Fediverse</button></article>):<p className="federation-empty">You have not shared any Blogger posts yet.</p>}</div>
