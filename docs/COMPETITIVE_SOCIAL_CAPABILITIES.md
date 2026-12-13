@@ -35,9 +35,11 @@ This document distinguishes existing source-backed capabilities from new work an
 - Unified filtering across loaded Blogger and eligible Fediverse discovery entries.
 - Clear disclosure that client-side advanced filters apply to the currently loaded discovery window, not the full historical archive.
 
-### Remaining X-inspired work
+### Implemented in this coordinated feature branch
 
-- Saved searches with server-side per-user persistence and explicit privacy.
+- Saved searches with server-side per-user persistence, per-owner query uniqueness, save/run/delete controls and explicit privacy.
+
+### Remaining X-inspired work
 - Multi-column creator/workspace dashboard with saved, reorderable columns for timelines, searches, lists, notifications and communities.
 - Scheduled posts and drafts. Scheduling must preserve each user's Blogger OAuth ownership and the Blogger provider's actual publishing semantics; do not add a central Testagram Blogger account.
 - Conversation controls: reply permissions, hidden replies, mute thread, quote/reply controls and abuse-aware thread views.
