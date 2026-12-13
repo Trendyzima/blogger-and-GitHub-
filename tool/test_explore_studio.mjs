@@ -140,3 +140,5 @@ assert.ok(schema.includes("UNIQUE(user_id, query_key)") && schema.includes("idx_
 console.log("Explore advanced search and saved-search persistence contract passed.");
 
 assert.ok(component.includes("hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url)))"), "has:media must include every safe federated attachment, not only image/video previews");
+
+assert.ok(component.includes("response.status === 404") && component.includes("signedIn && savedSearchAvailable"), "Saved-search UI must stay hidden until the deployed Worker exposes the API");

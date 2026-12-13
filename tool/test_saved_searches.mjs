@@ -33,6 +33,9 @@ test("Explore exposes saved search load, save, run and delete controls", () => {
   assert.match(explore, /method: "DELETE"/);
   assert.match(explore, /Save current search/);
   assert.match(explore, /setQuery\(item\.query\)/);
+  assert.match(explore, /response\.status === 404/);
+  assert.match(explore, /signedIn && savedSearchAvailable/);
+  assert.match(explore, /!savedSearchAvailable/);
   assert.match(main, /<ExploreStudio apiBase=\{API_BASE\} signedIn=\{!!accountUser\}/);
 });
 
