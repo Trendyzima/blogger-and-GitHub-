@@ -3,6 +3,7 @@ import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
 type ImportStatusJob = {
+  id: string;
   status: string;
   last_error_code?: string | null;
   source_media_url?: string;
@@ -21,6 +22,8 @@ type Props = {
   onRepost: () => void;
   onImportMedia: (post: FederatedDiscoveryPost, rightsConfirmed: boolean) => Promise<void>;
   onImportStatus: (objectId: string) => Promise<{ jobs: ImportStatusJob[] }>;
+  bloggerBlogId: string;
+  onVerifyNativeMedia: (jobId: string, providerMediaUrl: string) => Promise<void>;
 };
 
 function safeHttpsUrl(value: string): string {
@@ -40,7 +43,7 @@ function safeBloggerMediaUrl(value: string): string {
   catch { return ""; }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost, onImportMedia, onImportStatus }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost, onImportMedia, onImportStatus, bloggerBlogId, onVerifyNativeMedia }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const avatarUrl = safeBloggerMediaUrl(post.avatarUrl || "");
@@ -49,6 +52,10 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   const [importQueued, setImportQueued] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [importJobs, setImportJobs] = useState<ImportStatusJob[]>([]);
+  const [nativeUploadUrls, setNativeUploadUrls] = useState<Record<string,string>>({});
+  const [nativeVerifyBusy, setNativeVerifyBusy] = useState("");
+  const [nativeVerifyMessage, setNativeVerifyMessage] = useState("");
+  const nativeEditorJobs = importJobs.filter(job => job.status === "awaiting_native_editor");
   const importStatusFetcher = useRef(onImportStatus);
   useEffect(() => { importStatusFetcher.current = onImportStatus; }, [onImportStatus]);
   useEffect(() => {
@@ -171,6 +178,21 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
             }
           }}>{importBusy ? "Queueing media…" : importQueued ? "Import queued" : "Import media to Blogger"}</button>
           {importMessage && <small role="status" aria-live="polite">{importMessage}</small>}
+          {nativeEditorJobs.length>0 && <div className="federated-native-video-handoff">
+            <b>{nativeEditorJobs.length} video(s) need Blogger's native editor</b>
+            <p>Open your own Blogger blog, upload the original video with Blogger's editor, publish or save the post, then synchronize that post's media into Testagram. Do not paste the remote Mastodon URL here.</p>
+            {/^\d{5,30}$/.test(bloggerBlogId) && <a href={"https://www.blogger.com/blog/posts/"+encodeURIComponent(bloggerBlogId)} target="_blank" rel="noopener noreferrer">Open my Blogger posts ↗</a>}
+            {nativeEditorJobs.map(job=><div className="federated-native-video-verify" key={job.id}>
+              <label>Blogger-hosted video URL<input type="url" value={nativeUploadUrls[job.id]||""} placeholder="https://blogger.googleusercontent.com/..." onChange={event=>setNativeUploadUrls(current=>({...current,[job.id]:event.currentTarget.value}))}/></label>
+              <button type="button" disabled={nativeVerifyBusy===job.id||!safeBloggerMediaUrl(nativeUploadUrls[job.id]||"")} onClick={async()=>{
+                setNativeVerifyBusy(job.id);setNativeVerifyMessage("");
+                try{await onVerifyNativeMedia(job.id,nativeUploadUrls[job.id]);setNativeVerifyMessage("Blogger video verified. The Fediverse card will now use the Blogger-hosted copy.");setNativeUploadUrls(current=>({...current,[job.id]:""}));if(post.objectId){const result=await importStatusFetcher.current(post.objectId);setImportJobs(result.jobs||[])}}
+                catch(error){setNativeVerifyMessage(error instanceof Error?error.message:"Blogger video could not be verified")}
+                finally{setNativeVerifyBusy("")}
+              }}>{nativeVerifyBusy===job.id?"Verifying…":"Verify Blogger upload"}</button>
+            </div>)}
+            {nativeVerifyMessage&&<small role="status" aria-live="polite">{nativeVerifyMessage}</small>}
+          </div>}
         </div>}
       </div>}
       {!!post.labels.length && (
