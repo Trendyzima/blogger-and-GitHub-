@@ -55,6 +55,16 @@ export function extractBloggerMediaAttachments(html: string, knownMimeByUrl: Rec
     const mime = (knownMimeByUrl[url] || "image/*").toLowerCase();
     if (url && (mime === "image/*" || IMAGE_TYPES.has(mime))) add({ type: "Image", mediaType: mime, url, ...(attrs.alt ? { name: attrs.alt.slice(0, 300) } : {}) });
   }
+  // Blogger's native video player is an iframe, not a raw <video> element.
+  // Export it only when the exact URL is present in this member's verified media library.
+  for (const match of html.matchAll(/<iframe\b([^>]*)>/gi)) {
+    const attrs = attributes(match[1] || "");
+    const url = bloggerUrl(attrs.src || "");
+    if (!url) continue;
+    const mime = videoMime(url, knownMimeByUrl[url] || "", knownMimeByUrl);
+    if (mime) add({ type: "Document", mediaType: mime, url, ...(attrs.title ? { name: attrs.title.slice(0, 300) } : {}) });
+  }
+
   for (const match of html.matchAll(/<video\b([^>]*)>([\s\S]*?)<\/video\s*>|<video\b([^>]*)\/>/gi)) {
     const attrs = attributes(match[1] || match[3] || "");
     const poster = bloggerUrl(attrs.poster || "");
