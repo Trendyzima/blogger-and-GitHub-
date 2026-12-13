@@ -15,7 +15,7 @@ test("robots policy permits public crawling and advertises the canonical sitemap
 
 test("sitemap is valid XML-shaped URL set with only canonical Testagram URLs", () => {
   assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
-  assert.match(sitemap, /<urlset xmlns="https:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   assert.ok(urls.length >= 1);
   assert.ok(urls.includes("https://testagram.site/"));
