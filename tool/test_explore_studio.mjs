@@ -21,7 +21,7 @@ for (const token of [
 ]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
 
 assert.ok(app.includes('const ExploreStudio=React.lazy(()=>import("./explore-studio")'), "Explore is loaded as a route-level chunk");
-assert.match(app, /<ExploreStudio\\b[^>]*posts=\\{explorePosts\\}/, "Explore must receive the unified posts while preserving API-aware props");
+assert.match(app, /<ExploreStudio\b[^>]*posts=\{explorePosts\}/, "Explore must receive the unified posts while preserving API-aware props");
 assert.ok(app.includes("publicTopicTrends.map(topic=>topic.tag") && app.includes("rankDiscoveryTopics("), "Explore topic chips prioritize global public trend ranking before the long tail");
 assert.ok(component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4") && component.includes("maxPerSource: 10"), "Explore applies creator, topic and source diversity limits");
 assert.ok(app.includes("creators={profiles} trends={trendingTags}"));
