@@ -84,4 +84,6 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.equal(activityResponseContentType("application/activity+json"), "application/activity+json");
   assert.equal(activityResponseContentType("application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""), ACTIVITYPUB_POST_CONTENT_TYPE);
   assert.equal(activityResponseContentType(null), "application/activity+json");
+  assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
+  assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
 });
