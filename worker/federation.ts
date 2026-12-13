@@ -889,6 +889,17 @@ export async function handleFederationRequest(request: Request, env: FederationE
       webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
+  if (path === "/api/federation/media/import-status" && request.method === "GET") {
+    const user=await services.current();
+    if(!user)return json({error:"Sign in required"},401);
+    const objectId=(url.searchParams.get("objectId")||"").trim().slice(0,2048);
+    if(!objectId)return json({error:"objectId is required"},400);
+    const rows=await env.DB.prepare(`SELECT id,source_media_type,source_media_name,status,destination_provider,
+      provider_media_url,last_error_code,updated_at
+      FROM federated_media_import_jobs WHERE owner_id=? AND object_id=? ORDER BY created_at ASC LIMIT 8`)
+      .bind(user.id,objectId).all<any>();
+    return json({objectId,jobs:rows.results||[]});
+  }
   if (path === "/api/federation/media/import" && request.method === "POST") {
     const user = await services.current();
     if (!user) return json({ error:"Sign in required" },401);
