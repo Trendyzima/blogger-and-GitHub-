@@ -58,7 +58,30 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     maxPerSource: 35,
     deduplicateNearDuplicates: true,
   });
-  return ranked.map(entry => entry.item);
+  const rankedItems = ranked.map(entry => entry.item);
+  const sources = new Map<string, Array<{ item: T; index: number }>>();
+  for (const [index, item] of rankedItems.entries()) {
+    const source = item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger";
+    const bucket = sources.get(source) || [];
+    bucket.push({ item, index });
+    sources.set(source, bucket);
+  }
+  // Preserve the complete inventory, but make the first 70 cards a balanced
+  // cross-provider page. Deferred items remain available after that page.
+  if (sources.size < 2) return rankedItems;
+  const sourceOrder = [...sources.keys()];
+  const firstPage: T[] = [];
+  const selected = new Set<number>();
+  for (let round = 0; round < 35; round++) {
+    for (const source of sourceOrder) {
+      const candidate = sources.get(source)?.[round];
+      if (candidate && firstPage.length < 70) {
+        firstPage.push(candidate.item);
+        selected.add(candidate.index);
+      }
+    }
+  }
+  return [...firstPage, ...rankedItems.filter((_, index) => !selected.has(index))];
 }
 
 /** Rank topic chips by breadth, freshness and creator diversity, not feed arrival order. */
