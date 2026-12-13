@@ -117,6 +117,10 @@ assert.ok(styles.includes(".explore-studio .explore-destination-directory"), "De
 console.log("Explore destination directory contract passed: community, personal and creator destinations are moved off Home and evenly grouped in Explore.");
 
 for (const token of ["from:handle", "has:video", "since:YYYY-MM-DD", "matchesAdvancedSearch(search", "parseAdvancedSearchQuery(query)", 'source: "federation"', 'source: "blogger"']) assert.ok(component.includes(token), "Explore advanced search integration missing: " + token);
+assert.ok(component.includes("mentions: searchMentions(bodyText)") && component.includes("tags: [...(post.labels || []), ...searchHashtags(bodyText)]"), "Search mentions and hashtags must come from visible post content");
+assert.ok(component.includes('hasLink: hasContentLink(post.html || "")') && component.includes("hasLink: hasContentLink(bodyText)"), "has:link must inspect post content, not author profile URLs");
+assert.ok(component.includes("author: post.author,") && component.includes("author: post.handle || post.author,"), "from:handle must use creator identity, not profile URL text");
+assert.ok(!component.includes('post.authorUrl || "", post.html || ""') && !component.includes('post.actorUrl || "", ...(post.labels || [])'), "Searchable text must not be polluted by profile URLs");
 
 assert.ok(component.includes('parsedSearch.invalid.length > 0') && component.includes('role="alert"'), "Invalid advanced-search filters must be announced accessibly");
 assert.ok(component.includes('aria-live="polite"') && component.includes("matching posts in the loaded discovery window"), "Search result counts must be announced and scope-qualified");
