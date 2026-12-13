@@ -336,7 +336,14 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
   assert.ok(read("worker/index.ts").includes("proxyBloggerVideo"));
-  assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
+  for (const required of [
+    "api/public/posts?maxResults=",
+    "loadTestagramPostsPage",
+    "api/public/videos?maxResults=",
+    'iframe[src*="youtube.com"]',
+    "youtube-nocookie.com",
+    "parseFeedEntries"
+  ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
