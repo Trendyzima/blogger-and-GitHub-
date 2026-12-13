@@ -624,7 +624,7 @@ jobs:
           if (nodeInfo.status !== 200 || nodeInfoType !== "application/json") throw new Error("NodeInfo 2.0 must return HTTP 200 application/json; got " + nodeInfo.status + " (" + nodeInfoType + ")");
           if (nodeInfo.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo 2.0 must allow cross-origin reads.");
           if (nodeInfoData.version !== "2.0" || nodeInfoData.software?.name !== "testagram" || !Array.isArray(nodeInfoData.protocols) || !nodeInfoData.protocols.includes("activitypub")) throw new Error("NodeInfo 2.0 must identify Testagram and its ActivityPub protocol.");
-          if (nodeInfoData.openRegistrations !== false || !Number.isInteger(nodeInfoData.usage?.users?.total) || !Number.isInteger(nodeInfoData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose closed registration and aggregate-only public usage counts.");
+          if (nodeInfoData.openRegistrations !== true || !Number.isInteger(nodeInfoData.usage?.users?.total) || !Number.isInteger(nodeInfoData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose open Google OIDC registration and aggregate-only public usage counts.");
           for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
