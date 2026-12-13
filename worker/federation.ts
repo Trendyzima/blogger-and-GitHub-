@@ -898,7 +898,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     let body:{objectId?:string;blogId?:string;rightsConfirmed?:boolean;rightsBasis?:string};
     try { body = await request.json() as typeof body; } catch { return json({error:"Invalid import request"},400); }
     const objectId=String(body.objectId||"").trim(),blogId=String(body.blogId||"").trim();
-    if(!objectId||objectId.length>2048||!/^\\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
+    if(!objectId||objectId.length>2048||!/^\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
     if(body.rightsConfirmed!==true)return json({error:"Confirm that you have permission to redistribute these public attachments before importing them"},412);
     const blog=await env.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,user.id).first();
     if(!blog)return json({error:"The selected Blogger blog is not connected to this account"},403);
@@ -917,7 +917,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if(hasAutomatedImage){
       const settings=await env.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(user.id,blogId).first<{draft_mode_confirmed_at:string}>();
       const grant=await env.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(user.id).first<{granted_scopes:string}>();
-      if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
+      if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
         return json({error:"Configure Blogger Post using email and authorize Gmail sending before importing images"},412);
       }
     }
