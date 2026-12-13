@@ -257,6 +257,56 @@ async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Prom
   if (!self) throw new TypeError("Remote WebFinger did not publish an ActivityPub actor link");
   return resolveRemoteActor(safeRemoteUrl(self.href, "WebFinger actor URL"),undefined,signer);
 }
+export type DiscoveredFederationInstance = {
+  domain:string; url:string; software:string|null; version:string|null; title:string;
+  description:string; users:number|null; activeMonth:number|null; statuses:number|null;
+  languages:string[]; peers:string[]; discoveredAt:string;
+};
+/** Discover a Mastodon-compatible server from its public instance and NodeInfo endpoints.
+ * This is an opt-in lookup of one domain, not an unbounded crawler or a global directory.
+ */
+export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
+  const raw=input.trim().replace(/^https?:\\/\\//i,"").replace(/\\/$/,"");
+  if(!raw||raw.length>253||/[\\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
+  const base=safeRemoteUrl("https://"+raw,"Fediverse instance");
+  const parsed=new URL(base),domain=parsed.hostname.toLowerCase();
+  if(parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter only the instance domain");
+  let instance:any=null;
+  for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
+    try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object")break}catch{}
+  }
+  let software:string|null=null,version:string|null=null,nodeInfo:any=null;
+  try{
+    const discovery=await fetchJson(base+".well-known/nodeinfo",32768);
+    const links=Array.isArray(discovery.links)?discovery.links:[];
+    const link=links.find((x:any)=>typeof x?.href==="string"&&/^https:\\/\\//i.test(x.href)&&String(x.rel||"").includes("nodeinfo"));
+    if(link){
+      const nodeUrl=safeRemoteUrl(link.href,"NodeInfo endpoint");
+      if(new URL(nodeUrl).hostname.toLowerCase()===domain){
+        nodeInfo=await fetchJson(nodeUrl,65536);
+        software=String(nodeInfo?.software?.name||"").slice(0,80)||null;
+        version=String(nodeInfo?.software?.version||"").slice(0,80)||null;
+      }
+    }
+  }catch{}
+  let peers:string[]=[];
+  try{
+    const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
+    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&x.length<=253&&/^(?=.{1,253}$)[a-z0-9.-]+$/i.test(x)).map((x:string)=>x.toLowerCase()))).slice(0,500);
+  }catch{}
+  const stats=instance?.stats||{};
+  const description=String(instance?.description||instance?.short_description||nodeInfo?.metadata?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,1000);
+  const languages=Array.isArray(instance?.languages)?instance.languages.filter((x:any)=>typeof x==="string").slice(0,20):[];
+  return {
+    domain,url:base,software,version,
+    title:String(instance?.title||instance?.domain||nodeInfo?.metadata?.nodeName||domain).slice(0,160),
+    description,users:Number.isFinite(Number(stats.user_count))?Number(stats.user_count):null,
+    activeMonth:Number.isFinite(Number(stats.active_month))?Number(stats.active_month):null,
+    statuses:Number.isFinite(Number(stats.status_count))?Number(stats.status_count):null,
+    languages,peers,discoveredAt:new Date().toISOString()
+  };
+}
+
 async function saveRemoteActor(env: FederationEnv, actor: RemoteActor, key: { id?: string; owner?: string; publicKeyPem?: string }, inbox: string) {
   const url = new URL(actor.id);
   const icon = typeof actor.icon?.url === "string" ? safeRemoteUrl(actor.icon.url, "remote avatar") : null;
@@ -838,6 +888,14 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
 export async function handleFederationRequest(request: Request, env: FederationEnv, services: FederationServices): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
+  if (path === "/api/federation/instances" && request.method === "GET") {
+    const user=await services.current();if(!user)return json({error:"Sign in required"},401);
+    if(services.rateLimitScoped&&await services.rateLimitScoped("federation-instance-discovery:"+user.id,8,60))return json({error:"Instance discovery is refreshing too quickly. Please wait a moment."},429);
+    const domain=(url.searchParams.get("domain")||"").trim();
+    if(!domain)return json({error:"Enter a Mastodon or ActivityPub instance domain"},400);
+    try{return json({instance:await discoverFederationInstance(domain)});}
+    catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
+  }
   if (path === "/api/federation/resolve" && request.method === "GET") {
     if (services.rateLimitScoped && await services.rateLimitScoped("federation-actor-lookup", 20, 60)) {
       return json({ error: "Account lookup is refreshing too quickly. Please wait a moment." }, 429);
