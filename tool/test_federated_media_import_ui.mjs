@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const card = fs.readFileSync("src/federated-feed-card.tsx", "utf8");
+const app = fs.readFileSync("src/main.tsx", "utf8");
+const runtime = fs.readFileSync("worker/federation.ts", "utf8");
+const ingestion = fs.readFileSync("worker/federated-media-ingestion.ts", "utf8");
+const policy = fs.readFileSync("docs/FEDIVERSE_MEDIA_INGESTION.md", "utf8");
+
+assert.match(card, /I have permission to redistribute and re-host the media/);
+assert.match(card, /Import media to Blogger/);
+assert.match(card, /onImportMedia\(post, true\)/);
+assert.match(app, /\/api\/federation\/media\/import/);
+assert.match(app, /rightsConfirmed/);
+assert.match(runtime, /\/api\/federation\/media\/import-status/);
+assert.match(runtime, /\/api\/federation\/media\/import/);
+assert.match(ingestion, /redirect:\s*"error"/);
+assert.match(ingestion, /BLOGGER_MAIL2BLOGGER_MAX_BYTES/);
+assert.match(ingestion, /rights_confirmed_at IS NOT NULL/);
+assert.match(ingestion, /reconcileFederatedMediaImportJobs/);
+assert.match(policy, /Never persist media bytes in D1, KV, Durable Objects, Cache API, R2 or Worker static assets/);
+assert.match(policy, /Private, followers-only, encrypted, direct-message, private-community/);
+
+console.log("Fediverse media import UI and runtime contract: all checks passed");
