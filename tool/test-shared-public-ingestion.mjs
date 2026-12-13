@@ -32,7 +32,7 @@ assert.ok(deploy.includes("20261211_public_post_last_seen.sql")&&deploy.includes
 
 const meRoute=worker.slice(worker.indexOf('if(p==="/api/me")'),worker.indexOf('if(p==="/api/videos/sync"'));
 const creatorSync=worker.slice(worker.indexOf("async function syncPublicCreatorContent"),worker.indexOf("export default"));
-const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\\? AND user_id=\\? AND blog_id<>\\?/g)||[]).length;
+const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\?/g)||[]).length;
 assert.ok(worker.includes("function platformBloggerBlogId(e:Env)")&&!meRoute.includes("configuredPreferredBlogId"),"the platform Blogger blog must never become a user's implicit publishing destination");
 assert.ok(meRoute.includes("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?")&&meRoute.includes("blog_id<>? ORDER BY name,blog_id")&&meRoute.includes("const preferredBlogId=String((blogs.results||[])[0]?.blog_id||\"\")"),"the account panel must expose only the user's own non-platform blogs and choose from that owned list");
 assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,3,"OAuth callback, legacy grant refresh and explicit blog refresh must exclude the platform Blogger blog");
