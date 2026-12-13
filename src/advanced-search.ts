@@ -61,11 +61,12 @@ export function matchesAdvancedSearch(query: AdvancedSearchQuery, record: Advanc
   if (query.invalid.length) return false;
   const text = String(record.text || "").normalize("NFKC").toLocaleLowerCase();
   const author = cleanHandle(String(record.author || ""));
+  const authorParts = author.split(/[^a-z0-9_.-]+/).filter(Boolean);
   const mentions = (record.mentions || []).map(cleanHandle);
   const tags = (record.tags || []).map(tag => tag.replace(/^#/, "").toLocaleLowerCase());
   const published = Date.parse(record.published || "");
   if (query.terms.some(term => !text.includes(term.normalize("NFKC").toLocaleLowerCase()))) return false;
-  if (query.authors.some(value => author !== value && !author.endsWith("/" + value))) return false;
+  if (query.authors.some(value => !authorParts.includes(value))) return false;
   if (query.recipients.some(value => !mentions.includes(value) && !text.includes("@" + value))) return false;
   if (query.hashtags.some(value => !tags.includes(value) && !text.includes("#" + value))) return false;
   if (query.topics.some(value => !tags.includes(value) && !text.includes(value))) return false;
