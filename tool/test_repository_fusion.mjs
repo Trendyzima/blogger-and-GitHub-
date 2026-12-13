@@ -79,7 +79,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 68);
+  assert.equal(contract.contract_version, 70);
+  assert.equal(contract.federation_commit, federationCommit);
+  assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
+  assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
+  assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
+  assert.equal(contract.youtube_source_contract.storage, "metadata and encrypted OAuth refresh token only; never audiovisual bytes or copied thumbnails");
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
