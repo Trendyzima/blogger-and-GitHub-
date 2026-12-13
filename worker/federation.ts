@@ -1120,7 +1120,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if(!user)return json({error:"Sign in required"},401);
     const objectId=(url.searchParams.get("objectId")||"").trim().slice(0,2048);
     if(!objectId)return json({error:"objectId is required"},400);
-    const rows=await env.DB.prepare(`SELECT id,source_media_type,source_media_name,status,destination_provider,
+    const rows=await env.DB.prepare(`SELECT id,source_media_url,source_media_type,source_media_name,status,destination_provider,
       provider_media_url,last_error_code,updated_at
       FROM federated_media_import_jobs WHERE owner_id=? AND object_id=? ORDER BY created_at ASC LIMIT 20`)
       .bind(user.id,objectId).all<any>();

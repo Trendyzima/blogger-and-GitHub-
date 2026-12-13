@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
+type ImportStatusJob = {
+  status: string;
+  last_error_code?: string | null;
+  source_media_url?: string;
+  source_media_type?: string;
+  source_media_name?: string;
+  provider_media_url?: string | null;
+};
+
 type Props = {
   post: FederatedDiscoveryPost;
   timeAgo: (value: string) => string;
@@ -11,7 +20,7 @@ type Props = {
   onLike: () => void;
   onRepost: () => void;
   onImportMedia: (post: FederatedDiscoveryPost, rightsConfirmed: boolean) => Promise<void>;
-  onImportStatus: (objectId: string) => Promise<{ jobs: Array<{ status: string; last_error_code?: string | null }> }>;
+  onImportStatus: (objectId: string) => Promise<{ jobs: ImportStatusJob[] }>;
 };
 
 function safeHttpsUrl(value: string): string {
@@ -39,6 +48,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   const [importBusy, setImportBusy] = useState(false);
   const [importQueued, setImportQueued] = useState(false);
   const [importMessage, setImportMessage] = useState("");
+  const [importJobs, setImportJobs] = useState<ImportStatusJob[]>([]);
   const importStatusFetcher = useRef(onImportStatus);
   useEffect(() => { importStatusFetcher.current = onImportStatus; }, [onImportStatus]);
   useEffect(() => {
@@ -52,6 +62,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
         const result = await importStatusFetcher.current(post.objectId!);
         if (cancelled) return;
         const jobs = Array.isArray(result.jobs) ? result.jobs : [];
+        setImportJobs(jobs);
         if (!jobs.length) {
           setImportMessage("No import status is available yet. The background Blogger reconciliation may still be starting.");
         } else {
@@ -96,6 +107,21 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
       : mediaType.startsWith("audio/") ? "audio" : "link";
     attachments.push({ ...item, url, sourceUrl: item.sourceUrl ? safeHttpsUrl(item.sourceUrl) : undefined, kind });
   }
+  // Promote the current card to a validated Blogger copy as soon as its owner-scoped import job verifies; the status URL is never public.
+  // Preserve the source URL only as an explicit attribution link, never as a media embed.
+  // A pending, failed or unmatched import never promotes the original remote URL.
+  const resolvedAttachments = attachments.map(item => {
+    const verifiedJob = importJobs.find(job =>
+      job.status === "verified" &&
+      job.source_media_url === item.url &&
+      !!job.provider_media_url
+    );
+    const bloggerUrl = item.storage === "blogger"
+      ? safeBloggerMediaUrl(item.url)
+      : safeBloggerMediaUrl(verifiedJob?.provider_media_url || "");
+    const sourceUrl = safeHttpsUrl(item.sourceUrl || (verifiedJob ? item.url : ""));
+    return { ...item, bloggerUrl, sourceUrl };
+  });
   if (!postUrl) return null;
 
   return (
@@ -115,21 +141,21 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
       {feedReason?.length ? <details className="feed-reason"><summary>Why this post?</summary><ul>{feedReason.map((reason) => <li key={reason}>{reason}</li>)}</ul></details> : null}
       <p className="federated-post-content"><RichText value={preview} onHashtag={onHashtag} onMention={onMention}/></p>
       {!!attachments.length && <div className="federated-discovery-attachments" aria-label="Media attached to the original federated post">
-        {attachments.map((item,index) => {
-          const bloggerUrl = item.storage === "blogger" ? safeBloggerMediaUrl(item.url) : "";
-          const remoteUrl = safeHttpsUrl(item.url);
-          const sourceUrl = safeHttpsUrl(item.sourceUrl || "");
+        {resolvedAttachments.map((item,index) => {
+          const bloggerUrl = item.bloggerUrl;
+          const remoteUrl = bloggerUrl ? "" : safeHttpsUrl(item.url);
+          const sourceUrl = item.sourceUrl;
           return <div className="federated-discovery-attachment" key={item.url+":"+index}>
             {bloggerUrl && item.kind === "image" ? <a href={bloggerUrl} target="_blank" rel="noopener noreferrer" aria-label={item.name||"Open verified Blogger image"}><img src={bloggerUrl} alt={item.name||"Verified Blogger-hosted Fediverse image"} loading="lazy" referrerPolicy="no-referrer"/></a>
             : bloggerUrl && item.kind === "video" ? <video src={bloggerUrl} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger-hosted video"}/>
             : bloggerUrl && item.kind === "audio" ? <audio src={bloggerUrl} controls preload="none" aria-label={item.name||"Verified Blogger-hosted audio"}/>
             : remoteUrl ? <a className="federated-remote-media-link" href={remoteUrl} target="_blank" rel="noopener noreferrer">Remote {item.kind} not loaded · Open original ↗</a>
             : <small>Remote attachment unavailable.</small>}
-            {item.storage === "blogger" && sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
+            {bloggerUrl && sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
           </div>;
         })}
-        {attachments.every(item => item.storage === "blogger" && !!safeBloggerMediaUrl(item.url)) ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Remote media is not loaded automatically for privacy. Open an original attachment only when you choose. Import eligible attachments into your connected Blogger blog after confirming redistribution rights.</small>}
-        {attachments.some(item => item.storage !== "blogger") && <div className="federated-media-import">
+        {resolvedAttachments.every(item => !!item.bloggerUrl) ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Remote media is not loaded automatically for privacy. Open an original attachment only when you choose. Import eligible attachments into your connected Blogger blog after confirming redistribution rights.</small>}
+        {resolvedAttachments.some(item => !item.bloggerUrl) && <div className="federated-media-import">
           <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host this media, and understand Blogger copies are publicly accessible.</label>
           <button type="button" disabled={!rightsConfirmed || importBusy || importQueued} onClick={async () => {
             setImportBusy(true);
