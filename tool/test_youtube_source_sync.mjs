@@ -81,6 +81,7 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
     'p==="/api/youtube/disconnect"',
     'p.startsWith("/api/youtube/videos/")',
     "initiatingUserId",
+    "initiatingUserId!==me.id",
     "youtube=account_changed",
     "flixnet_youtube_oauth=${state}.${verifier}.${me.id}",
     "YOUTUBE_READONLY_SCOPE",
