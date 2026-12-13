@@ -272,7 +272,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   const parsed=new URL(base),domain=parsed.hostname.toLowerCase();
   const labels=domain.split(".");
   const validDomain=domain.length<=253&&labels.length>=2&&labels.every(label=>label.length>=1&&label.length<=63&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label));
-  if(!validDomain||labels.every(label=>/^\\d+$/.test(label))||parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter a valid public instance domain without a path or port");
+  if(!validDomain||labels.every(label=>/^[0-9]+$/.test(label))||parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter a valid public instance domain without a path or port");
   let instance:any=null;
   for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
     try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object"&&(instance.domain||instance.title||instance.stats))break;instance=null}catch{}
@@ -281,7 +281,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   try{
     const discovery=await fetchJson(base+".well-known/nodeinfo",32768);
     const links=Array.isArray(discovery.links)?discovery.links:[];
-    const link=links.find((x:any)=>typeof x?.href==="string"&&/^https:\\/\\//i.test(x.href)&&["http://nodeinfo.diaspora.software/ns/schema/2.0","http://nodeinfo.diaspora.software/ns/schema/2.1"].includes(String(x.rel||"")));
+    const link=links.find((x:any)=>typeof x?.href==="string"&&["http://nodeinfo.diaspora.software/ns/schema/2.0","http://nodeinfo.diaspora.software/ns/schema/2.1"].includes(String(x.rel||"")));
     if(link){
       const nodeUrl=safeRemoteUrl(link.href,"NodeInfo endpoint");
       if(new URL(nodeUrl).hostname.toLowerCase()===domain){
