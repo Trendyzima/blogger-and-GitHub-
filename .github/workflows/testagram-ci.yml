@@ -177,6 +177,8 @@ jobs:
         run: npm run test:native-post-publishing
       - name: Test bounded ActivityPub inbox request bodies
         run: node --experimental-strip-types tool/test_federation_security.mjs
+      - name: Test persistent saved searches
+        run: npm run test:saved-searches
       - name: Test X-style advanced search operators
         run: npm run test:advanced-search
       - name: Test Explore advanced search integration
