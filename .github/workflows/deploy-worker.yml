@@ -13,6 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout pinned federation protocol conformance tests
+        uses: actions/checkout@v4
+        with:
+          repository: Trendyzima/federation
+          ref: 270ad2404d3d93ee7ee0c340e02ff0ffe338d1fa
+          path: federation-protocol
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -24,11 +31,20 @@ jobs:
           npm run test:explore-studio
           npm run test:profile-discovery
           npm run test:blogger-media-bridge
+          npm run test:blogger-media-security
+          npm run test:mail2blogger
           npm run test:media-upload-orchestrator
+          npm run test:composer-media-studio
           npm run test:blogger-media-picker
           npm run test:private-message-media-security
-          npm run test:native-post-publishing
           npm run test:profile-avatar-upload
+          npm run test:federation-storage
+          npm run test:federation-media
+          node --experimental-strip-types tool/test_federation_security.mjs
+          node --experimental-strip-types tool/test_federation_identity.mjs
+          node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
+          npm test --prefix federation-protocol
+          npm run test:native-post-publishing
           npm run typecheck
           npm run build
       - name: Validate credentials and resolve Cloudflare account from domain zone
