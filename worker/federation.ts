@@ -914,7 +914,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   const html = sanitizeHtml(rawContent);
   const note = buildNote({ origin: origin(env), username: account.username, postId: owner ? owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision") : String(nativePost.id),
     content: html, published: post.published || new Date().toISOString(), canonicalUrl,
-    hashtags: [...(Array.isArray(post.labels) ? post.labels : []), ...Array.from(rawContent.matchAll(/(?:^|[^\\p{L}\\p{N}_])#([\\p{L}\\p{N}_]{2,64})/gu), match => match[1])] }) as any;
+    hashtags: [...(Array.isArray(post.labels) ? post.labels : []), ...Array.from(rawContent.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,64})/gu), match => match[1])] }) as any;
   const registeredMedia = owner ? await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? ORDER BY created_at DESC LIMIT 200").bind(user.id,owner.blog_id).all<{media_url:string;mime_type:string}>() : {results:[] as Array<{media_url:string;mime_type:string}>};
   const knownMimeByUrl = Object.fromEntries((registeredMedia.results||[]).map(item=>[item.media_url,item.mime_type]));
   note.attachment = extractBloggerMediaAttachments(rawContent,knownMimeByUrl);
