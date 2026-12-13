@@ -529,3 +529,13 @@ test("composer persists recoverable Blogger video draft metadata and exposes its
  assert.ok(ui.includes("Open exact Blogger draft"),"the saved video draft must be reachable without searching Blogger manually");
  assert.ok(ui.includes('entry.editUrl==="https://www.blogger.com/blog/post/edit/"+encodeURIComponent(entry.blogId)+"/"+encodeURIComponent(entry.postId)'),"recovery links must match the saved Blogger blog and post IDs exactly");
 });
+
+
+test("Mail2Blogger reconciliation has one exact-provider-post fast path",()=>{
+ const start=worker.indexOf("async function reconcileMail2BloggerUploadJob(");
+ const end=worker.indexOf("function bloggerCommentText(",start+1);
+ assert.ok(start>=0&&end>start,"Mail2Blogger reconciliation helper must exist");
+ const helper=worker.slice(start,end);
+ assert.equal((helper.match(/if\(job\.provider_post_id\)/g)||[]).length,1,"a known Blogger post ID must take exactly one fast path");
+ assert.ok(helper.includes("reconcileMediaUploadJob(e,userId,token,job)"),"known Blogger post IDs must reuse the shared exact-post verifier");
+});
