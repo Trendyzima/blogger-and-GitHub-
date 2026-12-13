@@ -72,3 +72,11 @@ test("Profile cover and post composer share the same verified Blogger picker",()
  assert.match(main,/purpose=\{draftType==="video"\?"Testagram post video":"Testagram post photo"\}/);
  assert.match(main,/Only verified Blogger assets can be published/);
 });
+
+test("pending media recovery is isolated to a signed-in owner",()=>{
+ assert.match(picker,/if\(!ownerId\)return null;/);
+ assert.match(picker,/function writePending\(pending:PreparedBloggerMediaUpload,purpose:string,ownerId:string\)\{\s*if\(!ownerId\)return;/);
+ assert.match(picker,/function clearPending\(pending:PreparedBloggerMediaUpload,purpose:string,ownerId:string\)\{\s*if\(!ownerId\)return;/);
+ assert.match(picker,/if\(!ownerId\|\|!file\|\|!blogId\|\|busy\|\|disabled\|\|pending\)return;/);
+ assert.match(picker,/disabled=\{busy\|\|disabled\|\|!ownerId\|\|!!pending\|\|!eligibleBlogs.length\}/);
+});
