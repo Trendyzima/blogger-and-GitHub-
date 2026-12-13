@@ -61,7 +61,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 63);
+  assert.equal(contract.contract_version, 64);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
@@ -71,6 +71,17 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   }
   assert.ok(contract.required_federated_media_ui_test_tokens.includes("assert.doesNotMatch(card"));
   assert.ok(contract.required_federation_media_test_tokens.includes("assert.doesNotMatch(feedCard"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_federation_identity.mjs"));
+  assert.ok(contract.required_runtime_files.includes("worker/federation.ts"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("node --experimental-strip-types tool/test_federation_identity.mjs"));
+  assert.ok(contract.required_federation_media_test_tokens.includes("assert.match(feedCard, /const verifiedJob = importJobs"));
+  assert.ok(contract.required_federation_media_test_tokens.includes("assert.match(feedCard, /resolvedAttachments"));
+  assert.ok(contract.required_federated_media_status_tokens.includes("const verifiedJob = importJobs.find"));
+  assert.ok(contract.required_federated_media_status_runtime_tokens.includes("FROM federated_media_import_jobs WHERE owner_id=? AND object_id=?"));
+  assert.ok(contract.required_federated_media_status_ui_test_tokens.includes("provider_media_url"));
+  assert.ok(contract.required_nodeinfo_test_tokens.includes("NodeInfo 2.0 reports ActivityPub and aggregate counts"));
+  const rankIntegrationWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
+  assert.match(rankIntegrationWorkflow, /Verify NodeInfo 2\.0 and public aggregate privacy/);
   const federationRuntime = read("worker/federation.ts");
   const federationIdentityTests = read("tool/test_federation_identity.mjs");
   const workerReleaseWorkflow = read(".github/workflows/deploy-worker.yml");
@@ -499,7 +510,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 63);
+  assert.equal(contract.contract_version, 64);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -563,9 +574,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 63/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 64/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 63 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 64 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
