@@ -21,9 +21,9 @@ test("React mounts App without an application-wide Suspense gate", () => {
 });
 
 test("secondary discovery destinations are split from the initial Home bundle", () => {
-  assert.match(main, /const ExploreStudio=React\\.lazy\\(\\(\\)=>import\\("\\.\\/explore-studio"\\)/);
-  assert.match(main, /const FeedDirectory=React\\.lazy\\(\\(\\)=>import\\("\\.\\/feed-directory"\\)/);
-  assert.match(main, /const TrendingDiscovery=React\\.lazy\\(\\(\\)=>import\\("\\.\\/trending-discovery"\\)/);
+  assert.match(main, /const ExploreStudio=React\.lazy\(\(\)=>import\("\.\/explore-studio"\)/);
+  assert.match(main, /const FeedDirectory=React\.lazy\(\(\)=>import\("\.\/feed-directory"\)/);
+  assert.match(main, /const TrendingDiscovery=React\.lazy\(\(\)=>import\("\.\/trending-discovery"\)/);
   assert.match(main, /Opening Explore…/);
   assert.match(main, /Opening your feeds…/);
   assert.match(main, /Opening Trending…/);
@@ -33,7 +33,7 @@ test("every lazy page/component is isolated behind a local Suspense and error bo
   const lazyNames = [...main.matchAll(/const\s+(\w+)\s*=\s*React\.lazy/g)].map(match => match[1]);
   assert.ok(lazyNames.length >= 15, "expected the existing lazy-loaded feature set");
   for (const name of lazyNames) {
-    const usages = [...main.matchAll(new RegExp("<" + name + "\\b", "g"))];
+    const usages = [...main.matchAll(new RegExp("<" + name + "\b", "g"))];
     for (const usage of usages) {
       const before = main.slice(0, usage.index);
       const openBoundary = before.lastIndexOf("<DeferredSectionBoundary>");
