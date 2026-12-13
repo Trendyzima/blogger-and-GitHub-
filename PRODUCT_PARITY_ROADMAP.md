@@ -12,7 +12,7 @@ The product must remain Testagram-owned and preserve the authoritative productio
 - Cloudflare D1 owns Testagram social relationships, reactions, replies, Q&A, communities, messaging metadata, notifications, moderation records and marketplace records.
 - Cloudflare Workers enforce authentication, authorization, validation, rate limits and server-side operations.
 - GitHub Pages is the frontend delivery surface; it is not a second content database.
-- Cloudflare R2 must not be introduced into the existing media path without a separately reviewed migration. The current documented media path is Blogger-hosted media plus Worker edge caching.
+- Cloudflare R2 must not be introduced into the existing media path without a separately reviewed migration. The current media path is Blogger-hosted binaries plus a bounded Worker delivery gateway with byte-range video streaming and explicit `no-store` responses. Media bytes must not persist in Cache API, R2, D1, KV or Durable Objects; public feed metadata may be cached separately.
 - Preserve Google OAuth, the existing encryption root, D1 records, M-Pesa fail-closed behavior, DNS, email, and Worker routes.
 - Do not introduce Supabase or Xclone as project components.
 - Keep mobile web responsive and installable; native Android push is a separate integration and must not be represented as active until proven.
