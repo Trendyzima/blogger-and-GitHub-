@@ -66,8 +66,22 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
   assert.doesNotMatch(deploy, /CREATED=\$\(curl -sS -X POST/);
   assert.match(deploy, /audit_only:[\s\S]*?default: false/);
   assert.match(deploy, /if: \$\{\{ inputs\.audit_only \}\}/);
-  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Verify callback token exchange accepts the OAuth client", "Smoke test public and protected API boundaries", "Verify public Blogger feed cache behavior"]) {
+  assert.match(deploy, /- name: Verify callback token exchange accepts the OAuth client\n\s+if: \$\{\{ !inputs\.audit_only && steps\.config_validation\.outputs\.oauth_client_valid == 'true' \}\}/, "callback verification must preserve both safety conditions in one valid step guard");
+  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Smoke test public and protected API boundaries", "Verify public Blogger feed cache behavior"]) {
     const escaped = name.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
     assert.match(deploy, new RegExp("- name: " + escaped + "\n\\s+if: \\$\\{\\{ !inputs\\.audit_only \\}\\}"), name + " must be skipped in audit-only mode");
+  }
+  let currentStep = "";
+  const stepIfCounts = new Map();
+  for (const line of deploy.split("\n")) {
+    if (/^      - (?:name|uses|run):/.test(line)) {
+      currentStep = line.trim();
+      stepIfCounts.set(currentStep, 0);
+    }
+    if (/^        if:/.test(line)) {
+      const count = (stepIfCounts.get(currentStep) || 0) + 1;
+      stepIfCounts.set(currentStep, count);
+      assert.ok(count === 1, currentStep + " must not define duplicate step-level if keys");
+    }
   }
 });
