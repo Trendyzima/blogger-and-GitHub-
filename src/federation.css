@@ -38,3 +38,11 @@
 .federation-feed-heading>div{display:grid;gap:2px}.federation-feed-heading h4{font-size:17px}
 @media(max-width:760px){.federation-overview{grid-template-columns:repeat(3,minmax(0,1fr))}.federation-status-card{grid-column:1/-1}.federation-stat-card{padding:11px}.federation-stat-card b{font-size:19px}}
 @media(max-width:520px){.federation-heading{align-items:flex-start;flex-direction:column}.federation-refresh{width:100%}.federation-storage-grid{grid-template-columns:1fr}.federation-stat-card span{font-size:10px}.federation-stat-card small{font-size:8px}.federation-panel{gap:13px}}
+
+.federated-media-import{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--border-color,#d7dce2);border-radius:12px}
+.federated-native-video-handoff{display:grid;gap:10px;padding:12px;border-radius:10px;background:var(--surface-secondary,#f4f6f8)}
+.federated-native-video-handoff p{margin:0;font-size:.9rem;line-height:1.45}
+.federated-native-video-verify{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.federated-native-video-verify label{display:grid;gap:5px;min-width:0;font-size:.85rem}
+.federated-native-video-verify input{width:100%;min-width:0}
+@media(max-width:560px){.federated-native-video-verify{grid-template-columns:1fr}}
