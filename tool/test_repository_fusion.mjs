@@ -346,6 +346,30 @@ test("public WebFinger route remains with the legacy fail-closed Worker until ex
 });
 
 
+test("signed inbound and outbound federation lifecycle is exercised against SQLite D1", () => {
+  const runtimeTest = read("tool/test_federation_runtime_integration.mjs");
+  const packageJson = JSON.parse(read("package.json"));
+  const ci = read(".github/workflows/testagram-ci.yml");
+  assert.equal(packageJson.scripts["test:federation-runtime"], "node --experimental-strip-types tool/test_federation_runtime_integration.mjs");
+  assert.ok(ci.includes("npm run test:federation-runtime"));
+  for (const required of [
+    'from "node:sqlite"',
+    'new DatabaseSync(":memory:")',
+    "handleFederationRequest",
+    "dispatchFederationJobs",
+    "verifyHttpSignature",
+    "signed inbound Follow",
+    "duplicate Follow",
+    "outbound Follow retry",
+    "remote Undo",
+    "local unfollow delivery",
+    "deliveryStatuses.push(503)",
+    "application/jrd+json",
+    "globalThis.fetch = async"
+  ]) assert.ok(runtimeTest.includes(required), required);
+  assert.doesNotMatch(runtimeTest, /api\.flixnet\.testagram\.site|CLOUDFLARE_API_TOKEN|wrangler deploy/i);
+});
+
 test("federated discovery is authenticated, bounded and moderation-aware", () => {
   const federation = read("worker/federation.ts");
   assert.ok(federation.includes('path === "/api/federation/discovery"'));
