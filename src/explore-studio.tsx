@@ -105,9 +105,10 @@ export function ExploreStudio({
   const [followBusyUrl, setFollowBusyUrl] = React.useState("");
   const [followError, setFollowError] = React.useState("");
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
 
   const visibleEntries = React.useMemo(() => {
-    const search = parseAdvancedSearchQuery(query);
+    const search = parsedSearch;
     const filteredBlogger = posts.filter((post) => {
       const rawText = [post.title || "", post.author || "", post.authorUrl || "", post.html || "", ...(post.labels || [])].join(" ");
       const text = normalize(rawText);
@@ -172,7 +173,7 @@ export function ExploreStudio({
       return [...ranked].sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""));
     }
     return ranked;
-  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds]);
+  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds, parsedSearch]);
 
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
@@ -259,6 +260,8 @@ export function ExploreStudio({
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
       </label>
       <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
+      {parsedSearch.invalid.length > 0 && <p className="explore-studio-search-error" role="alert">Check these search filters: {parsedSearch.invalid.join(", ")}</p>}
+      {query.trim() && parsedSearch.invalid.length === 0 && <p className="explore-studio-search-count" aria-live="polite">{visibleEntries.length.toLocaleString()} matching posts in the loaded discovery window</p>}
 
       <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
         <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => { setCategory("explore"); setMode("for-you"); }}>Explore</button>
