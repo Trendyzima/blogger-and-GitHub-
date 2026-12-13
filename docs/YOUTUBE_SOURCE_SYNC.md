@@ -7,7 +7,7 @@
 - Testagram identity, social graph, moderation, feed composition and profile ownership remain in the production Worker.
 
 ## Import and synchronization
-1. A signed-in Testagram member explicitly connects their YouTube channel with the least-privilege `youtube.readonly` scope.
+1. A signed-in Testagram member explicitly connects their YouTube channel with the least-privilege `youtube.readonly` scope. A channel can be claimed by only one Testagram account at a time; an existing connection must be disconnected before another member can claim that channel.
 2. Testagram verifies the channel using `channels.list(mine=true)`, then reads its uploads playlist and resolves video metadata with `playlistItems.list` and `videos.list`.
 3. Initial discovery is automatic and bounded/paginated. Members can exclude individual videos, pause synchronization, or disconnect at any time. Manual and scheduled sync workers coordinate through five-minute D1 leases; a worker rechecks that the same channel is still connected and synchronization remains enabled before saving results.
 4. A scheduled refresh detects new uploads and updates eligible metadata. No video file, audio track, thumbnail binary, captions, or stream URL is downloaded, copied, proxied or stored by Testagram.
