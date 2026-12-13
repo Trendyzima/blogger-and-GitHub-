@@ -60,8 +60,9 @@ const categoryTerms: Record<Exclude<ExploreCategory, "explore">, RegExp> = {
 
 const normalize = (value: string) =>
   value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const searchMentions = (value: string) => Array.from(value.matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9.-]{2,253})?)/g), match => match[1]);
-const searchHashtags = (value: string) => Array.from(value.matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1]);
+const searchBodyText = (value: string) => value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
+const searchMentions = (value: string) => Array.from(searchBodyText(value).matchAll(/@([a-zA-Z0-9_.-]{2,80}(?:@[a-zA-Z0-9.-]{2,253})?)/g), match => match[1]);
+const searchHashtags = (value: string) => Array.from(searchBodyText(value).matchAll(/#([\p{L}\p{N}_]{2,64})/gu), match => match[1]);
 const hasContentLink = (value: string) => /<a\b[^>]*\bhref\s*=\s*["']https?:\/\//i.test(value) || /https?:\/\/[^\s<>"']+/i.test(value);
 
 function discoveryEntryTitle(entry: DiscoveryEntry) {
