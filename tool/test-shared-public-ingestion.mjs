@@ -26,7 +26,7 @@ assert.ok(worker.includes('if(p==="/api/public/topics"&&r.method==="GET")')&&wor
 assert.ok(client.includes('/api/public/posts?maxResults=')&&client.includes('/api/public/videos?maxResults='),"Home/Posts/Explore and Reels must consume the same shared public inventory with a video-only view");
 assert.ok(client.includes('throw error;') && client.includes("Never silently replace the shared all-creator inventory"),"shared-feed failures must not silently fall back to an incomplete single-blog inventory");
 assert.ok(app.includes('fetch(API_BASE+"/api/public/topics"')&&app.includes('publicTopicTrends.map(topic=>topic.tag)'),"Explore topic organization must use platform-wide topic counts, not only loaded-page labels");
-assert.match(app, /<ExploreStudio\\b[^>]*posts=\\{explorePosts\\}/, "Explore must receive the unified Blogger/Fediverse posts and its API context");
+assert.match(app, /<ExploreStudio\b[^>]*posts=\{explorePosts\}/, "Explore must receive the unified Blogger/Fediverse posts and its API context");
 assert.ok(explore.includes("rankSocialFeed")&&explore.includes("maxPerAuthor: 2")&&explore.includes("maxPerTopic: 4"),"Explore For You must use creator and topic diversity ranking");
 assert.ok(app.includes("rankVideoFeed(items,{mode:videoFeedMode")&&app.includes("rankVideoTopics(videoFeedInventory")&&app.includes("followedAuthors:followingProfiles"),"Reels must apply the shared creator-aware ranking and topic ordering while Following remains scoped to followed creators");
 assert.ok(app.includes('rankSocialFeed(mixedFeed.map(entry=>')&&app.includes('interleaveResurfacedFeed(ranked')&&app.includes('maxPerAuthor:2,maxPerTopic:4,maxPerSource:6'),"Home retains its existing personalized creator/topic/source diversity ranking and resurfacing mix");
