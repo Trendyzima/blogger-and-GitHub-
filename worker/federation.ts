@@ -273,7 +273,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   if(parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter only the instance domain");
   let instance:any=null;
   for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
-    try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object")break}catch{}
+    try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object"&&(instance.domain||instance.title||instance.stats))break;instance=null}catch{}
   }
   let software:string|null=null,version:string|null=null,nodeInfo:any=null;
   try{
@@ -294,6 +294,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
     const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
     if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&x.length<=253&&/^(?=.{1,253}$)[a-z0-9.-]+$/i.test(x)).map((x:string)=>x.toLowerCase()))).slice(0,500);
   }catch{}
+  if(!instance&&!nodeInfo&&!peers.length)throw new Error("The server did not publish supported Mastodon or NodeInfo discovery metadata");
   const stats=instance?.stats||{};
   const description=String(instance?.description||instance?.short_description||nodeInfo?.metadata?.description||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,1000);
   const languages=Array.isArray(instance?.languages)?instance.languages.filter((x:any)=>typeof x==="string").slice(0,20):[];
