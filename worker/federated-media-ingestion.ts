@@ -331,7 +331,7 @@ export async function dispatchFederatedMediaImportJobs(
     WHERE status IN ('fetching','validated') AND updated_at<datetime('now','-15 minutes')`).run();
   const rows = await env.DB.prepare(`SELECT * FROM federated_media_import_jobs
     WHERE status IN ('queued','retryable_failure')
-      AND (next_attempt_at IS NULL OR next_attempt_at<=?)
+      AND (next_attempt_at IS NULL OR datetime(next_attempt_at)<=datetime(?))
       AND rights_confirmed_at IS NOT NULL
     ORDER BY created_at ASC LIMIT ?`)
     .bind(new Date(options.now ?? Date.now()).toISOString(),limit).all<any>();
