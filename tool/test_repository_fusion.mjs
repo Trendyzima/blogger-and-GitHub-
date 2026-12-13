@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "ec8735f8eb1f6ce58771a153a738701b49e2aa7c";
+const federationCommit = "b11ccdf2b44901dbd4a80234c7f5cf43392e6a99";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -17,6 +17,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   );
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
+  const deployWorkflow = read(".github/workflows/deploy-worker.yml");
+  assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
@@ -59,7 +61,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 57);
+  assert.equal(contract.contract_version, 58);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
@@ -114,6 +116,12 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
   assert.equal(contract.federation_commit, federationCommit);
+  assert.ok(contract.required_federation_protocol_tokens.includes('if(component==="@query")return url.search;'));
+  assert.ok(contract.required_federation_test_tokens.includes("RFC9421 @query is the empty string when the target URI has no query component"));
+  const federationSource = read("federation-protocol/src/index.js");
+  const federationTests = read("federation-protocol/test/activitypub.test.js");
+  assert.ok(federationSource.includes('if(component==="@query")return url.search;'));
+  assert.ok(federationTests.includes("RFC9421 @query is the empty string when the target URI has no query component"));
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
     "worker/migrations/20261209_testagram_universal_identity.sql",
@@ -417,7 +425,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 57);
+  assert.equal(contract.contract_version, 58);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -481,9 +489,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 57/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 58/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 57 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 58 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);

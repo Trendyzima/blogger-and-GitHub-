@@ -70,7 +70,7 @@
     "test:deploy-search-contract": "node --test tool/test_deploy_search_smoke_contract.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/ec8735f8eb1f6ce58771a153a738701b49e2aa7c.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b11ccdf2b44901dbd4a80234c7f5cf43392e6a99.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
