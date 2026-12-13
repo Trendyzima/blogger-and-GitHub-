@@ -39,7 +39,8 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(feedTypes, /attachments\?: Array/);
   assert.match(feedCard, /federated-discovery-attachments/);
   assert.match(feedCard, /<video src=\{item\.url\} controls playsInline preload="metadata"/);
-  assert.match(feedCard, /not copied into Testagram storage/);
+  assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
+  assert.match(feedCard, /I have permission to redistribute and re-host the media/);
   assert.match(appStyles, /\.federated-discovery-attachment video/);
 });
 
