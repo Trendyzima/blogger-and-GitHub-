@@ -73,6 +73,15 @@ export function webfingerJson(value: unknown, status = 200): Response {
   const response = json(value, status, "application/jrd+json");
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", "*");
+  headers.set("vary", "rel");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+/** ActivityPub documents vary by Accept and must not be cached across representations. */
+function activityJson(value: unknown, accept: string | null, status = 200): Response {
+  const response = json(value, status, activityResponseContentType(accept));
+  const headers = new Headers(response.headers);
+  headers.set("vary", "Accept");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -160,9 +169,14 @@ export function federationRetryDelaySeconds(attempt: number, random: () => numbe
 }
 
 type RemoteFetchSigner = { keyId:string; privateKeyPem:string };
-async function fetchJson(urlValue: string, maxBytes = 65536, signer?:RemoteFetchSigner): Promise<any> {
+async function fetchJson(
+  urlValue: string,
+  maxBytes = 65536,
+  signer?:RemoteFetchSigner,
+  accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"
+): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
-  const headers = new Headers({ accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json" });
+  const headers = new Headers({ accept });
   if (signer) {
     // Mastodon instances with Authorized Fetch require signed GET requests for
     // actor documents. Sign the empty GET body with the requesting Testagram actor.
@@ -256,7 +270,13 @@ async function resolveActorInput(value: string, signer?:RemoteFetchSigner): Prom
   if (!handle) return resolveRemoteActor(safeRemoteUrl(input, "remote actor URL"),undefined,signer);
   const domain = handle.split("@")[1];
   const webfingerUrl = "https://" + domain + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + handle);
-  const document = await fetchJson(webfingerUrl, 32768);
+  const document = await fetchJson(webfingerUrl, 32768, undefined, "application/jrd+json, application/json");
+  const subject = /^acct:([^@]+)@([^@]+)$/i.exec(String(document?.subject || ""));
+  const [expectedUsername, expectedDomain] = handle.split("@");
+  if (!subject || subject[1].toLowerCase() !== expectedUsername.toLowerCase() ||
+      subject[2].toLowerCase() !== expectedDomain.toLowerCase()) {
+    throw new TypeError("Remote WebFinger subject does not match the requested account");
+  }
   const links = Array.isArray(document.links) ? document.links : [];
   const self = links.find((link:any) => link?.rel === "self" && typeof link.href === "string" &&
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
@@ -643,25 +663,38 @@ export async function readBoundedRequestBody(request: Request, maxBytes = MAX_AC
  * Resolve a local acct: resource only when its domain is the configured
  * federation origin. WebFinger and the actor document must share one host.
  */
+export type LocalWebFingerTarget = { username: string; handle: string; host: string };
+
+/**
+ * Resolve a local acct: resource only when its domain is one of the explicitly
+ * configured identity hosts. Preserve the requested host in the JRD subject:
+ * API-host aliases and the future public-domain handle must not be conflated.
+ */
+export function parseLocalWebFingerTarget(
+  resource: string,
+  federationOrigin: string,
+  publicHandleOrigin = "https://testagram.site"
+): LocalWebFingerTarget | null {
+  const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
+  if (!match) return null;
+  try {
+    const federationHost = new URL(requireHttpsUrl(federationOrigin, "federation origin")).hostname.toLowerCase();
+    const publicHost = new URL(requireHttpsUrl(publicHandleOrigin, "public handle origin")).hostname.toLowerCase();
+    const host = match[2].toLowerCase();
+    if (host !== federationHost && host !== publicHost) return null;
+    const username = match[1];
+    return { username, host, handle: username + "@" + host };
+  } catch {
+    return null;
+  }
+}
+
 export function parseLocalWebFingerResource(
   resource: string,
   federationOrigin: string,
   publicHandleOrigin = "https://testagram.site"
 ): string | null {
-  const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
-  if (!match) return null;
-  try {
-    // The API origin owns immutable actor documents, but the public acct: handle
-    // belongs to the human-facing Testagram domain. Accept both the canonical
-    // public handle and the API alias without changing the actor's stable ID.
-    const allowedHosts = new Set([
-      new URL(requireHttpsUrl(federationOrigin, "federation origin")).hostname.toLowerCase(),
-      new URL(requireHttpsUrl(publicHandleOrigin, "public handle origin")).hostname.toLowerCase()
-    ]);
-    return allowedHosts.has(match[2].toLowerCase()) ? match[1] : null;
-  } catch {
-    return null;
-  }
+  return parseLocalWebFingerTarget(resource, federationOrigin, publicHandleOrigin)?.username ?? null;
 }
 
 /** ActivityPub inbox POSTs must use one of the media types defined by the protocol. */
@@ -947,7 +980,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
         profileUrl,
         name: String(resolved.actor.name || resolved.actor.preferredUsername || handle).slice(0, 120)
       });
-    } catch {
+    } catch (error) {
+      // Keep client responses generic while leaving a bounded diagnostic for
+      // Cloudflare logs; never log remote response bodies, keys or credentials.
+      console.warn("ActivityPub remote account resolution failed", error instanceof Error ? error.message.slice(0, 160) : "unknown");
       return json({ error: "This Fediverse account could not be resolved." }, 404);
     }
   }
@@ -999,7 +1035,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         inbound: [],
         outbound: [],
       },
-      openRegistrations: false,
+      openRegistrations: true,
       usage: {
         users: { total: Number(stats?.users || 0) },
         localPosts: Number(stats?.local_posts || 0),
@@ -1022,11 +1058,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
   if (path === "/.well-known/webfinger" && request.method === "GET") {
     const resource = url.searchParams.get("resource") || "";
     if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
-    const username = parseLocalWebFingerResource(resource, origin(env), publicOrigin(env));
-    if (!username) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
-    const profile = await localProfile(env, username);
+    const target = parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env));
+    if (!target) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
+    const profile = await localProfile(env, target.username);
     if (!profile || !profile.enabled || profile.is_private) return webfingerJson({ error: "Federated account not found" }, 404);
-    const handle = profile.username + "@" + new URL(publicOrigin(env)).hostname;
+    const handle = profile.username + "@" + target.host;
     const links = [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }, { rel: "self", type: ACTIVITYPUB_POST_CONTENT_TYPE, href: profile.actor_url }];
     const requestedRelations = url.searchParams.getAll("rel").filter(Boolean);
     return webfingerJson({ subject: "acct:" + handle, aliases: [profile.actor_url],
@@ -1042,18 +1078,18 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (revoking && collection) return json({ error: "Actor collection unavailable during revocation" }, 404);
     const actor = await actorDocument(env, profile);
     if (revoking) { actor.name = "Testagram account"; actor.summary = ""; }
-    if (!collection) return json(actor, 200, activityResponseContentType(request.headers.get("accept")));
-    if (collection === "inbox") return json({ error: "Inbox is write-only" }, 405);
+    if (!collection) return activityJson(actor, request.headers.get("accept"));
+    if (collection === "inbox") { const response = json({ error: "Inbox is write-only" }, 405); const headers = new Headers(response.headers); headers.set("allow", "POST"); return new Response(response.body, { status: response.status, statusText: response.statusText, headers }); }
     if (collection === "followers" || collection === "following") {
       const direction = collection === "followers" ? "inbound" : "outbound";
       const rows = await env.DB.prepare("SELECT remote_actor_url FROM federation_follows WHERE local_user_id=? AND direction=? AND status='accepted' ORDER BY created_at DESC LIMIT 1000").bind(profile.user_id, direction).all<{remote_actor_url:string}>();
       const items = (rows.results || []).map(x => x.remote_actor_url);
-      return json({ "@context":"https://www.w3.org/ns/activitystreams", id: profile.actor_url + "/" + collection,
-        type:"OrderedCollection", totalItems:items.length, orderedItems:items }, 200, activityResponseContentType(request.headers.get("accept")));
+      return activityJson({ "@context":"https://www.w3.org/ns/activitystreams", id: profile.actor_url + "/" + collection,
+        type:"OrderedCollection", totalItems:items.length, orderedItems:items }, request.headers.get("accept"));
     }
     const rows = await env.DB.prepare("SELECT activity_json,published_at FROM federation_local_objects WHERE user_id=? UNION ALL SELECT activity_json,json_extract(activity_json,'$.object.published') AS published_at FROM federation_local_replies WHERE user_id=? ORDER BY published_at DESC LIMIT 40").bind(profile.user_id,profile.user_id).all<any>();
-    return json({ "@context":"https://www.w3.org/ns/activitystreams", id:profile.actor_url+"/outbox", type:"OrderedCollection",
-      totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, 200, activityResponseContentType(request.headers.get("accept")));
+    return activityJson({ "@context":"https://www.w3.org/ns/activitystreams", id:profile.actor_url+"/outbox", type:"OrderedCollection",
+      totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, request.headers.get("accept"));
   }
   if ((path === "/inbox" || /^\/ap\/actors\/[A-Za-z0-9_-]{8,128}\/inbox$/.test(path)) && request.method === "POST") {
     return processInbound(env, request, services);

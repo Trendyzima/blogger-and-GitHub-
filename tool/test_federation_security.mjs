@@ -53,9 +53,9 @@ test("Authorized Fetch GET signatures verify with an empty request body", async 
   const toPem = (bytes, label) => `-----BEGIN ${label}-----\n${btoa(String.fromCharCode(...new Uint8Array(bytes))).match(/.{1,64}/g).join("\n")}\n-----END ${label}-----`;
   const privateKeyPem = toPem(await crypto.subtle.exportKey("pkcs8", pair.privateKey), "PRIVATE KEY");
   const publicKeyPem = toPem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY");
-  const url = "https://mastodon.example/users/authorized-fetch";
+  const url = "https://mastodon.social/users/authorized-fetch";
   const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:"https://api.flixnet.testagram.site/ap/actors/member-1#main-key",privateKeyPem});
-  const request = new Request(url,{method:"GET",headers:{Host:"mastodon.example",Date:signed.date,Signature:signed.signature}});
+  const request = new Request(url,{method:"GET",headers:{Host:"mastodon.social",Date:signed.date,Signature:signed.signature}});
   const verified = await verifyHttpSignature({request,bodyBytes:new Uint8Array(),publicKeyPem});
   assert.equal(verified.valid,true);
   assert.equal(verified.actorId,"https://api.flixnet.testagram.site/ap/actors/member-1");
@@ -85,8 +85,93 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.equal(activityResponseContentType("application/activity+json"), "application/activity+json");
   assert.equal(activityResponseContentType("application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""), ACTIVITYPUB_POST_CONTENT_TYPE);
   assert.equal(activityResponseContentType(null), "application/activity+json");
-  assert.ok(federationWorker.includes('accept: ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON'));
-  assert.equal((federationWorker.match(/activityResponseContentType\(request\.headers\.get\("accept"\)\)/g) || []).length, 3, "actor, followers and outbox GET routes must honor ActivityPub Accept negotiation");
+  assert.ok(federationWorker.includes('accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"'));
+  assert.ok(federationWorker.includes("const headers = new Headers({ accept });"));
+  assert.ok(federationWorker.includes("function activityJson(value: unknown, accept: string | null, status = 200)"));
+  assert.ok(federationWorker.includes('headers.set("vary", "Accept")'));
+  assert.ok(federationWorker.includes('if (!collection) return activityJson(actor, request.headers.get("accept"))'));
+  assert.ok(federationWorker.includes('type:"OrderedCollection", totalItems:items.length, orderedItems:items }, request.headers.get("accept"))'));
+  assert.ok(federationWorker.includes('totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, request.headers.get("accept"))'));
+});
+
+test("ActivityPub inbox GET is write-only and advertises its accepted method", () => {
+  assert.ok(federationWorker.includes('headers.set("allow", "POST")'));
+  assert.ok(federationWorker.includes('if (collection === "inbox")'));
+});
+
+test("remote actor resolution requests WebFinger JRD and validates Mastodon/Misskey actor identity", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const actors = {
+    "mastodon.social": {
+      id: "https://mastodon.social/users/alice",
+      type: "Person",
+      preferredUsername: "alice",
+      inbox: "https://mastodon.social/users/alice/inbox",
+      endpoints: { sharedInbox: "https://mastodon.social/inbox" },
+      publicKey: { id: "https://mastodon.social/users/alice#main-key", owner: "https://mastodon.social/users/alice", publicKeyPem: "-----BEGIN PUBLIC KEY-----\\nfixture\\n-----END PUBLIC KEY-----" },
+      url: "https://mastodon.social/@alice"
+    },
+    "misskey.io": {
+      id: "https://misskey.io/users/alice123",
+      type: "Person",
+      preferredUsername: "alice",
+      inbox: "https://misskey.io/users/alice123/inbox",
+      publicKey: { id: "https://misskey.io/users/alice123#main-key", owner: "https://misskey.io/users/alice123", publicKeyPem: "-----BEGIN PUBLIC KEY-----\\nfixture\\n-----END PUBLIC KEY-----" },
+      url: "https://misskey.io/@alice"
+    }
+  };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    requests.push({ url, accept: new Headers(init.headers).get("accept") });
+    const domain = new URL(url).hostname;
+    const actor = actors[domain];
+    if (url.includes("/.well-known/webfinger")) {
+      const resource = new URL(url).searchParams.get("resource");
+      return new Response(JSON.stringify({
+        subject: domain === "spoof.social" ? "acct:mallory@spoof.social" : resource,
+        links: [{ rel: "self", type: "application/activity+json", href: actor?.id || "https://spoof.social/users/mallory" }]
+      }), { headers: { "content-type": "application/jrd+json" } });
+    }
+    if (actor && url === actor.id) {
+      return new Response(JSON.stringify(actor), { headers: { "content-type": "application/activity+json" } });
+    }
+    throw new Error("Unexpected remote fetch: " + url);
+  };
+  try {
+    for (const [handle, expectedActor] of [
+      ["alice@mastodon.social", actors["mastodon.social"]],
+      ["alice@misskey.io", actors["misskey.io"]]
+    ]) {
+      const response = await handleFederationRequest(
+        new Request("https://api.testagram.example/api/federation/resolve?handle=" + encodeURIComponent(handle)),
+        {},
+        { current: async () => null }
+      );
+      assert.equal(response?.status, 200);
+      const result = await response.json();
+      assert.equal(result.actorUrl, expectedActor.id);
+      assert.equal(result.profileUrl, expectedActor.url);
+    }
+    const mismatchedSubject = await handleFederationRequest(
+      new Request("https://api.testagram.example/api/federation/resolve?handle=alice%40spoof.social"),
+      {},
+      { current: async () => null }
+    );
+    assert.equal(mismatchedSubject?.status, 404, "a JRD subject for another account must be rejected");
+    assert.ok(!requests.some(item => item.url === "https://spoof.social/users/mallory"),
+      "a mismatched WebFinger subject must be rejected before actor dereferencing");
+    const webfingerRequests = requests.filter(item => item.url.includes("/.well-known/webfinger"));
+    assert.equal(webfingerRequests.length, 3);
+    assert.ok(webfingerRequests.every(item => item.accept.includes("application/jrd+json")),
+      "WebFinger requests must advertise RFC 7033 JRD");
+    const actorRequests = requests.filter(item => !item.url.includes("/.well-known/webfinger"));
+    assert.equal(actorRequests.length, 2);
+    assert.ok(actorRequests.every(item => item.accept.includes("application/activity+json")),
+      "actor dereferencing must advertise ActivityPub JSON");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("Mastodon instance discovery is bounded, authenticated, and reads public instance metadata", () => {
@@ -114,12 +199,12 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
   globalThis.fetch = async (input) => {
     const url = String(input); requests.push(url);
     if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
-      domain:"mastodon.example", title:"Mastodon Example", description:"<p>Public server</p>",
+      domain:"mastodon.social", title:"Mastodon Example", description:"<p>Public server</p>",
       usage:{users:{active_month:300}}, version:"4.3.0", languages:["en"]
     }), {headers:{"content-type":"application/json"}});
     if (url.endsWith("/.well-known/nodeinfo")) return new Response(JSON.stringify({links:[
       {rel:"https://attacker.example/nodeinfo",href:"https://attacker.example/nodeinfo"},
-      {rel:"http://nodeinfo.diaspora.software/ns/schema/2.1",href:"https://mastodon.example/nodeinfo/2.1"}
+      {rel:"http://nodeinfo.diaspora.software/ns/schema/2.1",href:"https://mastodon.social/nodeinfo/2.1"}
     ]}), {headers:{"content-type":"application/json"}});
     if (url.endsWith("/nodeinfo/2.1")) return new Response(JSON.stringify({
       software:{name:"mastodon",version:"4.3.0"},metadata:{nodeName:"Mastodon Example"}
@@ -130,15 +215,15 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
     throw new Error("Unexpected discovery request: "+url);
   };
   try {
-    const result = await discoverFederationInstance("mastodon.example");
-    assert.equal(result.domain,"mastodon.example");
+    const result = await discoverFederationInstance("mastodon.social");
+    assert.equal(result.domain,"mastodon.social");
     assert.equal(result.software,"mastodon");
     assert.equal(result.users,null,"Mastodon v2 does not expose the legacy v1 total-user counter");
     assert.equal(result.activeMonth,300,"Mastodon v2 usage.users.active_month must be normalized");
     assert.equal(result.statuses,null,"Do not invent a v2 status count");
     assert.equal(result.description,"Public server");
     assert.deepEqual(result.peers,["peer.example","another-peer.example"]);
-    assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.example"));
+    assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.social"));
     assert.ok(!requests.some(url=>url.includes("attacker.example")));
   } finally { globalThis.fetch = originalFetch; }
 });

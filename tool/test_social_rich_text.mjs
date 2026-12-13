@@ -26,32 +26,32 @@ test("email addresses, URL fragments and embedded word fragments stay plain text
 
 test("federated mention resolution uses WebFinger and returns the canonical profile URL", async () => {
   const originalFetch = globalThis.fetch;
-  const actorUrl = "https://social.example/users/alice";
+  const actorUrl = "https://social.social/users/alice";
   globalThis.fetch = async input => {
     const url = String(input);
-    if (url.startsWith("https://social.example/.well-known/webfinger?")) {
-      return new Response(JSON.stringify({ links: [{ rel: "self", type: "application/activity+json", href: actorUrl }] }), {
+    if (url.startsWith("https://social.social/.well-known/webfinger?")) {
+      return new Response(JSON.stringify({ subject: "acct:alice@social.social", links: [{ rel: "self", type: "application/activity+json", href: actorUrl }] }), {
         status: 200, headers: { "content-type": "application/jrd+json" }
       });
     }
     if (url === actorUrl) {
       return new Response(JSON.stringify({
         id: actorUrl, type: "Person", preferredUsername: "alice", name: "Alice",
-        url: "https://social.example/@alice", inbox: "https://social.example/inbox",
+        url: "https://social.social/@alice", inbox: "https://social.social/inbox",
         publicKey: { id: actorUrl + "#main-key", owner: actorUrl, publicKeyPem: "test-public-key" }
       }), { status: 200, headers: { "content-type": "application/activity+json" } });
     }
     throw new Error("Unexpected remote request: " + url);
   };
   try {
-    const request = new Request("https://testagram.site/api/federation/resolve?handle=alice%40social.example");
+    const request = new Request("https://testagram.site/api/federation/resolve?handle=alice%40social.social");
     const response = await handleFederationRequest(request, {}, { rateLimitScoped: async () => false });
     assert.ok(response);
     assert.equal(response.status, 200);
     const result = await response.json();
-    assert.equal(result.handle, "alice@social.example");
+    assert.equal(result.handle, "alice@social.social");
     assert.equal(result.actorUrl, actorUrl);
-    assert.equal(result.profileUrl, "https://social.example/@alice");
+    assert.equal(result.profileUrl, "https://social.social/@alice");
     assert.equal(result.name, "Alice");
   } finally {
     globalThis.fetch = originalFetch;
