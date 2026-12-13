@@ -69,7 +69,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
         </div>)}
         {attachments.every(item => item.storage === "blogger") ? <small>All displayed attachments are served from verified Blogger copies. Original Fediverse attribution is retained.</small> : <small>Original remote media preview. Import eligible attachments into your connected Blogger blog to reduce dependence on the originating server.</small>}
         {attachments.some(item => item.storage !== "blogger") && <div className="federated-media-import">
-          <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host the media in this public post.</label>
+          <label><input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)}/> I have permission to redistribute and re-host this media, and understand Blogger copies are publicly accessible.</label>
           <button type="button" disabled={!rightsConfirmed || importBusy || importQueued} onClick={async () => {
             setImportBusy(true);
             setImportMessage("");
