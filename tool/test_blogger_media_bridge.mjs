@@ -598,3 +598,13 @@ test("manual Worker release applies and verifies Blogger linked identity schema"
  assert.ok(deploy>identity,"the Worker must not deploy before the new D1 columns are verified");
  assert.ok(release.includes("SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"),"release must verify both new columns");
 });
+
+
+test("Blogger account chooser UI is gated by the deployed Worker capability",()=>{
+ const capabilityRoute=worker.slice(worker.indexOf('if(p==="/api/capabilities"'),worker.indexOf('if(p==="/health"',worker.indexOf('if(p==="/api/capabilities"')+1));
+ assert.ok(capabilityRoute.includes("bloggerAccountSelection:true"),"Worker must advertise separate Blogger account selection only when the new OAuth flow is deployed");
+ const app=ui;
+ assert.ok(app.includes("bloggerAccountSelectionAvailable"),"frontend must read the server capability");
+ const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(settings.includes("separateGoogleAccountAvailable?"),"the connection UI must not promise a feature unsupported by the deployed Worker");
+});
