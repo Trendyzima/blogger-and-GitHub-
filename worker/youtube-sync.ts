@@ -23,7 +23,7 @@ async function youtubeJson<T>(url: URL, token: string): Promise<T> {
   const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;
   try{while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>MAX_PAGE_BYTES){await reader.cancel();throw new Error("youtube_response_too_large")}chunks.push(part.value)}}finally{reader.releaseLock()}
   const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
-  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)) as T;
+  return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes)) as T;
 }
 function apiUrl(path: string, params: Record<string,string>) {
   const url = new URL(path, API);
