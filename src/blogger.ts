@@ -82,7 +82,7 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
- return {posts:(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
+ return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
 export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
@@ -112,7 +112,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
  }
  const payload=await response.json() as BloggerFeed;
  if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
- const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(feed?.entry||[]).map(entry=>parseEntry(entry,apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
+ const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=await parseFeedEntries(feed?.entry||[],apiBase).filter(post=>!!post.video&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
