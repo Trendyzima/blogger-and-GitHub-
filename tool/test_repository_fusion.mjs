@@ -310,6 +310,16 @@ test("public WebFinger route remains with the legacy fail-closed Worker until ex
   const runtime = read("docs/FEDERATION_RUNTIME.md");
   assert.match(runtime, /Public WebFinger route ownership gate/);
   assert.match(runtime, /separate, reviewed Cloudflare change after protocol acceptance/);
+  const liveWorkflow = read(".github/workflows/federation-live-smoke.yml");
+  assert.match(liveWorkflow, /workflow_dispatch/);
+  assert.match(liveWorkflow, /node tool\\/test_federation_live\\.mjs/);
+  assert.doesNotMatch(liveWorkflow, /CLOUDFLARE_API_TOKEN|apply_d1_migrations|wrangler deploy/i);
+  const liveSmoke = read("tool/test_federation_live.mjs");
+  for (const required of ["Gargron@mastodon.social", "syuilo@misskey.io", "application/jrd+json", "unsigned ActivityPub POST", "redirect: \"manual\""]) {
+    assert.ok(liveSmoke.includes(required), required);
+  }
+  assert.ok(read("worker/federation.ts").includes("parseLocalWebFingerTarget"));
+  assert.ok(read("worker/federation.ts").includes('headers.set("vary", "Accept")'));
 });
 
 
