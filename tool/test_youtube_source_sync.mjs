@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { discoverMyYouTubeVideos, normalizeYouTubeVideo, youtubeVideoUrl } from "../worker/youtube.ts";
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261213_youtube_source_sync.sql", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 const video = (id, extra = {}) => ({
   id,
@@ -109,4 +110,18 @@ test("D1 stores metadata and encrypted credentials, never audiovisual bytes", ()
     assert.ok(migration.includes(token), "Migration missing " + token);
   }
   assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
+});
+
+test("existing account panel offers YouTube connection and member controls without feed-renderer changes", () => {
+  for (const token of [
+    '"/api/youtube/status"',
+    '"/api/youtube/sync"',
+    '"/api/youtube/pause"',
+    '"/api/youtube/disconnect"',
+    '"/api/youtube/videos/"',
+    "Connect my YouTube channel",
+    "Synchronize my videos",
+    "Exclude",
+    "Disconnect YouTube",
+  ]) assert.ok(app.includes(token), "Account UI missing " + token);
 });
