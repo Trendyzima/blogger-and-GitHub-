@@ -857,6 +857,27 @@ if(p==="/api/public/topics"&&r.method==="GET"){
  await topicCache.put(topicCacheKey,topicResponse.clone());return topicResponse;
 }
 
+if(p==="/api/public/blogger-video"&&r.method==="GET"){
+  const postKey=u.searchParams.get("postKey")||"";
+  if(postKey.length>2048)return json({error:"Invalid Blogger post reference"},400);
+  let postUrl:URL;try{postUrl=new URL(postKey)}catch{return json({error:"A valid public Blogger post is required"},400)}
+  if(postUrl.protocol!=="https:"||postUrl.username||postUrl.password||postUrl.port||postUrl.hash||postUrl.search)return json({error:"A valid public Blogger post is required"},400);
+  const cacheKey=new Request(new URL("/__testagram_cache/blogger-video/v1?postKey="+encodeURIComponent(postUrl.href),r.url).toString(),{method:"GET"});
+  const cached=await caches.default.match(cacheKey);if(cached)return new Response(cached.body,{status:cached.status,headers:cached.headers});
+  const indexed=await e.DB.prepare("SELECT post_key,content_html FROM blogger_public_posts WHERE post_key=? LIMIT 1").bind(postUrl.href).first<{post_key:string;content_html:string}>();
+  if(!indexed||!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(indexed.content_html||""))return json({error:"No indexed Blogger-native video is available for this post"},404);
+  let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
+  if(!upstream.ok){await upstream.body?.cancel();return json({error:"The published Blogger post could not be reached",upstreamStatus:upstream.status},502)}
+  let html="";try{html=new TextDecoder("utf-8",{fatal:true}).decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
+  const playerTag=html.match(/<(?:div|iframe)\b(?=[^>]*\bclass=["'][^"']*\b(?:b-hbp-video|BLOG_video_class)\b)[^>]*>/i)?.[0]||"";
+  const srcMatch=/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(playerTag);
+  const rawPlayer=(srcMatch?.[1]||srcMatch?.[2]||srcMatch?.[3]||"").replace(/&amp;/gi,"&").replace(/&#38;/gi,"&");
+  const player=parseBloggerNativeVideoEmbedUrl(rawPlayer);
+  if(!player||((player.searchParams.get("origin")||"").toLowerCase()!==postUrl.hostname.toLowerCase()))return json({error:"Blogger did not expose a matching public native video player for this post"},404);
+  const result=json({videoUrl:player.href,provider:"blogger",resolved:true},200,{"cache-control":"public, max-age=900","cloudflare-cdn-cache-control":"public, max-age=900"});
+  await caches.default.put(cacheKey,result.clone());return result;
+}
+
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
