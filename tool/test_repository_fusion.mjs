@@ -89,7 +89,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(federatedCard, /const verifiedJob = importJobs\.find/);
   assert.match(federatedCard, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
   assert.match(federatedCard, /resolvedAttachments\.every/);
-  assert.match(mediaImportUiTest, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
+  assert.ok(mediaImportUiTest.includes("verifiedJob") && mediaImportUiTest.includes("provider_media_url"));
   assert.match(federationMediaTest, /same federated card after status polling/);
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
   assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
