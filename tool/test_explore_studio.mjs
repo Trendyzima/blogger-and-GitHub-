@@ -136,3 +136,5 @@ assert.ok(worker.includes('p==="/api/saved-searches"&&r.method==="GET"') && work
 assert.ok(worker.includes('DELETE FROM user_saved_searches WHERE id=? AND user_id=?'), "Saved search deletion must be scoped to the authenticated owner");
 assert.ok(schema.includes("UNIQUE(user_id, query_key)") && schema.includes("idx_user_saved_searches_user_updated"), "Saved search storage must enforce per-user deduplication and indexed listing");
 console.log("Explore advanced search and saved-search persistence contract passed.");
+
+assert.ok(component.includes("hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url)))"), "has:media must include every safe federated attachment, not only image/video previews");
