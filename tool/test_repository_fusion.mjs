@@ -8,6 +8,9 @@ const federationCommit = "ec8735f8eb1f6ce58771a153a738701b49e2aa7c";
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
   const dependency = pkg.dependencies?.["@testagram/federation"];
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.equal(lock.packages?.[""]?.dependencies?.["@testagram/federation"], dependency, "package-lock root dependency must match package.json");
+  assert.equal(lock.packages?.["node_modules/@testagram/federation"]?.resolved, dependency, "package-lock resolved federation tarball must match the immutable package pin");
   assert.equal(
     dependency,
     `https://github.com/Trendyzima/federation/archive/${federationCommit}.tar.gz`
