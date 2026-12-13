@@ -608,3 +608,10 @@ test("Blogger account chooser UI is gated by the deployed Worker capability",()=
  const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
  assert.ok(settings.includes("separateGoogleAccountAvailable?"),"the connection UI must not promise a feature unsupported by the deployed Worker");
 });
+
+
+test("Blogger connection UI remains accurate before Worker account-selection rollout",()=>{
+ const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(settings.includes("Until the API update is released, use the same Google account you use to sign in to Testagram."));
+ assert.ok(settings.includes("Use the same Google account you use to sign in to Testagram."));
+});
