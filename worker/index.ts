@@ -794,7 +794,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!connectionWrite)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=channel_already_linked","set-cookie":clear}});
   const crawlStartedAt=new Date().toISOString();
   await e.DB.prepare("INSERT OR IGNORE INTO youtube_sync_state(user_id) VALUES(?)").bind(me.id).run();
-  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id,discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null).run();
+  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id,discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null).run();
   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id<>?").bind(me.id,discovered.channelId).run();
   const callbackEligible=new Set(discovered.videos.map(video=>video.videoId));
   const callbackUnavailable=discovered.checkedVideoIds.filter(id=>!callbackEligible.has(id));
