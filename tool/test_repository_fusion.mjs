@@ -227,6 +227,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/federation_discovery_test.py"));
   assert.ok(contract.required_runtime_features["worker/federation.ts"].includes('path === "/api/federation/discovery"'));
   assert.ok(contract.required_runtime_workflows[".github/workflows/deploy-worker.yml"].includes("/api/federation/discovery?limit=1"));
+  const workerDeploymentProbe = read(".github/workflows/deploy-worker.yml");
+  assert.ok(workerDeploymentProbe.includes('/api/federation/instances?domain=mastodon.social'), "production verification must prove the authenticated instance-discovery route exists");
   assert.ok(contract.required_runtime_files.includes("docs/MEDIA_STORAGE.md"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('mediaType:"video"'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("bloggerVideoHost"));
