@@ -175,6 +175,16 @@ test("manual and scheduled YouTube synchronization use expiring leases and reche
   assert.ok(schema.includes("lease_until TEXT"));
 });
 
+test("YouTube OAuth outcomes are visible to the member in the existing account panel", () => {
+  for (const token of [
+    'url.searchParams.get("youtube")',
+    'youtube=account_changed',
+    'youtube=channel_already_linked',
+    'Your YouTube channel is connected.',
+    'window.history.replaceState',
+  ]) assert.ok(app.includes(token), "Account panel is missing YouTube outcome handling: " + token);
+});
+
 test("existing unified Blogger/Testagram feed parser renders source-linked YouTube videos without a new renderer", () => {
   assert.ok(blogger.includes("/api/public/posts"));
   assert.ok(blogger.includes("loadTestagramPostsPage"));
