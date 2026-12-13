@@ -16,7 +16,7 @@ interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
- GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
+ GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
@@ -786,6 +786,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,1);
   await e.DB.prepare("INSERT INTO youtube_connections(user_id,channel_id,channel_title,encrypted_refresh_token,granted_scopes,sync_enabled) VALUES(?,?,?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET channel_id=excluded.channel_id,channel_title=excluded.channel_title,encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,sync_enabled=1,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.channelId,discovered.channelTitle,await encrypt(token.refresh_token,e),token.scope).run();
   await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,next_page_token,last_synced_at,last_error_code) VALUES(?,?,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id) DO UPDATE SET next_page_token=excluded.next_page_token,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.nextPageToken).run();
+  await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id<>?").bind(me.id,discovered.channelId).run();
+  const callbackEligible=new Set(discovered.videos.map(video=>video.videoId));
+  const callbackUnavailable=discovered.checkedVideoIds.filter(id=>!callbackEligible.has(id));
+  if(callbackUnavailable.length)await e.DB.batch(callbackUnavailable.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(me.id,id)));
   const now=new Date().toISOString();
   if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
   return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=connected","set-cookie":clear}});
@@ -811,11 +815,15 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const syncCursor=await e.DB.prepare("SELECT next_page_token FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<{next_page_token:string|null}>();
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,10,syncCursor?.next_page_token||null);
   if(discovered.channelId!==connection.channel_id)return json({error:"The authorized YouTube channel changed. Reconnect to confirm ownership."},409);
+  const eligibleIds=new Set(discovered.videos.map(video=>video.videoId));
+  const unavailableIds=discovered.checkedVideoIds.filter(id=>!eligibleIds.has(id));
+  if(unavailableIds.length)await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(me.id,id)));
   const now=new Date().toISOString();
   if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
   await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(discovered.nextPageToken,me.id).run();
   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(me.id).run();
-  return json({ok:true,channelId:discovered.channelId,scanned:discovered.videos.length,nextPagePending:!!discovered.nextPageToken});
+  await invalidateBloggerPublicPostsCache(r);
+  return json({ok:true,channelId:discovered.channelId,scanned:discovered.checkedVideoIds.length,eligible:discovered.videos.length,unavailableRemoved:unavailableIds.length,nextPagePending:!!discovered.nextPageToken});
  }
  if(p==="/api/youtube/pause"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -828,6 +836,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const grant=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
   if(grant){try{const token=await decrypt(grant.encrypted_refresh_token,e);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),signal:AbortSignal.timeout(8000)})}catch(error){console.warn("YouTube token revocation deferred",error instanceof Error?error.name:"unknown")}}
   await e.DB.batch([e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_connections WHERE user_id=?").bind(me.id)]);
+  await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,disconnected:true});
  }
  if(p.startsWith("/api/youtube/videos/")&&p.endsWith("/exclude")&&r.method==="POST"){
@@ -836,6 +845,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return json({error:"Invalid YouTube video ID"},400);
   const changed=await e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id).run();
   if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
+  await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
  }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
