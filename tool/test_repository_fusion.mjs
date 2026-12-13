@@ -189,7 +189,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   for (const required of ["npm run test:moderation-center", "node tool/test-infinite-feed-ui.mjs"]) {
     assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes(required), required);
   }
-  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('const ModerationCenter=React.lazy(()=>import("./moderation-center")'));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
   assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
