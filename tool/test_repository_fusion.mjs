@@ -56,7 +56,9 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 56);
+  assert.equal(contract.contract_version, 57);
+  assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
+  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
   assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
   assert.equal(contract.universal_media_orchestration_policy.delivered_image_limit_bytes, 3145728);
