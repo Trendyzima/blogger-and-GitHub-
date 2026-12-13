@@ -266,8 +266,8 @@ export type DiscoveredFederationInstance = {
  * This is an opt-in lookup of one domain, not an unbounded crawler or a global directory.
  */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
-  const raw=input.trim().replace(/^https?:\\/\\//i,"").replace(/\\/$/,"");
-  if(!raw||raw.length>253||/[\\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
+  const raw=input.trim().replace(/^https?:\/\//i,"").replace(/\/$/,"");
+  if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
   const base=safeRemoteUrl("https://"+raw,"Fediverse instance");
   const parsed=new URL(base),domain=parsed.hostname.toLowerCase();
   if(parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter only the instance domain");
@@ -279,7 +279,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   try{
     const discovery=await fetchJson(base+".well-known/nodeinfo",32768);
     const links=Array.isArray(discovery.links)?discovery.links:[];
-    const link=links.find((x:any)=>typeof x?.href==="string"&&/^https:\\/\\//i.test(x.href)&&String(x.rel||"").includes("nodeinfo"));
+    const link=links.find((x:any)=>typeof x?.href==="string"&&/^https:\/\//i.test(x.href)&&String(x.rel||"").includes("nodeinfo"));
     if(link){
       const nodeUrl=safeRemoteUrl(link.href,"NodeInfo endpoint");
       if(new URL(nodeUrl).hostname.toLowerCase()===domain){
@@ -295,7 +295,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
     if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&x.length<=253&&/^(?=.{1,253}$)[a-z0-9.-]+$/i.test(x)).map((x:string)=>x.toLowerCase()))).slice(0,500);
   }catch{}
   const stats=instance?.stats||{};
-  const description=String(instance?.description||instance?.short_description||nodeInfo?.metadata?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,1000);
+  const description=String(instance?.description||instance?.short_description||nodeInfo?.metadata?.description||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,1000);
   const languages=Array.isArray(instance?.languages)?instance.languages.filter((x:any)=>typeof x==="string").slice(0,20):[];
   return {
     domain,url:base,software,version,
