@@ -26,6 +26,10 @@ test("production search smoke test matches the Worker response contract", () => 
   assert.match(deploy, /webfingerProbe \+ "@testagram\.site"/);
   assert.match(deploy, /publicWebfingerData\.error !== "Federated account not found"/);
   assert.match(deploy, /publicWebfingerType !== "application\/jrd\+json"/);
+  assert.match(deploy, /nodeInfoDiscovery = await request\("\/\.well-known\/nodeinfo"\)/);
+  assert.match(deploy, /nodeInfo = await request\("\/nodeinfo\/2\.0"\)/);
+  assert.match(deploy, /nodeInfoData\.protocols/);
+  assert.match(deploy, /nodeInfoData\.openRegistrations !== false/);
 });
 
 
