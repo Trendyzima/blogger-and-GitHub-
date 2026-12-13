@@ -371,7 +371,12 @@ jobs:
             fi
           done
           echo "Required encryption and Blogger OAuth secrets exist. Existing values were preserved."
-          echo "Moderator, payment and Web Push credentials are not changed by this release."
+          if jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+            echo "Existing moderator secret found; preserving the existing Worker allowlist."
+          else
+            echo "TESTAGRAM_MODERATOR_EMAILS is absent from GitHub input; preserving the existing Worker allowlist state without writing or deleting any secret."
+          fi
+          echo "Payment and Web Push credentials are not changed by this release."
       - name: Audit existing Cloudflare Worker route ownership (read-only)
         shell: bash
         env:
