@@ -4,6 +4,7 @@ import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFed
 import { readFileSync } from "node:fs";
 
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
+const federationSettings = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -114,7 +115,7 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
     const url = String(input); requests.push(url);
     if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
       domain:"mastodon.example", title:"Mastodon Example", description:"<p>Public server</p>",
-      stats:{user_count:1200,active_month:300,status_count:9000}, languages:["en"]
+      usage:{users:{active_month:300}}, version:"4.3.0", languages:["en"]
     }), {headers:{"content-type":"application/json"}});
     if (url.endsWith("/.well-known/nodeinfo")) return new Response(JSON.stringify({links:[
       {rel:"https://attacker.example/nodeinfo",href:"https://attacker.example/nodeinfo"},
@@ -132,10 +133,18 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
     const result = await discoverFederationInstance("mastodon.example");
     assert.equal(result.domain,"mastodon.example");
     assert.equal(result.software,"mastodon");
-    assert.equal(result.users,1200);
+    assert.equal(result.users,null,"Mastodon v2 does not expose the legacy v1 total-user counter");
+    assert.equal(result.activeMonth,300,"Mastodon v2 usage.users.active_month must be normalized");
+    assert.equal(result.statuses,null,"Do not invent a v2 status count");
     assert.equal(result.description,"Public server");
     assert.deepEqual(result.peers,["peer.example","another-peer.example"]);
     assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.example"));
     assert.ok(!requests.some(url=>url.includes("attacker.example")));
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Instance discovery is available to signed-in users before they enable their own federated identity", () => {
+  const discovery = federationSettings.indexOf('className="federation-instance-discovery"');
+  const enableGate = federationSettings.indexOf("{settings?.enabled&&<>");
+  assert.ok(discovery >= 0 && enableGate >= 0 && discovery < enableGate);
 });
