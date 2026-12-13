@@ -371,6 +371,18 @@ export async function dispatchFederatedMediaImportJobs(
       const plan = planFederatedMediaImport(attachment, {
         visibility: "public", rightsConfirmed: true
       });
+      const existingCopy=await env.DB.prepare(`SELECT provider_asset_id,provider_media_url FROM federated_media_import_jobs
+        WHERE owner_id=? AND blog_id=? AND source_media_url=? AND source_media_type=?
+          AND status='verified' AND provider_media_url IS NOT NULL LIMIT 1`)
+        .bind(job.owner_id,job.blog_id,job.source_media_url,job.source_media_type).first<any>();
+      if(existingCopy&&typeof existingCopy.provider_media_url==="string"&&existingCopy.provider_media_url.startsWith("https://")){
+        await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='verified',
+          provider_asset_id=?,provider_media_url=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
+          WHERE id=? AND status='fetching'`)
+          .bind(existingCopy.provider_asset_id,existingCopy.provider_media_url,job.id).run();
+        stats.submitted++;
+        continue;
+      }
       if (plan.destination !== "blogger_mail2blogger" || plan.status !== "ready_for_blogger_upload") {
         await env.DB.prepare("UPDATE federated_media_import_jobs SET status='permanent_failure',last_error_code='no_automated_blogger_provider_for_media_type',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='fetching'")
           .bind(job.id).run();
