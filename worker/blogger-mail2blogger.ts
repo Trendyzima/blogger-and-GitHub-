@@ -91,3 +91,18 @@ export function buildMail2BloggerMimeMessage(input: {
     ""
   ].join("\r\n");
 }
+
+
+/** Minimum spacing between Mail2Blogger provider reconciliation attempts. */
+export const MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS = 10_000;
+
+/**
+ * Blogger may take several seconds to ingest a delivered email. Avoid listing
+ * drafts on every client status poll; invalid timestamps fail open so a job
+ * can always recover after a worker restart or malformed legacy row.
+ */
+export function isMail2BloggerReconciliationDue(lastAttemptAt: unknown, now = Date.now()): boolean {
+  const lastAttempt = typeof lastAttemptAt === "number" ? lastAttemptAt : Date.parse(String(lastAttemptAt ?? ""));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(now)) return true;
+  return now - lastAttempt >= MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS;
+}
