@@ -80,6 +80,8 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
     "YOUTUBE_READONLY_SCOPE",
     "encrypted_refresh_token",
     "sync_enabled",
+    "SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?",
+    "youtube=channel_already_linked",
     "crawl_started_at",
     "crawlStartedAt",
     "metadata_refreshed_at<datetime('now','-30 days')",
