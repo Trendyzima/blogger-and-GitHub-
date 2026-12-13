@@ -71,3 +71,10 @@ test("Blogger post federation extracts registered video MIME and emits video att
   assert.match(worker, /SELECT media_url,mime_type FROM media_assets WHERE owner_id=\? AND blog_id=\?/);
   assert.match(worker, /extractBloggerMediaAttachments\(rawContent,knownMimeByUrl\)/);
 });
+
+test("outbound ActivityPub export recognizes only verified Blogger native video player embeds", () => {
+  const url = "https://www.blogger.com/video.g?token=public-video-token";
+  const attachments = extractBloggerMediaAttachments('<iframe src="'+url+'" title="Native video"></iframe>', { [url]: "video/x-blogger-embed" });
+  assert.deepEqual(attachments.map(item => [item.type,item.mediaType,item.url]), [["Document","text/html",url]]);
+  assert.deepEqual(extractBloggerMediaAttachments('<iframe src="https://www.blogger.com/blog/posts/12345"></iframe>', {}), []);
+});

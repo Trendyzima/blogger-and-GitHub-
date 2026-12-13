@@ -55,3 +55,19 @@ assert.match(policy, /Never persist media bytes in D1, KV, Durable Objects, Cach
 assert.match(policy, /Followers-only, private, encrypted, direct-message, private-community/);
 
 console.log("Fediverse media import UI and runtime contract: all checks passed");
+
+assert.match(card, /Blogger's native editor/);
+assert.match(card, /onVerifyNativeMedia\(job.id/);
+assert.match(card, /Verify Blogger upload/);
+assert.match(app, /\/api\/federation\/media\/complete/);
+assert.match(runtime, /path === "\/api\/federation\/media\/complete"/);
+assert.match(runtime, /media_assets WHERE owner_id=\? AND blog_id=\? AND media_url=\?/);
+assert.match(runtime, /status='verified',provider_media_url=\?/);
+assert.match(runtime, /job.status!=="awaiting_native_editor"/);
+
+assert.match(runtime, /JOIN media_assets a ON a.owner_id=j.owner_id AND a.blog_id=j.blog_id AND a.media_url=j.provider_media_url/);
+assert.match(runtime, /That URL is not yet verified in your connected Blogger media library\. Synchronize the Blogger post first\./);
+
+assert.match(card, /isNativeBloggerVideoUrl/);
+assert.match(card, /<iframe src=\{bloggerUrl\}/);
+assert.match(card, /www\.blogger\.com\/video\.g\?token/);

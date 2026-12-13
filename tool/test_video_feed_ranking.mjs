@@ -22,3 +22,17 @@ assert.ok(topics.includes("Travel"));
 assert.deepEqual(rankDiscoveryTopics(videos,now,12),topics,"the same creator-diverse topic ranking is reusable across public discovery surfaces");
 assert.deepEqual(rankVideoTopics([],now),[]);
 console.log("Shared public video ranking and topic ordering tests passed.");
+
+const mixedSources = [
+ ...Array.from({length:45},(_,i)=>({id:"yt"+i,url:"https://www.youtube.com/watch?v="+String(i).padStart(11,"a"),title:"YouTube clip "+i,labels:["YouTube","yt-topic-"+i],published:ago(i),author:"YT"+i,authorUrl:"https://yt.test/"+i})),
+ ...Array.from({length:45},(_,i)=>({id:"bl"+i,url:"https://creator"+i+".blogspot.com/2026/12/post.html",title:"Blogger clip "+i,labels:["blogger-topic-"+i],published:ago(i+0.1),author:"BL"+i,authorUrl:"https://bl.test/"+i}))
+];
+const mixedRanked=rankVideoFeed(mixedSources,{mode:"for-you",now});
+const youtubeRanked=mixedRanked.filter(video=>video.labels.includes("YouTube"));
+const bloggerRanked=mixedRanked.filter(video=>!video.labels.includes("YouTube"));
+assert.ok(youtubeRanked.length>0&&bloggerRanked.length>0,"For You video ranking retains both YouTube and Blogger sources");
+const rankedFront=mixedRanked.slice(0,70);
+assert.equal(rankedFront.filter(video=>video.labels.includes("YouTube")).length,35,"YouTube receives a balanced first-page source allocation");
+assert.equal(rankedFront.filter(video=>!video.labels.includes("YouTube")).length,35,"Blogger receives a balanced first-page source allocation");
+assert.equal(youtubeRanked.length,45,"deferred YouTube inventory remains available after the balanced first page");
+assert.equal(bloggerRanked.length,45,"deferred Blogger inventory remains available after the balanced first page");

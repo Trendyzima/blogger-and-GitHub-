@@ -3,6 +3,7 @@ import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, ty
 
 import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
+import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE } from "./youtube";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
@@ -15,7 +16,7 @@ interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET?:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
- GOOGLE_REDIRECT_URI:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
+ GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
@@ -765,6 +766,112 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
   const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"+(existingUser?"":"&welcome=1")});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
  }
+ if(p==="/auth/youtube/start"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=sign_in_required"}});
+  const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim();
+  if(!redirectUri||!clientId||!(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET))return json({error:"YouTube OAuth is not configured for this deployment"},503);
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:"code",scope:YOUTUBE_READONLY_SCOPE,access_type:"offline",prompt:"consent select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
+  return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"set-cookie":`flixnet_youtube_oauth=${state}.${verifier}.${me.id}; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=600`}});
+ }
+ if(p==="/auth/youtube/callback"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting YouTube"},401);
+  const [saved,verifier,initiatingUserId]=(getCookie(r,"flixnet_youtube_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
+  const clear="flixnet_youtube_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=0";
+  if(!saved||saved!==state||!verifier||!initiatingUserId||!code)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=oauth_state_error","set-cookie":clear}});
+   if(initiatingUserId!==me.id)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=account_changed","set-cookie":clear}});
+  const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim(),clientSecret=String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET);
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
+  const token=await tokenResponse.json() as {access_token?:string;refresh_token?:string;scope?:string;error?:string};
+  if(!tokenResponse.ok||!token.access_token||!token.refresh_token||!(token.scope||"").split(" ").includes(YOUTUBE_READONLY_SCOPE))return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=authorization_failed","set-cookie":clear}});
+  const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,1);
+  const channelOwner=await e.DB.prepare("SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?").bind(discovered.channelId,me.id).first<{user_id:string}>();
+  if(channelOwner)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=channel_already_linked","set-cookie":clear}});
+  const connectionWrite=await e.DB.prepare("INSERT INTO youtube_connections(user_id,channel_id,channel_title,encrypted_refresh_token,granted_scopes,sync_enabled) VALUES(?,?,?,?,?,1) ON CONFLICT(user_id) DO UPDATE SET channel_id=excluded.channel_id,channel_title=excluded.channel_title,encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,sync_enabled=1,updated_at=CURRENT_TIMESTAMP").bind(me.id,discovered.channelId,discovered.channelTitle,await encrypt(token.refresh_token,e),token.scope).run().catch(async error=>{
+   const competingOwner=await e.DB.prepare("SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?").bind(discovered.channelId,me.id).first<{user_id:string}>();
+   if(competingOwner)return null;
+   throw error;
+  });
+  if(!connectionWrite)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=channel_already_linked","set-cookie":clear}});
+  const crawlStartedAt=new Date().toISOString();
+  await e.DB.prepare("INSERT OR IGNORE INTO youtube_sync_state(user_id) VALUES(?)").bind(me.id).run();
+  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id,discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null).run();
+  await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id<>?").bind(me.id,discovered.channelId).run();
+  const callbackEligible=new Set(discovered.videos.map(video=>video.videoId));
+  const callbackUnavailable=discovered.checkedVideoIds.filter(id=>!callbackEligible.has(id));
+  if(callbackUnavailable.length)await e.DB.batch(callbackUnavailable.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(me.id,id)));
+  const now=new Date().toISOString();
+  if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
+  if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
+  return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=connected","set-cookie":clear}});
+ }
+ if(p==="/api/youtube/status"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const connection=await e.DB.prepare("SELECT channel_id,channel_title,sync_enabled,connected_at,updated_at FROM youtube_connections WHERE user_id=?").bind(me.id).first<any>();
+  const count=await e.DB.prepare("SELECT COUNT(*) AS total FROM youtube_public_videos WHERE owner_id=? AND excluded_at IS NULL").bind(me.id).first<{total:number}>();
+  const videos=await e.DB.prepare("SELECT video_id,title,canonical_url,published_at,thumbnail_url,excluded_at FROM youtube_public_videos WHERE owner_id=? ORDER BY published_at DESC,video_id LIMIT 50").bind(me.id).all<any>();
+  const sync=await e.DB.prepare("SELECT last_synced_at,last_error_code FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<any>();
+  return json({connected:!!connection,connection:connection||null,eligibleVideos:Number(count?.total||0),videos:videos.results||[],sync:sync||null});
+ }
+ if(p==="/api/youtube/sync"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"youtube:sync",3,300,me.id))return json({error:"YouTube synchronization is refreshing too quickly"},429);
+  const connection=await e.DB.prepare("SELECT encrypted_refresh_token,channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string;channel_id:string;sync_enabled:number}>();
+  if(!connection)return json({error:"Connect a YouTube channel first",connectUrl:"/auth/youtube/start"},409);
+  if(!connection.sync_enabled)return json({error:"YouTube synchronization is paused"},409);
+  const lease=await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=datetime('now','+5 minutes'),updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND (lease_until IS NULL OR lease_until<datetime('now'))").bind(me.id).run();
+  if(!Number(lease.meta?.changes||0))return json({error:"YouTube synchronization is already running. Try again shortly."},409);
+  try{
+  const refresh=await decrypt(connection.encrypted_refresh_token,e);
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
+  const token=await tokenResponse.json() as {access_token?:string;error?:string};
+  if(!tokenResponse.ok||!token.access_token){await e.DB.prepare("UPDATE youtube_sync_state SET last_error_code='token_refresh_failed',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();return json({error:"YouTube authorization expired. Reconnect the channel."},401)}
+  const syncCursor=await e.DB.prepare("SELECT next_page_token,crawl_started_at FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<{next_page_token:string|null;crawl_started_at:string|null}>();
+  const crawlStartedAt=syncCursor?.next_page_token&&syncCursor.crawl_started_at?syncCursor.crawl_started_at:new Date().toISOString();
+  const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,10,syncCursor?.next_page_token||null);
+  if(discovered.channelId!==connection.channel_id)return json({error:"The authorized YouTube channel changed. Reconnect to confirm ownership."},409);
+  const stillConnected=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{channel_id:string;sync_enabled:number}>();
+  if(!stillConnected||stillConnected.channel_id!==connection.channel_id)return json({error:"The YouTube connection changed during synchronization. Refresh and try again."},409);
+  if(!stillConnected.sync_enabled){await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run();return json({error:"YouTube synchronization was paused during the request."},409)}
+  const eligibleIds=new Set(discovered.videos.map(video=>video.videoId));
+  const unavailableIds=discovered.checkedVideoIds.filter(id=>!eligibleIds.has(id));
+  if(unavailableIds.length)await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(me.id,id)));
+  const now=new Date().toISOString();
+  if(discovered.videos.length)await e.DB.batch(discovered.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,me.id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
+  const finalConnection=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(me.id).first<{channel_id:string;sync_enabled:number}>();
+  if(!finalConnection){await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(me.id).run();await e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id).run();return json({error:"The YouTube connection was removed during synchronization."},409)}
+  if(finalConnection.channel_id!==connection.channel_id){await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=?").bind(me.id,connection.channel_id).run();return json({error:"A different YouTube channel was connected during synchronization."},409)}
+  if(!finalConnection.sync_enabled){await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL WHERE user_id=?").bind(me.id).run();return json({error:"YouTube synchronization was paused before the results could be saved."},409)}
+  await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null,me.id).run();
+  if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
+  await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(me.id).run();
+  await invalidateBloggerPublicPostsCache(r);
+  return json({ok:true,channelId:discovered.channelId,scanned:discovered.checkedVideoIds.length,eligible:discovered.videos.length,unavailableRemoved:unavailableIds.length,nextPagePending:!!discovered.nextPageToken});
+  }finally{await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run().catch(()=>{});}
+ }
+ if(p==="/api/youtube/pause"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const body=await r.json().catch(()=>({})) as {paused?:boolean};
+  await e.DB.prepare("UPDATE youtube_connections SET sync_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(body.paused===true?0:1,me.id).run();
+  return json({ok:true,paused:body.paused===true});
+ }
+ if(p==="/api/youtube/disconnect"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const grant=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
+  if(grant){try{const token=await decrypt(grant.encrypted_refresh_token,e);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),signal:AbortSignal.timeout(8000)})}catch(error){console.warn("YouTube token revocation deferred",error instanceof Error?error.name:"unknown")}}
+  await e.DB.batch([e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_connections WHERE user_id=?").bind(me.id)]);
+  await invalidateBloggerPublicPostsCache(r);
+  return json({ok:true,disconnected:true});
+ }
+ if(p.startsWith("/api/youtube/videos/")&&p.endsWith("/exclude")&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const videoId=decodeURIComponent(p.slice("/api/youtube/videos/".length,-"/exclude".length));
+  if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return json({error:"Invalid YouTube video ID"},400);
+  const changed=await e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id).run();
+  if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
+  await invalidateBloggerPublicPostsCache(r);
+  return json({ok:true,excluded:true});
+ }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) SELECT 'eid_'||lower(hex(randomblob(16))),id,email,1,CURRENT_TIMESTAMP,'google_oidc' FROM users WHERE id=? AND email_verified=1").bind(me.id).run();
@@ -858,10 +965,10 @@ if(p==="/api/public/videos"&&r.method==="GET"){
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
  const videoMatch="p.has_video=1";
  const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch+" ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND "+videoMatch).first<{total:number}>()
+  e.DB.prepare("SELECT * FROM (SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'blogger' AS provider,NULL AS youtube_video_id,NULL AS youtube_channel_title FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 UNION ALL SELECT y.canonical_url AS post_key,y.title,'', '[]',y.published_at,y.metadata_refreshed_at,y.thumbnail_url,y.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'youtube' AS provider,y.video_id AS youtube_video_id,y.channel_title AS youtube_channel_title FROM youtube_public_videos y JOIN users u ON u.id=y.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND y.excluded_at IS NULL AND y.privacy_status='public' AND y.embeddable=1 AND y.metadata_refreshed_at>=datetime('now','-30 days') AND ?='true') ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT (SELECT COUNT(*) FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1)+(SELECT COUNT(*) FROM youtube_public_videos y JOIN users u ON u.id=y.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND y.excluded_at IS NULL AND y.privacy_status='public' AND y.embeddable=1 AND y.metadata_refreshed_at>=datetime('now','-30 days') AND ?='true') AS total").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
  ]);
- const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};});
+ const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const safeDescription=String(row.provider==="youtube"?"":row.content_html||"");const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<iframe loading="lazy" title="'+safeTitle+'" src="https://www.youtube.com/embed/'+videoId+'" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p><a href="'+String(row.post_key)+'" rel="noopener noreferrer">Watch on YouTube · '+String(row.youtube_channel_title||"Original channel").replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</a></p>':safeDescription;return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Video")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};});
  return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
 }
 if(p==="/api/public/topics"&&r.method==="GET"){
@@ -920,13 +1027,13 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   }));
  }
  const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id FROM testagram_native_posts WHERE status='published') p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT COUNT(*) AS total FROM (SELECT post_key,owner_id FROM blogger_public_posts UNION ALL SELECT post_key,owner_id FROM testagram_native_posts WHERE status='published') p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").first<{total:number}>()
+  e.DB.prepare("SELECT * FROM (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND ?='true') p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
+  e.DB.prepare("SELECT COUNT(*) AS total FROM (SELECT post_key,owner_id FROM blogger_public_posts UNION ALL SELECT post_key,owner_id FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,owner_id FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND ?='true') p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
  ]);
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string").slice(0,50)}catch{}
   const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));
-  return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Testagram update")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
+  const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<iframe loading="lazy" title="'+safeTitle+'" src="https://www.youtube.com/embed/'+videoId+'" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p><a href="'+String(row.post_key)+'" rel="noopener noreferrer">Watch on YouTube</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
  const response=new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
@@ -3310,4 +3417,50 @@ async function syncPublicCreatorContent(e:Env){
  return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")))}};
+/** Refresh a small, fair batch of connected YouTube channels; never fetch media bytes. */
+async function syncConnectedYouTubeSources(e:Env){
+ // Enforce Google's 30-day API-data retention even when a channel's refresh token is revoked or repeatedly failing.
+ const retention=await e.DB.prepare("DELETE FROM youtube_public_videos WHERE metadata_refreshed_at<datetime('now','-30 days')").run();
+ const retentionRemoved=Number(retention.meta?.changes||0);
+ const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-1 hour')) AND (s.lease_until IS NULL OR s.lease_until<datetime('now')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
+ let synced=0,failed=0,discoveredCount=0,removedCount=0;
+ for(const account of due.results||[]){
+  try{
+   const claim=await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,lease_until) VALUES(?,datetime('now','+5 minutes')) ON CONFLICT(user_id) DO UPDATE SET lease_until=excluded.lease_until,updated_at=CURRENT_TIMESTAMP WHERE youtube_sync_state.lease_until IS NULL OR youtube_sync_state.lease_until<datetime('now')").bind(account.user_id).run();
+   if(!Number(claim.meta?.changes||0))continue;
+   const refresh=await decrypt(account.encrypted_refresh_token,e);
+   const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
+   const token=await response.json() as {access_token?:string;error?:string};
+   if(!response.ok||!token.access_token)throw Error("youtube_token_refresh_"+String(token.error||response.status).slice(0,40));
+   const crawlStartedAt=account.next_page_token&&account.crawl_started_at?account.crawl_started_at:new Date().toISOString();
+   const result=await discoverMyYouTubeVideos(token.access_token,fetch,3,account.next_page_token||null);
+   if(result.channelId!==account.channel_id)throw Error("youtube_channel_ownership_changed");
+   const stillConnected=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(account.user_id).first<{channel_id:string;sync_enabled:number}>();
+   if(!stillConnected||stillConnected.channel_id!==account.channel_id||!stillConnected.sync_enabled){
+    await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(account.user_id).run().catch(()=>{});
+    continue;
+   }
+   const eligibleIds=new Set(result.videos.map(video=>video.videoId));
+   const unavailableIds=result.checkedVideoIds.filter(id=>!eligibleIds.has(id));
+   if(unavailableIds.length){await e.DB.batch(unavailableIds.map(id=>e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND video_id=?").bind(account.user_id,id)));removedCount+=unavailableIds.length;}
+   const now=new Date().toISOString();
+   if(result.videos.length)await e.DB.batch(result.videos.map(v=>e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,?) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,made_for_kids=excluded.made_for_kids,metadata_refreshed_at=excluded.metadata_refreshed_at,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id").bind(v.videoId,account.user_id,v.channelId,v.canonicalUrl,v.title,v.description,v.channelTitle,v.publishedAt,v.thumbnailUrl,v.madeForKids===null?null:v.madeForKids?1:0,now)));
+   const finalConnection=await e.DB.prepare("SELECT channel_id,sync_enabled FROM youtube_connections WHERE user_id=?").bind(account.user_id).first<{channel_id:string;sync_enabled:number}>();
+   if(!finalConnection){await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(account.user_id).run();await e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(account.user_id).run();continue;}
+    if(finalConnection.channel_id!==account.channel_id){await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=?").bind(account.user_id,account.channel_id).run();continue;}
+   if(!finalConnection.sync_enabled){await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL WHERE user_id=?").bind(account.user_id).run();continue;}
+   await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(result.nextPageToken,result.nextPageToken?crawlStartedAt:null,account.user_id).run();
+   if(!result.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(account.user_id,account.channel_id,crawlStartedAt).run();
+   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(account.user_id).run();
+   synced++;discoveredCount+=result.videos.length;
+  }catch(error){
+   failed++;const code=(error instanceof Error?error.message:"youtube_sync_failed").replace(/[^a-zA-Z0-9_.:-]/g,"_").slice(0,80);
+   await e.DB.prepare("INSERT INTO youtube_sync_state(user_id,last_error_code) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_error_code=excluded.last_error_code,last_synced_at=CURRENT_TIMESTAMP,lease_until=NULL,updated_at=CURRENT_TIMESTAMP").bind(account.user_id,code).run().catch(()=>{});
+   console.warn("YouTube source sync failed",code);
+  }
+ }
+ if(discoveredCount||removedCount||retentionRemoved)await invalidateBloggerPublicPostsCache(new Request("https://testagram.site/")).catch(error=>console.warn("YouTube public feed cache invalidation failed",error instanceof Error?error.name:"unknown"));
+  return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount,retentionRemoved};
+}
+
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};

@@ -27,12 +27,17 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     return [...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0));
   }
   const ranked = rankSocialFeed(eligible.map(item => ({
-    item,
+    // rankSocialFeed reads sourceKey from the rankable item itself. Keep the
+    // source label on the returned item too, so provider diversity caps apply.
+    item: {
+      ...item,
+      sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
+    },
     id: item.id,
     title: item.title,
-    sourceKey: "public-video",
+    sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
     canonicalUrl: item.url,
-    labels: item.labels || [],
+    labels: (item.labels || []).filter(label => label.trim().replace(/^#/, "").toLocaleLowerCase() !== "youtube"),
     published: item.published,
     authorKey: item.authorUrl || item.author,
     mediaType: "video" as const,
@@ -50,10 +55,33 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     recentAuthorCounts: preferences.watchedAuthorCounts,
     maxPerAuthor: 2,
     maxPerTopic: 4,
-    maxPerSource: 50,
+    maxPerSource: 35,
     deduplicateNearDuplicates: true,
   });
-  return ranked.map(entry => entry.item);
+  const rankedItems = ranked.map(entry => entry.item);
+  const sources = new Map<string, Array<{ item: T; index: number }>>();
+  for (const [index, item] of rankedItems.entries()) {
+    const source = item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger";
+    const bucket = sources.get(source) || [];
+    bucket.push({ item, index });
+    sources.set(source, bucket);
+  }
+  // Preserve the complete inventory, but make the first 70 cards a balanced
+  // cross-provider page. Deferred items remain available after that page.
+  if (sources.size < 2) return rankedItems;
+  const sourceOrder = [...sources.keys()];
+  const firstPage: T[] = [];
+  const selected = new Set<number>();
+  for (let round = 0; round < 35; round++) {
+    for (const source of sourceOrder) {
+      const candidate = sources.get(source)?.[round];
+      if (candidate && firstPage.length < 70) {
+        firstPage.push(candidate.item);
+        selected.add(candidate.index);
+      }
+    }
+  }
+  return [...firstPage, ...rankedItems.filter((_, index) => !selected.has(index))];
 }
 
 /** Rank topic chips by breadth, freshness and creator diversity, not feed arrival order. */

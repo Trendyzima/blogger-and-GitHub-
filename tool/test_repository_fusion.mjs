@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "fc34e3d6751487a4a0d79d95281b00aa6504e7f6";
+const federationCommit = "2da40b6909e7a4260a7bd11ff822acddf2bbb33f";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -25,6 +25,30 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
+});
+
+test("YouTube source integration remains external and policy-bounded", () => {
+  const adapter = read("worker/youtube.ts");
+  const migration = read("worker/migrations/20261213_youtube_source_sync.sql");
+  const docs = read("docs/YOUTUBE_SOURCE_SYNC.md");
+  assert.match(adapter, /youtube\.readonly/);
+  assert.match(adapter, /playlistItems/);
+  assert.match(adapter, /videos/);
+  assert.match(adapter, /privacyStatus !== "public"/);
+  assert.match(adapter, /canonicalUrl/);
+  const feed = read("src/blogger.ts");
+  assert.match(feed, /loadTestagramPostsPage/);
+  assert.match(feed, /\/api\/public\/posts/);
+  assert.match(feed, /youtube-nocookie\.com/);
+  assert.match(feed, /parseFeedEntries/);
+
+  assert.doesNotMatch(adapter, /googlevideo\.com|videoplayback|\.mp4/);
+  assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
+  assert.match(migration, /encrypted_refresh_token/);
+  assert.match(docs, /Blogger remains the canonical permanent host/);
+  assert.match(docs, /Fediverse|federation/i);
+  assert.match(docs, /actions-rank/);
+  assert.match(docs, /30 calendar days/);
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -61,7 +85,30 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 68);
+  assert.equal(contract.contract_version, 70);
+  assert.equal(contract.federation_commit, federationCommit);
+  assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
+  assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
+  assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
+  assert.equal(contract.youtube_source_contract.storage, "metadata and encrypted OAuth refresh token only; never audiovisual bytes or copied thumbnails");
+  assert.equal(contract.youtube_source_contract.concurrency_control.lease_seconds, 300);
+  assert.equal(contract.youtube_source_contract.concurrency_control.manual_and_scheduled_runs_share_a_single_owner_lease, true);
+  assert.equal(contract.youtube_source_contract.concurrency_control.post_fetch_rechecks_channel_and_sync_enabled, true);
+  assert.equal(contract.youtube_source_contract.concurrency_control.post_write_rechecks_disconnect_and_channel_reconnect, true);
+  assert.equal(contract.youtube_source_contract.concurrency_control.stale_runs_must_not_delete_new_channel_metadata, true);
+  const youtubeWorker = read("worker/index.ts");
+  assert.match(youtubeWorker, /datetime\('now','\+5 minutes'\)/);
+  assert.match(youtubeWorker, /lease_until<datetime\('now'\)/);
+  assert.match(youtubeWorker, /A different YouTube channel was connected during synchronization/);
+  assert.match(youtubeWorker, /initiatingUserId/);
+  assert.match(youtubeWorker, /initiatingUserId!==me.id/);
+  const mainUi = read("src/main.tsx");
+  assert.match(mainUi, /url.searchParams.get\("youtube"\)/);
+  assert.match(mainUi, /account_changed:/, "account-switch outcome must be presented by the existing YouTube account panel");
+  assert.match(mainUi, /Your YouTube channel is connected/);
+
+
+
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("/api/federation/media/import-status"));
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_media.mjs"));
@@ -297,7 +344,14 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_files.includes("tests/media_proxy_test.py"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("function isBloggerPostUrl(value:string)"));
   assert.ok(read("worker/index.ts").includes("proxyBloggerVideo"));
-  assert.ok(contract.required_runtime_features["src/blogger.ts"].includes("bloggerVideoProxyUrl"));
+  for (const required of [
+    "api/public/posts?maxResults=",
+    "loadTestagramPostsPage",
+    "api/public/videos?maxResults=",
+    'iframe[src*="youtube.com"]',
+    "youtube-nocookie.com",
+    "parseFeedEntries"
+  ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
@@ -510,7 +564,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 68);
+  assert.equal(contract.contract_version, 70);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -574,9 +628,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 68/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 70/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 68 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 70 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
