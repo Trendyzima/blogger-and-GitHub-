@@ -23,7 +23,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-const BLOGGER_MEDIA_HOST = /^(?:[^.]+\\.)*(?:blogger\\.googleusercontent\\.com|bp\\.blogspot\\.com)$/i;
+const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$/i;
 function safeBloggerMediaUrl(value: string): string {
   const safe = safeHttpsUrl(value);
   if (!safe) return "";
