@@ -530,8 +530,7 @@ jobs:
           fi
           echo "Google authorization endpoint accepted the client and callback URL; sign-in page is reachable."
       - name: Verify callback token exchange accepts the OAuth client
-        if: ${{ !inputs.audit_only }}
-        if: steps.config_validation.outputs.oauth_client_valid == 'true'
+        if: ${{ !inputs.audit_only && steps.config_validation.outputs.oauth_client_valid == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
