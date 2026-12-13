@@ -116,6 +116,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(contract.required_runtime_features["tool/test_social_feed_ranking.mjs"].includes("anonymous visitors receive the public discovery inventory"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:ui"));
   assert.equal(contract.federation_commit, federationCommit);
+  const actionsRankCommit = "0e282900332020cb6247cee93d7c2d961ad184ce";
+  assert.match(workflow, new RegExp(`repository: Trendyzima/actions-rank\\n\\s+ref: ${actionsRankCommit}`));
   const mediaPrivacyFeatures = contract.required_runtime_features["src/federated-feed-card.tsx"] || [];
   assert.ok(mediaPrivacyFeatures.includes("safeBloggerMediaUrl"));
   assert.ok(mediaPrivacyFeatures.includes("Remote media is not loaded automatically for privacy"));
