@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readBoundedRequestBody } from "../worker/federation.ts";
+import { isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -55,4 +55,15 @@ test("Authorized Fetch GET signatures verify with an empty request body", async 
   const verified = await verifyHttpSignature({request,bodyBytes:new Uint8Array(),publicKeyPem});
   assert.equal(verified.valid,true);
   assert.equal(verified.actorId,"https://api.flixnet.testagram.site/ap/actors/member-1");
+});
+
+ 
+test("ActivityPub inbox accepts protocol media types and rejects generic JSON", () => {
+  assert.equal(isActivityPubContentType("application/activity+json"), true);
+  assert.equal(isActivityPubContentType("application/activity+json; charset=utf-8"), true);
+  assert.equal(isActivityPubContentType('application/ld+json; profile="https://www.w3.org/ns/activitystreams"'), true);
+  assert.equal(isActivityPubContentType("application/ld+json; charset=utf-8; profile=https://www.w3.org/ns/activitystreams"), true);
+  assert.equal(isActivityPubContentType("application/ld+json"), false);
+  assert.equal(isActivityPubContentType("application/json"), false);
+  assert.equal(isActivityPubContentType(null), false);
 });
