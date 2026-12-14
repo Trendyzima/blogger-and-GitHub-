@@ -323,9 +323,12 @@ const exerciseSocialDesk = async (page, label) => {
   const desk = page.locator('[data-testid="social-desk"]');
   await desk.waitFor({ timeout: 15000 });
   assert.equal(await desk.locator(".social-desk-column").count(), 3, label + " Social Desk should start with three useful columns");
-  await desk.getByLabel("Add a column").selectOption("saved");
-  await desk.locator(".social-desk-add").click();
-  assert.equal(await desk.locator(".social-desk-column").count(), 4, label + " Social Desk should add a Saved Posts column");
+  for (const kind of ["saved", "communities", "questions", "federation", "feeds"]) {
+    await desk.getByLabel("Add a column").selectOption(kind);
+    await desk.locator(".social-desk-add").click();
+  }
+  assert.equal(await desk.locator(".social-desk-column").count(), 8, label + " Social Desk should add all eight supported timeline columns");
+  assert.equal(await desk.locator(".social-desk-add").isDisabled(), true, label + " Social Desk must enforce its eight-column limit");
   await desk.locator('[data-column-kind="saved"] [aria-label="Move left"]').click();
   assert.equal(await desk.locator(".social-desk-column").nth(2).getAttribute("data-column-kind"), "saved", label + " column controls should reorder columns");
   await desk.locator(".social-desk-column").first().focus();
@@ -334,7 +337,7 @@ const exerciseSocialDesk = async (page, label) => {
   await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
   const persisted = page.locator('[data-testid="social-desk"]');
   await persisted.waitFor({ timeout: 15000 });
-  assert.equal(await persisted.locator(".social-desk-column").count(), 4, label + " column layout should persist across reloads");
+  assert.equal(await persisted.locator(".social-desk-column").count(), 8, label + " column layout should persist across reloads");
   assert.equal(await persisted.locator(".social-desk-column").nth(2).getAttribute("data-column-kind"), "saved", label + " reordered columns should persist across reloads");
   const metrics = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columnsWidth: document.querySelector(".social-desk-columns")?.clientWidth || 0 }));
   assert.ok(metrics.width <= metrics.viewport + 1, label + " Social Desk must not create page-level horizontal overflow");
