@@ -81,7 +81,7 @@
     "test:social-desk-sync": "node tool/test_social_desk_sync.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b3b7a509ed9459e7314a0bf661475018e7340f49.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/267f813d9eecbdbd35b85531eb9921a58daa3cc2.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
