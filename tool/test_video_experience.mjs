@@ -92,7 +92,7 @@ test("Blogger native video.g embeds request muted inline autoplay only while vis
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
- assert.ok(main.includes('setMounted(embedded&&visible&&pageVisible)'));
+ assert.ok(main.includes('setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))'));
  assert.ok(main.includes('setActive(visible&&pageVisible)'));
  assert.ok(!main.includes('if(near&&embedded)setMounted(true)'));
 });
