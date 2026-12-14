@@ -8,8 +8,8 @@ assert.match(app, /createRoot\(rootElement\)\.render\(<React\.StrictMode><App\/>
 assert.doesNotMatch(app.slice(app.lastIndexOf("const rootElement=")), /React\.Suspense/);
 assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio"><React\.Suspense/);
 const homeRoute = app.slice(app.indexOf('{page==="home"&&<HomeFeatureMosaic'), app.indexOf('{page==="explore"&&<DeferredSectionBoundary'));
-assert.doesNotMatch(homeRoute, /<HomeDiscovery\\b/, "HomeDiscovery must stay off the primary Home timeline");
-assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\\b/, "Explore must retain complementary Home discovery modules");
+assert.doesNotMatch(homeRoute, /<HomeDiscovery\b/, "HomeDiscovery must stay off the primary Home timeline");
+assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary Home discovery modules");
 assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 2, "Explore must keep two distinct lazy sections: Explore Studio and Home discovery");
 for (const endpoint of ["/api/members/suggested", "/api/pages", "/api/communities/discovery", "/api/questions?sort=popular&limit=12", "/api/creator/offers", "/api/pages/posts?pageId=", "/api/communities/posts?communityId="]) assert.ok(discovery.includes(endpoint), `Missing discovery source ${endpoint}`);
 for (const section of ["Creators to know", "Brands & publications", "Conversations to join", "Worth answering", "Creator offerings", "Pages & community conversations", "There’s more than one way to find your people.", "Explore the unexpected", "Find your corner", "Share what you know", "Watch something fresh", "Discover something useful", "Make the first move", "Build a custom feed"]) assert.ok(discovery.includes(section), `Missing homepage discovery section ${section}`);
