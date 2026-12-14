@@ -223,6 +223,8 @@ jobs:
           db.executescript(migration)
           curation_migration = pathlib.Path("worker/migrations/20261214_starter_pack_custom_feeds.sql").read_text(encoding="utf-8")
           db.executescript(curation_migration)
+          keyword_mute_migration = pathlib.Path("worker/migrations/20261214_contextual_keyword_filters.sql").read_text(encoding="utf-8")
+          db.executescript(keyword_mute_migration)
           required = [
               "notifications",
               "notification_preferences",
@@ -241,6 +243,7 @@ jobs:
               "poll_votes",
               "muted_users",
               "muted_keywords",
+              "muted_keyword_rules",
               "answer_comments",
               "federation_accounts",
               "federation_remote_actors",
