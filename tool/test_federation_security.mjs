@@ -89,7 +89,8 @@ test("ActivityPub GET responses honor the profiled JSON-LD Accept media type", (
   assert.ok(federationWorker.includes("const headers = new Headers({ accept });"));
   assert.ok(federationWorker.includes("function activityJson(value: unknown, accept: string | null, status = 200)"));
   assert.ok(federationWorker.includes('headers.set("vary", "Accept")'));
-  assert.ok(federationWorker.includes('if (!collection) return activityJson(actor, request.headers.get("accept"))'));
+  assert.ok(federationWorker.includes("if (!collection) {"), "actor response branch must remain explicit");
+  assert.ok(federationWorker.includes("cachePublicDiscoveryResponse(request, activityJson(actor, accept)"), "public actor responses must use the short-lived Accept-aware edge cache");
   assert.ok(federationWorker.includes('type:"OrderedCollection", totalItems:items.length, orderedItems:items }, request.headers.get("accept"))'));
   assert.ok(federationWorker.includes('totalItems:(rows.results||[]).length, orderedItems:(rows.results||[]).map(x=>JSON.parse(x.activity_json || "{}")) }, request.headers.get("accept"))'));
 });
