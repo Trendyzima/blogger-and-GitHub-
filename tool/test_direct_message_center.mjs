@@ -22,6 +22,8 @@ assert.match(css,/dm-conversation-empty/);
 assert.match(css,/dm-inbox-filter select/);
 
 assert.match(main,/onOpenMessages=\{\(\)=>navigatePage\("messages"\)\}/,"own profile messaging shortcut must open the inbox");
+assert.match(main,/data-testid="profile-inbox-shortcut"/,"the creator profile must expose a direct inbox icon");
+assert.match(main,/className="profile-message-shortcut"[^>]*data-testid="profile-inbox-shortcut"[^>]*onClick=\{\(\)=>navigatePage\("messages"\)\}/,"the creator profile icon must open the real messages route");
 assert.match(profile,/data-testid="profile-message-button"/,"profile must expose a stable messaging action");
 assert.match(profile,/own\?"Open your messages":"Message "\+member\.display_name/,"messaging icon must have a context-aware accessible label");
 assert.match(profile,/else if\(own\)onOpenMessages\(\);else onMessage\(member\.id\)/,"own profile opens inbox while another member profile starts that member's conversation");
