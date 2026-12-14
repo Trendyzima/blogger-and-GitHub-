@@ -24,3 +24,10 @@ assert.match(routes, /page: "federation", label: "Fediverse"/, "Fediverse must b
 assert.match(app, /onClick=\{\(\)=>navigateFeature\(item\.page\)\}/, "the navigation drawer and desktop rail must route through the shared feature handler");
 assert.doesNotMatch(app.match(/page==="settings"&&[\s\S]*?(?=\n\s*\{page===|$)/)?.[0] || "", /<FederationPanel/, "Fediverse panel must not be duplicated inside Settings");
 console.log("Unified Testagram navigation and first-class Fediverse route checks passed.");
+
+assert.match(routes, /"desk"/, "Social Desk must be a registered route");
+assert.match(routes, /page: "desk", label: "Social Desk"/, "Social Desk must appear in the shared feature directory");
+assert.match(app, /const SocialDesk=React\.lazy\(\(\)=>import\("\.\/social-desk"\)/, "Social Desk must be lazy-loaded");
+assert.match(app, /page==="desk"&&[\s\S]*?<SocialDesk/, "Social Desk must have a first-class route");
+assert.match(app, /page!=="desk"/, "Social Desk must not fall through to the ordinary single-column feed renderer");
+console.log("Social Desk route and lazy navigation checks passed.");

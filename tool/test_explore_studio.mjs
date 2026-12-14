@@ -65,7 +65,7 @@ assert.ok(component.includes("pages.map((item)"), "Explore directory must show e
 assert.ok(!component.includes("visiblePosts.slice(0, 12)"), "Explore must not cap discovery at twelve posts");
 
 assert.ok(app.includes('{page!==\"explore\"&&<section className=\"feed-tabs home-category-tabs\"'), "Explore must not show unrelated Home feed tabs");
-assert.ok(app.includes('{page!=="post"&&page!=="explore"&&<> <div className="topic-chips">'), "Explore must not duplicate its own topic filter rail");
+assert.ok(app.includes('{page!=="post"&&page!=="explore"&&page!=="desk"&&<> <div className="topic-chips">'), "Explore and Social Desk must not duplicate the Home topic filter rail");
 assert.ok(component.includes("onFollowCreator") && component.includes("explore-studio-creator-follow"), "Creator discovery must expose a separate, working follow action");
 assert.ok(component.includes("aria-pressed={following}"), "Creator follow state must be accessible and reflect the shared follow graph");
 assert.ok(app.includes("onFollowCreator={toggleSuggestedCreatorFollow}"), "Explore creator follows must use the authoritative Testagram follow API");

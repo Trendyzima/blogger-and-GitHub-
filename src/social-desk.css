@@ -1,0 +1,53 @@
+.social-desk{display:grid;gap:14px;min-width:0;width:100%;padding:0 0 18px}
+.social-desk-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:18px 0 4px}
+.social-desk-heading h2{margin:4px 0;font-size:clamp(22px,3vw,30px);letter-spacing:-.04em}
+.social-desk-heading p{margin:0;color:var(--muted,#6b7280);font-size:13px}
+.social-desk-heading-actions{display:flex;gap:8px;flex-wrap:wrap}
+.social-desk-heading-actions button,.social-desk-toolbar button{min-height:38px;padding:8px 12px;border:1px solid var(--border,#dfe3ea);border-radius:10px;background:var(--surface,#fff);color:var(--text,#172033);font-weight:650}
+.social-desk-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border,#dfe3ea);border-radius:13px;background:var(--surface-soft,#f8fafc)}
+.social-desk-toolbar label{display:grid;gap:4px;min-width:160px}
+.social-desk-toolbar label span{font-size:11px;font-weight:750;color:var(--muted,#687386);text-transform:uppercase;letter-spacing:.06em}
+.social-desk-toolbar select{min-height:38px;padding:7px 10px;border:1px solid var(--border,#dfe3ea);border-radius:9px;background:var(--surface,#fff);color:var(--text,#172033)}
+.social-desk-toolbar .social-desk-add{background:var(--accent,#2457d6);border-color:var(--accent,#2457d6);color:#fff}
+.social-desk-toolbar button:disabled{opacity:.45;cursor:not-allowed}
+.social-desk-shortcuts{margin-left:auto;color:var(--muted,#687386);font-size:11px}
+.social-desk-column-count{font-size:11px;color:var(--muted,#687386);font-variant-numeric:tabular-nums}
+.social-desk-columns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(290px,330px);gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding:2px 2px 12px;align-items:stretch}
+.social-desk-column{display:flex;flex-direction:column;min-width:0;max-height:min(72vh,820px);min-height:430px;overflow:hidden;border:1px solid var(--border,#dfe3ea);border-radius:14px;background:var(--surface,#fff);scroll-snap-align:start;outline-offset:3px}
+.social-desk-column.is-dragging{opacity:.55}
+.social-desk-column-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 10px;border-bottom:1px solid var(--border,#dfe3ea);background:var(--surface-soft,#f8fafc);cursor:grab}
+.social-desk-column-header:active{cursor:grabbing}
+.social-desk-column-header small{display:block;color:var(--muted,#687386);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.social-desk-column-header h3{margin:2px 0 0;font-size:15px}
+.social-desk-column-actions{display:flex;gap:4px}
+.social-desk-column-actions button{width:30px;height:30px;border:1px solid var(--border,#dfe3ea);border-radius:8px;background:var(--surface,#fff);color:var(--text,#172033);font-size:16px}
+.social-desk-column-actions button:disabled{opacity:.3;cursor:not-allowed}
+.social-desk-column-body{display:flex;flex:1;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;padding:9px}
+.social-desk-entry{min-width:0;border:1px solid var(--border,#e3e7ee);border-radius:11px;background:var(--surface,#fff)}
+.social-desk-entry-open{display:grid;gap:7px;width:100%;padding:10px;text-align:left;border:0;background:transparent;color:inherit;cursor:pointer}
+.social-desk-entry-meta{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted,#687386);font-size:10px}
+.social-desk-entry-meta b{overflow:hidden;color:var(--text,#172033);text-overflow:ellipsis;white-space:nowrap}
+.social-desk-entry-meta time{margin-left:auto;white-space:nowrap}
+.social-desk-entry-meta i{padding:2px 5px;border-radius:5px;background:var(--surface-soft,#f1f4f8);font-style:normal}
+.social-desk-entry-open>strong{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.social-desk-entry-excerpt{color:var(--muted,#687386);font-size:12px;line-height:1.5}
+.social-desk-entry-open>img{width:100%;max-height:145px;object-fit:cover;border-radius:8px}
+.social-desk-entry-tags{display:flex;gap:5px;flex-wrap:wrap}
+.social-desk-entry-tags small{color:var(--accent,#2457d6);font-size:10px}
+.social-desk-notification,.social-desk-trend,.social-desk-feed{display:flex;align-items:center;gap:9px;width:100%;min-width:0;padding:10px;border:1px solid var(--border,#e3e7ee);border-radius:10px;background:var(--surface,#fff);color:var(--text,#172033);text-align:left;cursor:pointer}
+.social-desk-notification.is-unread{border-left:3px solid var(--accent,#2457d6);background:var(--surface-soft,#f8fafc)}
+.social-desk-notification-actors{flex:0 0 34px;width:34px;height:34px;overflow:hidden}
+.social-desk-notification>span:last-child,.social-desk-trend>span,.social-desk-feed>span{display:grid;gap:3px;min-width:0}
+.social-desk-notification b,.social-desk-trend b,.social-desk-feed b{font-size:12px;overflow-wrap:anywhere}
+.social-desk-notification small,.social-desk-trend small,.social-desk-feed small{color:var(--muted,#687386);font-size:11px;line-height:1.35}
+.social-desk-notification time{color:var(--muted,#687386);font-size:10px}
+.social-desk-trend,.social-desk-feed{justify-content:space-between}
+.social-desk-trend>strong,.social-desk-feed>strong{display:grid;justify-items:end;flex:0 0 auto;font-size:12px}
+.social-desk-empty{margin:auto;padding:28px 12px;color:var(--muted,#687386);font-size:12px;line-height:1.6;text-align:center}
+@media(max-width:850px){.main-feed[data-page="desk"]{max-width:none;width:100%;min-width:0}.social-desk-heading{align-items:flex-start;flex-direction:column}.social-desk-shortcuts{display:none}.social-desk-columns{grid-auto-columns:minmax(82vw,340px);scroll-snap-type:x mandatory}.social-desk-column{min-height:62vh;max-height:72vh}}
+@media(prefers-reduced-motion:reduce){.social-desk-columns{scroll-behavior:auto}}
+
+.page-grid.is-social-desk{grid-template-columns:minmax(220px,260px) minmax(0,1fr)}
+.page-grid.is-social-desk .right-rail{display:none}
+.page-grid.is-social-desk .main-feed{width:100%;max-width:none;min-width:0}
+@media(max-width:850px){.page-grid.is-social-desk{grid-template-columns:minmax(0,1fr)}.page-grid.is-social-desk .left-rail{display:none}}

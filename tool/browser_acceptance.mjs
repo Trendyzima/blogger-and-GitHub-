@@ -182,13 +182,13 @@ async function exerciseExploreCategories(page, prefix) {
   await destinationDirectory.waitFor({ timeout: 10000 });
   const destinationGroups = destinationDirectory.locator(".explore-destination-group");
   assert.equal(await destinationGroups.count(), 3, prefix + " Explore should distribute destinations across three balanced sections");
-  const expectedGroups = [["Community", 7], ["Your space", 7], ["Create & grow", 4]];
+  const expectedGroups = [["Community", 7], ["Your space", 8], ["Create & grow", 4]];
   for (let index = 0; index < expectedGroups.length; index++) {
     const group = destinationGroups.nth(index);
     assert.equal(await group.locator("h4").innerText(), expectedGroups[index][0], prefix + " Explore destination group should be " + expectedGroups[index][0]);
     assert.equal(await group.locator(".home-feature-tile").count(), expectedGroups[index][1], prefix + " " + expectedGroups[index][0] + " should expose its complete destination set");
   }
-  assert.equal(await destinationDirectory.locator(".home-feature-tile").count(), 18, prefix + " Explore should contain all eighteen non-discovery destinations for ordinary users");
+  assert.equal(await destinationDirectory.locator(".home-feature-tile").count(), 19, prefix + " Explore should contain all nineteen non-discovery destinations for ordinary users");
   await destinationDirectory.getByRole("button", { name: /Community Pages/ }).click();
   await page.waitForFunction(() => location.hash.startsWith("#/pages"), null, { timeout: 10000 });
   await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
@@ -318,6 +318,36 @@ async function exerciseDiscoveryMosaics(page, prefix) {
 
 const capturePageErrors = page => page.on("pageerror", error => failures.push(error.message));
 
+const exerciseSocialDesk = async (page, label) => {
+  await page.evaluate(() => { location.hash = "#/desk"; window.scrollTo(0, 0); });
+  const desk = page.locator('[data-testid="social-desk"]');
+  await desk.waitFor({ timeout: 15000 });
+  assert.equal(await desk.locator(".social-desk-column").count(), 3, label + " Social Desk should start with three useful columns");
+  for (const kind of ["saved", "communities", "questions", "federation", "feeds"]) {
+    await desk.getByLabel("Add a column").selectOption(kind);
+    await desk.locator(".social-desk-add").click();
+  }
+  assert.equal(await desk.locator(".social-desk-column").count(), 8, label + " Social Desk should add all eight supported timeline columns");
+  assert.equal(await desk.locator(".social-desk-add").isDisabled(), true, label + " Social Desk must enforce its eight-column limit");
+  await desk.locator('[data-column-kind="saved"] [aria-label="Move left"]').click();
+  assert.equal(await desk.locator(".social-desk-column").nth(2).getAttribute("data-column-kind"), "saved", label + " column controls should reorder columns");
+  await desk.locator(".social-desk-column").first().focus();
+  await page.keyboard.press("Alt+Shift+1");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-column-kind")), "home", label + " numbered keyboard shortcut should focus the first column");
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  const persisted = page.locator('[data-testid="social-desk"]');
+  await persisted.waitFor({ timeout: 15000 });
+  assert.equal(await persisted.locator(".social-desk-column").count(), 8, label + " column layout should persist across reloads");
+  assert.equal(await persisted.locator(".social-desk-column").nth(2).getAttribute("data-column-kind"), "saved", label + " reordered columns should persist across reloads");
+  const metrics = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columnsWidth: document.querySelector(".social-desk-columns")?.clientWidth || 0 }));
+  assert.ok(metrics.width <= metrics.viewport + 1, label + " Social Desk must not create page-level horizontal overflow");
+  assert.ok(metrics.columnsWidth > 0, label + " Social Desk columns must have a measurable scroll container");
+  await page.screenshot({ path: path.join(out, label + "-social-desk.png"), fullPage: true });
+  await page.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await page.locator(".home-feature-mosaic").waitFor({ timeout: 15000 });
+};
+
+
 try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   capturePageErrors(desktop);
@@ -395,6 +425,7 @@ try {
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
   await exerciseExploreCategories(desktop, "desktop");
+  await exerciseSocialDesk(desktop, "desktop");
   await exercisePageExperience(desktop, "desktop");
   await exerciseModerationCenter(browser, "desktop");
   await desktop.goto(base + "#/saved", { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -529,11 +560,12 @@ try {
   assert.ok(mobileFeatureMetrics.width <= mobileFeatureMetrics.viewport + 1, "Mobile Home feature mosaic must not overflow horizontally");
   assert.equal(mobileFeatureMetrics.columns, 1, "Mobile feature families should stack into a clean single column");
   await mobile.screenshot({ path: path.join(out, "mobile-home-feature-mosaic.png"), fullPage: true });
+  await exerciseSocialDesk(mobile, "mobile");
   await mobile.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
   const mobileDirectory = mobile.locator('[data-testid="explore-destination-directory"]');
   await mobileDirectory.waitFor({ timeout: 10000 });
   assert.equal(await mobileDirectory.locator(".explore-destination-group").count(), 3, "Mobile Explore should retain all three destination groups");
-  assert.equal(await mobileDirectory.locator(".home-feature-tile").count(), 18, "Mobile Explore should expose all eighteen non-discovery destinations");
+  assert.equal(await mobileDirectory.locator(".home-feature-tile").count(), 19, "Mobile Explore should expose all nineteen non-discovery destinations");
   const mobileDirectoryMetrics = await mobile.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columns: getComputedStyle(document.querySelector(".explore-destination-groups")).gridTemplateColumns.split(" ").length }));
   assert.ok(mobileDirectoryMetrics.width <= mobileDirectoryMetrics.viewport + 1, "Mobile Explore destinations must not overflow horizontally");
   assert.equal(mobileDirectoryMetrics.columns, 1, "Mobile Explore destination groups should stack into one column");
