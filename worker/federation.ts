@@ -630,7 +630,7 @@ async function generateAccount(env: FederationEnv, userId: string, services: Fed
     const publicKeyPem = pem(await crypto.subtle.exportKey("spki", pair.publicKey) as ArrayBuffer, "PUBLIC KEY");
     const privateKeyPem = pem(await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer, "PRIVATE KEY");
     const actor = actorUrl(env, userId);
-    await env.DB.prepare(`INSERT INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id)
+    await env.DB.prepare(`INSERT OR IGNORE INTO federation_accounts(user_id,enabled,actor_url,public_key_pem,private_key_encrypted,key_id)
       VALUES(?,1,?,?,?,?)`).bind(userId, actor, publicKeyPem, await services.encrypt(privateKeyPem), actor + "#main-key").run();
   } else if (existing) {
     if (enabled) await env.DB.prepare("UPDATE federation_accounts SET enabled=1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(userId).run();
@@ -1145,9 +1145,28 @@ export async function handleFederationRequest(request: Request, env: FederationE
   }
   if (path === "/api/federation/settings" && request.method === "POST") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
-    const body = await request.json() as { enabled?: boolean; acceptFollowRequests?: boolean };
+    let body: { enabled?: boolean; acceptFollowRequests?: boolean };
+    try { body = await request.json() as { enabled?: boolean; acceptFollowRequests?: boolean }; }
+    catch { return json({ error:"Request body must be valid JSON" },400); }
     if (typeof body.enabled !== "boolean") return json({ error:"enabled must be a boolean" },400);
-    const account = await generateAccount(env,user.id,services,body.enabled);
+    let account;
+    try {
+      // The account insert is idempotent under concurrent first-time enable
+      // requests; the winning keypair remains canonical for this immutable user.
+      account = await generateAccount(env,user.id,services,body.enabled);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown federation settings failure";
+      if (/Private profiles cannot enable public federation|Link a Testagram username before enabling federation/.test(message)) {
+        return json({ error:message },409);
+      }
+      const requestId = id("federr");
+      console.error("Testagram federation settings update failed", {
+        requestId,
+        errorName:error instanceof Error ? error.name : "unknown",
+        message:message.slice(0,180)
+      });
+      return json({ error:"Federation settings could not be updated", requestId },500);
+    }
     if (typeof body.acceptFollowRequests === "boolean" && account) {
       await env.DB.prepare("UPDATE federation_accounts SET accept_follow_requests=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(body.acceptFollowRequests?1:0,user.id).run();
     }
