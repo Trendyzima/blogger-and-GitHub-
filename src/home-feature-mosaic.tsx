@@ -38,6 +38,7 @@ const GROUPS: FeatureGroup[] = [
     description: "Pick up where you left off and stay connected.",
     features: [
       { page: "home", label: "Home timeline", detail: "Your unified For you feed", icon: "⌂", tone: "blue" },
+      { page: "desk", label: "Social Desk", detail: "Monitor multiple timelines in one workspace", icon: "▥", tone: "cyan" },
       { page: "profile", label: "Your profile", detail: "Your public Testagram identity", icon: "◉", tone: "violet" },
       { page: "messages", label: "Messages", detail: "Private conversations", icon: "✉", tone: "cyan" },
       { page: "notifications", label: "Notifications", detail: "Replies, follows and activity", icon: "♧", tone: "orange" },
