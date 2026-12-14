@@ -23,6 +23,7 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.ok(wrangler.includes('crons = ["*/5 * * * *"]'));
   assert.ok(worker.includes('"cache-control":"public, max-age=60","cloudflare-cdn-cache-control":"public, max-age=60"'));
+  assert.ok(worker.includes("blogger_post_owners.blogger_post_id IS NOT excluded.blogger_post_id OR blogger_post_owners.title IS NOT excluded.title"));
   assert.ok(worker.includes('"cache-control":"public, max-age=300, stale-while-revalidate=600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=600"'));
   assert.ok(app.includes("window.setInterval(()=>void reconcile(),30000)"));
   assert.ok(app.includes("Math.floor(Date.now()/600000)"));
