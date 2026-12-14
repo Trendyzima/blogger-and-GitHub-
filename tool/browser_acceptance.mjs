@@ -318,6 +318,33 @@ async function exerciseDiscoveryMosaics(page, prefix) {
 
 const capturePageErrors = page => page.on("pageerror", error => failures.push(error.message));
 
+const exerciseSocialDesk = async (page, label) => {
+  await page.evaluate(() => { location.hash = "#/desk"; window.scrollTo(0, 0); });
+  const desk = page.locator('[data-testid="social-desk"]');
+  await desk.waitFor({ timeout: 15000 });
+  assert.equal(await desk.locator(".social-desk-column").count(), 3, label + " Social Desk should start with three useful columns");
+  await desk.getByLabel("Add a column").selectOption("saved");
+  await desk.locator(".social-desk-add").click();
+  assert.equal(await desk.locator(".social-desk-column").count(), 4, label + " Social Desk should add a Saved Posts column");
+  await desk.locator('[data-column-kind="saved"] [aria-label="Move left"]').click();
+  assert.equal(await desk.locator(".social-desk-column").nth(2).getAttribute("data-column-kind"), "saved", label + " column controls should reorder columns");
+  await desk.locator(".social-desk-column").first().focus();
+  await page.keyboard.press("Alt+Shift+1");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-column-kind")), "home", label + " numbered keyboard shortcut should focus the first column");
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  const persisted = page.locator('[data-testid="social-desk"]');
+  await persisted.waitFor({ timeout: 15000 });
+  assert.equal(await persisted.locator(".social-desk-column").count(), 4, label + " column layout should persist across reloads");
+  assert.equal(await persisted.locator(".social-desk-column").nth(2).getAttribute("data-column-kind"), "saved", label + " reordered columns should persist across reloads");
+  const metrics = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columnsWidth: document.querySelector(".social-desk-columns")?.clientWidth || 0 }));
+  assert.ok(metrics.width <= metrics.viewport + 1, label + " Social Desk must not create page-level horizontal overflow");
+  assert.ok(metrics.columnsWidth > 0, label + " Social Desk columns must have a measurable scroll container");
+  await page.screenshot({ path: path.join(out, label + "-social-desk.png"), fullPage: true });
+  await page.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
+  await page.locator(".home-feature-mosaic").waitFor({ timeout: 15000 });
+};
+
+
 try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   capturePageErrors(desktop);
@@ -395,6 +422,7 @@ try {
   await desktop.screenshot({ path: path.join(out, "desktop-1440x900.png"), fullPage: true });
   await exerciseDiscoveryMosaics(desktop, "desktop");
   await exerciseExploreCategories(desktop, "desktop");
+  await exerciseSocialDesk(desktop, "desktop");
   await exercisePageExperience(desktop, "desktop");
   await exerciseModerationCenter(browser, "desktop");
   await desktop.goto(base + "#/saved", { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -529,6 +557,7 @@ try {
   assert.ok(mobileFeatureMetrics.width <= mobileFeatureMetrics.viewport + 1, "Mobile Home feature mosaic must not overflow horizontally");
   assert.equal(mobileFeatureMetrics.columns, 1, "Mobile feature families should stack into a clean single column");
   await mobile.screenshot({ path: path.join(out, "mobile-home-feature-mosaic.png"), fullPage: true });
+  await exerciseSocialDesk(mobile, "mobile");
   await mobile.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
   const mobileDirectory = mobile.locator('[data-testid="explore-destination-directory"]');
   await mobileDirectory.waitFor({ timeout: 10000 });
