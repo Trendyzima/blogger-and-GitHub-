@@ -1,4 +1,5 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, deleteLocalReply, readBoundedRequestBody } from "./federation";
+import { isDailyMaintenanceWindow } from "./schedule-budget";
 import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
 
 import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
@@ -149,13 +150,13 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
  await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
  const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
 }
-async function reconcileMediaUploadJobs(e:Env){
+async function reconcileMediaUploadJobs(e:Env,purgeTerminal:boolean){
  // A worker may be evicted after Blogger accepts a request. Never retry an
  // expired in-flight job automatically: mark it unknown to prevent duplicates.
  await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='stale_upload_requires_reconciliation',updated_at=CURRENT_TIMESTAMP WHERE status IN ('uploading','verifying') AND updated_at<datetime('now','-15 minutes')").run();
  // Terminal metadata is retained for 90 days. Unknown jobs are deliberately
  // retained until reconciled because they may reference a real Blogger draft.
- await e.DB.prepare("DELETE FROM media_upload_jobs WHERE status IN ('verified','failed') AND updated_at<datetime('now','-90 days')").run();
+ if(purgeTerminal)await e.DB.prepare("DELETE FROM media_upload_jobs WHERE status IN ('verified','failed') AND updated_at<datetime('now','-90 days')").run();
 }
 
 /** Background reconciliation for Fediverse-originated Mail2Blogger uploads.
@@ -3533,10 +3534,9 @@ async function syncPublicCreatorContent(e:Env){
 }
 
 /** Refresh a small, fair batch of connected YouTube channels; never fetch media bytes. */
-async function syncConnectedYouTubeSources(e:Env){
- // Enforce Google's 30-day API-data retention even when a channel's refresh token is revoked or repeatedly failing.
- const retention=await e.DB.prepare("DELETE FROM youtube_public_videos WHERE metadata_refreshed_at<datetime('now','-30 days')").run();
- const retentionRemoved=Number(retention.meta?.changes||0);
+async function syncConnectedYouTubeSources(e:Env,purgeExpiredMetadata:boolean){
+ // Enforce Google's 30-day API-data retention once per UTC day, not on every queue tick.
+ const retentionRemoved=purgeExpiredMetadata?Number((await e.DB.prepare("DELETE FROM youtube_public_videos WHERE metadata_refreshed_at<datetime('now','-30 days')").run()).meta?.changes||0):0;
  const due=await e.DB.prepare("SELECT c.user_id,c.encrypted_refresh_token,c.channel_id,s.next_page_token,s.crawl_started_at FROM youtube_connections c LEFT JOIN youtube_sync_state s ON s.user_id=c.user_id WHERE c.sync_enabled=1 AND (s.last_synced_at IS NULL OR s.last_synced_at<datetime('now','-1 hour')) AND (s.lease_until IS NULL OR s.lease_until<datetime('now')) ORDER BY COALESCE(s.last_synced_at,'') ASC,c.user_id LIMIT 2").all<{user_id:string;encrypted_refresh_token:string;channel_id:string;next_page_token:string|null;crawl_started_at:string|null}>();
  let synced=0,failed=0,discoveredCount=0,removedCount=0;
  for(const account of due.results||[]){
@@ -3578,4 +3578,4 @@ async function syncConnectedYouTubeSources(e:Env){
   return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount,retentionRemoved};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(_controller:ScheduledController,e:Env,ctx:ExecutionContext){ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(controller:ScheduledController,e:Env,ctx:ExecutionContext){const dailyMaintenance=isDailyMaintenanceWindow(controller.scheduledTime);ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileFederatedBloggerUploads(e);if(result.checked)console.log("Background Fediverse Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background Fediverse Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
