@@ -39,9 +39,9 @@ test("native post storage is provider-independent and indexed for public feed re
 });
 
 test("public feed merges Blogger and native posts while preserving profile privacy",()=>{
- assert.ok(worker.includes("SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts"));
-  assert.ok(worker.includes("canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos"));
- assert.ok(worker.includes("WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC"));
+ assert.ok(worker.includes("SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts"));
+  assert.ok(worker.includes("canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,NULL AS blog_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos"));
+ assert.ok(worker.includes("WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))) ORDER BY p.published_at DESC"));
 });
 
 test("ActivityPub accepts native Testagram posts without requesting a Blogger token",()=>{

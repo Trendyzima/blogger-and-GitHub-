@@ -151,6 +151,8 @@ jobs:
         run: npm run test:federated-media-import-ui
       - name: Test Blogger-native media session and synchronization recovery
         run: npm run test:blogger-media-bridge
+      - name: Test Blogger writable access and creator ownership boundaries
+        run: npm run test:blogger-access
       - name: Verify shared Blogger media orchestration
         run: npm run test:media-upload-orchestrator
       - name: Verify direct Mail2Blogger image ingestion

@@ -10,7 +10,7 @@ assert.match(ui,/purpose="Marketplace product photo"/);
 assert.match(ui,/imageAssetId:imageAsset\?\.id/);
 assert.ok(ui.includes("imageAssetId:imageAsset?.id||undefined"));
 assert.doesNotMatch(ui,/Product image URL|paste its HTTPS image URL/);
-assert.match(worker,/const base="SELECT a\.id,a\.media_url[\s\S]*?a\.owner_id=\? AND a\.storage_provider='blogger' AND a\.mime_type LIKE 'image\/%' AND EXISTS\(SELECT 1 FROM connected_blogs cb WHERE cb\.user_id=a\.owner_id AND cb\.blog_id=a\.blog_id\)"/);
+assert.match(worker,/const base="SELECT a\.id,a\.media_url[\s\S]*?a\.owner_id=\? AND a\.storage_provider='blogger' AND a\.mime_type LIKE 'image\/%' AND EXISTS\(SELECT 1 FROM connected_blogs cb WHERE cb\.user_id=a\.owner_id AND cb\.blog_id=a\.blog_id AND upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)\)"/);
 assert.match(worker,/Select a verified Blogger-hosted product photo from your media library/);
 assert.match(worker,/o\.status='delivered' AND i\.product_id=/);
 assert.match(worker,/q\.seller_id!==me\.id/);

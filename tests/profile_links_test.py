@@ -34,7 +34,7 @@ class ProfileLinksSchemaTest(unittest.TestCase):
     def test_profile_avatar_write_is_limited_to_owned_uploaded_images(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         self.assertIn("Profile photos and covers must be selected from your verified Blogger image library.", worker)
-        self.assertIn("EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id)", worker)
+        self.assertIn("EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=a.owner_id AND cb.blog_id=a.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))", worker)
         self.assertIn("a.owner_id=? AND a.storage_provider='blogger' AND a.mime_type LIKE 'image/%'", worker)
         self.assertIn("AND a.id=?", worker)
         self.assertIn("COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url", worker)
