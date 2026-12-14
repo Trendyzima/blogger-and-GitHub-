@@ -119,7 +119,7 @@ export function ExploreStudio({
   mutedAuthors = Array.isArray(mutedAuthors) ? mutedAuthors : [];
   mutedTopics = Array.isArray(mutedTopics) ? mutedTopics : [];
   notInterestedIds = Array.isArray(notInterestedIds) ? notInterestedIds : [];
-  const [mode, setMode = React.useState<Mode>("for-you");
+  const [mode, setMode] = React.useState<Mode>("for-you");
   const [category, setCategory] = React.useState<ExploreCategory>("explore");
   const [query, setQuery] = React.useState("");
   const [savedSearches, setSavedSearches] = React.useState<SavedSearch[]>([]);
