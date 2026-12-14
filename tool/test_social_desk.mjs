@@ -6,6 +6,7 @@ const component = readFileSync(new URL("../src/social-desk.tsx", import.meta.url
 const css = readFileSync(new URL("../src/social-desk.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const directory = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
+const actionCss = readFileSync(new URL("../src/action-hub.css", import.meta.url), "utf8");
 
 test("mobile Social Desk stacks every column and prevents horizontal desktop-board clipping", () => {
   assert.ok(css.includes(".page-grid.is-social-desk .social-desk-columns{display:grid;grid-auto-flow:row"));
@@ -15,10 +16,16 @@ test("mobile Social Desk stacks every column and prevents horizontal desktop-boa
 });
 
 test("Social Desk excerpts remove Blogger ad-provider JavaScript instead of exposing it as post copy", () => {
-  assert.ok(desk.includes('querySelectorAll("script,style,iframe,object,embed,noscript,svg,form,ins,.adsbygoogle'));
-  assert.ok(desk.includes("AdProvider"));
-  assert.ok(desk.includes("window\\\\.AdProvider"));
-  assert.ok(desk.includes("googletag\\\\.cmd"));
+  assert.ok(component.includes('querySelectorAll("script,style,iframe,object,embed,noscript,svg,form,ins,.adsbygoogle'));
+  assert.ok(component.includes("AdProvider"));
+  assert.ok(component.includes("window\\.AdProvider"));
+  assert.ok(component.includes("googletag\\.cmd"));
+});
+
+
+test("mobile Action Hub launcher does not compete with the persistent create control", () => {
+  assert.ok(actionCss.includes("@media(max-width:720px){.testagram-action-launcher{display:none}"));
+  assert.ok(app.includes('className="mobile-create"'));
 });
 
 test("Social Desk offers the six useful timeline and activity column types", () => {
