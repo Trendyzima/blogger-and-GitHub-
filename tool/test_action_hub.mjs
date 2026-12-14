@@ -49,6 +49,6 @@ test("action hub is keyboard reachable, searchable and responsive", () => {
   assert.match(component, /aria-expanded=\{open\}/);
   assert.match(component, /document.body.style.overflow = "hidden"/);
   assert.match(stylesheet, /@media\(max-width:720px\)/);
-  assert.match(stylesheet, /bottom:146px/);
+  assert.match(stylesheet, /\.testagram-action-launcher\{display:none\}/);
   assert.match(stylesheet, /prefers-reduced-motion/);
 });
