@@ -178,6 +178,10 @@ async function exerciseExploreCategories(page, prefix) {
   await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
   const studio = page.locator('[data-testid="explore-studio"]');
   await studio.waitFor({ timeout: 10000 });
+  const homeDiscovery = page.locator('[data-testid="home-discovery"]');
+  await homeDiscovery.waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".main-feed .lazy-section-fallback[role='alert']").count(), 0, prefix + " Explore Studio and Home discovery must both mount without a section error boundary");
+  assert.match(await homeDiscovery.innerText(), /Discover across Testagram/, prefix + " Explore must retain the complementary Home discovery modules");
   const destinationDirectory = studio.locator('[data-testid="explore-destination-directory"]');
   await destinationDirectory.waitFor({ timeout: 10000 });
   const destinationGroups = destinationDirectory.locator(".explore-destination-group");
