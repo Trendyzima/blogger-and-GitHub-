@@ -20,7 +20,10 @@ test("invalid scheduled timestamps never trigger destructive maintenance", () =>
 test("Worker and active-client polling stay on the low-traffic cadence", () => {
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.ok(wrangler.includes('crons = ["*/5 * * * *"]'));
+  assert.ok(worker.includes('"cache-control":"public, max-age=60","cloudflare-cdn-cache-control":"public, max-age=60"'));
+  assert.ok(worker.includes('"cache-control":"public, max-age=300, stale-while-revalidate=600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=600"'));
   assert.ok(app.includes("window.setInterval(()=>void reconcile(),30000)"));
   assert.ok(app.includes("Math.floor(Date.now()/600000)"));
   assert.ok(app.includes("window.setInterval(syncVisibleMixWindow,60000)"));
