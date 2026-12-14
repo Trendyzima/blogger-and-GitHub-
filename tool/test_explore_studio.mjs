@@ -34,9 +34,8 @@ const exploreRouteEnd = app.indexOf("</DeferredSectionBoundary>", exploreRouteSt
 const exploreStudioStart = app.indexOf("<ExploreStudio ", exploreRouteStart);
 assert.ok(exploreRouteStart >= 0 && exploreStudioStart > exploreRouteStart && exploreStudioStart < exploreRouteEnd, "Explore must render its unified discovery studio inside the lazy route boundary");
 assert.equal([...app.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery studio");
-assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 1, "Explore must mount exactly one discovery route boundary");
 assert.ok(app.includes('const HomeDiscovery=React.lazy(()=>import("./home-discovery")'), "Complementary HomeDiscovery must remain independently lazy-loaded");
-assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\\b/, "Explore must retain the complementary Home discovery modules");
+assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain the complementary Home discovery modules");
 assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 2, "Explore must mount exactly two distinct lazy sections");
 assert.ok(app.includes('componentDidCatch(error:Error,info:React.ErrorInfo){console.error("[Testagram] Deferred section failed to render"'), "Lazy section failures must retain diagnostic details in the browser console");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
