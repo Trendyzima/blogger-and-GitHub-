@@ -39,5 +39,6 @@ assert.match(worker,/FROM user_blocks WHERE \(blocker_id=\? AND blocked_id=\?\) 
 assert.match(worker,/const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/,"messages must be encrypted before database persistence");
 assert.match(worker,/await notifyUser\(e,b\.toUserId,me\.id,"message",id\)/,"sending a message must notify its recipient");
 assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60\)/,"message sends must be rate limited per authenticated sender");
+assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60,me\.id\)\|\|await rateLimited\(r,e,"direct-messages-send-ip",60,60,r\.headers\.get\("CF-Connecting-IP"\)\|\|"unknown"\)/,"message sends must be independently rate limited per authenticated sender and source IP");
 
 console.log("Profile messaging shortcut, inbox navigation, authenticated encrypted messaging, block checks and notification wiring passed.");
