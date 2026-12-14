@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "b3b7a509ed9459e7314a0bf661475018e7340f49";
+const federationCommit = "267f813d9eecbdbd35b85531eb9921a58daa3cc2";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -393,6 +393,7 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
   assert.ok(protocol.includes("export async function signHttpMessageRequest"), "RFC9421 signing must be included in the pinned protocol library");
   assert.ok(protocol.includes("export function getSignatureKeyId"), "RFC9421 key discovery must be included in the pinned protocol library");
+  assert.ok(protocol.includes("function resolveActorId(base, username, actorUrl)"), "the pinned protocol library must support immutable Testagram actor URLs");
   for (const symbol of [
     "buildActor", "buildNote", "buildCreate", "buildFollow",
     "buildAcceptFollow", "validateInboundActivity", "verifyHttpSignature"
