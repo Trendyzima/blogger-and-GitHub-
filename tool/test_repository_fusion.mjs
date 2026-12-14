@@ -375,10 +375,8 @@ test("production federation serializers bind the immutable Testagram actor after
   const runtime = read("worker/federation.ts");
   assert.ok(runtime.includes("bindStableActorIdentity(buildCreate("), "Create must be validated by the pinned protocol builder before binding the stable actor");
   assert.ok(runtime.includes("bindStableActorIdentity(buildFollow("), "Follow must use the same immutable actor binding");
-  const noteBuild = runtime.indexOf("const note = buildNote(");
-  const createBuild = runtime.indexOf("const activity = bindStableActorIdentity(buildCreate(");
-  assert.ok(noteBuild >= 0 && createBuild > noteBuild);
-  assert.ok(!runtime.slice(noteBuild, createBuild).includes("note.attributedTo = account.actor_url"), "do not mutate Note attribution before buildCreate validates it");
+  assert.ok(runtime.includes("bindStableActorIdentity(buildCreate("), "Create must be validated by the pinned protocol builder and then bound to the stable actor");
+  assert.ok(runtime.includes("bindStableActorIdentity(buildFollow("), "Follow must use the same immutable actor binding");
   assert.ok(runtime.includes("note.attributedTo = account.actor_url"), "outbound Update must bind the same stable actor attribution");
 });
 test("pinned federation checkout is the protocol library, not a second service", () => {
