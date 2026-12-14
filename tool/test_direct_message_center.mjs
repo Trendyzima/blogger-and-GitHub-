@@ -35,7 +35,7 @@ assert.match(profile,/else if\(own\)onOpenMessages\(\);else onMessage\(member\.i
 assert.match(profile,/member-message-icon/,"profile messaging action must render its chat icon");
 assert.match(worker,/if\(p==="\/api\/messages"&&\(r\.method==="GET"\|\|r\.method==="POST"\)\)/,"messaging API must serve inbox, threads and sends");
 assert.match(worker,/const me=await current\(r,e\);if\(!me\)return json\(\{error:"Sign in required"\},401\)/,"messaging requires an authenticated Testagram identity");
-assert.match(worker,/FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=\?\) OR \(b\.blocker_id=\? AND b\.blocked_id=\?\)/,"blocked users must not exchange messages");
+assert.match(worker,/FROM user_blocks WHERE \(blocker_id=\? AND blocked_id=\?\) OR \(blocker_id=\? AND blocked_id=\?\)/,"blocked users must not exchange messages");
 assert.match(worker,/const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/,"messages must be encrypted before database persistence");
 assert.match(worker,/await notifyUser\(e,b\.toUserId,me\.id,"message",id\)/,"sending a message must notify its recipient");
 assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60\)/,"message sends must be rate limited per authenticated sender");
