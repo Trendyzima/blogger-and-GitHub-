@@ -72,13 +72,14 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, timeAgo }: {
   timeAgo: (value: string) => string;
 }) {
   const post = entry.post;
-  const image = entry.source === "blogger" ? entry.post.image : entry.post.attachments?.find(item => item.type === "image")?.url;
+  const image = entry.source === "blogger" ? entry.post.image : undefined;
   const description = entry.source === "blogger" ? excerpt(entry.post.html) : excerpt(entry.post.title);
   return <article className={"social-desk-entry " + (entry.source === "federation" ? "is-federated" : "is-blogger")}>
     <button type="button" className="social-desk-entry-open" onClick={() => entry.source === "blogger" ? onOpenPost(entry.post) : onOpenFederated(entry.post.url)}>
       <span className="social-desk-entry-meta"><b>{post.author}</b><time>{timeAgo(post.published)}</time><i>{entry.source === "blogger" ? "Blogger" : "Fediverse"}</i></span>
       <strong>{post.title || "Untitled post"}</strong>
       {description && <span className="social-desk-entry-excerpt">{description}</span>}
+      {entry.source === "federation" && !!entry.post.attachments?.length && <span className="social-desk-entry-excerpt">{entry.post.attachments.length} federated media attachment{entry.post.attachments.length===1?"":"s"}</span>}
       {image && <img src={image} alt="" loading="lazy"/>}
       {!!post.labels?.length && <span className="social-desk-entry-tags">{post.labels.slice(0, 3).map(tag => <small key={tag}>#{tag}</small>)}</span>}
     </button>
@@ -199,7 +200,7 @@ export function SocialDesk({
         <div className="social-desk-column-body">
           {column.kind === "home" && (entries.length ? entries.slice(0, 30).map(entry => <EntryButton key={entry.post.url} entry={entry} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} timeAgo={timeAgo}/>) : <p className="social-desk-empty">Your unified timeline will appear here.</p>)}
           {column.kind === "federation" && (federatedPosts.length ? federatedPosts.slice(0, 30).map(post => <EntryButton key={post.url} entry={{ source: "federation", post }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} timeAgo={timeAgo}/>) : <p className="social-desk-empty">No federated posts are available in this view yet.</p>)}
-          {column.kind === "notifications" && (notifications.length ? notifications.slice(0, 40).map(item => <button type="button" className={"social-desk-notification" + (item.read_at ? "" : " is-unread")} key={item.id} onClick={() => onOpenNotification(item)}><span className="social-desk-notification-actors">{renderActors(item)}</span><span><b>{item.display_name || "Testagram member"}</b><small>{item.kind.replaceAll("_", " ")}{Number(item.event_count || 1) > 1 ? " · " + item.event_count + " events" : ""}</small><time>{timeAgo(item.created_at)}</time></span></button>) : <p className="social-desk-empty">You're all caught up.</p>)}
+          {column.kind === "notifications" && (notifications.length ? notifications.slice(0, 40).map(item => <button type="button" className={"social-desk-notification" + (item.read_at ? "" : " is-unread")} key={item.id} onClick={() => onOpenNotification(item)}><div className="social-desk-notification-actors">{renderActors(item)}</div><span><b>{item.display_name || "Testagram member"}</b><small>{item.kind.replaceAll("_", " ")}{Number(item.event_count || 1) > 1 ? " · " + item.event_count + " events" : ""}</small><time>{timeAgo(item.created_at)}</time></span></button>) : <p className="social-desk-empty">You're all caught up.</p>)}
           {column.kind === "trending" && (trends.length ? trends.slice(0, 40).map(item => <button type="button" className="social-desk-trend" key={item.tag} onClick={() => onOpenHashtag(item.tag)}><span><b>#{item.tag}</b><small>{item.emerging ? "Emerging topic" : item.rising ? "Rising conversation" : "Community topic"}</small></span><strong>{Number(item.count || 0).toLocaleString()}<small>posts</small></strong></button>) : <p className="social-desk-empty">Trending topics will appear as conversations grow.</p>)}
           {column.kind === "saved" && (savedPosts.length ? savedPosts.slice().reverse().slice(0, 40).map(post => <EntryButton key={post.url} entry={{ source: "blogger", post }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} timeAgo={timeAgo}/>) : <p className="social-desk-empty">Bookmark posts to build your reading queue.</p>)}
           {column.kind === "feeds" && (feeds.length ? feeds.map(feed => <button type="button" className="social-desk-feed" key={feed.id} onClick={() => onOpenFeed(feed.id)}><span><b>{feed.name}</b><small>{feed.description || "Community-curated timeline"}</small></span><strong>{Number(feed.followers || 0).toLocaleString()}<small>followers</small></strong></button>) : <p className="social-desk-empty">Create or follow a custom feed to pin it here.</p>)}
