@@ -18,7 +18,7 @@ declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
 function bloggerVideoProxyUrl(value:string|undefined,apiBase:string){if(!value||!apiBase)return value;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");if(url.protocol!=="https:"||!allowed||url.username||url.password||url.port)return value;return apiBase.replace(/\/+$/,"")+"/media/proxy?url="+encodeURIComponent(url.href)}catch{return value}}
-async async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=12000):Promise<{response:Response;data:T}>{
+async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=12000):Promise<{response:Response;data:T}>{
  const controller=new AbortController();
  const timeout=window.setTimeout(()=>controller.abort(),timeoutMs);
  try{
@@ -30,7 +30,7 @@ async async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},time
   throw error;
  }finally{window.clearTimeout(timeout)}
 }
-function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
+async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
  const posts=entries.map(entry=>parseEntry(entry,apiBase));
  if(!apiBase)return posts;
  await Promise.all(posts.map(async(post,index)=>{
