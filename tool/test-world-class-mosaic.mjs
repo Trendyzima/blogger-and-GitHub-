@@ -8,7 +8,8 @@ const mosaic = readFileSync(new URL("../src/content-mosaic.css", import.meta.url
 
 assert.match(main, /import "\.\/world-class-experience\.css"/, "The shared experience layer must be loaded after the product theme");
 assert.match(main, /<ExploreStudio/, "The unified Explore discovery surface must remain mounted");
-assert.doesNotMatch(main, /<HomeDiscovery\b/, "Legacy HomeDiscovery must not be mounted beside unified Explore");
+assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary Home discovery beside one Explore Studio mount");
+assert.doesNotMatch(main.slice(main.indexOf('{page==="home"&&<HomeFeatureMosaic'), main.indexOf('{page==="explore"&&<DeferredSectionBoundary')), /<HomeDiscovery\b/, "HomeDiscovery must remain off the primary Home timeline");
 assert.match(discovery, /onNavigate\("explore"\)/, "Explore navigation must remain interactive");
 assert.match(discovery, /onNavigate\("communities"\)/, "Community navigation must remain interactive");
 assert.match(discovery, /onNavigate\("questions"\)/, "Q&A navigation must remain interactive");
