@@ -39,7 +39,14 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
   const followed = followedTopics;
-  const searchBloggerPosts = React.useMemo(() => remotePosts.filter(post => post.source === "blogger").map(post => { let labels: string[] = []; try { const parsed = JSON.parse(String(post.labels_json || "[]")); if (Array.isArray(parsed)) labels = parsed.map(value => String(value)); } catch {} return { id: String(post.id || post.url || ""), title: String(post.title || ""), html: String(post.content_html || post.title || ""), author: String(post.display_name || "Testagram creator"), authorUrl: "", published: String(post.created_at || ""), url: String(post.url || ""), labels, commentsUrl: "" }; }), [remotePosts]);
+  const [busyKey, setBusyKey] = React.useState("");
+  const [error, setError] = React.useState("");
+  const [remotePosts, setRemotePosts] = React.useState<any[]>([]);
+  const [remoteFederatedPosts, setRemoteFederatedPosts] = React.useState<any[]>([]);
+  const [remoteLoading, setRemoteLoading] = React.useState(false);
+  const [remoteError, setRemoteError] = React.useState("");
+  const [showAll, setShowAll] = React.useState(false);
+  const searchBloggerPosts = React.useMemo(() => remotePosts.filter(post => post.source === "blogger").map(post => { let labels: string[] = []; try { const parsed = JSON.parse(String(post.labels_json || "[]")); if (Array.isArray(parsed)) labels = parsed.map(value => String(value)); } catch {} return { id: String(post.id || post.url || ""), title: String(post.title || ""), html: String(post.content_html || post.title || ""), author: String(post.display_name || "Testagram creator"), authorUrl: "", published: String(post.created_at || ""), url: String(post.url || ""), labels, image: undefined, images: [], video: undefined, commentsUrl: "" }; }), [remotePosts]);
   const searchRemotePosts = React.useMemo(() => remoteFederatedPosts.map(post => ({ ...post, url: String(post.url || ""), title: String(post.title || ""), author: String(post.author || "Fediverse creator"), actorUrl: String(post.actor_url || ""), handle: String(post.preferred_username || ""), published: String(post.created_at || ""), labels: [] as string[], attachments: [] as any[] })), [remoteFederatedPosts]);
   const allPosts = React.useMemo(() => Array.from(new Map([...posts, ...searchBloggerPosts].map(post => [post.url || post.id, post])).values()), [posts, searchBloggerPosts]);
   const allFederatedPosts = React.useMemo(() => Array.from(new Map([...federatedPosts, ...searchRemotePosts].map(post => [post.url, post])).values()), [federatedPosts, searchRemotePosts]);
@@ -56,14 +63,6 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
       .finally(() => { window.clearTimeout(timeout); if (!controller.signal.aborted) setRemoteLoading(false); });
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [apiBase, initialTopic]);
-  const [busyKey, setBusyKey] = React.useState("");
-  const [error, setError] = React.useState("");
-  const [remotePosts, setRemotePosts] = React.useState<any[]>([]);
-  const [remoteFederatedPosts, setRemoteFederatedPosts] = React.useState<any[]>([]);
-  const [remoteLoading, setRemoteLoading] = React.useState(false);
-  const [remoteError, setRemoteError] = React.useState("");
-  const [showAll, setShowAll] = React.useState(false);
-
   const topicItems = React.useMemo(() => {
     const byKey = new Map<string, { name: string; count: number; latest: string; creators: Set<string>; media: number; related: Map<string, number>; recent: number; previous: number }>();
     const add = (name: string, author: string, published: string, hasMedia: boolean, tags: string[]) => {
