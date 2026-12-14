@@ -15,7 +15,7 @@ test("Social Desk offers the six useful timeline and activity column types", () 
 
 test("Social Desk supports account-scoped persistence and bounded layout", () => {
   assert.match(component, /testagram:social-desk:v1:/);
-  assert.match(component, /MAX_COLUMNS = 8/);
+  assert.match(component, /MAX_COLUMNS = 6/);
   assert.match(component, /localStorage\.setItem\(storageKey/);
   assert.match(component, /readColumns\(storageKey\)/);
   assert.match(component, /resetLayout/);
