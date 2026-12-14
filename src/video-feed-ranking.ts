@@ -7,7 +7,7 @@ export type VideoFeedItem = {
 
 function videoProvider(item: VideoFeedItem): "blogger" | "youtube" | "testagram" {
   if (item.provider) return item.provider;
-  return item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger";
+  return youtubeVideoId(item.url) ? "youtube" : "blogger";
 }
 
 function youtubeVideoId(value: string | undefined): string | null {
