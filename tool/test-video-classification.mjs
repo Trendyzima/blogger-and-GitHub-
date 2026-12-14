@@ -6,7 +6,7 @@ test("classifies native video markup and supported provider embeds",()=>{
  for(const content of [
   '<video controls src="https://cdn.example.test/clip.mp4"></video>',
   '<video><source src="clip.webm" type="video/webm"></video>',
-  '<iframe src="https://www.youtube.com/embed/abc"></iframe>',
+  '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
   '<iframe src="https://www.blogger.com/video.g?token=abc"></iframe>',
   '<iframe src="https://player.vimeo.com/video/123"></iframe>',
   '<a href="https://cdn.example.test/clip.ogv">Watch</a>'
