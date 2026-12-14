@@ -5,6 +5,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const schemaText = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261214_starter_pack_custom_feeds.sql", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../src/curation.tsx", import.meta.url), "utf8");
+const release = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 
 assert.match(schemaText, /CREATE TABLE IF NOT EXISTS starter_pack_feeds/);
 assert.match(migration, /REFERENCES starter_packs\(id\) ON DELETE CASCADE/);
