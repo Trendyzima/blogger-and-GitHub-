@@ -145,3 +145,6 @@ console.log("Explore advanced search and saved-search persistence contract passe
 assert.ok(component.includes("hasMedia: (post.attachments || []).some(item => Boolean(safeRemoteUrl(item.url)))"), "has:media must include every safe federated attachment, not only image/video previews");
 
 assert.ok(component.includes("response.status === 404") && component.includes("signedIn && savedSearchAvailable"), "Saved-search UI must stay hidden until the deployed Worker exposes the API");
+
+assert.match(component, /posts = Array\.isArray\(posts\) \? posts : \[\]/, "Explore must tolerate an unavailable or malformed post collection");
+assert.match(component, /creators = Array\.isArray\(creators\) \? creators : \[\]/, "Explore must tolerate malformed creator suggestions");
