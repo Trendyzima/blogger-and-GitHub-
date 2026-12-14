@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "b3b7a509ed9459e7314a0bf661475018e7340f49";
+const federationCommit = "267f813d9eecbdbd35b85531eb9921a58daa3cc2";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -371,6 +371,14 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
 
 });
 
+test("production federation serializers use immutable actor URLs end to end", () => {
+  const runtime = read("worker/federation.ts");
+  const protocol = read("federation-protocol/src/index.js");
+  assert.ok(protocol.includes("function resolveActorId(base, username, actorUrl)"));
+  assert.ok(runtime.includes("actorUrl: account.actor_url, postId:"));
+  assert.ok(runtime.includes('actorUrl: account.actor_url, activityId: id("create"), note'));
+  assert.ok(runtime.includes("actorUrl:account.actor_url,activityId:id(\"follow\")"));
+});
 test("pinned federation checkout is the protocol library, not a second service", () => {
   const pkg = JSON.parse(read("federation-protocol/package.json"));
   assert.equal(pkg.name, "@testagram/federation");
