@@ -277,3 +277,13 @@ test("native video surfaces play only the most focused video and respect explici
   "syncAll();",
  ]) assert.ok(main.includes(token),token);
 });
+
+
+test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
+ assert.ok(blogger.includes('iframe[src*="youtube.com"]')&&blogger.includes('iframe[src*="www.blogger.com/video.g"]'),"Blogger posts must discover both YouTube embeds and Blogger-native video players");
+ assert.ok(main.includes('host==="youtu.be"||host.endsWith("youtube.com")||host.endsWith("youtube-nocookie.com")'),"the shared player must normalize supported YouTube watch and embed URLs");
+ assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
+ assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
+ assert.ok(worker.includes("https://www.youtube.com/embed/")&&!worker.includes("googlevideo.com/videoplayback"),"playback must use the official YouTube embed, never a scraped media stream");
+});
