@@ -46,7 +46,7 @@ test("every lazy page/component is isolated behind a local Suspense and error bo
     const usages = [...main.matchAll(new RegExp("<" + name + "\b", "g"))];
     for (const usage of usages) {
       const before = main.slice(0, usage.index);
-      const openBoundary = before.lastIndexOf("<DeferredSectionBoundary>");
+      const openBoundary = before.lastIndexOf("<DeferredSectionBoundary");
       const closeBoundary = before.lastIndexOf("</DeferredSectionBoundary>");
       assert.ok(openBoundary > closeBoundary, name + " is not inside a DeferredSectionBoundary");
       const after = main.slice(usage.index);
