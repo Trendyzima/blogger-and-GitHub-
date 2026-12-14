@@ -19,7 +19,7 @@ test("vertical video feed has a real empty state and per-post snap cards",()=>{
 });
 
 test("autoplay is intersection-gated, pauses when hidden and avoids eager downloads",()=>{
- for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
+ for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))`]) assert.ok(main.includes(token),token);
 });
 
 test("every inactive or off-screen native video is explicitly paused before autoplay state resets",()=>{
@@ -77,14 +77,18 @@ test("immersive Reels use custom tap-to-pause and resume controls instead of bro
  assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
 });
 
-test("Blogger native video.g embeds are recognized without rewriting the provider URL",()=>{
+test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
  assert.ok(main.includes('url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
+ assert.ok(main.includes('params.set("autoplay","1")')&&main.includes('params.set("mute",muted?"1":"0")')&&main.includes('params.set("playsinline","1")'));
+ assert.ok(main.includes('u.searchParams.has("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
+ assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
+ assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
  const embedBuilder=main.slice(main.indexOf("let embed=src,autoplaySrc=src;"),main.indexOf("catch{}",main.indexOf("let embed=src,autoplaySrc=src;")));
- assert.ok(embedBuilder.includes("autoplaySrc=src"));
- assert.ok(!embedBuilder.includes('host==="www.blogger.com"'),"Blogger video.g URLs must not be rewritten by provider-specific autoplay builders");
+ assert.ok(embedBuilder.includes('host==="www.blogger.com"&&u.pathname==="/video.g"'));
+ assert.ok(embedBuilder.includes("new URLSearchParams(u.search)"),"the opaque Blogger video token must be retained when adding player parameters");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
