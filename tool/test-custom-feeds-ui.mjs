@@ -51,7 +51,7 @@ assert.match(app, /feeds=\{customFeeds\}/, "Curation must receive the member's a
 assert.match(app, /onRefreshFeeds=\{refreshCustomFeeds\}/, "Following a starter pack must refresh the global feed directory");
 assert.match(curation, /curation-feed-selector/, "Starter pack composer must support feed recommendations");
 assert.match(curation, /feedIds:selectedFeedIds/, "Starter pack creation must submit selected feed IDs");
-assert.match(directory, /Follow people \+ feeds/, "Following a starter pack must include both people and feeds");
+assert.match(curation, /Follow people \+ feeds/, "Following a starter pack must include both people and feeds");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 assert.match(worker, /starter_pack_feeds/, "Worker must persist starter-pack feed relationships");
 assert.match(worker, /followedFeeds:newFeedIds\.length/, "Following a pack must subscribe to included public feeds");
