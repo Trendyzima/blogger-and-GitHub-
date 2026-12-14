@@ -432,7 +432,7 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
     "native post federation publish",
     "native post federation Update",
     "preserve its ActivityPub Note ID",
-    "edited native post must enqueue an ActivityPub Update",
+    "editing a native post must enqueue an ActivityPub Update",
     "verifyHttpSignature",
     "signed inbound Follow",
     "signed inbound Create",
