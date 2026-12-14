@@ -22,6 +22,7 @@ assert.ok(bloggerVideoRoute.includes("JOIN connected_blogs cb ON cb.blog_id=p.bl
 assert.ok(bloggerVideoRoute.includes("blogUrl.origin!==postUrl.origin")&&bloggerVideoRoute.includes('redirect:"error"'),"Blogger player resolution must fetch only the exact connected blog origin and reject redirects");
 assert.ok(bloggerVideoRoute.indexOf("const indexed=")<bloggerVideoRoute.indexOf("caches.default.match")&&bloggerVideoRoute.includes("max-age=60"),"privacy and source ownership checks must precede cache hits, with a short player-token cache");
 assert.ok(client.includes("BLOG_video_class")&&client.includes("/api/public/blogger-video?postKey=")&&client.includes("parseFeedEntries"),"public feed parsing must resolve Blogger object-based native video embeds");
+assert.ok(client.includes("for(let offset=0;offset<posts.length;offset+=4)")&&client.includes("posts.slice(offset,offset+4)")&&client.includes("posts[offset+index]={...post,video:url.href}"),"Blogger native player resolution must use bounded concurrency so large video batches do not burst the Worker or Blogger origin");
 assert.ok(readFileSync(new URL("../worker/video-classification.ts",import.meta.url),"utf8").includes("BLOG_video_class"),"video classification must include Blogger native object markers");
 const cacheInvalidation=worker.slice(worker.indexOf("async function invalidateBloggerPublicPostsCache"),worker.indexOf("type CachedPollCounts"));
 const publicPostsRoute=worker.slice(worker.indexOf('if(p===\"/api/public/posts\"'),worker.indexOf('if(p===\"/api/public/feed\"'));
