@@ -34,7 +34,7 @@ const exploreRouteEnd = app.indexOf("</DeferredSectionBoundary>", exploreRouteSt
 const exploreStudioStart = app.indexOf("<ExploreStudio ", exploreRouteStart);
 assert.ok(exploreRouteStart >= 0 && exploreStudioStart > exploreRouteStart && exploreStudioStart < exploreRouteEnd, "Explore must render its unified discovery studio inside the lazy route boundary");
 assert.equal([...app.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery studio");
-assert.equal([...app.matchAll(/page===\\"explore\\"&&<DeferredSectionBoundary>/g)].length, 1, "Explore must mount one route-level section boundary");
+assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary>').length - 1, 1, "Explore must mount one route-level section boundary");
 assert.ok(!app.includes("HomeDiscovery"), "Legacy Home Discovery must not mount a second Explore panel beside the unified Explore Studio");
 assert.ok(app.includes('componentDidCatch(error:Error,info:React.ErrorInfo){console.error("[Testagram] Deferred section failed to render"'), "Lazy section failures must retain diagnostic details in the browser console");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
