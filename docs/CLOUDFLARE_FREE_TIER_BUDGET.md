@@ -62,7 +62,7 @@ The auxiliary `Trendyzima/Testagram-backend-` repository contains the inbound bo
 3. Cache only public, non-personalized responses. Never edge-cache sessions, OAuth callbacks, private profiles, inboxes, messages, account settings, or private media.
 4. Preserve pagination and small bounded page sizes. Avoid loading full feeds, full profiles, or all notification history at once.
 5. Use D1 indexes and narrow projections. Avoid SELECT * for hot paths and avoid unbounded recursive queries.
-6. Use batch writes for related mutations and avoid writing unchanged records.
+6. Use batch writes for related mutations and avoid writing unchanged records. The Blogger ownership index upsert now skips unchanged owner/title rows; the public-post crawl marker is still updated so deletion reconciliation remains correct.
 7. Use edge rate-limit bindings for admission control; do not write a D1 rate-limit row for every public request.
 8. Keep external API refreshes behind due-time checks, leases, bounded batches, timeouts, and exponential backoff.
 9. Do not poll from the browser every few seconds for data that can be loaded on navigation, refreshed on user action, or delivered through Web Push.
