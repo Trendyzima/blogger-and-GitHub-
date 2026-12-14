@@ -93,8 +93,10 @@ async function main() {
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
   const env = { DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: publicOrigin };
+  let currentUserId = localUserId;
   const services = {
-    current: async () => ({ id: localUserId }),
+    current: async () => ({ id: currentUserId }),
+    encrypt: async value => "encrypted:" + value,
     decrypt: async value => {
       assert.equal(value, "encrypted-local-private-key");
       return localKeys.privateKeyPem;
@@ -112,6 +114,32 @@ async function main() {
   DB.prepare("INSERT INTO member_profile_controls(user_id,is_private) VALUES(?,0)").bind(localUserId).run();
   DB.prepare(seedAccountSql)
     .bind(localUserId, localActorUrl, localKeys.publicKeyPem, "encrypted-local-private-key", localActorUrl + "#main-key").run();
+
+  // First-time activation must be safe under duplicate taps/retries. Both
+  // concurrent requests must converge on one immutable actor and one keypair.
+  const activationUserId = "activationuser2";
+  DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES(?,?,?,?,?)")
+    .bind(activationUserId, "google-sub-activation", "activation@example.test", 1, "Activation Fixture").run();
+  DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?)")
+    .bind(activationUserId, "https://www.blogger.com/profile/activationuser2", "activationuser", "Activation fixture").run();
+  DB.prepare("INSERT INTO member_profile_controls(user_id,is_private) VALUES(?,0)").bind(activationUserId).run();
+  currentUserId = activationUserId;
+  const invalidJson = await handleFederationRequest(new Request(apiOrigin + "/api/federation/settings", {
+    method:"POST", headers:{"content-type":"application/json"}, body:"{"
+  }), env, services);
+  assert.equal(invalidJson.status,400,"malformed settings JSON must be a client error, not HTTP 500");
+  const activationRequest = () => handleFederationRequest(new Request(apiOrigin + "/api/federation/settings", {
+    method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({enabled:true})
+  }), env, services);
+  const activationResponses = await Promise.all([activationRequest(),activationRequest()]);
+  assert.deepEqual(activationResponses.map(response=>response.status),[200,200]);
+  const activationBodies = await Promise.all(activationResponses.map(response=>response.json()));
+  assert.ok(activationBodies.every(body=>body.enabled===true));
+  assert.equal(activationBodies[0].actorUrl,activationBodies[1].actorUrl,"concurrent activation must preserve one actor URL");
+  assert.ok(activationBodies.every(body=>!JSON.stringify(body).includes("PRIVATE KEY")),"private signing keys must never leave the Worker");
+  assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_accounts WHERE user_id=?").bind(activationUserId).first().total,1,
+    "concurrent first-time activation must create exactly one federation account");
+  currentUserId = localUserId;
 
   const remoteActor = {
     "@context": "https://www.w3.org/ns/activitystreams",
@@ -205,7 +233,9 @@ async function main() {
     const nodeInfo = await json(nodeInfoResponse, "NodeInfo 2.0");
     assert.equal(nodeInfo.software.name, "testagram");
     assert.equal(nodeInfo.openRegistrations, true);
-    assert.equal(nodeInfo.usage.users.total, 1);
+    // Two local users are seeded in this integration fixture: the primary
+    // federation actor and the independent first-activation concurrency actor.
+    assert.equal(nodeInfo.usage.users.total, 2);
     assert.equal(nodeInfo.usage.localPosts, 0);
 
     // Invalid inbox traffic is rejected before resolution or database persistence.
