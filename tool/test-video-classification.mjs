@@ -19,6 +19,12 @@ test("classifies structured Blogger video media without requiring HTML markers",
  assert.equal(isBloggerVideoPost({attachments:[{mimeType:"video/quicktime",url:"https://cdn.example.test/a"}]}),true);
 });
 
+test("recognizes canonical YouTube watch links and rejects lookalike provider hosts",()=>{
+ assert.equal(isBloggerVideoPost({content:'<a href="https://www.youtube.com/watch?v=abcdefghijk">Watch on YouTube</a>'}),true);
+ assert.equal(isBloggerVideoPost({content:'<iframe src="https://evil-youtube.com/embed/abcdefghijk"></iframe>'}),false);
+ assert.equal(isBloggerVideoPost({content:'<iframe src="https://youtube.com.evil.test/embed/abcdefghijk"></iframe>'}),false);
+});
+
 test("does not classify image-only or text-only posts as videos",()=>{
  assert.equal(isBloggerVideoPost({content:'<img src="photo.mp4.jpg">'}),false);
  assert.equal(isBloggerVideoPost({content:'<audio><source src="https://cdn.example.test/audio.ogg" type="audio/ogg"></audio>'}),false);
