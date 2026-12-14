@@ -87,7 +87,7 @@ function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Pro
 // Conservative text/label gate for a general-audience feed. Visual review is still
 // required for media whose captions and labels do not describe the image itself.
 function isGeneralAudiencePost(post:SocialPost):boolean{
- if(post.labels.some(label=>!isGeneralAudienceTopicAllowed(label)))return false;
+ if(post.labels.some(label=>!isGeneralAudienceContentAllowed(label)))return false;
  const textContent=[post.title,post.html.replace(/<[^>]*>/g," "),post.html].join(" ");
  return isGeneralAudienceContentAllowed(textContent);
 }
