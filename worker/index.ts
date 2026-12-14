@@ -2785,7 +2785,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e),viewer=me?.id||"";
   const [listRows,packRows]=await Promise.all([
    e.DB.prepare("SELECT l.id,l.owner_id,l.name,l.description,l.visibility,l.created_at,u.display_name AS owner_name,(l.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM social_list_members lm WHERE lm.list_id=l.id) AS member_count FROM social_lists l JOIN users u ON u.id=l.owner_id WHERE l.visibility='public' OR l.owner_id=? ORDER BY is_owner DESC,l.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>(),
-   e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.description,p.visibility,p.created_at,u.display_name AS owner_name,(p.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM starter_pack_members pm WHERE pm.pack_id=p.id) AS member_count FROM starter_packs p JOIN users u ON u.id=p.owner_id WHERE p.visibility='public' OR p.owner_id=? ORDER BY is_owner DESC,p.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>()
+   e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.description,p.visibility,p.created_at,u.display_name AS owner_name,(p.owner_id=?) AS is_owner,(SELECT COUNT(*) FROM starter_pack_members pm WHERE pm.pack_id=p.id) AS member_count,(SELECT COUNT(*) FROM starter_pack_feeds pf WHERE pf.pack_id=p.id) AS feed_count FROM starter_packs p JOIN users u ON u.id=p.owner_id WHERE p.visibility='public' OR p.owner_id=? ORDER BY is_owner DESC,p.updated_at DESC LIMIT 80").bind(viewer,viewer).all<any>()
   ]);
   const lists=listRows.results||[],packs=packRows.results||[];
   const listIds=lists.map((x:any)=>x.id),packIds=packs.map((x:any)=>x.id);
@@ -2795,8 +2795,9 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    packIds.length?e.DB.prepare("SELECT pm.pack_id AS parent_id,u.id,u.display_name,u.avatar_url,sprof.username,sprof.blogger_profile_url AS profile_url,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers FROM starter_pack_members pm JOIN starter_packs pk ON pk.id=pm.pack_id JOIN users u ON u.id=pm.member_id LEFT JOIN testagram_member_profiles sprof ON sprof.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE pm.pack_id IN (SELECT value FROM json_each(?)) AND "+blockFilter+" AND (COALESCE(mc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY pm.position,pm.created_at").bind(JSON.stringify(packIds),viewer,viewer,viewer).all<any>():Promise.resolve({results:[] as any[]})
   ]);
   const group=(rows:any[],key:string)=>{const out=new Map<string,any[]>();for(const row of rows){const {parent_id,...member}=row;const bucket=out.get(parent_id)||[];bucket.push(member);out.set(parent_id,bucket)}return out};
-  const lm=group(listMembers.results||[],"list_id"),pm=group(packMembers.results||[],"pack_id");
-  return json({lists:lists.map((x:any)=>({...x,members:lm.get(x.id)||[]})),packs:packs.map((x:any)=>({...x,members:pm.get(x.id)||[]}))});
+  const packFeeds=packIds.length?await e.DB.prepare("SELECT pf.pack_id AS parent_id,f.id,f.name,f.description,f.visibility,f.owner_id,u.display_name AS owner_name,(SELECT COUNT(*) FROM custom_feed_follows ff WHERE ff.feed_id=f.id) AS followers FROM starter_pack_feeds pf JOIN custom_feeds f ON f.id=pf.feed_id JOIN users u ON u.id=f.owner_id WHERE pf.pack_id IN (SELECT value FROM json_each(?)) AND (f.visibility='public' OR f.owner_id=?) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY pf.position").bind(JSON.stringify(packIds),viewer,viewer,viewer).all<any>():{results:[] as any[]};
+  const lm=group(listMembers.results||[],"list_id"),pm=group(packMembers.results||[],"pack_id"),pf=group(packFeeds.results||[],"pack_id");
+  return json({lists:lists.map((x:any)=>({...x,members:lm.get(x.id)||[]})),packs:packs.map((x:any)=>({...x,members:pm.get(x.id)||[],feeds:pf.get(x.id)||[]}))});
  }
  if(p==="/api/lists"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -2833,17 +2834,20 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/starter-packs"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {name?:string;description?:string;visibility?:string;memberIds?:string[]};
-  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="private"?"private":"public",rawIds=Array.isArray(b.memberIds)?b.memberIds:[],ids=Array.from(new Set(rawIds.filter(x=>typeof x==="string"&&x.length>0&&x.length<=128&&x!==me.id))).slice(0,30);
+  const b=await r.json() as {name?:string;description?:string;visibility?:string;memberIds?:string[];feedIds?:string[]};
+  const name=(b.name||"").trim(),description=(b.description||"").trim().slice(0,240),visibility=b.visibility==="private"?"private":"public",rawIds=Array.isArray(b.memberIds)?b.memberIds:[],ids=Array.from(new Set(rawIds.filter(x=>typeof x==="string"&&x.length>0&&x.length<=128&&x!==me.id))).slice(0,30),rawFeedIds=Array.isArray(b.feedIds)?b.feedIds:[],feedIds=Array.from(new Set(rawFeedIds.filter(x=>typeof x==="string"&&x.length>0&&x.length<=128)));
   if(name.length<3||name.length>60)return json({error:"Starter pack name must be 3–60 characters."},400);
   if(ids.length<2)return json({error:"A starter pack needs at least two members."},400);
+   if(rawFeedIds.length>3||feedIds.length!==rawFeedIds.length)return json({error:"A starter pack can recommend up to three distinct feeds."},400);
   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM starter_packs WHERE owner_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=30)return json({error:"You can create up to 30 starter packs."},409);
   const marks=ids.map(()=>"?").join(",");
   const valid=await e.DB.prepare("SELECT u.id FROM users u WHERE u.id IN ("+marks+") AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))").bind(...ids,me.id,me.id).all<{id:string}>();
   const validIds=(valid.results||[]).map(x=>x.id);if(validIds.length<2)return json({error:"At least two selected members must be available to you."},400);
-  const id="pack_"+rnd(16),writes=[e.DB.prepare("INSERT INTO starter_packs(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)").bind(id,me.id,name,description,visibility),...validIds.map((userId,index)=>e.DB.prepare("INSERT INTO starter_pack_members(pack_id,member_id,position) VALUES(?,?,?)").bind(id,userId,index))];
+  const validFeeds=feedIds.length?await e.DB.prepare("SELECT id FROM custom_feeds WHERE id IN ("+feedIds.map(()=>"?").join(",")+") AND (visibility='public' OR (owner_id=? AND ?='private'))").bind(...feedIds,me.id,visibility).all<{id:string}>():{results:[] as {id:string}[]};
+  const validFeedIds=(validFeeds.results||[]).map(x=>x.id);if(validFeedIds.length!==feedIds.length)return json({error:"Every recommended feed must be public, or privately owned by you inside a private pack."},400);
+  const id="pack_"+rnd(16),writes=[e.DB.prepare("INSERT INTO starter_packs(id,owner_id,name,description,visibility) VALUES(?,?,?,?,?)").bind(id,me.id,name,description,visibility),...validIds.map((userId,index)=>e.DB.prepare("INSERT INTO starter_pack_members(pack_id,member_id,position) VALUES(?,?,?)").bind(id,userId,index)),...validFeedIds.map((feedId,index)=>e.DB.prepare("INSERT INTO starter_pack_feeds(pack_id,feed_id,position) VALUES(?,?,?)").bind(id,feedId,index))];
   await e.DB.batch(writes);
-  return json({created:true,pack:{id,owner_id:me.id,name,description,visibility,member_count:validIds.length}},201);
+  return json({created:true,pack:{id,owner_id:me.id,name,description,visibility,member_count:validIds.length,feed_count:validFeedIds.length}},201);
  }
  if(p.startsWith("/api/starter-packs/")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -2857,8 +2861,11 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const members=await e.DB.prepare("SELECT u.id,COALESCE(mc.is_private,0) AS is_private,sp.blogger_profile_url FROM starter_pack_members pm JOIN users u ON u.id=pm.member_id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id WHERE pm.pack_id=? AND u.id<>? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY pm.position").bind(packId,me.id,me.id,me.id).all<any>();
    const available=members.results||[],publicMembers=available.filter((x:any)=>!Number(x.is_private)),skipped=available.length-publicMembers.length,memberIds=publicMembers.map((x:any)=>x.id),existing=memberIds.length?await e.DB.prepare("SELECT followed_id FROM follows WHERE follower_id=? AND followed_id IN ("+memberIds.map(()=>"?").join(",")+")").bind(me.id,...memberIds).all<{followed_id:string}>():{results:[] as {followed_id:string}[]},already=new Set((existing.results||[]).map(x=>x.followed_id)),newIds=memberIds.filter(id=>!already.has(id)),writes:D1PreparedStatement[]=[];
    for(const member of publicMembers){if(!already.has(member.id))writes.push(e.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,followed_id) VALUES(?,?)").bind(me.id,member.id));if(member.blogger_profile_url)writes.push(e.DB.prepare("INSERT OR IGNORE INTO profile_follows(follower_id,profile_url) VALUES(?,?)").bind(me.id,member.blogger_profile_url))}
+   const packFeedRows=await e.DB.prepare("SELECT f.id FROM starter_pack_feeds pf JOIN custom_feeds f ON f.id=pf.feed_id WHERE pf.pack_id=? AND f.visibility='public' AND f.owner_id<>? ORDER BY pf.position").bind(packId,me.id).all<{id:string}>();
+   const packFeedIds=(packFeedRows.results||[]).map(x=>x.id),existingFeeds=packFeedIds.length?await e.DB.prepare("SELECT feed_id FROM custom_feed_follows WHERE user_id=? AND feed_id IN ("+packFeedIds.map(()=>"?").join(",")+")").bind(me.id,...packFeedIds).all<{feed_id:string}>():{results:[] as {feed_id:string}[]},alreadyFeeds=new Set((existingFeeds.results||[]).map(x=>x.feed_id)),newFeedIds=packFeedIds.filter(id=>!alreadyFeeds.has(id));
+   for(const feedId of newFeedIds)writes.push(e.DB.prepare("INSERT OR IGNORE INTO custom_feed_follows(feed_id,user_id) VALUES(?,?)").bind(feedId,me.id));
    if(writes.length)await e.DB.batch(writes);
-   return json({followed:newIds.length,skipped,alreadyFollowing:already.size});
+   return json({followed:newIds.length,skipped,alreadyFollowing:already.size,followedFeeds:newFeedIds.length,alreadyFollowingFeeds:alreadyFeeds.size});
   }
   if(pack.owner_id!==me.id)return json({error:"Only the starter pack owner can delete it."},403);
   if(r.method==="DELETE"&&!action){await e.DB.prepare("DELETE FROM starter_packs WHERE id=? AND owner_id=?").bind(packId,me.id).run();return json({deleted:true})}
