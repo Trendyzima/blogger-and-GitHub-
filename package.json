@@ -76,7 +76,8 @@
     "test:federation-hashtags": "node --test tool/test_federation_hashtags.mjs",
     "test:advanced-search": "node --experimental-strip-types --test tool/test_advanced_search.mjs",
     "test:saved-searches": "node --test tool/test_saved_searches.mjs",
-    "test:starter-pack-feed-bundles": "node --test tool/test_starter_pack_feed_bundles.mjs"
+    "test:starter-pack-feed-bundles": "node --test tool/test_starter_pack_feed_bundles.mjs",
+    "db:migrate-starter-pack-feeds": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_starter_pack_custom_feeds.sql"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/6e85d07783a17efc3ca58505f5aea3c36b1e7515.tar.gz",
