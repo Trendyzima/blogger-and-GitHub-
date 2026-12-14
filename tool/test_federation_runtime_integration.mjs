@@ -427,6 +427,10 @@ async function main() {
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
     assert.equal(deliveries.filter(activity => activity.type === "Create" && activity.object?.id === nativeObjectId).length, 1);
+    const deliveredNativeCreate = deliveries.find(activity => activity.type === "Create" && activity.object?.id === nativeObjectId);
+    assert.equal(deliveredNativeCreate.actor, localActorUrl);
+    assert.equal(deliveredNativeCreate.object.attributedTo, localActorUrl);
+    assert.deepEqual(deliveredNativeCreate.object.cc, [localActorUrl + "/followers"]);
 
     DB.prepare("UPDATE testagram_native_posts SET content_html=?,updated_at=CURRENT_TIMESTAMP WHERE post_key=? AND owner_id=?")
       .bind("<p>Edited native post</p>", nativePostKey, localUserId).run();
@@ -444,6 +448,9 @@ async function main() {
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
     assert.equal(deliveries.filter(activity => activity.type === "Update" && activity.object?.id === nativeObjectId).length, 1);
+    const deliveredNativeUpdate = deliveries.find(activity => activity.type === "Update" && activity.object?.id === nativeObjectId);
+    assert.equal(deliveredNativeUpdate.actor, localActorUrl);
+    assert.equal(deliveredNativeUpdate.object.attributedTo, localActorUrl);
 
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
