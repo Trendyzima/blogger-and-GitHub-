@@ -2744,7 +2744,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const b=await r.json() as {keyword?:string;contexts?:string[];wholeWord?:boolean;expiresAt?:string|null},keyword=(b.keyword||"").normalize("NFKC").trim().toLowerCase();
   if(keyword.length<2||keyword.length>80)return json({error:"Muted keywords must contain 2–80 characters."},400);
   if(r.method==="POST"){
-   const allowedContexts=["home","public","search","notifications","threads","profiles","media","conversations"],rawContexts=Array.isArray(b.contexts)?b.contexts:allowedContexts,contexts=Array.from(new Set(rawContexts.filter((value):value is string=>typeof value==="string"&&allowedContexts.includes(value)));
+   const allowedContexts=["home","public","search","notifications","threads","profiles","media","conversations"],rawContexts=Array.isArray(b.contexts)?b.contexts:allowedContexts,contexts=Array.from(new Set(rawContexts.filter((value):value is string=>typeof value==="string"&&allowedContexts.includes(value))));
    if(!contexts.length||contexts.length!==rawContexts.length)return json({error:"Choose at least one valid filter context."},400);
    let expiresAt:string|null=null;
    if(b.expiresAt!==undefined&&b.expiresAt!==null){
