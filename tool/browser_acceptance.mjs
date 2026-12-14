@@ -23,7 +23,7 @@ function fixtureEntry(id, title, body, published) {
 
 async function installFixtures(page) {
   const entries = [
-    fixtureEntry("profile-detail", "Profile and conversation fixture", "<p>This deterministic fixture exercises the public post detail and profile navigation without writing to Blogger.</p>", new Date(Date.now() - 2 * 60_000).toISOString()),
+    fixtureEntry("profile-detail", "Profile and conversation fixture", "<p>First article paragraph for deterministic reading-layout verification.</p><p>Second article paragraph must remain visually separate from the first.</p>", new Date(Date.now() - 2 * 60_000).toISOString()),
     ...Array.from({ length: 5 }, (_, index) => fixtureEntry(
       "feed-" + index,
       "Feed layout fixture " + (index + 1),
@@ -466,11 +466,16 @@ try {
   assert.ok(desktopQuestionWidth <= 1441, "Desktop question discovery must not overflow");
   await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
 
-  const postKey = await desktop.locator("article.post-card[data-testagram-post]").first().getAttribute("data-testagram-post");
+  const articleFixtureCard = desktop.locator("article.post-card[data-testagram-post]").filter({ hasText: "Profile and conversation fixture" });
+  const postKey = await articleFixtureCard.getAttribute("data-testagram-post");
   assert.ok(postKey, "Feed card should expose its stable post key");
   await desktop.evaluate(key => { location.hash = "#/post?key=" + encodeURIComponent(key); }, postKey);
   await desktop.locator(".post-detail-page").waitFor({ timeout: 15000 });
   await desktop.locator(".post-detail-original").waitFor({ timeout: 10000 });
+  const articleParagraphs = desktop.locator("[data-testid=article-paragraphs] > p");
+  assert.equal(await articleParagraphs.count(), 2, "Blogger article paragraphs must render as separate paragraph elements");
+  assert.equal((await articleParagraphs.nth(0).innerText()).trim(), "First article paragraph for deterministic reading-layout verification.");
+  assert.equal((await articleParagraphs.nth(1).innerText()).trim(), "Second article paragraph must remain visually separate from the first.");
   await desktop.screenshot({ path: path.join(out, "desktop-post-detail.png"), fullPage: true });
 
   await desktop.evaluate(() => { location.hash = "#/home"; window.scrollTo(0, 0); });
