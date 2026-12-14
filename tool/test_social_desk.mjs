@@ -7,7 +7,7 @@ const css = readFileSync(new URL("../src/social-desk.css", import.meta.url), "ut
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const directory = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 
-test("Social Desk offers the six useful timeline and activity column types", () => {
+test("Social Desk offers eight useful timeline and activity column types", () => {
   for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds", "communities", "questions"]) {
     assert.match(component, new RegExp('kind: "' + kind + '"'));
     assert.match(component, new RegExp('column.kind === "' + kind + '"'));
