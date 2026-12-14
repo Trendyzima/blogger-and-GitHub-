@@ -46,3 +46,8 @@
 .social-desk-empty{margin:auto;padding:28px 12px;color:var(--muted,#687386);font-size:12px;line-height:1.6;text-align:center}
 @media(max-width:850px){.main-feed[data-page="desk"]{max-width:none;width:100%;min-width:0}.social-desk-heading{align-items:flex-start;flex-direction:column}.social-desk-shortcuts{display:none}.social-desk-columns{grid-auto-columns:minmax(82vw,340px);scroll-snap-type:x mandatory}.social-desk-column{min-height:62vh;max-height:72vh}}
 @media(prefers-reduced-motion:reduce){.social-desk-columns{scroll-behavior:auto}}
+
+.page-grid.is-social-desk{grid-template-columns:minmax(220px,260px) minmax(0,1fr)}
+.page-grid.is-social-desk .right-rail{display:none}
+.page-grid.is-social-desk .main-feed{width:100%;max-width:none;min-width:0}
+@media(max-width:850px){.page-grid.is-social-desk{grid-template-columns:minmax(0,1fr)}.page-grid.is-social-desk .left-rail{display:none}}
