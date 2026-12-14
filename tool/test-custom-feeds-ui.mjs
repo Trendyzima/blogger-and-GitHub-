@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const directory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
+const curation = readFileSync(new URL("../src/curation.tsx", import.meta.url), "utf8");
 const directoryCss = readFileSync(new URL("../src/feed-directory.css", import.meta.url), "utf8");
 
 assert.match(app, /page==="feeds"&&<section className="directory-panel feed-hub"/, "Custom feeds must remain on the existing feeds route");
@@ -48,8 +49,8 @@ assert.match(directoryCss, /@media\(max-width:620px\)/, "The directory must have
 
 assert.match(app, /feeds=\{customFeeds\}/, "Curation must receive the member's available custom feeds");
 assert.match(app, /onRefreshFeeds=\{refreshCustomFeeds\}/, "Following a starter pack must refresh the global feed directory");
-assert.match(directory, /curation-feed-selector/, "Starter pack composer must support feed recommendations");
-assert.match(directory, /feedIds:selectedFeedIds/, "Starter pack creation must submit selected feed IDs");
+assert.match(curation, /curation-feed-selector/, "Starter pack composer must support feed recommendations");
+assert.match(curation, /feedIds:selectedFeedIds/, "Starter pack creation must submit selected feed IDs");
 assert.match(directory, /Follow people \+ feeds/, "Following a starter pack must include both people and feeds");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 assert.match(worker, /starter_pack_feeds/, "Worker must persist starter-pack feed relationships");
