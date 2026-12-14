@@ -371,13 +371,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
 
 });
 
-test("production federation serializers bind the immutable Testagram actor after protocol validation", () => {
+test("production federation serializers receive immutable Testagram actor URLs directly", () => {
   const runtime = read("worker/federation.ts");
-  assert.ok(runtime.includes("bindStableActorIdentity(buildCreate("), "Create must be validated by the pinned protocol builder before binding the stable actor");
-  assert.ok(runtime.includes("bindStableActorIdentity(buildFollow("), "Follow must use the same immutable actor binding");
-  assert.ok(runtime.includes("bindStableActorIdentity(buildCreate("), "Create must be validated by the pinned protocol builder and then bound to the stable actor");
-  assert.ok(runtime.includes("bindStableActorIdentity(buildFollow("), "Follow must use the same immutable actor binding");
-  assert.ok(runtime.includes("note.attributedTo = account.actor_url"), "outbound Update must bind the same stable actor attribution");
+  assert.ok(runtime.includes("actorUrl: profile.actor_url"), "Actor documents must be built with the stored immutable actor URL");
+  assert.ok(runtime.includes("actorUrl: account.actor_url, postId:"), "published Notes must be attributed by the protocol builder to the stored immutable actor URL");
+  assert.ok(runtime.includes('buildCreate({ origin: origin(env), username: account.username, actorUrl: account.actor_url'), "Create must receive the same immutable actor URL directly");
+  assert.ok(runtime.includes('buildFollow({ origin:origin(env),username:account.username,actorUrl:account.actor_url'), "Follow must receive the same immutable actor URL directly");
+  assert.doesNotMatch(runtime, /bindStableActorIdentity/, "production must not mutate protocol objects after serialization");
 });
 test("pinned federation checkout is the protocol library, not a second service", () => {
   const pkg = JSON.parse(read("federation-protocol/package.json"));
