@@ -28,6 +28,8 @@ jobs:
         run: npm run typecheck
       - name: Test public creator video discovery and pagination
         run: npm run test:video-discovery
+      - name: Test shared YouTube and Blogger autoplay player experience
+        run: npm run test:video-creator-experience
       - name: Build production frontend and Worker types
         run: npm run build
       - name: Validate automation Python
