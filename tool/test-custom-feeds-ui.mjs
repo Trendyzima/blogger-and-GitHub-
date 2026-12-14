@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const directory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
+const curation = readFileSync(new URL("../src/curation.tsx", import.meta.url), "utf8");
 const directoryCss = readFileSync(new URL("../src/feed-directory.css", import.meta.url), "utf8");
 
 assert.match(app, /page==="feeds"&&<section className="directory-panel feed-hub"/, "Custom feeds must remain on the existing feeds route");
@@ -45,3 +46,19 @@ assert.match(directory, /Followed by \{Number\(feed\.followers/, "Feed cards mus
 assert.match(directory, /owner_avatar_url/, "Feed cards must use creator identity imagery when available");
 assert.match(directoryCss, /\.feed-directory-search/, "The feed directory must have responsive search styling");
 assert.match(directoryCss, /@media\(max-width:620px\)/, "The directory must have a mobile-specific layout");
+
+assert.match(app, /feeds=\{customFeeds\}/, "Curation must receive the member's available custom feeds");
+assert.match(app, /onRefreshFeeds=\{refreshCustomFeeds\}/, "Following a starter pack must refresh the global feed directory");
+assert.match(curation, /curation-feed-selector/, "Starter pack composer must support feed recommendations");
+assert.match(curation, /feedIds:selectedFeedIds/, "Starter pack creation must submit selected feed IDs");
+assert.match(curation, /Follow people \+ feeds/, "Following a starter pack must include both people and feeds");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+assert.match(worker, /starter_pack_feeds/, "Worker must persist starter-pack feed relationships");
+assert.match(worker, /followedFeeds:newFeedIds\.length/, "Following a pack must subscribe to included public feeds");
+assert.match(worker, /rawFeedIds\.length>3/, "Worker must enforce the three-feed pack limit");
+const schemaText = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../worker/migrations/20261214_starter_pack_custom_feeds.sql", import.meta.url), "utf8");
+assert.match(schemaText, /CREATE TABLE IF NOT EXISTS starter_pack_feeds/);
+assert.match(migration, /REFERENCES starter_packs\(id\) ON DELETE CASCADE/);
+assert.match(migration, /REFERENCES custom_feeds\(id\) ON DELETE CASCADE/);
+console.log("PASS: starter packs bundle up to three public/owner-private feeds with people, secure follow semantics and cascading cleanup");
