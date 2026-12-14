@@ -2993,3 +2993,21 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 
 .federated-media-source{display:block;margin-top:.35rem;font-size:.72rem;color:var(--muted,#64748b)}
 .federated-media-source a{color:var(--accent,#2563eb);text-decoration:underline;text-underline-offset:2px}
+
+
+/* Profile messaging is a first-class action on both member and own profiles. */
+.member-profile-actions .member-message-action{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ min-width:42px;min-height:42px;padding:0 13px;
+ border:1px solid var(--tg-line,#dfe5ef);border-radius:999px;
+ background:var(--tg-surface,#fff);color:var(--tg-text,#263650);
+ font:700 12px/1 Inter,system-ui,sans-serif;cursor:pointer;
+ transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+}
+.member-profile-actions .member-message-action:hover{background:#eef3ff;border-color:#b9c9ff;color:#315ee7;transform:translateY(-1px)}
+.member-profile-actions .member-message-action:focus-visible{outline:3px solid #6c8cff;outline-offset:3px}
+.member-profile-actions .member-message-icon{display:block;flex:none;width:20px;height:20px}
+@media(max-width:520px){
+ .member-profile-actions .member-message-action{min-width:40px;min-height:40px;padding:0 10px}
+ .member-profile-actions .member-message-action span{font-size:11px}
+}
