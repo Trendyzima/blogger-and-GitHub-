@@ -37,5 +37,16 @@ assert.ok(worker.includes('if(p==="/api/topics/follow"'));
 assert.ok(worker.includes("topic_key,topic_name FROM followed_topics"), "Followed hashtags must be returned even when no question uses the topic");
 assert.ok(worker.includes('replace(/[^\\p{L}\\p{N}]+/gu'), "Followed hashtag keys must support Unicode scripts");
 assert.ok(styles.includes("@media(max-width:640px)"), "Hashtag discovery must be mobile responsive");
+assert.ok(component.includes('"/api/search?" + new URLSearchParams({ q: topic })'), "A clicked hashtag must retrieve matching content from the unified public search API");
+assert.ok(component.includes('credentials: "include"') && component.includes("new AbortController()"), "Hashtag discovery must preserve the signed-in Fediverse trust context and cancel stale requests");
+assert.ok(component.includes("12000"), "Hashtag search must have a bounded request timeout");
+assert.ok(component.includes('setRemoteLoading(false); }, 12000)'), "A hashtag request timeout must explicitly release its loading state");
+assert.ok(component.includes("remotePosts.filter(post => post.source === \"blogger\")"), "Hashtag search must not misroute Page or community results as Blogger posts");
+assert.ok(component.includes("post.labels.some(tag => keyOf(tag) === active.key)"), "Blogger hashtag results must match canonical labels");
+assert.ok(component.includes("extractTags(post.title || \"\")"), "Fediverse hashtag results must match the actual hashtag token");
+assert.ok(component.includes("remoteLoading") && component.includes("remoteError"), "Hashtag loading must end with a recoverable state on success, timeout or failure");
+assert.ok(worker.includes("bp.content_html,bp.labels_json"), "Unified search must return only public Blogger content and labels needed to resolve exact hashtags");
+assert.ok(app.includes('window.location.hash="#/hashtags?tag="+encodeURIComponent(clean)'), "Hashtag deep links must preserve the selected topic in the URL");
+
 
 console.log("Hashtag discovery contract passed: text/category tag extraction, trend/latest/media/following views, topic detail, related tags, persistent follows, mute controls and responsive layout.");

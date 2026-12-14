@@ -28,7 +28,8 @@ assert.ok(explore.includes('source === "federation"'), "Explore must preserve so
 assert.ok(explore.includes('href={safeRemoteUrl(entry.post.url)}'), "Fediverse cards must link to the originating post");
 assert.ok(explore.includes('data-source="blogger"') && explore.includes('data-source="federation"'), "Mosaic cards must identify their real source");
 assert.ok(homeDiscovery.includes("refreshKey?: number") && homeDiscovery.includes("[apiBase, signedIn, accountKey, refreshKey]"), "The retained Home Discovery module must preserve its refresh contract if reintroduced");
-assert.ok(app.includes("refreshKey={feedMixWindow}"), "Home discovery must consume the shared refresh window");
+assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary Home discovery beside the single Explore Studio mount");
+assert.doesNotMatch(app.slice(app.indexOf('{page==="home"&&<HomeFeatureMosaic'), app.indexOf('{page==="explore"&&<DeferredSectionBoundary')), /<HomeDiscovery\b/, "HomeDiscovery must remain off the primary Home timeline");
 assert.ok(app.includes("const videoPostsRef=React.useRef<SocialPost[]>([])"), "Video discovery must retain a live inventory reference");
 assert.ok(app.includes("Date.now()-lastRefresh<115000") && app.includes("refreshVideoInventory"), "The video feed must refresh its real inventory while visible");
 assert.ok(app.includes("setFeedCursor(current=>Math.max(current,r.nextStartIndex))"), "Prepending fresh content must preserve the server pagination cursor and not skip older feed entries");

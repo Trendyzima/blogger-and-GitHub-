@@ -38,6 +38,7 @@ type Props = {
   creators: DiscoveryCreator[];
   trends: DiscoveryTrend[];
   onOpenPost: (post: DiscoveryPost) => void;
+  onOpenHashtag: (tag: string) => void;
   onOpenCreator: (url: string) => void;
   onFollowCreator: (url: string, currentlyFollowing: boolean) => Promise<void>;
   onNavigate: (page: string) => void;
@@ -102,7 +103,7 @@ function discoveryEntryKey(entry: DiscoveryEntry) {
 
 export function ExploreStudio({
   apiBase = "", signedIn = false,
-  posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenCreator, onFollowCreator, onNavigate, isModerator = false,
+  posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenHashtag, onOpenCreator, onFollowCreator, onNavigate, isModerator = false,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
   followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
 }: Props) {
@@ -380,7 +381,7 @@ export function ExploreStudio({
         <div className="explore-studio-topic-list">
           <button type="button" className={!activeTopic ? "is-active" : ""} onClick={() => setActiveTopic("")}>All interests</button>
           {topicList.map((topic) => (
-            <button type="button" key={topic} className={normalize(activeTopic) === normalize(topic) ? "is-active" : ""} onClick={() => setActiveTopic(activeTopic === topic ? "" : topic)}>#{topic}</button>
+            <button type="button" key={topic} className={normalize(activeTopic) === normalize(topic) ? "is-active" : ""} onClick={() => onOpenHashtag(topic)}>#{topic}</button>
           ))}
         </div>
       </div>
@@ -413,7 +414,7 @@ export function ExploreStudio({
       </section>}
       {categorySpotlight && mode !== "conversations" && <section className="explore-studio-category-trends" aria-label={"Trending " + category + " topics"}>
         <div className="explore-studio-news-heading"><div><span className="eyebrow">LIVE TOPIC SIGNALS</span><h3>{category === "sports" ? "Trending in sports" : category === "entertainment" ? "Trending in entertainment" : "News topics gaining attention"}</h3></div><button type="button" onClick={() => onNavigate("trending")}>All trends →</button></div>
-        {categoryTrends.length ? <div className="explore-studio-trend-list">{categoryTrends.map(trend => <button type="button" key={trend.tag} onClick={() => setActiveTopic(trend.tag)}><b>#{trend.tag}</b><small>{Number(trend.count || 0).toLocaleString()} posts{trend.rising ? " · Rising" : trend.emerging ? " · Emerging" : ""}</small></button>)}</div> : <p className="explore-studio-empty">Topic momentum appears here when matching public conversations build.</p>}
+        {categoryTrends.length ? <div className="explore-studio-trend-list">{categoryTrends.map(trend => <button type="button" key={trend.tag} onClick={() => onOpenHashtag(trend.tag)}><b>#{trend.tag}</b><small>{Number(trend.count || 0).toLocaleString()} posts{trend.rising ? " · Rising" : trend.emerging ? " · Emerging" : ""}</small></button>)}</div> : <p className="explore-studio-empty">Topic momentum appears here when matching public conversations build.</p>}
       </section>}
       {mode === "for-you" && <section className="explore-studio-trend-strip" aria-label="Trending conversations">
         <div className="explore-studio-subhead"><div><span className="eyebrow">LIVE COMMUNITY SIGNALS</span><h3>Conversations gaining momentum</h3></div><button type="button" onClick={() => onNavigate("trending")}>See all trends →</button></div>
