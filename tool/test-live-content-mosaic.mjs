@@ -14,8 +14,8 @@ assert.ok(app.includes('data-testid="live-content-mosaic"'), "The homepage feed 
 assert.ok(app.includes('const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk")'), "Home, Posts and Social Desk must share the Blogger/Fediverse mixer");
 assert.ok(app.includes('data-layout={(page==="home"||page==="posts")&&view==="latest"&&!activeFeedId&&!selectedProfile?"mosaic":"timeline"}'), "Only the default Home feed should use mosaic layout");
 assert.ok(app.includes('federatedPosts={visibleFederatedDiscoveryPosts} mixWindow={feedMixWindow}'), "Explore must receive the same live Fediverse inventory and mix window");
-assert.ok(app.includes('Math.floor(Date.now()/120000)'), "The source-mix window must rotate every two minutes");
-assert.ok(app.includes('window.setInterval(syncVisibleMixWindow,15000)'), "The live refresh clock must be visibility-aware and checked while active");
+assert.ok(app.includes('Math.floor(Date.now()/600000)'), "The source-mix window must rotate every ten minutes");
+assert.ok(app.includes('window.setInterval(syncVisibleMixWindow,60000)'), "The live refresh clock must be visibility-aware and checked at a lower-frequency cadence");
 assert.ok(app.includes('document.addEventListener("visibilitychange",syncVisibleMixWindow)'), "Returning to a visible tab must reconcile the refresh window");
 assert.ok(app.includes('if(page==="search"&&query.trim().length>=2)setSearchRefreshKey(current=>current+1)'), "Search results must refresh on the shared live window");
 assert.ok(!app.includes("Date.now()-lastRefresh<75_000"), "Discovery routes must not run a second competing polling clock");
@@ -31,7 +31,7 @@ assert.ok(homeDiscovery.includes("refreshKey?: number") && homeDiscovery.include
 assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary Home discovery beside the single Explore Studio mount");
 assert.doesNotMatch(app.slice(app.indexOf('{page==="home"&&<HomeFeatureMosaic'), app.indexOf('{page==="explore"&&<DeferredSectionBoundary')), /<HomeDiscovery\b/, "HomeDiscovery must remain off the primary Home timeline");
 assert.ok(app.includes("const videoPostsRef=React.useRef<SocialPost[]>([])"), "Video discovery must retain a live inventory reference");
-assert.ok(app.includes("Date.now()-lastRefresh<115000") && app.includes("refreshVideoInventory"), "The video feed must refresh its real inventory while visible");
+assert.ok(app.includes("Date.now()-lastRefresh<590000") && app.includes("refreshVideoInventory"), "The video feed must refresh its real inventory while visible");
 assert.ok(app.includes("setFeedCursor(current=>Math.max(current,r.nextStartIndex))"), "Prepending fresh content must preserve the server pagination cursor and not skip older feed entries");
 assert.ok(app.includes("federatedFeedHasMore") && app.includes("limit=50&offset=0") && app.includes("Promise.allSettled(tasks)"), "Home pagination must append trusted Fediverse batches while preserving successful Blogger pages");
 assert.ok(app.includes("post-card--short") && app.includes("post-card--media") && app.includes("post-card--long"), "Homepage cards must adapt to short social notes, media and long-form posts");
@@ -52,4 +52,4 @@ for (const selector of [
 ]) assert.ok(mosaic.includes(selector), "Missing real mosaic behavior: " + selector);
 
 assert.ok(packageJson.scripts["test:ui"].includes("test-live-content-mosaic.mjs"), "The new regression test must run in the UI suite");
-console.log("PASS: real Blogger + Fediverse content mosaics, visibility-aware two-minute mixing, route-safe refresh and full-width unified post cards, responsive media tiles.");
+console.log("PASS: real Blogger + Fediverse content mosaics, visibility-aware ten-minute mixing, route-safe refresh and full-width unified post cards, responsive media tiles.");
