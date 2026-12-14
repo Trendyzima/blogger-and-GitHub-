@@ -47,6 +47,7 @@ jobs:
           npm run test:shared-public-ingestion
           npm run test:video-discovery
           npm run test:explore-studio
+          npm run test:hashtag-discovery
           npm run test:social-desk-sync
           npm run test:profile-discovery
           npm run test:blogger-media-bridge

@@ -5,6 +5,8 @@ const component = readFileSync(new URL("../src/hashtag-discovery.tsx", import.me
 const styles = readFileSync(new URL("../src/hashtag-discovery.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const safety = readFileSync(new URL("../src/content-safety.ts", import.meta.url), "utf8");
+const blogger = readFileSync(new URL("../src/blogger.ts", import.meta.url), "utf8");
 
 for (const token of [
   'data-testid="hashtag-discovery-studio"',
@@ -48,5 +50,13 @@ assert.ok(component.includes("remoteLoading") && component.includes("remoteError
 assert.ok(worker.includes("bp.content_html,bp.labels_json"), "Unified search must return only public Blogger content and labels needed to resolve exact hashtags");
 assert.ok(app.includes('window.location.hash="#/hashtags?tag="+encodeURIComponent(clean)'), "Hashtag deep links must preserve the selected topic in the URL");
 
+
+assert.ok(component.includes("!isGeneralAudienceTopicAllowed(display)"), "Hashtag directory must reject unsafe labels from every source");
+assert.ok(component.includes("trends.filter(item => isGeneralAudienceTopicAllowed(item.tag))"), "Remote trend labels must pass the audience gate");
+assert.ok(app.includes(".filter(isGeneralAudienceTopicAllowed)"), "Home and search topic suggestions must filter unsafe labels");
+assert.ok(blogger.includes("isGeneralAudienceContentAllowed(label)"), "Blogger posts with unsafe labels must not enter public discovery");
+assert.ok(blogger.includes("appcreator24\\.com|caster\\.fm"), "Known promotional hosts must not become post link previews");
+assert.ok(safety.includes("horny|blowjobs?|handjobs?"), "Client safety must mirror the Worker explicit-topic policy");
+assert.ok(worker.includes("generalAudienceTopicAllowed(value)"), "Public post serialization must filter unsafe labels server-side");
 
 console.log("Hashtag discovery contract passed: text/category tag extraction, trend/latest/media/following views, topic detail, related tags, persistent follows, mute controls and responsive layout.");

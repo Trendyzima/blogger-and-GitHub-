@@ -1,6 +1,7 @@
 import React from "react";
 import type { SocialPost } from "./blogger";
 import type { FederatedDiscoveryPost } from "./organic-feed";
+import { isGeneralAudienceTopicAllowed } from "./content-safety";
 import "./hashtag-discovery.css";
 
 type Trend = { tag: string; count: number; rising?: boolean; emerging?: boolean; velocityPerHour?: number };
@@ -66,7 +67,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const topicItems = React.useMemo(() => {
     const byKey = new Map<string, { name: string; count: number; latest: string; creators: Set<string>; media: number; related: Map<string, number>; recent: number; previous: number }>();
     const add = (name: string, author: string, published: string, hasMedia: boolean, tags: string[]) => {
-      const display = clean(name); const key = keyOf(display); if (display.length < 2 || !key) return;
+      const display = clean(name); const key = keyOf(display); if (display.length < 2 || !key || !isGeneralAudienceTopicAllowed(display)) return;
       let item = byKey.get(key);
       if (!item) { item = { name: display, count: 0, latest: "", creators: new Set(), media: 0, related: new Map(), recent: 0, previous: 0 }; byKey.set(key, item); }
       item.count += 1; if (time(published) > time(item.latest)) item.latest = published; const age = Date.now() - time(published); if (age >= 0 && age <= 86400000) item.recent += 1; else if (age > 86400000 && age <= 604800000) item.previous += 1;
@@ -75,8 +76,8 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
     };
     for (const post of allPosts) { const tags = Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])); for (const tag of tags) add(tag, post.authorUrl || post.author, post.published, !!(post.image || post.video || post.images?.length), tags); }
     for (const post of allFederatedPosts) { const tags = Array.from(new Set([...(post.labels || []), ...extractTags(post.title || "")])); for (const tag of tags) add(tag, post.actorUrl || post.handle, post.published, false, tags); }
-    for (const name of followed) { const key = keyOf(name); if (key && !byKey.has(key)) byKey.set(key, { name: clean(name), count: 0, latest: "", creators: new Set(), media: 0, related: new Map(), recent: 0, previous: 0 }); }
-    const trendByKey = new Map(trends.map(item => [keyOf(item.tag), item]));
+    for (const name of followed) { const key = keyOf(name); if (key && isGeneralAudienceTopicAllowed(name) && !byKey.has(key)) byKey.set(key, { name: clean(name), count: 0, latest: "", creators: new Set(), media: 0, related: new Map(), recent: 0, previous: 0 }); }
+    const trendByKey = new Map(trends.filter(item => isGeneralAudienceTopicAllowed(item.tag)).map(item => [keyOf(item.tag), item]));
     return Array.from(byKey.entries()).map(([key, item]): TopicItem => {
       const trend = trendByKey.get(key);
       return { name: item.name, key, count: item.count, latest: item.latest, creators: item.creators.size, media: item.media, rising: !!trend?.rising || (item.recent >= 2 && item.recent > item.previous / 6), emerging: !!trend?.emerging || (item.recent >= 2 && item.previous === 0), velocity: Number(trend?.velocityPerHour ?? item.recent / 24), recent: item.recent, previous: item.previous, related: Array.from(item.related.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([relatedKey])=>byKey.get(relatedKey)?.name || "") };
@@ -89,7 +90,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const visibleTopics = (tab === "following" ? matching.filter(item => followedKeys.has(item.key)) : tab === "media" ? matching.filter(item => item.media > 0) : matching);
   if (tab === "trending") visibleTopics.sort((a,b)=>Number(b.rising)-Number(a.rising)||Number(b.emerging)-Number(a.emerging)||b.count-a.count);
   if (tab === "latest") visibleTopics.sort((a,b)=>time(b.latest)-time(a.latest));
-  const active = topicItems.find(item => item.key === keyOf(initialTopic)) || (clean(initialTopic) ? { name: clean(initialTopic), key: keyOf(initialTopic), count: remotePosts.length + remoteFederatedPosts.length, latest: "", creators: 0, media: 0, rising: false, emerging: false, velocity: 0, recent: 0, previous: 0, related: [] as string[] } : undefined);
+  const active = topicItems.find(item => item.key === keyOf(initialTopic)) || (clean(initialTopic) && isGeneralAudienceTopicAllowed(initialTopic) ? { name: clean(initialTopic), key: keyOf(initialTopic), count: remotePosts.length + remoteFederatedPosts.length, latest: "", creators: 0, media: 0, rising: false, emerging: false, velocity: 0, recent: 0, previous: 0, related: [] as string[] } : undefined);
   const currentPosts = React.useMemo(() => {
     if (!active || mutedKeys.has(active.key)) return [];
     const blogger = allPosts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])).some(tag => keyOf(tag) === active.key));
