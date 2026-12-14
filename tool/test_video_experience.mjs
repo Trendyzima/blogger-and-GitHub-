@@ -287,6 +287,6 @@ test("YouTube embeds and Blogger-hosted videos use the same feed and immersive p
  assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
  assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
- assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes('provider:entry.provider==="youtube"? "youtube"')===false&&blogger.includes('provider:entry.provider==="youtube"?"youtube"'),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
+ assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes('provider:entry.provider==="youtube"?"youtube"'),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
  assert.ok(worker.includes("https://www.youtube.com/embed/")&&!worker.includes("googlevideo.com/videoplayback"),"playback must use the official YouTube embed, never a scraped media stream");
 });
