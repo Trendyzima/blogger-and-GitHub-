@@ -9,11 +9,11 @@ Blogger is the canonical content and media platform. This repository contains th
 - **Cloudflare D1** stores social relationships and media metadata (ownership, Blogger URL, MIME type, dimensions, captions, and post references); it does not store media bytes.
 - **Cloudflare Workers** enforce account ownership, accept bounded image uploads for the Gmail-to-Mail2Blogger workflow, reconcile Blogger drafts, and stream validated Blogger-hosted media with `no-store` responses. Cloudflare Cache API writes and R2 are not part of the registered-media path.
 - **Media ingestion:** the shared device picker sends JPEG/PNG/GIF images through the member-authorized Gmail API to Blogger's documented Mail2Blogger feature, then verifies the unique Blogger draft and exact hosted image before attachment. JPEG sources up to 12 MB are optimized to a 3 MB delivery limit; PNG/GIF are preserved and must be 3 MB or smaller. Videos use a metadata-only Blogger draft followed by the member's upload in Blogger's editor. D1 stores encrypted Gmail/Mail2Blogger credentials, ownership, upload state and media metadata only; Blogger remains the permanent binary host.
-- **Testagram** reads Blogger's public JSON feed and presents a responsive social feed and discovery interface. Blogger author records are used to build read-only member profile cards automatically (display name, profile URL, and profile image when supplied); each profile links back to its Blogger identity and filters that author's posts within the currently loaded feed.
+- **Testagram** reads the shared public-post index exposed by its Worker. The index aggregates eligible public posts from connected member-owned Blogger blogs, preserves author/blog ownership, and powers the responsive social feed and discovery interface. Author records build read-only member profile cards; each profile links to the member's Blogger identity and filters that author's indexed posts.
 - **GitHub Actions** builds/deploys the frontend and can publish a post to Blogger after an authorized manual workflow dispatch.
 - GitHub Pages is a delivery surface for the interface, not a second content database.
 
-The configured public feed is `https://hotladiesprettynyash.blogspot.com`. Its public Blogger blog ID is `1886380885620318522`. Change `BLOG_URL` and `BLOG_ID` in `src/blogger.ts` if the canonical blog changes.
+`BLOG_URL` and `BLOG_ID` in `src/blogger.ts` are legacy/default Blogger source values used only for compatibility and local fallback paths. They are not the publishing destination for ordinary members. Each member publishes through a Blogger blog discovered and selected under that member's own authenticated Google authorization.
 
 ## Local development
 ```bash
@@ -24,14 +24,14 @@ npm run dev
 ```
 
 ## Blogger publishing workflow
-The workflow `.github/workflows/publish-to-blogger.yml` accepts a title, HTML body, labels, and draft/publish choice. Configure the GitHub Actions repository variable `BLOGGER_BLOG_ID` with the value `1886380885620318522`. Do not put the `BLOGGER_BLOG_ID=` prefix in the value.
+The workflow `.github/workflows/publish-to-blogger.yml` is a separately authorized platform editorial-publishing workflow; it is not the member publishing path. Configure its `BLOGGER_BLOG_ID` variable and Blogger OAuth secrets for the explicitly approved editorial account only. Ordinary member publishing uses the member's own connected Blogger blog through the authenticated Worker.
 
 Configure these GitHub Actions repository secrets (never variables):
 - `BLOGGER_CLIENT_ID`
 - `BLOGGER_CLIENT_SECRET`
 - `BLOGGER_REFRESH_TOKEN`
 
-The Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. The refresh token is a private credential: never put it in frontend code, commits, issues, or logs. Set `BLOGGER_BLOG_ID=1886380885620318522` as a GitHub Actions repository Variable (`vars.BLOGGER_BLOG_ID`), not a Secret. The workflow reads the blog ID from Variables and keeps OAuth credentials in Secrets. It exchanges the refresh token for a short-lived access token and inserts the post using Blogger API v3.
+The editorial workflow's Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. Its refresh token is a private credential: never put it in frontend code, commits, issues, or logs. Set the editorial account's blog ID as a GitHub Actions repository Variable (`vars.BLOGGER_BLOG_ID`), not a Secret. The workflow reads that ID from Variables and keeps OAuth credentials in Secrets. Member publishing does not use this shared editorial credential; it uses each member's own connected-blog authorization.
 
 Run it from **Actions → Publish a post to Blogger → Run workflow**. Start with draft mode and verify the post in Blogger before publishing.
 
@@ -49,7 +49,7 @@ Run it from **Actions → Publish a post to Blogger → Run workflow**. Start wi
 - **Pages, communities and knowledge exchange:** public Pages can be created, followed and updated by their owners/editors; public communities support membership and discussion; Questions & Answers supports questions, answers, answer votes, accepted answers and topic follows through the shared D1 backend.
 - **General-audience baseline:** Blogger feed entries with clearly adult/explicit labels or matching text are filtered from discovery. The Worker also rejects obvious explicit terms in new posts, replies, community posts, questions, answers and direct messages. This is a text/label screening layer, not visual image recognition; media still needs human moderation and a real moderation review workflow before the platform can guarantee that every image/video is suitable for all ages.
 - **Blogger author profiles:** public author records discovered in the configured feed create profile cards and links to canonical Blogger identity. This feed-derived directory is not a complete Blogger user directory.
-- **Multi-blog publishing:** members can connect blogs they own and publish to a selected blog. The public discovery feed is still configured to the single BLOG_URL in src/blogger.ts; aggregation across all connected member blogs is a separate federation/discovery task.
+- **Decentralized Blogger publishing:** each member connects blogs they own through their own Google authorization and publishes to a selected owned blog. The Worker verifies ownership and indexes eligible public posts from connected member blogs into the shared Testagram feed. The platform editorial account is separate and is never used as a member's publishing destination.
 - **Public feed and comments:** Blogger remains canonical for published post content and links. Testagram replies are separate shared social comments stored in D1; Blogger's own comment surface remains accessible from the source post.
 - **Media:** Blogger remains the canonical binary host. Testagram sends supported JPEG/PNG/GIF images directly from the device through Blogger's documented Post using email (Mail2Blogger) feature via the member-authorized Gmail API, then reconciles the uniquely marked Blogger draft and verifies the exact Blogger-hosted image before attaching it. JPEG sources up to 12 MB are optimized locally to a 3 MB delivered limit; PNG/GIF must be 3 MB or smaller. Video continues through a metadata-only Blogger draft and Blogger's editor. D1 stores ownership, upload state, provider IDs and metadata only; Cloudflare delivers registered Blogger media with byte-range video support and `no-store` image delivery. The browser never receives Blogger OAuth credentials or the secret Mail2Blogger address.
 
@@ -65,7 +65,7 @@ The Worker applies hashed per-IP rate limits to OAuth entry points and write API
 
 - Post likes, reposts and replies generate notifications for posts that Testagram itself publishes and records in its Blogger ownership index. Older Blogger posts not yet indexed do not have a reliable Testagram account owner for notification delivery.
 - Abuse reports are validated and stored in D1. A moderator-only review console records reviewed/resolved/dismissed decisions and notes. To enable access, add a GitHub Actions repository secret named `TESTAGRAM_MODERATOR_EMAILS` containing one or more comma-separated Google-verified account email addresses. Without that allowlist, the moderation console remains locked.
-- The public Blogger discovery source remains the configured publication; eligible public Fediverse discovery is integrated through the authenticated Testagram Worker and mixed into the community feed. Publishing to multiple member-owned Blogger blogs is supported, while full aggregation across every connected Blogger blog remains a separate capability.
+- The public Blogger discovery source is the shared index of eligible posts from connected member-owned blogs, not a single configured platform blog. Eligible public Fediverse content is integrated through the authenticated Testagram Worker and mixed into the unified feed. Member-owned Blogger publishing and shared cross-member aggregation are part of the current architecture.
 - Direct messages are encrypted at rest with a server-held key; they are not end-to-end encrypted between devices.
 - Blogger video ingestion remains editor-mediated. Supported image ingestion uses the Gmail-to-Mail2Blogger path; Gmail acceptance is not proof of Blogger storage, and only a provider-verified Blogger asset may be attached. Real authenticated image/video acceptance, production OAuth consent configuration, provider latency, Blogger API quotas and sustained concurrency remain operational constraints that require measured production evidence. Text screening cannot replace visual moderation.
 
