@@ -295,6 +295,120 @@ async function main() {
     assert.equal(DB.prepare("SELECT status FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
       .bind(localUserId, remoteActorUrl).first().status, "accepted");
 
+    // Signed remote Create -> Update -> visibility downgrade -> Delete lifecycle.
+    // This is a remote-to-local ingestion path, separate from the outbound delivery queue.
+    const PUBLIC = "https://www.w3.org/ns/activitystreams#Public";
+    const remoteNoteId = "https://remote.social/notes/post-1";
+    const remoteNote = {
+      id: remoteNoteId,
+      type: "Note",
+      attributedTo: remoteActorUrl,
+      content: "<p>Remote hello <script>window.pwned=true</script><a href=\"javascript:alert(1)\">unsafe</a></p>",
+      published: "2026-12-14T10:00:00Z",
+      url: "https://remote.social/@alice/1",
+      to: [PUBLIC],
+      cc: [],
+      attachment: [],
+      tag: []
+    };
+    const remoteCreate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-post-1",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: remoteNote,
+      to: [PUBLIC]
+    };
+    const createResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(createResponse.status, 202);
+    assert.equal((await json(createResponse, "signed inbound Create")).received, true);
+    let importedNote = DB.prepare("SELECT actor_url,attributed_to,content_html,content_text,canonical_url,visibility,deleted FROM federation_objects WHERE object_id=?")
+      .bind(remoteNoteId).first();
+    assert.equal(importedNote.actor_url, remoteActorUrl);
+    assert.equal(importedNote.attributed_to, remoteActorUrl);
+    assert.equal(importedNote.visibility, "public");
+    assert.equal(importedNote.deleted, 0);
+    assert.equal(importedNote.canonical_url, "https://remote.social/@alice/1");
+    assert.doesNotMatch(importedNote.content_html, /<script|javascript:/i, "remote HTML must be sanitized before it reaches the feed");
+    assert.doesNotMatch(importedNote.content_text, /window\.pwned|javascript:/i);
+    const duplicateCreate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateCreate, "duplicate Create")).duplicate, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first().total, 1);
+
+    const updatedNote = {
+      ...remoteNote,
+      content: "<p>Updated remote content</p>",
+      url: "https://remote.social/@alice/1-updated",
+      published: "2026-12-14T10:05:00Z"
+    };
+    const remoteUpdate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/update-post-1",
+      type: "Update",
+      actor: remoteActorUrl,
+      object: updatedNote,
+      to: [PUBLIC]
+    };
+    const updateResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteUpdate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(updateResponse.status, 202);
+    importedNote = DB.prepare("SELECT content_html,canonical_url,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
+    assert.match(importedNote.content_html, /Updated remote content/);
+    assert.equal(importedNote.canonical_url, "https://remote.social/@alice/1-updated");
+    assert.equal(importedNote.visibility, "public");
+    assert.equal(importedNote.deleted, 0);
+
+    const restrictedUpdate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/update-private-post-1",
+      type: "Update",
+      actor: remoteActorUrl,
+      object: {
+        ...updatedNote,
+        content: "<p>Followers-only material</p>",
+        to: [remoteActorUrl],
+        cc: [remoteActorUrl + "/followers"]
+      },
+      to: [remoteActorUrl]
+    };
+    const restrictedResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, restrictedUpdate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(restrictedResponse.status, 202);
+    importedNote = DB.prepare("SELECT content_html,content_text,attachments_json,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
+    assert.equal(importedNote.visibility, "followers");
+    assert.equal(importedNote.content_html, "", "followers-only updates must be removed from public feed content");
+    assert.equal(importedNote.content_text, "");
+    assert.equal(importedNote.attachments_json, "[]");
+    assert.equal(importedNote.deleted, 0);
+
+    const remoteDelete = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/delete-post-1",
+      type: "Delete",
+      actor: remoteActorUrl,
+      object: remoteNoteId
+    };
+    const deleteResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteDelete, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(deleteResponse.status, 202);
+    importedNote = DB.prepare("SELECT content_html,content_text,attachments_json,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
+    assert.equal(importedNote.deleted, 1);
+    assert.equal(importedNote.content_html, "");
+    assert.equal(importedNote.content_text, "");
+    assert.equal(importedNote.attachments_json, "[]");
+
     // Remote Undo of inbound Follow and local unfollow both persist and deliver correctly.
     const remoteUndo = {
       "@context": "https://www.w3.org/ns/activitystreams",
