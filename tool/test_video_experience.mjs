@@ -285,6 +285,7 @@ test("YouTube embeds and Blogger-hosted videos use the same feed and immersive p
  assert.ok(main.includes('id&&/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
  assert.ok(!main.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
  assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
+ assert.ok(main.includes('enablejsapi:"1",origin:window.location.origin')&&main.includes('event:"onStateChange"')&&main.includes("event.source!==frame.contentWindow")&&main.includes('playbackRef.current?.()'),"YouTube playback history must be driven by the official iframe player state, with origin and frame-source validation");
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
  assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
  assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes('provider:entry.provider==="youtube"?"youtube"'),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
