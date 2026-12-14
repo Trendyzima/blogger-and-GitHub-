@@ -12,6 +12,7 @@ type Community = { id: string; name?: string; title?: string; description?: stri
 type Question = { id: string; title: string; body?: string; display_name?: string; created_at?: string; topics?: string };
 type Props = {
   accountKey: string;
+  apiBase: string;
   entries: Array<CommunityFeedEntry & { feedReason?: string[] }>;
   federatedPosts: FederatedDiscoveryPost[];
   notifications: NotificationItem[];
@@ -50,17 +51,57 @@ const DEFAULT_COLUMNS: DeskColumn[] = [
 ];
 const MAX_COLUMNS = 8;
 
+function normalizeColumns(value: unknown): DeskColumn[] | null {
+  if (!Array.isArray(value) || value.length > MAX_COLUMNS) return null;
+  const ids = new Set<string>();
+  const kinds = new Set<ColumnKind>();
+  const result: DeskColumn[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const candidate = item as { id?: unknown; kind?: unknown };
+    if (typeof candidate.id !== "string" || !/^[a-z][a-z0-9-]{0,95}$/.test(candidate.id)) continue;
+    if (typeof candidate.kind !== "string" || !OPTIONS.some(option => option.kind === candidate.kind)) continue;
+    const kind = candidate.kind as ColumnKind;
+    if (ids.has(candidate.id) || kinds.has(kind)) continue;
+    ids.add(candidate.id);
+    kinds.add(kind);
+    result.push({ id: candidate.id, kind });
+  }
+  return result;
+}
 function readColumns(key: string): DeskColumn[] {
   try {
-    const value = JSON.parse(localStorage.getItem(key) || "null");
-    if (!Array.isArray(value)) return DEFAULT_COLUMNS;
-    const valid = value.filter((item): item is DeskColumn =>
-      item && typeof item.id === "string" && OPTIONS.some(option => option.kind === item.kind)
-    ).slice(0, MAX_COLUMNS);
-    return valid.length ? valid : DEFAULT_COLUMNS;
+    const normalized = normalizeColumns(JSON.parse(localStorage.getItem(key) || "null"));
+    return normalized ?? DEFAULT_COLUMNS;
   } catch {
     return DEFAULT_COLUMNS;
   }
+}
+function mergeColumns(base: DeskColumn[], local: DeskColumn[], remote: DeskColumn[]): DeskColumn[] {
+  const baseIds = new Set(base.map(column => column.id));
+  const localIds = new Set(local.map(column => column.id));
+  const remoteIds = new Set(remote.map(column => column.id));
+  const baseOrder = base.filter(column => localIds.has(column.id)).map(column => column.id).join("|");
+  const localOrder = local.filter(column => baseIds.has(column.id)).map(column => column.id).join("|");
+  const remoteBaseOrder = remote.filter(column => baseIds.has(column.id)).map(column => column.id).join("|");
+  const localReordered = localOrder !== baseOrder;
+  const remoteReordered = remoteBaseOrder !== base.filter(column => remoteIds.has(column.id)).map(column => column.id).join("|");
+  const byId = new Map([...remote, ...local].map(column => [column.id, column]));
+  const order = localReordered || !remoteReordered ? local.map(column => column.id) : remote.map(column => column.id);
+  const mergedIds = [...order, ...remote.map(column => column.id), ...local.map(column => column.id)];
+  const deletedLocally = new Set(base.filter(column => !localIds.has(column.id)).map(column => column.id));
+  const deletedRemotely = new Set(base.filter(column => !remoteIds.has(column.id)).map(column => column.id));
+  const result: DeskColumn[] = [];
+  const seenKinds = new Set<ColumnKind>();
+  for (const id of mergedIds) {
+    if (deletedLocally.has(id) || deletedRemotely.has(id)) continue;
+    const column = byId.get(id);
+    if (!column || result.some(item => item.id === id) || seenKinds.has(column.kind)) continue;
+    result.push(column);
+    seenKinds.add(column.kind);
+    if (result.length === MAX_COLUMNS) break;
+  }
+  return result;
 }
 function makeId(kind: ColumnKind): string {
   return kind + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
@@ -95,12 +136,25 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, timeAgo }: {
 }
 
 export function SocialDesk({
-  accountKey, entries, federatedPosts, notifications, trends, savedKeys, posts, feeds, communities, questions,
+  accountKey, apiBase, entries, federatedPosts, notifications, trends, savedKeys, posts, feeds, communities, questions,
   onOpenCommunity, onOpenQuestion, onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onRefresh,
   renderActors, timeAgo,
 }: Props) {
   const storageKey = "testagram:social-desk:v1:" + encodeURIComponent(accountKey || "anonymous");
-  const [layout, setLayout] = React.useState<{ key: string; columns: DeskColumn[] }>(() => ({ key: storageKey, columns: readColumns(storageKey) }));
+  const syncEnabled = !!apiBase && !!accountKey && accountKey !== "anonymous";
+  type LayoutState = {
+    key: string;
+    columns: DeskColumn[];
+    baseColumns: DeskColumn[];
+    version: number;
+    hydrated: boolean;
+    dirty: boolean;
+    syncState: "loading" | "synced" | "saving" | "offline" | "local";
+  };
+  const [layout, setLayout] = React.useState<LayoutState>(() => {
+    const local = readColumns(storageKey);
+    return { key: storageKey, columns: local, baseColumns: local, version: 0, hydrated: !syncEnabled, dirty: false, syncState: syncEnabled ? "loading" : "local" };
+  });
   const columns = layout.key === storageKey ? layout.columns : readColumns(storageKey);
   const [addKind, setAddKind] = React.useState<ColumnKind>("saved");
   const [draggedId, setDraggedId] = React.useState("");
@@ -108,23 +162,90 @@ export function SocialDesk({
   const columnRefs = React.useRef<Record<string, HTMLElement | null>>({});
 
   React.useEffect(() => {
-    if (layout.key !== storageKey) setLayout({ key: storageKey, columns: readColumns(storageKey) });
-  }, [storageKey, layout.key]);
+    const local = readColumns(storageKey);
+    if (!syncEnabled) {
+      setLayout({ key: storageKey, columns: local, baseColumns: local, version: 0, hydrated: true, dirty: false, syncState: "local" });
+      return;
+    }
+    const controller = new AbortController();
+    setLayout({ key: storageKey, columns: local, baseColumns: local, version: 0, hydrated: false, dirty: false, syncState: "loading" });
+    fetch(apiBase.replace(/\/+$/, "") + "/api/social-desk-layout", {
+      credentials: "include", headers: { accept: "application/json" }, signal: controller.signal,
+    }).then(async response => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Workspace could not be synchronized");
+      const remote = normalizeColumns(data.columns);
+      if (!remote || !Number.isSafeInteger(data.version) || data.version < 0) throw new Error("Workspace response was invalid");
+      const shouldMigrateLocal = data.version === 0 && JSON.stringify(local) !== JSON.stringify(DEFAULT_COLUMNS);
+      const columnsToUse = shouldMigrateLocal ? local : remote;
+      setLayout({
+        key: storageKey, columns: columnsToUse, baseColumns: remote, version: data.version,
+        hydrated: true, dirty: shouldMigrateLocal, syncState: shouldMigrateLocal ? "saving" : "synced",
+      });
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setLayout({ key: storageKey, columns: local, baseColumns: local, version: 0, hydrated: true, dirty: false, syncState: "offline" });
+    });
+    return () => controller.abort();
+  }, [storageKey, apiBase, syncEnabled]);
+
   React.useEffect(() => {
     if (layout.key !== storageKey) return;
-    try { localStorage.setItem(storageKey, JSON.stringify(layout.columns)); } catch { /* Layout remains usable for this session. */ }
-  }, [storageKey, layout]);
+    try { localStorage.setItem(storageKey, JSON.stringify(layout.columns)); } catch { /* The server copy remains authoritative when browser storage is unavailable. */ }
+  }, [storageKey, layout.key, layout.columns]);
 
+  React.useEffect(() => {
+    if (!syncEnabled || layout.key !== storageKey || !layout.hydrated || !layout.dirty) return;
+    const controller = new AbortController();
+    const snapshot = layout.columns.map(column => ({ ...column }));
+    const snapshotJson = JSON.stringify(snapshot);
+    const version = layout.version;
+    const base = layout.baseColumns;
+    const timer = window.setTimeout(async () => {
+      setLayout(current => current.key === storageKey ? { ...current, syncState: "saving" } : current);
+      try {
+        const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/social-desk-layout", {
+          method: "PUT", credentials: "include", signal: controller.signal,
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ columns: snapshot, expectedVersion: version }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 409 && Number.isSafeInteger(data.version)) {
+          const remote = normalizeColumns(data.columns);
+          if (!remote) throw new Error("The latest workspace could not be reconciled");
+          setLayout(current => {
+            if (current.key !== storageKey) return current;
+            const merged = mergeColumns(base, current.columns, remote);
+            return { ...current, columns: merged, baseColumns: remote, version: data.version, dirty: true, syncState: "saving" };
+          });
+          return;
+        }
+        if (!response.ok || !Number.isSafeInteger(data.version)) throw new Error(data.error || "Workspace synchronization failed");
+        setLayout(current => {
+          if (current.key !== storageKey) return current;
+          const unchanged = JSON.stringify(current.columns) === snapshotJson;
+          return { ...current, baseColumns: snapshot, version: data.version, dirty: !unchanged, syncState: unchanged ? "synced" : "saving" };
+        });
+      } catch {
+        if (controller.signal.aborted) return;
+        setLayout(current => current.key === storageKey ? { ...current, dirty: false, syncState: "offline" } : current);
+      }
+    }, 500);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [syncEnabled, apiBase, storageKey, layout.key, layout.hydrated, layout.dirty, layout.columns, layout.version, layout.baseColumns]);
+
+  const retrySync = () => setLayout(current => current.key === storageKey ? { ...current, dirty: true, syncState: "saving" } : current);
   const updateColumns = (update: (current: DeskColumn[]) => DeskColumn[]) => {
     setLayout(current => {
-      const currentColumns = current.key === storageKey ? current.columns : readColumns(storageKey);
-      return { key: storageKey, columns: update(currentColumns).slice(0, MAX_COLUMNS) };
+      if (current.key !== storageKey || !current.hydrated) return current;
+      const next = update(current.columns).slice(0, MAX_COLUMNS);
+      return { ...current, columns: next, dirty: syncEnabled, syncState: syncEnabled ? "saving" : "local" };
     });
   };
   const addableOptions = OPTIONS.filter(option => !columns.some(column => column.kind === option.kind));
   const selectedAddKind = addableOptions.some(option => option.kind === addKind) ? addKind : addableOptions[0]?.kind;
   const addColumn = () => {
-    if (columns.length >= MAX_COLUMNS || !selectedAddKind) return;
+    if (!layout.hydrated || columns.length >= MAX_COLUMNS || !selectedAddKind) return;
     updateColumns(current => [...current, { id: makeId(selectedAddKind), kind: selectedAddKind }]);
   };
   const removeColumn = (id: string) => updateColumns(current => current.filter(column => column.id !== id));
@@ -150,11 +271,11 @@ export function SocialDesk({
     });
     setDraggedId("");
   };
-  const resetLayout = () => setLayout({ key: storageKey, columns: DEFAULT_COLUMNS });
+  const resetLayout = () => updateColumns(() => DEFAULT_COLUMNS);
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || !event.shiftKey) return;
+      if (!event.altKey || !event.shiftKey || !layout.hydrated) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))) return;
       const key = event.key.toLowerCase();
@@ -172,21 +293,24 @@ export function SocialDesk({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [columns, onRefresh]);
+  }, [columns, onRefresh, layout.hydrated]);
 
   const savedPosts = Array.from(new Map(savedKeys.map(key => posts.find(post => post.id === key || post.url === key)).filter((post): post is SocialPost => !!post).map(post => [post.url, post])).values());
   return <section className="social-desk" data-testid="social-desk" aria-label="Social Desk">
     <header className="social-desk-heading">
       <div><span className="eyebrow">YOUR LIVE CONTROL ROOM</span><h2>Social Desk</h2><p>Keep your timelines, notifications, discovery and saved posts visible together.</p></div>
-      <div className="social-desk-heading-actions"><button type="button" onClick={onRefresh}>↻ Refresh all</button><button type="button" onClick={resetLayout}>Reset layout</button></div>
+      <div className="social-desk-heading-actions"><button type="button" onClick={onRefresh}>↻ Refresh all</button><button type="button" onClick={resetLayout} disabled={!layout.hydrated}>Reset layout</button></div>
     </header>
     <div className="social-desk-toolbar">
       <label><span>Add a column</span><select ref={addSelect} aria-label="Add a column" value={selectedAddKind || ""} disabled={addableOptions.length === 0} onChange={event => setAddKind(event.target.value as ColumnKind)}>{addableOptions.map(option => <option key={option.kind} value={option.kind}>{option.label}</option>)}</select></label>
-      <button type="button" className="social-desk-add" onClick={addColumn} disabled={columns.length >= MAX_COLUMNS || addableOptions.length === 0}>＋ Add column</button>
+      <button type="button" className="social-desk-add" onClick={addColumn} disabled={!layout.hydrated || columns.length >= MAX_COLUMNS || addableOptions.length === 0}>＋ Add column</button>
       <span className="social-desk-shortcuts">Shortcuts: Alt + Shift + A add · 1–8 focus · R refresh</span>
       <span className="social-desk-column-count">{columns.length}/{MAX_COLUMNS} columns</span>
+      <span className="social-desk-sync-status" role="status" aria-live="polite">{layout.syncState === "loading" ? "Loading your workspace…" : layout.syncState === "saving" ? "Syncing workspace…" : layout.syncState === "synced" ? "Workspace synced" : layout.syncState === "offline" ? "Offline · changes saved on this device" : "Saved on this device"}</span>
+      {syncEnabled && layout.syncState === "offline" && <button type="button" className="social-desk-sync-retry" onClick={retrySync}>Retry sync</button>}
     </div>
     <div className="social-desk-columns" data-testid="social-desk-columns">
+      {columns.length === 0 && <p className="social-desk-empty" role="status">Your workspace is empty. Add a column to get started.</p>}
       {columns.map((column, index) => <section
         className={"social-desk-column" + (draggedId === column.id ? " is-dragging" : "")}
         key={column.id}
@@ -200,9 +324,9 @@ export function SocialDesk({
         <header className="social-desk-column-header" draggable onDragStart={() => setDraggedId(column.id)} onDragEnd={() => setDraggedId("")}>
           <div><small>Column {index + 1}</small><h3>{columnLabel(column.kind)}</h3></div>
           <div className="social-desk-column-actions">
-            <button type="button" aria-label="Move left" onClick={() => moveColumn(column.id, -1)} disabled={index === 0}>←</button>
-            <button type="button" aria-label="Move right" onClick={() => moveColumn(column.id, 1)} disabled={index === columns.length - 1}>→</button>
-            <button type="button" aria-label={"Remove " + columnLabel(column.kind) + " column"} onClick={() => removeColumn(column.id)}>×</button>
+            <button type="button" aria-label="Move left" onClick={() => moveColumn(column.id, -1)} disabled={!layout.hydrated || index === 0}>←</button>
+            <button type="button" aria-label="Move right" onClick={() => moveColumn(column.id, 1)} disabled={!layout.hydrated || index === columns.length - 1}>→</button>
+            <button type="button" aria-label={"Remove " + columnLabel(column.kind) + " column"} onClick={() => removeColumn(column.id)} disabled={!layout.hydrated}>×</button>
           </div>
         </header>
         <div className="social-desk-column-body">
