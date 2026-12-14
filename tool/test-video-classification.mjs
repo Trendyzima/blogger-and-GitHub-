@@ -21,6 +21,7 @@ test("classifies structured Blogger video media without requiring HTML markers",
 
 test("recognizes canonical YouTube watch links and rejects lookalike provider hosts",()=>{
  assert.equal(isBloggerVideoPost({content:'<a href="https://www.youtube.com/watch?v=abcdefghijk">Watch on YouTube</a>'}),true);
+ assert.equal(isBloggerVideoPost({content:'<iframe src="https://m.youtube.com/embed/abcdefghijk"></iframe>'}),true);
  assert.equal(isBloggerVideoPost({content:'<iframe src="https://evil-youtube.com/embed/abcdefghijk"></iframe>'}),false);
  assert.equal(isBloggerVideoPost({content:'<iframe src="https://youtube.com.evil.test/embed/abcdefghijk"></iframe>'}),false);
 });
