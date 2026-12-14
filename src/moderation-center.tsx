@@ -1,4 +1,5 @@
 import React from "react";
+import "./moderation-center.css";
 
 type Report = {
   id: string;

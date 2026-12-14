@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const feedDirectory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
+const moderationCenter = readFileSync(new URL("../src/moderation-center.tsx", import.meta.url), "utf8");
 
 test("initial HTML contains a responsive, accessible Testagram shell", () => {
   assert.match(index, /<div id="root">\s*<div class="boot-shell"/);
@@ -28,6 +30,12 @@ test("secondary discovery destinations are split from the initial Home bundle", 
   assert.match(main, /Opening your feeds…/);
   assert.match(main, /Opening Trending…/);
   assert.ok(main.indexOf('import "./trending-discovery.css";') < main.indexOf('import "./unified-discovery-mosaic.css";'), "shared mosaic styles must retain precedence over the Trending base styles");
+});
+
+test("secondary route styles stay out of the initial application stylesheet graph", () => {
+  assert.doesNotMatch(main, /import "\.\/(?:feed-directory|moderation-center)\.css"/);
+  assert.match(feedDirectory, /import "\.\/feed-directory\.css"/);
+  assert.match(moderationCenter, /import "\.\/moderation-center\.css"/);
 });
 
 test("every lazy page/component is isolated behind a local Suspense and error boundary", () => {
