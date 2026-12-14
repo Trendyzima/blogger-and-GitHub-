@@ -4,7 +4,7 @@ import type { SocialPost } from "./blogger";
 import type { CommunityFeedEntry, FederatedDiscoveryPost } from "./organic-feed";
 import type { NotificationItem } from "./notification-center";
 
-type ColumnKind = "home" | "federation" | "notifications" | "trending" | "saved" | "feeds";
+type ColumnKind = "home" | "federation" | "notifications" | "trending" | "saved" | "feeds" | "communities" | "questions";
 type DeskColumn = { id: string; kind: ColumnKind };
 type Trend = { tag: string; count?: number; rising?: boolean; emerging?: boolean; velocityPerHour?: number };
 type Feed = { id: string; name: string; description?: string; followers?: number };
