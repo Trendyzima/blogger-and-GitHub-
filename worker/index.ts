@@ -2723,9 +2723,10 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
 
  if(p==="/api/mutes"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  await e.DB.prepare("DELETE FROM muted_keyword_rules WHERE user_id=? AND expires_at IS NOT NULL AND expires_at<=?").bind(me.id,new Date().toISOString()).run();
   const [users,keywords]=await Promise.all([
    e.DB.prepare("SELECT mu.muted_user_id AS id,u.display_name,u.avatar_url,sp.username,sp.blogger_profile_url AS profile_url,mu.created_at FROM muted_users mu JOIN users u ON u.id=mu.muted_user_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id WHERE mu.user_id=? ORDER BY mu.created_at DESC LIMIT 500").bind(me.id).all<any>(),
-   e.DB.prepare("SELECT keyword,created_at FROM muted_keywords WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(me.id).all<any>()
+   e.DB.prepare("SELECT keyword,created_at,contexts_json,whole_word,expires_at FROM muted_keyword_rules WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(me.id).all<any>()
   ]);
   return json({users:users.results||[],keywords:keywords.results||[]});
  }
@@ -2740,13 +2741,28 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/mutes/keywords"&&(r.method==="POST"||r.method==="DELETE")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {keyword?:string},keyword=(b.keyword||"").trim().toLowerCase();
+  const b=await r.json() as {keyword?:string;contexts?:string[];wholeWord?:boolean;expiresAt?:string|null},keyword=(b.keyword||"").normalize("NFKC").trim().toLowerCase();
   if(keyword.length<2||keyword.length>80)return json({error:"Muted keywords must contain 2–80 characters."},400);
   if(r.method==="POST"){
-   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM muted_keywords WHERE user_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"You can mute up to 100 keywords."},409);
-   await e.DB.prepare("INSERT OR IGNORE INTO muted_keywords(user_id,keyword) VALUES(?,?)").bind(me.id,keyword).run();
-  }else await e.DB.prepare("DELETE FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword).run();
-  return json({muted:r.method==="POST",keyword});
+   const allowedContexts=["home","public","search","notifications","threads","profiles","media","conversations"],rawContexts=Array.isArray(b.contexts)?b.contexts:allowedContexts,contexts=Array.from(new Set(rawContexts.filter((value):value is string=>typeof value==="string"&&allowedContexts.includes(value)));
+   if(!contexts.length||contexts.length!==rawContexts.length)return json({error:"Choose at least one valid filter context."},400);
+   let expiresAt:string|null=null;
+   if(b.expiresAt!==undefined&&b.expiresAt!==null){
+    const expiry=Date.parse(b.expiresAt);
+    if(!Number.isFinite(expiry)||expiry<=Date.now()||expiry>Date.now()+365*24*60*60*1000)return json({error:"Filter expiry must be in the future and no more than one year away."},400);
+    expiresAt=new Date(expiry).toISOString();
+   }
+   const existing=await e.DB.prepare("SELECT 1 AS present FROM muted_keyword_rules WHERE user_id=? AND keyword=?").bind(me.id,keyword).first();
+   if(!existing){const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM muted_keyword_rules WHERE user_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"You can mute up to 100 keywords."},409)}
+   const wholeWord=b.wholeWord===true?1:0;
+   await e.DB.prepare("INSERT INTO muted_keyword_rules(user_id,keyword,contexts_json,whole_word,expires_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id,keyword) DO UPDATE SET contexts_json=excluded.contexts_json,whole_word=excluded.whole_word,expires_at=excluded.expires_at").bind(me.id,keyword,JSON.stringify(contexts),wholeWord,expiresAt).run();
+   return json({muted:true,rule:{keyword,contexts,wholeWord:!!wholeWord,expiresAt}});
+  }
+  await e.DB.batch([
+   e.DB.prepare("DELETE FROM muted_keyword_rules WHERE user_id=? AND keyword=?").bind(me.id,keyword),
+   e.DB.prepare("DELETE FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword)
+  ]);
+  return json({muted:false,keyword});
  }
  if(p==="/api/polls"&&r.method==="GET"){
   const clock=await e.DB.prepare("SELECT CAST(strftime('%s','now') AS INTEGER) AS now").first<{now:number}>(),now=Number(clock?.now||Math.floor(Date.now()/1000));
