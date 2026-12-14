@@ -121,6 +121,7 @@ export function SocialDesk({
       return { key: storageKey, columns: update(currentColumns).slice(0, MAX_COLUMNS) };
     });
   };
+  const addableOptions = OPTIONS.filter(option => !columns.some(column => column.kind === option.kind));
   const selectedAddKind = addableOptions.some(option => option.kind === addKind) ? addKind : addableOptions[0]?.kind;
   const addColumn = () => {
     if (columns.length >= MAX_COLUMNS || !selectedAddKind) return;
@@ -174,7 +175,6 @@ export function SocialDesk({
   }, [columns, onRefresh]);
 
   const savedPosts = Array.from(new Map(savedKeys.map(key => posts.find(post => post.id === key || post.url === key)).filter((post): post is SocialPost => !!post).map(post => [post.url, post])).values());
-  const addableOptions = OPTIONS.filter(option => !columns.some(column => column.kind === option.kind));
   return <section className="social-desk" data-testid="social-desk" aria-label="Social Desk">
     <header className="social-desk-heading">
       <div><span className="eyebrow">YOUR LIVE CONTROL ROOM</span><h2>Social Desk</h2><p>Keep your timelines, notifications, discovery and saved posts visible together.</p></div>
