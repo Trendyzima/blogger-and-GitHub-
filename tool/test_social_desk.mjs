@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const component = readFileSync(new URL("../src/social-desk.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../src/social-desk.css", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+
+test("Social Desk offers the six useful timeline and activity column types", () => {
+  for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds"]) {
+    assert.match(component, new RegExp('kind: "' + kind + '"'));
+    assert.match(component, new RegExp('column.kind === "' + kind + '"'));
+  }
+});
+
+test("Social Desk supports account-scoped persistence and bounded layout", () => {
+  assert.match(component, /testagram:social-desk:v1:/);
+  assert.match(component, /MAX_COLUMNS = 8/);
+  assert.match(component, /localStorage\.setItem\(storageKey/);
+  assert.match(component, /readColumns\(storageKey\)/);
+  assert.match(component, /resetLayout/);
+});
+
+test("Social Desk supports add, remove, accessible reorder and drag-and-drop", () => {
+  assert.match(component, /Add a column/);
+  assert.match(component, /addColumn/);
+  assert.match(component, /removeColumn/);
+  assert.match(component, /moveColumn/);
+  assert.match(component, /onDragStart/);
+  assert.match(component, /onDrop/);
+  assert.match(component, /aria-label="Move left"/);
+  assert.match(component, /aria-label="Move right"/);
+});
+
+test("Social Desk includes keyboard shortcuts and touch-friendly horizontal columns", () => {
+  assert.match(component, /Alt\s*\+\s*Shift/);
+  assert.match(component, /event\.altKey && event\.shiftKey/);
+  assert.match(css, /overflow-x:auto/);
+  assert.match(css, /scroll-snap-type:x mandatory/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
+});
+
+test("Social Desk is lazy-loaded and excluded from the single-column post renderer", () => {
+  assert.match(app, /const SocialDesk=React\.lazy\(\(\)=>import\("\.\/social-desk"\)/);
+  assert.match(app, /page==="desk"&&[\s\S]*?<SocialDesk/);
+  assert.match(app, /page!=="desk"/);
+});
