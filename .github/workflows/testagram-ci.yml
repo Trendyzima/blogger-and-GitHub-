@@ -179,6 +179,8 @@ jobs:
         run: node --experimental-strip-types tool/test_federation_security.mjs
       - name: Test persistent saved searches
         run: npm run test:saved-searches
+      - name: Test Bluesky-inspired starter pack feed bundles
+        run: npm run test:starter-pack-feed-bundles
       - name: Test startup rendering and route-level chunk boundaries
         run: npm run test:startup-rendering
       - name: Test X-style advanced search operators
@@ -217,6 +219,8 @@ jobs:
           db.executescript(schema)
           migration = pathlib.Path("worker/migrations/20261213_federated_media_import_jobs.sql").read_text(encoding="utf-8")
           db.executescript(migration)
+          curation_migration = pathlib.Path("worker/migrations/20261214_starter_pack_custom_feeds.sql").read_text(encoding="utf-8")
+          db.executescript(curation_migration)
           required = [
               "notifications",
               "notification_preferences",
@@ -229,6 +233,7 @@ jobs:
               "social_list_members",
               "starter_packs",
               "starter_pack_members",
+              "starter_pack_feeds",
               "polls",
               "poll_options",
               "poll_votes",
