@@ -409,6 +409,42 @@ async function main() {
     assert.equal(importedNote.content_text, "");
     assert.equal(importedNote.attachments_json, "[]");
 
+    // Original Testagram-native publication must federate as Create, then Update
+    // the same ActivityPub Note ID when the member edits the source post.
+    const nativePostKey = "https://testagram.social/posts/native-post-1";
+    DB.prepare("INSERT INTO testagram_native_posts(id,post_key,owner_id,title,content_html,published_at,status,idempotency_key,payload_hash) VALUES(?,?,?,?,?,?,'published',?,?)")
+      .bind("native-post-1", nativePostKey, localUserId, "Native post", "<p>First version</p>", "2026-12-14T10:00:00Z", "native-post-1", "native-post-hash").run();
+    const publishNative = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: nativePostKey })
+    }), env, services);
+    assert.equal(publishNative.status, 201);
+    const publishedNative = await json(publishNative, "native post federation publish");
+    assert.equal(publishedNative.published, true);
+    const nativeObjectId = publishedNative.objectId;
+    const nativeCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(nativeObjectId).first();
+    assert.ok(nativeCreateJob, "native post publication must enqueue a signed ActivityPub Create");
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Create" && activity.object?.id === nativeObjectId).length, 1);
+
+    DB.prepare("UPDATE testagram_native_posts SET content_html=?,updated_at=CURRENT_TIMESTAMP WHERE post_key=? AND owner_id=?")
+      .bind("<p>Edited native post</p>", nativePostKey, localUserId).run();
+    const updateNative = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: nativePostKey })
+    }), env, services);
+    assert.equal(updateNative.status, 201);
+    const updatedNative = await json(updateNative, "native post federation Update");
+    assert.equal(updatedNative.updated, true);
+    assert.equal(updatedNative.objectId, nativeObjectId, "editing a federated post must preserve its ActivityPub Note ID");
+    const nativeUpdateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(nativeObjectId).first();
+    assert.ok(nativeUpdateJob, "editing a native post must enqueue an ActivityPub Update");
+    assert.match(JSON.parse(nativeUpdateJob.payload_json).object.content, /Edited native post/);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Update" && activity.object?.id === nativeObjectId).length, 1);
+
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
     const localPostKey = "https://blogger.example/posts/local-1";
@@ -473,11 +509,11 @@ async function main() {
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Delete", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Update", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 5);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 6);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 7);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 8);
 
     process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete, duplicate suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, local reply Create/Delete, remote Undo and local unfollow delivery.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
