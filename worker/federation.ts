@@ -90,11 +90,18 @@ function activityJson(value: unknown, accept: string | null, status = 200): Resp
  * bounds stale discoverability after an account is disabled or made private.
  * Synthetic cache-key variants keep ActivityPub Accept representations apart.
  */
-async function cachePublicDiscoveryResponse(request: Request, response: Response, variant = "", ttlSeconds = 20): Promise<Response> {
-  if (!response.ok || request.method !== "GET" || typeof caches === "undefined") return response;
+function publicDiscoveryCacheKey(request: Request, variant = ""): Request {
   const keyUrl = new URL(request.url);
   if (variant) keyUrl.searchParams.set("__testagram_ap_variant", variant);
-  const key = new Request(keyUrl.toString(), { method: "GET" });
+  return new Request(keyUrl.toString(), { method: "GET" });
+}
+async function readPublicDiscoveryCache(request: Request, variant = ""): Promise<Response | null> {
+  if (request.method !== "GET" || typeof caches === "undefined") return null;
+  return await caches.default.match(publicDiscoveryCacheKey(request, variant));
+}
+async function cachePublicDiscoveryResponse(request: Request, response: Response, variant = "", ttlSeconds = 20): Promise<Response> {
+  if (!response.ok || request.method !== "GET" || typeof caches === "undefined") return response;
+  const key = publicDiscoveryCacheKey(request, variant);
   const cache = caches.default;
   const cached = await cache.match(key);
   if (cached) return cached;
@@ -1083,6 +1090,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
     const target = parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env));
     if (!target) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
+    const cachedDiscovery = await readPublicDiscoveryCache(request, "webfinger");
+    if (cachedDiscovery) return cachedDiscovery;
     const profile = await localProfile(env, target.username);
     if (!profile || !profile.enabled || profile.is_private) return webfingerJson({ error: "Federated account not found" }, 404);
     const handle = profile.username + "@" + target.host;
@@ -1094,6 +1103,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
   }
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
+    const accept = request.headers.get("accept");
+    if (!actorMatch[2]) {
+      const cachedActor = await readPublicDiscoveryCache(request, accept || "default");
+      if (cachedActor) return cachedActor;
+    }
     const profile = await localProfileById(env, actorMatch[1]);
     if (!profile) return json({ error: "Actor not found" }, 404);
     const revoking = (!profile.enabled || !!profile.is_private) && await hasPendingRevocation(env,profile.user_id);
