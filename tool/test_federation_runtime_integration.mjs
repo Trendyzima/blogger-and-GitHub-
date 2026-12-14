@@ -22,9 +22,13 @@ class SQLiteD1 {
     this.database = new DatabaseSync(":memory:");
     this.database.exec("PRAGMA foreign_keys = ON");
     this.database.exec(schema);
+    this.batchCalls = 0;
+    this.batchSizes = [];
   }
   prepare(sql) { return new SQLiteD1Statement(this.database, sql); }
   batch(statements) {
+    this.batchCalls += 1;
+    this.batchSizes.push(statements.length);
     this.database.exec("BEGIN");
     try {
       const results = statements.map(statement => statement.run());
@@ -420,6 +424,8 @@ async function main() {
     assert.equal(publishNative.status, 201, await publishNative.clone().text());
     const publishedNative = await json(publishNative, "native post federation publish");
     assert.equal(publishedNative.published, true);
+    assert.ok(DB.batchCalls >= 1, "follower delivery jobs must be enqueued through D1 batch operations");
+    assert.ok(DB.batchSizes.some(size => size === 1), "the one-recipient fixture should use one batched insert");
     const nativeObjectId = publishedNative.objectId;
     const nativeCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
       .bind(nativeObjectId).first();
