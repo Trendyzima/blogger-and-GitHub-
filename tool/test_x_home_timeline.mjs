@@ -28,7 +28,6 @@ test("Home leads with the X-style timeline controls and composer", () => {
 test("large discovery modules are kept off the primary Home timeline", () => {
   assert.doesNotMatch(main, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary[^>]*><React\.Suspense/);
-  assert.match(main, /page==="explore"&&<DeferredSectionBoundary[^>]*><React\.Suspense/);
   assert.match(main, /<HomeDiscovery apiBase=\{API_BASE\}/);
   assert.ok(main.indexOf("<ExploreStudio") < main.indexOf("<HomeDiscovery"), "Explore discovery should follow ExploreStudio");
 });
