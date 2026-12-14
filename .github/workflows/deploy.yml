@@ -12,6 +12,7 @@ on:
         type: boolean
         default: false
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -65,13 +66,68 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+  release-gate:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - name: Wait for same-commit Testagram quality gates
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          required_workflows=(
+            "Testagram CI"
+            "Testagram Automation Tests"
+            "Testagram distributed service network"
+          )
+          deadline=$((SECONDS + 3600))
+          while (( SECONDS < deadline )); do
+            runs=$(curl -fsSL \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100")
+            waiting=0
+            for workflow in "${required_workflows[@]}"; do
+              state=$(jq -r --arg name "$workflow" --arg sha "$GITHUB_SHA" '
+                [.workflow_runs[]? | select(.name == $name and .head_sha == $sha)] |
+                first |
+                if . == null then "missing"
+                elif .status != "completed" then "pending"
+                else (.conclusion // "unknown")
+                end
+              ' <<<"$runs")
+              case "$state" in
+                success)
+                  echo "PASS: $workflow for $GITHUB_SHA"
+                  ;;
+                missing|pending)
+                  echo "WAIT: $workflow for $GITHUB_SHA ($state)"
+                  waiting=1
+                  ;;
+                *)
+                  echo "BLOCK: $workflow for $GITHUB_SHA concluded as $state"
+                  exit 1
+                  ;;
+              esac
+            done
+            if (( waiting == 0 )); then
+              echo "All same-commit release gates passed."
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for same-commit quality gates; production Pages deployment is blocked."
+          exit 1
   deploy:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, release-gate]
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
