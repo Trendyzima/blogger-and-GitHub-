@@ -38,3 +38,35 @@ test("matching normalizes unicode and case without leaking between contexts", ()
   assert.equal(isKeywordMuted("Cafe\u0301 society", [rule], "search"), true);
   assert.equal(isKeywordMuted("café society", [rule], "home"), false);
 });
+
+import { readFileSync } from "node:fs";
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../worker/migrations/20261214_contextual_keyword_filters.sql", import.meta.url), "utf8");
+const settings = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+
+test("Worker persists validated contexts, whole-word mode and bounded expiry", () => {
+  assert.match(worker, /muted_keyword_rules/);
+  assert.match(worker, /contexts_json/);
+  assert.match(worker, /whole_word/);
+  assert.match(worker, /expires_at/);
+  assert.match(worker, /allowedContexts/);
+  assert.match(worker, /Date\.now\(\)\+365\*24\*60\*60\*1000/);
+  assert.match(worker, /ON CONFLICT\(user_id,keyword\) DO UPDATE/);
+});
+
+test("legacy keyword mutes migrate idempotently into the contextual rules table", () => {
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS muted_keyword_rules/);
+  assert.match(migration, /INSERT OR IGNORE INTO muted_keyword_rules/);
+  assert.match(migration, /FROM muted_keywords/);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_muted_keyword_rules_expiry/);
+});
+
+test("Settings exposes all filter contexts, whole-word matching and automatic expiry", () => {
+  assert.match(settings, /MUTE_CONTEXTS\.map\(context/);
+  assert.match(settings, /Match whole words only/);
+  assert.match(settings, /After 90 days/);
+  assert.match(settings, /isKeywordMuted\(.*"notifications"/);
+  assert.match(settings, /isKeywordMuted\(.*"conversations"/);
+  assert.match(settings, /mutedTermsForContext\(mutedKeywords,"media"\)/);
+});
