@@ -3011,3 +3011,8 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
  .member-profile-actions .member-message-action{min-width:40px;min-height:40px;padding:0 10px}
  .member-profile-actions .member-message-action span{font-size:11px}
 }
+
+.profile-head-actions .profile-message-shortcut{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 13px;border:1px solid var(--tg-line,#dfe5ef);border-radius:999px;background:var(--tg-surface,#fff);color:var(--tg-text,#263650);font-weight:800;cursor:pointer}
+.profile-head-actions .profile-message-shortcut:hover{border-color:#b9c9ff;background:#eef3ff;color:#315ee7}
+.profile-head-actions .profile-message-shortcut:focus-visible{outline:3px solid #6c8cff;outline-offset:3px}
+.profile-head-actions .profile-message-shortcut svg{flex:none}
