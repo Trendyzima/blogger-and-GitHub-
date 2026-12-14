@@ -659,7 +659,7 @@ test("NodeInfo registration policy matches the live smoke and deployed Worker", 
   const liveSmoke = read("tool/test_federation_live.mjs");
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.match(federation, /openRegistrations:\s*true/);
-  assert.match(identity, /openRegistrations:\s*true/);
+  assert.match(identity, /openRegistrations,\s*true/);
   assert.match(liveSmoke, /openRegistrations,\s*true/);
   assert.match(deploy, /nodeInfoData\.openRegistrations !== true/);
   assert.doesNotMatch(deploy, /nodeInfoData\.openRegistrations !== false/);
