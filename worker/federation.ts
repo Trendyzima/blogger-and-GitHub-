@@ -85,6 +85,27 @@ function activityJson(value: unknown, accept: string | null, status = 200): Resp
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+/**
+ * Cache only successful, public discovery documents at the edge. The short TTL
+ * bounds stale discoverability after an account is disabled or made private.
+ * Synthetic cache-key variants keep ActivityPub Accept representations apart.
+ */
+async function cachePublicDiscoveryResponse(request: Request, response: Response, variant = "", ttlSeconds = 20): Promise<Response> {
+  if (!response.ok || request.method !== "GET" || typeof caches === "undefined") return response;
+  const keyUrl = new URL(request.url);
+  if (variant) keyUrl.searchParams.set("__testagram_ap_variant", variant);
+  const key = new Request(keyUrl.toString(), { method: "GET" });
+  const cache = caches.default;
+  const cached = await cache.match(key);
+  if (cached) return cached;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "public, max-age=" + ttlSeconds);
+  headers.set("cloudflare-cdn-cache-control", "public, max-age=" + ttlSeconds);
+  const cacheable = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  await cache.put(key, cacheable.clone());
+  return cacheable;
+}
+
 export function filterWebFingerLinks<T extends { rel: string }>(links: T[], requestedRelations: string[]): T[] {
   return requestedRelations.length ? links.filter(link => requestedRelations.includes(link.rel)) : links;
 }
@@ -503,7 +524,17 @@ async function deliverToFollowers(env: FederationEnv, userId: string, activity: 
   const rows = await env.DB.prepare(`SELECT inbox_url FROM federation_follows
     WHERE local_user_id=? AND direction='inbound' AND status='accepted' ORDER BY created_at LIMIT 500`).bind(userId).all<{inbox_url:string}>();
   const unique = Array.from(new Set((rows.results || []).map(x => x.inbox_url)));
-  for (const inbox of unique) await enqueue(env, userId, activity, inbox);
+  if (!unique.length) return 0;
+  const payload = JSON.stringify(activity);
+  const now = Math.floor(Date.now()/1000);
+  // D1 batch reduces per-follower network/Worker overhead while preserving the
+  // UNIQUE(activity_id,inbox_url) idempotency guard for duplicate publications.
+  const statements = unique.map(inbox => env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs
+    (id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
+    VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeRemoteUrl(inbox, "delivery inbox"), payload, now));
+  for (let offset = 0; offset < statements.length; offset += 100) {
+    await env.DB.batch(statements.slice(offset, offset + 100));
+  }
   return unique.length;
 }
 async function remoteThreadInboxes(env: FederationEnv, seeds: string[]) {
@@ -1057,8 +1088,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const handle = profile.username + "@" + target.host;
     const links = [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }, { rel: "self", type: ACTIVITYPUB_POST_CONTENT_TYPE, href: profile.actor_url }];
     const requestedRelations = url.searchParams.getAll("rel").filter(Boolean);
-    return webfingerJson({ subject: "acct:" + handle, aliases: [profile.actor_url],
+    const response = webfingerJson({ subject: "acct:" + handle, aliases: [profile.actor_url],
       links: filterWebFingerLinks(links, requestedRelations) }, 200);
+    return cachePublicDiscoveryResponse(request, response, "webfinger", 20);
   }
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
@@ -1070,7 +1102,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (revoking && collection) return json({ error: "Actor collection unavailable during revocation" }, 404);
     const actor = await actorDocument(env, profile);
     if (revoking) { actor.name = "Testagram account"; actor.summary = ""; }
-    if (!collection) return activityJson(actor, request.headers.get("accept"));
+    if (!collection) {
+      const accept = request.headers.get("accept");
+      return cachePublicDiscoveryResponse(request, activityJson(actor, accept), accept || "default", 20);
+    }
     if (collection === "inbox") { const response = json({ error: "Inbox is write-only" }, 405); const headers = new Headers(response.headers); headers.set("allow", "POST"); return new Response(response.body, { status: response.status, statusText: response.statusText, headers }); }
     if (collection === "followers" || collection === "following") {
       const direction = collection === "followers" ? "inbound" : "outbound";
