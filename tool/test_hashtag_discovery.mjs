@@ -54,7 +54,7 @@ assert.ok(app.includes('window.location.hash="#/hashtags?tag="+encodeURIComponen
 assert.ok(component.includes("!isGeneralAudienceTopicAllowed(display)"), "Hashtag directory must reject unsafe labels from every source");
 assert.ok(component.includes("trends.filter(item => isGeneralAudienceTopicAllowed(item.tag))"), "Remote trend labels must pass the audience gate");
 assert.ok(app.includes(".filter(isGeneralAudienceTopicAllowed)"), "Home and search topic suggestions must filter unsafe labels");
-assert.ok(blogger.includes("isGeneralAudienceTopicAllowed(label)"), "Blogger posts with unsafe labels must not enter public discovery");
+assert.ok(blogger.includes("isGeneralAudienceContentAllowed(label)"), "Blogger posts with unsafe labels must not enter public discovery");
 assert.ok(blogger.includes("appcreator24\\.com|caster\\.fm"), "Known promotional hosts must not become post link previews");
 assert.ok(safety.includes("horny|blowjobs?|handjobs?"), "Client safety must mirror the Worker explicit-topic policy");
 assert.ok(worker.includes("generalAudienceTopicAllowed(value)"), "Public post serialization must filter unsafe labels server-side");
