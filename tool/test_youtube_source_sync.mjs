@@ -203,7 +203,7 @@ test("existing unified Blogger/Testagram feed parser renders source-linked YouTu
   assert.ok(blogger.includes("/api/public/posts"));
   assert.ok(blogger.includes("loadTestagramPostsPage"));
   assert.ok(blogger.includes("/api/public/videos"));
-  assert.ok(blogger.includes('iframe[src*="youtube.com"]'));
+  assert.ok(blogger.includes('media.querySelectorAll("iframe[src],a[href]")')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be","vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)'));
   assert.ok(blogger.includes("youtube-nocookie.com"));
   assert.ok(blogger.includes("parseFeedEntries"));
 });
