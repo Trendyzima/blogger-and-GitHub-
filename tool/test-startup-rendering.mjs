@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const blogger = readFileSync(new URL("../src/blogger.ts", import.meta.url), "utf8");
 const feedDirectory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
 const moderationCenter = readFileSync(new URL("../src/moderation-center.tsx", import.meta.url), "utf8");
 
@@ -53,6 +54,15 @@ test("every lazy page/component is isolated behind a local Suspense and error bo
       assert.ok(after.indexOf("</DeferredSectionBoundary>") >= 0, name + " has no local error boundary close");
     }
   }
+});
+
+test("initial shared-feed requests and optional Blogger video enrichment cannot hold the homepage loading state indefinitely", () => {
+  assert.match(blogger, /function fetchJsonWithTimeout/);
+  assert.match(blogger, /window\.setTimeout\(\(\)=>controller\.abort\(\),timeoutMs\)/);
+  assert.match(blogger, /fetchJsonWithTimeout<BloggerFeed>.*12000/);
+  assert.match(blogger, /fetchJsonWithTimeout<\{videoUrl\?:string\}>.*5000/);
+  assert.match(blogger, /Public video feed request timed out after 12 seconds/);
+  assert.match(main, /finally\{setLoading\(false\);setRefreshing\(false\)\}/);
 });
 
 test("failed lazy imports show a recoverable local error instead of replacing the app", () => {
