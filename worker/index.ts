@@ -1431,7 +1431,7 @@ if(p==="/api/reactions"&&r.method==="GET"){const me=await current(r,e);const key
  if(p==="/api/notifications/read"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as {notificationId?:string};if(b.notificationId){const [a,n]=await Promise.all([e.DB.prepare("UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND read_at IS NULL").bind(b.notificationId,me.id).run(),e.DB.prepare("UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND read_at IS NULL").bind(b.notificationId,me.id).run()]);return json({read:Number(a.meta?.changes||0)+Number(n.meta?.changes||0)>0})}await e.DB.batch([e.DB.prepare("UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=? AND read_at IS NULL").bind(me.id),e.DB.prepare("UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE user_id=? AND read_at IS NULL").bind(me.id)]);return json({read:true})}
  if(p==="/api/messages"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(r.method==="POST"&&await rateLimited(r,e,"direct-messages-send:"+me.id,20,60))return json({error:"You are sending messages too quickly. Please wait a moment and try again."},429);
+  if(r.method==="POST"&&(await rateLimited(r,e,"direct-messages-send:"+me.id,20,60,me.id)||await rateLimited(r,e,"direct-messages-send-ip",60,60,r.headers.get("CF-Connecting-IP")||"unknown")))return json({error:"You are sending messages too quickly. Please wait a moment and try again."},429);
   if(r.method==="GET"){
    const other=u.searchParams.get("with");
    if(other){
