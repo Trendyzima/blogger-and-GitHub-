@@ -5,6 +5,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const schemaText = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261214_starter_pack_custom_feeds.sql", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../src/curation.tsx", import.meta.url), "utf8");
+const release = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 
 assert.match(schemaText, /CREATE TABLE IF NOT EXISTS starter_pack_feeds/);
 assert.match(migration, /REFERENCES starter_packs\(id\) ON DELETE CASCADE/);
@@ -19,4 +20,8 @@ assert.match(worker, /b\.blocked_id=f\.owner_id/, "Following a starter pack must
 assert.match(ui, /Recommend up to 3 custom feeds/);
 assert.match(ui, /feedIds:selectedFeedIds/);
 assert.match(ui, /Follow people \+ feeds/);
+assert.match(release, /- name: Apply starter-pack feed bundle schema/);
+assert.match(release, /worker\/migrations\/20261214_starter_pack_custom_feeds\.sql/);
+assert.match(release, /- name: Verify starter-pack feed bundle schema\s+run: npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"/);
+assert.match(release, /starter_pack_feeds/);
 console.log("PASS: starter pack feed bundle persistence, visibility, limits, subscription and UI contracts");
