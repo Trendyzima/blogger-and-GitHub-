@@ -96,10 +96,7 @@ const origin = (env: FederationEnv) => {
 const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.APP_ORIGIN || "https://testagram.site", "application origin")).origin;
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 
-// Bind protocol-library activities to the immutable actor URL owned by the Worker.
-// The library's convenience builders use /@username; Testagram's public actor ID is
-// /ap/actors/{immutable-user-id}. Keep actor, attribution and follower addressing aligned.
-export // Undo must use the same actor identifier as the original activity. Accept the
+// Undo must use the same actor identifier as the original activity. Accept the
 // former username alias only for legacy rows created before stable-ID binding.
 export function buildStableUndo({ federationOrigin, stableActorUrl, username, activityId, originalActivity }: {
   federationOrigin: string; stableActorUrl: string; username: string; activityId: string; originalActivity: any;
