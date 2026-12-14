@@ -38,6 +38,8 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("generalAudienceTextAllowed(value)", self.worker)
         self.assertIn("horny|blowjobs?|handjobs?|puss(?:y|ies)", self.worker)
         self.assertIn('public-topics/v2', self.worker)
+        self.assertIn("!generalAudienceTopicAllowed(name)", self.worker)
+        self.assertIn("item.topic_name&&generalAudienceTopicAllowed(item.topic_name)", self.worker)
         self.assertIn('.filter((row:any)=>generalAudienceTopicAllowed(String(row.topic||"")))', self.worker)
         self.assertIn('typeof value==="string"&&generalAudienceTopicAllowed(value)', self.worker)
 
