@@ -39,7 +39,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
   const followed = followedTopics;
-  const searchBloggerPosts = React.useMemo(() => remotePosts.map(post => ({ id: String(post.id || post.url || ""), title: String(post.title || ""), html: String(post.title || ""), author: String(post.display_name || "Testagram creator"), authorUrl: "", published: String(post.created_at || ""), url: String(post.url || ""), labels: [] as string[], commentsUrl: "" })), [remotePosts]);
+  const searchBloggerPosts = React.useMemo(() => remotePosts.filter(post => post.source === "blogger").map(post => ({ id: String(post.id || post.url || ""), title: String(post.title || ""), html: String(post.title || ""), author: String(post.display_name || "Testagram creator"), authorUrl: "", published: String(post.created_at || ""), url: String(post.url || ""), labels: [] as string[], commentsUrl: "" })), [remotePosts]);
   const searchRemotePosts = React.useMemo(() => remoteFederatedPosts.map(post => ({ ...post, url: String(post.url || ""), title: String(post.title || ""), author: String(post.author || "Fediverse creator"), actorUrl: String(post.actor_url || ""), handle: String(post.preferred_username || ""), published: String(post.created_at || ""), labels: [] as string[], attachments: [] as any[] })), [remoteFederatedPosts]);
   const allPosts = React.useMemo(() => Array.from(new Map([...posts, ...searchBloggerPosts].map(post => [post.url || post.id, post])).values()), [posts, searchBloggerPosts]);
   const allFederatedPosts = React.useMemo(() => Array.from(new Map([...federatedPosts, ...searchRemotePosts].map(post => [post.url, post])).values()), [federatedPosts, searchRemotePosts]);
@@ -49,7 +49,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     setRemoteLoading(true); setRemoteError("");
-    fetch(apiBase.replace(/\\/+$/, "") + "/api/search?" + new URLSearchParams({ q: "#" + topic }), { credentials: "omit", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
+    fetch(apiBase.replace(/\\/+$/, "") + "/api/search?" + new URLSearchParams({ q: "#" + topic }), { credentials: "include", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Hashtag results could not be loaded"); return data; })
       .then(data => { if (controller.signal.aborted) return; setRemotePosts(Array.isArray(data.posts) ? data.posts : []); setRemoteFederatedPosts(Array.isArray(data.federatedPosts) ? data.federatedPosts : []); })
       .catch(reason => { if (!controller.signal.aborted) setRemoteError(reason instanceof Error ? reason.message : "Hashtag results could not be loaded"); })
