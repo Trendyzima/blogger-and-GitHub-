@@ -29,3 +29,7 @@ assert.match(discovery, /questionsNear/);
 assert.match(discovery, /offersNear/);
 assert.match(discovery, /publicationsNear/);
 console.log("Homepage organic discovery contract passed: people, pages, community posts, questions, creators and responsive theme tokens.");
+
+assert.match(discovery, /Array\.isArray\(peopleData\.suggestions\)/, "People suggestions must be shape-checked before entering React state");
+assert.match(discovery, /Array\.isArray\(pagesData\.pages\)/, "Publisher responses must be shape-checked before entering React state");
+assert.match(discovery, /Array\.isArray\(communitiesData\.recommendedCommunities\)/, "Community discovery responses must be shape-checked before entering React state");
