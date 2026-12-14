@@ -428,7 +428,7 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
     "dispatchFederationJobs",
     "publishLocalReply",
     "deleteLocalReply",
-    "outbound local reply Create and Delete",
+    "Outbound local reply Create and Delete",
     "verifyHttpSignature",
     "signed inbound Follow",
     "signed inbound Create",
