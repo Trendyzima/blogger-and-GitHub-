@@ -79,7 +79,8 @@
     "test:starter-pack-feed-bundles": "node --test tool/test_starter_pack_feed_bundles.mjs",
     "test:social-desk": "node --test tool/test_social_desk.mjs",
     "test:social-desk-sync": "node tool/test_social_desk_sync.mjs",
-    "test:blogger-access": "node --experimental-strip-types --test tool/test_blogger_access_roles.mjs"
+    "test:blogger-access": "node --experimental-strip-types --test tool/test_blogger_access_roles.mjs",
+    "test:cloudflare-free-tier": "node --experimental-strip-types --test tool/test_cloudflare_free_tier_budget.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/267f813d9eecbdbd35b85531eb9921a58daa3cc2.tar.gz",
