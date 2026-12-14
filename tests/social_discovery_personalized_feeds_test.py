@@ -256,7 +256,8 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('rankSocialFeed', self.app)
         self.assertIn('followedAuthors:followingProfiles', self.app)
         self.assertIn('followedTopics:topics.filter(topic=>topic.following)', self.app)
-        self.assertIn('if(view!=="latest"||page!=="home"||(activeCustomFeed&&activeCustomFeed.sort==="latest"))return mixedFeed', self.app)
+        self.assertIn('if(view!=="latest"||(page!=="home"&&page!=="desk")||(activeCustomFeed&&activeCustomFeed.sort==="latest"))return mixedFeed', self.app)
+        self.assertIn('const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk")', self.app)
         self.assertIn('explainSocialFeedItem', self.app)
         self.assertIn('view==="following"?sortCommunityFeedChronologically(combined):combined', self.app)
 
