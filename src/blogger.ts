@@ -1,4 +1,4 @@
-import { isGeneralAudienceContentAllowed, isGeneralAudienceTopicAllowed } from "./content-safety";
+import { isGeneralAudienceContentAllowed } from "./content-safety";
 
 export const BLOG_URL = "https://hotladiesprettynyash.blogspot.com";
 export const BLOG_HOME = BLOG_URL + "/";
