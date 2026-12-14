@@ -39,7 +39,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const [query, setQuery] = React.useState("");
   const [tab, setTab] = React.useState<"trending" | "latest" | "media" | "following">("trending");
   const followed = followedTopics;
-  const searchBloggerPosts = React.useMemo(() => remotePosts.filter(post => post.source === "blogger").map(post => ({ id: String(post.id || post.url || ""), title: String(post.title || ""), html: String(post.title || ""), author: String(post.display_name || "Testagram creator"), authorUrl: "", published: String(post.created_at || ""), url: String(post.url || ""), labels: [] as string[], commentsUrl: "" })), [remotePosts]);
+  const searchBloggerPosts = React.useMemo(() => remotePosts.filter(post => post.source === "blogger").map(post => { let labels: string[] = []; try { const parsed = JSON.parse(String(post.labels_json || "[]")); if (Array.isArray(parsed)) labels = parsed.map(value => String(value)); } catch {} return { id: String(post.id || post.url || ""), title: String(post.title || ""), html: String(post.content_html || post.title || ""), author: String(post.display_name || "Testagram creator"), authorUrl: "", published: String(post.created_at || ""), url: String(post.url || ""), labels, commentsUrl: "" }; }), [remotePosts]);
   const searchRemotePosts = React.useMemo(() => remoteFederatedPosts.map(post => ({ ...post, url: String(post.url || ""), title: String(post.title || ""), author: String(post.author || "Fediverse creator"), actorUrl: String(post.actor_url || ""), handle: String(post.preferred_username || ""), published: String(post.created_at || ""), labels: [] as string[], attachments: [] as any[] })), [remoteFederatedPosts]);
   const allPosts = React.useMemo(() => Array.from(new Map([...posts, ...searchBloggerPosts].map(post => [post.url || post.id, post])).values()), [posts, searchBloggerPosts]);
   const allFederatedPosts = React.useMemo(() => Array.from(new Map([...federatedPosts, ...searchRemotePosts].map(post => [post.url, post])).values()), [federatedPosts, searchRemotePosts]);
@@ -49,7 +49,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     setRemoteLoading(true); setRemoteError("");
-    fetch(apiBase.replace(/\/+$/, "") + "/api/search?" + new URLSearchParams({ q: "#" + topic }), { credentials: "include", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
+    fetch(apiBase.replace(/\/+$/, "") + "/api/search?" + new URLSearchParams({ q: topic }), { credentials: "include", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Hashtag results could not be loaded"); return data; })
       .then(data => { if (controller.signal.aborted) return; setRemotePosts(Array.isArray(data.posts) ? data.posts : []); setRemoteFederatedPosts(Array.isArray(data.federatedPosts) ? data.federatedPosts : []); })
       .catch(reason => { if (!controller.signal.aborted) setRemoteError(reason instanceof Error ? reason.message : "Hashtag results could not be loaded"); })
@@ -95,8 +95,8 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
     if (!active || mutedKeys.has(active.key)) return [];
     const blogger = allPosts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])).some(tag => keyOf(tag) === active.key));
     const remote = allFederatedPosts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags(post.title || "")])).some(tag => keyOf(tag) === active.key));
-    const searchedBlogger = searchBloggerPosts.filter(post => !blogger.some(item => item.url === post.url)).map(post => ({ kind: "blogger" as const, post, published: post.published }));
-    const searchedFederated = searchRemotePosts.filter(post => !remote.some(item => item.url === post.url)).map(post => ({ kind: "federation" as const, post, published: post.published }));
+    const searchedBlogger = searchBloggerPosts.filter(post => (post.labels.some(tag => keyOf(tag) === active.key) || extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " ")).some(tag => keyOf(tag) === active.key)) && !blogger.some(item => item.url === post.url)).map(post => ({ kind: "blogger" as const, post, published: post.published }));
+    const searchedFederated = searchRemotePosts.filter(post => extractTags(post.title || "").some(tag => keyOf(tag) === active.key) && !remote.some(item => item.url === post.url)).map(post => ({ kind: "federation" as const, post, published: post.published }));
     const entries = [...blogger.map(post => ({ kind: "blogger" as const, post, published: post.published })), ...remote.map(post => ({ kind: "federation" as const, post, published: post.published })), ...searchedBlogger, ...searchedFederated];
     if (tab === "media") return entries.filter(entry => entry.kind === "blogger" && !!(entry.post.image || entry.post.video || entry.post.images?.length)).sort((a,b)=>time(b.published)-time(a.published));
     if (tab === "trending") return entries.sort((a,b)=>time(b.published)-time(a.published));
