@@ -459,7 +459,7 @@ async function main() {
 
     const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
     assert.equal(publishedReply.published, true);
-    const queuedCreate = DB.prepare("SELECT status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create'").first();
+    const queuedCreate = DB.prepare("SELECT status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.inReplyTo')=?").bind(localPostObjectId).first();
     assert.equal(queuedCreate.status, "pending");
     const outboundCreate = JSON.parse(queuedCreate.payload_json);
     assert.equal(outboundCreate.actor, localActorUrl);
@@ -469,7 +469,7 @@ async function main() {
 
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-    assert.equal(deliveries.filter(activity => activity.type === "Create").length, 1);
+    assert.equal(deliveries.filter(activity => activity.type === "Create" && activity.object?.inReplyTo === localPostObjectId).length, 1);
     const deletedReply = await deleteLocalReply(env, localUserId, "local-comment-1");
     assert.equal(deletedReply.deleted, true);
     assert.equal(deletedReply.federated, true);
