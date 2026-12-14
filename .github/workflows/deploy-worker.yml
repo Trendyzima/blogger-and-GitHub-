@@ -67,6 +67,7 @@ jobs:
           node --experimental-strip-types tool/test_federation_identity.mjs
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
           npm test --prefix federation-protocol
+          npm run test:federation-live
           npm run test:native-post-publishing
           npm run typecheck
           npm run build
