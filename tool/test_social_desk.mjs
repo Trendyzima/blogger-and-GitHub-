@@ -7,6 +7,20 @@ const css = readFileSync(new URL("../src/social-desk.css", import.meta.url), "ut
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const directory = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 
+test("mobile Social Desk stacks every column and prevents horizontal desktop-board clipping", () => {
+  assert.ok(css.includes(".page-grid.is-social-desk .social-desk-columns{display:grid;grid-auto-flow:row"));
+  assert.ok(css.includes("grid-template-columns:minmax(0,1fr)"));
+  assert.ok(css.includes("overflow:visible;scroll-snap-type:none"));
+  assert.ok(css.includes(".page-grid.is-social-desk .social-desk-column{width:100%;min-width:0;min-height:0;max-height:none"));
+});
+
+test("Social Desk excerpts remove Blogger ad-provider JavaScript instead of exposing it as post copy", () => {
+  assert.ok(desk.includes('querySelectorAll("script,style,iframe,object,embed,noscript,svg,form,ins,.adsbygoogle'));
+  assert.ok(desk.includes("AdProvider"));
+  assert.ok(desk.includes("window\\\\.AdProvider"));
+  assert.ok(desk.includes("googletag\\\\.cmd"));
+});
+
 test("Social Desk offers the six useful timeline and activity column types", () => {
   for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds", "communities", "questions"]) {
     assert.match(component, new RegExp('kind: "' + kind + '"'));
