@@ -77,7 +77,8 @@
     "test:advanced-search": "node --experimental-strip-types --test tool/test_advanced_search.mjs",
     "test:saved-searches": "node --test tool/test_saved_searches.mjs",
     "test:starter-pack-feed-bundles": "node --test tool/test_starter_pack_feed_bundles.mjs",
-    "test:social-desk": "node --test tool/test_social_desk.mjs"
+    "test:social-desk": "node --test tool/test_social_desk.mjs",
+    "test:content-filters": "node --test tool/test_content_filters.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/6e85d07783a17efc3ca58505f5aea3c36b1e7515.tar.gz",
