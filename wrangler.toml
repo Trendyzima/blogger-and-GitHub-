@@ -24,7 +24,7 @@ database_id = "REPLACE-WITH-D1-DATABASE-ID"
 # refresh-token keys. Rotating it later requires a token-encryption migration.
 
 [triggers]
-crons = ["* * * * *"]
+crons = ["*/5 * * * *"]
 
 # Fast edge admission controls. These are approximate per-Cloudflare-location
 # guards; D1 remains the fallback for longer windows and local development.
