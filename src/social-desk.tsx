@@ -8,6 +8,8 @@ type ColumnKind = "home" | "federation" | "notifications" | "trending" | "saved"
 type DeskColumn = { id: string; kind: ColumnKind };
 type Trend = { tag: string; count?: number; rising?: boolean; emerging?: boolean; velocityPerHour?: number };
 type Feed = { id: string; name: string; description?: string; followers?: number };
+type Community = { id: string; name?: string; title?: string; description?: string; member_count?: number; members_count?: number };
+type Question = { id: string; title: string; body?: string; display_name?: string; created_at?: string; topics?: string[] };
 type Props = {
   accountKey: string;
   entries: Array<CommunityFeedEntry & { feedReason?: string[] }>;
@@ -17,6 +19,10 @@ type Props = {
   savedKeys: string[];
   posts: SocialPost[];
   feeds: Feed[];
+  communities: Community[];
+  questions: Question[];
+  onOpenCommunity: (communityId: string) => void;
+  onOpenQuestion: (question: Question) => void;
   onOpenPost: (post: SocialPost) => void;
   onOpenFederated: (url: string) => void;
   onOpenNotification: (notification: NotificationItem) => void;
@@ -34,13 +40,15 @@ const OPTIONS: Array<{ kind: ColumnKind; label: string; description: string }> =
   { kind: "trending", label: "Trending", description: "Topics gaining momentum" },
   { kind: "saved", label: "Saved posts", description: "Your bookmarked Blogger posts" },
   { kind: "feeds", label: "Custom feeds", description: "Your followed and curated timelines" },
+  { kind: "communities", label: "Communities", description: "Topic-led spaces and groups" },
+  { kind: "questions", label: "Questions", description: "Knowledge and expert answers" },
 ];
 const DEFAULT_COLUMNS: DeskColumn[] = [
   { id: "home", kind: "home" },
   { id: "notifications", kind: "notifications" },
   { id: "trending", kind: "trending" },
 ];
-const MAX_COLUMNS = 6;
+const MAX_COLUMNS = 8;
 
 function readColumns(key: string): DeskColumn[] {
   try {
@@ -87,8 +95,8 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, timeAgo }: {
 }
 
 export function SocialDesk({
-  accountKey, entries, federatedPosts, notifications, trends, savedKeys, posts, feeds,
-  onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onRefresh,
+  accountKey, entries, federatedPosts, notifications, trends, savedKeys, posts, feeds, communities, questions,
+  onOpenCommunity, onOpenQuestion, onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onRefresh,
   renderActors, timeAgo,
 }: Props) {
   const storageKey = "testagram:social-desk:v1:" + encodeURIComponent(accountKey || "anonymous");
@@ -204,6 +212,8 @@ export function SocialDesk({
           {column.kind === "trending" && (trends.length ? trends.slice(0, 40).map(item => <button type="button" className="social-desk-trend" key={item.tag} onClick={() => onOpenHashtag(item.tag)}><span><b>#{item.tag}</b><small>{item.emerging ? "Emerging topic" : item.rising ? "Rising conversation" : "Community topic"}</small></span><strong>{Number(item.count || 0).toLocaleString()}<small>posts</small></strong></button>) : <p className="social-desk-empty">Trending topics will appear as conversations grow.</p>)}
           {column.kind === "saved" && (savedPosts.length ? savedPosts.slice().reverse().slice(0, 40).map(post => <EntryButton key={post.url} entry={{ source: "blogger", post }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} timeAgo={timeAgo}/>) : <p className="social-desk-empty">Bookmark posts to build your reading queue.</p>)}
           {column.kind === "feeds" && (feeds.length ? feeds.map(feed => <button type="button" className="social-desk-feed" key={feed.id} onClick={() => onOpenFeed(feed.id)}><span><b>{feed.name}</b><small>{feed.description || "Community-curated timeline"}</small></span><strong>{Number(feed.followers || 0).toLocaleString()}<small>followers</small></strong></button>) : <p className="social-desk-empty">Create or follow a custom feed to pin it here.</p>)}
+          {column.kind === "communities" && (communities.length ? communities.map(community => <button type="button" className="social-desk-feed" key={community.id} onClick={() => onOpenCommunity(community.id)}><span><b>{community.name || community.title || "Community"}</b><small>{community.description || "Topic-led discussion space"}</small></span><strong>{Number(community.member_count || community.members_count || 0).toLocaleString()}<small>members</small></strong></button>) : <p className="social-desk-empty">Communities you join or discover will appear here.</p>)}
+          {column.kind === "questions" && (questions.length ? questions.slice(0, 40).map(question => <button type="button" className="social-desk-feed" key={question.id} onClick={() => onOpenQuestion(question)}><span><b>{question.title}</b><small>{question.display_name || "Community member"} · {question.topics?.slice(0, 2).join(" · ") || "Question and answer"}</small></span><strong>Q<small>open</small></strong></button>) : <p className="social-desk-empty">Interesting community questions will appear here.</p>)}
         </div>
       </section>)}
     </div>
