@@ -34,7 +34,7 @@ test("Social Desk supports add, remove, accessible reorder and drag-and-drop", (
 
 test("Social Desk includes keyboard shortcuts and touch-friendly horizontal columns", () => {
   assert.match(component, /Alt\s*\+\s*Shift/);
-  assert.match(component, /event\.altKey && event\.shiftKey/);
+  assert.match(component, /!event\.altKey \|\| !event\.shiftKey/);
   assert.match(css, /overflow-x:auto/);
   assert.match(css, /scroll-snap-type:x mandatory/);
   assert.match(css, /prefers-reduced-motion:reduce/);
