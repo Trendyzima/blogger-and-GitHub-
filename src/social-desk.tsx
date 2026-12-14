@@ -40,7 +40,7 @@ const DEFAULT_COLUMNS: DeskColumn[] = [
   { id: "notifications", kind: "notifications" },
   { id: "trending", kind: "trending" },
 ];
-const MAX_COLUMNS = 8;
+const MAX_COLUMNS = 6;
 
 function readColumns(key: string): DeskColumn[] {
   try {
@@ -112,9 +112,10 @@ export function SocialDesk({
       return { key: storageKey, columns: update(currentColumns).slice(0, MAX_COLUMNS) };
     });
   };
+  const selectedAddKind = addableOptions.some(option => option.kind === addKind) ? addKind : addableOptions[0]?.kind;
   const addColumn = () => {
-    if (columns.length >= MAX_COLUMNS) return;
-    updateColumns(current => [...current, { id: makeId(addKind), kind: addKind }]);
+    if (columns.length >= MAX_COLUMNS || !selectedAddKind) return;
+    updateColumns(current => [...current, { id: makeId(selectedAddKind), kind: selectedAddKind }]);
   };
   const removeColumn = (id: string) => updateColumns(current => current.filter(column => column.id !== id));
   const moveColumn = (id: string, delta: number) => updateColumns(current => {
@@ -171,7 +172,7 @@ export function SocialDesk({
       <div className="social-desk-heading-actions"><button type="button" onClick={onRefresh}>↻ Refresh all</button><button type="button" onClick={resetLayout}>Reset layout</button></div>
     </header>
     <div className="social-desk-toolbar">
-      <label><span>Add a column</span><select ref={addSelect} aria-label="Add a column" value={addKind} onChange={event => setAddKind(event.target.value as ColumnKind)}>{addableOptions.map(option => <option key={option.kind} value={option.kind}>{option.label}</option>)}</select></label>
+      <label><span>Add a column</span><select ref={addSelect} aria-label="Add a column" value={selectedAddKind || ""} disabled={addableOptions.length === 0} onChange={event => setAddKind(event.target.value as ColumnKind)}>{addableOptions.map(option => <option key={option.kind} value={option.kind}>{option.label}</option>)}</select></label>
       <button type="button" className="social-desk-add" onClick={addColumn} disabled={columns.length >= MAX_COLUMNS || addableOptions.length === 0}>＋ Add column</button>
       <span className="social-desk-shortcuts">Shortcuts: Alt + Shift + A add · 1–8 focus · R refresh</span>
       <span className="social-desk-column-count">{columns.length}/{MAX_COLUMNS} columns</span>
