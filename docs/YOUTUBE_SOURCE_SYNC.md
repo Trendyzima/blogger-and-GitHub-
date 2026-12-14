@@ -26,6 +26,14 @@ YouTube API data other than permitted long-lived authorized statistics is refres
 ## Feed compatibility
 The existing feed renderer is not redesigned. The production Worker may serialize eligible YouTube source records into the existing video-feed response shape, with stable source keys and official watch URLs. Existing Blogger entries retain their current shape and ordering semantics; source-aware ranking is additive and deduplicates by canonical URL.
 
+## Unified playback and feed behavior
+
+- Blogger posts are scanned for native Blogger video objects, direct supported video files, canonical YouTube embeds, and canonical YouTube watch links. The shared feed parser carries an explicit provider identity instead of inferring the provider from a user-editable topic label.
+- The dedicated public video endpoint interleaves eligible Blogger and YouTube records before applying pagination. This prevents a burst of recent uploads from one provider from hiding the other provider on the first page; pagination continues through the longer provider after the shorter inventory is exhausted.
+- A YouTube video embedded in a Blogger post and imported separately from the same connected channel is deduplicated by its canonical 11-character YouTube video ID. When both records belong to the same Testagram creator, the Blogger post is retained; when the authors differ, the canonical YouTube source attribution is retained.
+- Reels and ordinary feed cards use the same visibility-aware Testagram player shell. YouTube and Blogger retain their official embedded players and provider controls; Testagram does not download or re-host provider video bytes. Muted inline autoplay is requested only while a card is visible. Reduced-motion preferences and browser autoplay restrictions can require an explicit tap.
+- YouTube playback-state events are read only from the expected YouTube iframe window and origin to record actual playback in Reels history. Blogger's native `video.g` player does not expose an equivalent documented event interface, so Testagram must not fabricate a confirmed-play event when it can only establish that the iframe was mounted.
+
 ## Public-feed release gate
 
 Channel linking and metadata discovery can be tested independently, but public cross-member feed distribution is controlled by the Worker environment flag YOUTUBE_PUBLIC_FEED_ENABLED. It must remain unset/false until the current YouTube API Services policies have been reviewed against the cross-member aggregation and ranking model and any required written approval is obtained. When disabled, existing Blogger/Testagram feed records continue unchanged and connected members can still inspect/manage their own synchronized channel metadata. Enabling the flag is a deliberate release decision, not a side effect of OAuth or deployment.
