@@ -107,6 +107,8 @@ jobs:
         run: npm run test:deep-links
       - name: Test X Pro and Elk-inspired Social Desk columns
         run: npm run test:social-desk
+      - name: Test Mastodon-style contextual keyword filters
+        run: npm run test:content-filters
       - name: Validate X.com-first Home timeline hierarchy
         run: npm run test:x-home-timeline
       - name: Test world-class responsive Home mosaic and shared page experience
