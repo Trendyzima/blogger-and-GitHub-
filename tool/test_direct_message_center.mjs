@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 const main=readFileSync("src/main.tsx","utf8");
 const component=readFileSync("src/direct-messages.tsx","utf8");
 const css=readFileSync("src/direct-messages.css","utf8");
+const profile=readFileSync("src/member-pages.tsx","utf8");
+const worker=readFileSync("worker/index.ts","utf8");
 assert.match(main,/React\.lazy\(\(\)=>import\("\.\/direct-messages"\)/);
 assert.match(main,/DirectMessages signedIn=\{!!accountUser\}/);
 for(const token of ["Private messaging","Direct messages","Find a Testagram member","Loading your inbox","No conversations yet","dm-thread-list","dm-compose","Read","onSearchMembers","onOpenConversation","onSendMessage","renderMessageBody","conversationQuery","conversationFilter","visibleConversations","Search conversations","Unread only","Filter conversations","No matching conversations","Clear filters"])assert.ok(component.includes(token),token);
@@ -18,4 +20,24 @@ assert.match(component,/setConversationQuery\(""\);setConversationFilter\("all"\
 assert.match(css,/dm-inbox-filter/);
 assert.match(css,/dm-conversation-empty/);
 assert.match(css,/dm-inbox-filter select/);
-console.log("Lazy direct-message inbox, search, unread filtering and account-change reset checks passed.");
+
+assert.match(main,/onOpenMessages=\{\(\)=>navigatePage\("messages"\)\}/,"own profile messaging shortcut must open the inbox");
+const persistedSendReset=main.indexOf('setMessageDraft("");',main.indexOf("const sendMessage=async"));
+const inboxRefreshAfterSend=main.indexOf('const inbox=await fetch(API_BASE+"/api/messages"',persistedSendReset);
+assert.ok(persistedSendReset>=0&&inboxRefreshAfterSend>persistedSendReset,"a persisted send must not be rolled back in the UI when inbox refresh is unavailable");
+assert.match(main,/data-testid="profile-inbox-shortcut"/,"the creator profile must expose a direct inbox icon");
+const ownProfileMessageButton=main.indexOf('data-testid="profile-inbox-shortcut"');
+const ownProfileMessageClick=main.indexOf('onClick={()=>navigatePage("messages")}',ownProfileMessageButton);
+assert.ok(ownProfileMessageButton>=0&&ownProfileMessageClick>ownProfileMessageButton,"the creator profile icon must open the real messages route");
+assert.match(profile,/data-testid="profile-message-button"/,"profile must expose a stable messaging action");
+assert.match(profile,/own\?"Open your messages":"Message "\+member\.display_name/,"messaging icon must have a context-aware accessible label");
+assert.match(profile,/else if\(own\)onOpenMessages\(\);else onMessage\(member\.id\)/,"own profile opens inbox while another member profile starts that member's conversation");
+assert.match(profile,/member-message-icon/,"profile messaging action must render its chat icon");
+assert.match(worker,/if\(p==="\/api\/messages"&&\(r\.method==="GET"\|\|r\.method==="POST"\)\)/,"messaging API must serve inbox, threads and sends");
+assert.match(worker,/const me=await current\(r,e\);if\(!me\)return json\(\{error:"Sign in required"\},401\)/,"messaging requires an authenticated Testagram identity");
+assert.match(worker,/FROM user_blocks WHERE \(blocker_id=\? AND blocked_id=\?\) OR \(blocker_id=\? AND blocked_id=\?\)/,"blocked users must not exchange messages");
+assert.match(worker,/const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/,"messages must be encrypted before database persistence");
+assert.match(worker,/await notifyUser\(e,b\.toUserId,me\.id,"message",id\)/,"sending a message must notify its recipient");
+assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60\)/,"message sends must be rate limited per authenticated sender");
+
+console.log("Profile messaging shortcut, inbox navigation, authenticated encrypted messaging, block checks and notification wiring passed.");
