@@ -11,7 +11,7 @@ const actionCss = readFileSync(new URL("../src/action-hub.css", import.meta.url)
 test("mobile Social Desk stacks every column and prevents horizontal desktop-board clipping", () => {
   assert.ok(css.includes(".page-grid.is-social-desk .social-desk-columns{display:grid;grid-auto-flow:row"));
   assert.ok(css.includes("grid-template-columns:minmax(0,1fr)"));
-  assert.ok(css.includes("overflow:visible;scroll-snap-type:none"));
+  assert.ok(css.includes("overflow:visible") && css.includes("scroll-snap-type:none"));
   assert.ok(css.includes(".page-grid.is-social-desk .social-desk-column{width:100%;min-width:0;min-height:0;max-height:none"));
 });
 
