@@ -19,7 +19,7 @@ test("vertical video feed has a real empty state and per-post snap cards",()=>{
 });
 
 test("autoplay is intersection-gated, pauses when hidden and avoids eager downloads",()=>{
- for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible)`]) assert.ok(main.includes(token),token);
+ for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))`]) assert.ok(main.includes(token),token);
 });
 
 test("every inactive or off-screen native video is explicitly paused before autoplay state resets",()=>{
@@ -77,18 +77,29 @@ test("immersive Reels use custom tap-to-pause and resume controls instead of bro
  assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
 });
 
-test("Blogger native video.g embeds are recognized without rewriting the provider URL",()=>{
- assert.ok(main.includes('url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
+test("Blogger videos are rendered through the shared autoplay player in both vertical video discovery and ordinary post feeds",()=>{
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
+ assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must autoplay Blogger videos through the same visibility-aware player");
+ assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("BLOG_video_class"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
+ assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
+ assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
+});
+
+test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
+ assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- const embedBuilder=main.slice(main.indexOf("let embed=src,autoplaySrc=src;"),main.indexOf("catch{}",main.indexOf("let embed=src,autoplaySrc=src;")));
- assert.ok(embedBuilder.includes("autoplaySrc=src"));
- assert.ok(!embedBuilder.includes('host==="www.blogger.com"'),"Blogger video.g URLs must not be rewritten by provider-specific autoplay builders");
+ assert.ok(main.includes('params.set("autoplay","1")')&&main.includes('params.set("mute",muted?"1":"0")')&&main.includes('params.set("playsinline","1")'));
+ assert.ok(main.includes('u.searchParams.has("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
+ assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
+ assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
+ assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
+ assert.ok(main.includes("new URLSearchParams(u.search)"),"the opaque Blogger video token must be retained when adding player parameters");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
- assert.ok(main.includes('setMounted(embedded&&visible&&pageVisible)'));
+ assert.ok(main.includes('setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))'));
  assert.ok(main.includes('setActive(visible&&pageVisible)'));
  assert.ok(!main.includes('if(near&&embedded)setMounted(true)'));
 });
@@ -264,4 +275,18 @@ test("native video surfaces play only the most focused video and respect explici
   "if(record.type===\"attributes\"&&record.target instanceof HTMLSourceElement){const parent=record.target.closest(\"video\");if(parent)prepare(parent)}",
   "syncAll();",
  ]) assert.ok(main.includes(token),token);
+});
+
+
+test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
+ assert.ok(blogger.includes('querySelectorAll("iframe[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
+ assert.ok(main.includes('["youtu.be","youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)'),"the shared player must accept only canonical YouTube embed hosts");
+ assert.ok(main.includes('id&&/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
+ assert.ok(!main.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
+ assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
+ assert.ok(main.includes('enablejsapi:"1",origin:window.location.origin')&&main.includes('data?.event==="onStateChange"')&&main.includes("event.source!==frame.contentWindow")&&main.includes('playbackRef.current?.()'),"YouTube playback history must be driven by the official iframe player state, with origin and frame-source validation");
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
+ assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
+ assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes("const entryId=text(entry.id,safeLink(entry,\"alternate\"))")&&blogger.includes('entry.provider==="youtube"')&&blogger.includes("youtube")&&blogger.includes("watch"),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
+ assert.ok(worker.includes("https://www.youtube.com/embed/")&&!worker.includes("googlevideo.com/videoplayback"),"playback must use the official YouTube embed, never a scraped media stream");
 });

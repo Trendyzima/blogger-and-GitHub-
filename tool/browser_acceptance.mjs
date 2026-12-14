@@ -34,8 +34,8 @@ async function installFixtures(page) {
     fixtureEntry("news-recent", "Parliament breaking news report", "<p>A second public news conversation for the recent discussions rail.</p>", new Date(Date.now() - 4 * 60_000).toISOString()),
     fixtureEntry("sports-story", "Premier League match report", "<p>Match-day community commentary from the sports category.</p>", new Date(Date.now() - 5 * 60_000).toISOString()),
     fixtureEntry("entertainment-story", "Music festival entertainment update", "<p>Community posts about a music festival and entertainment news.</p>", new Date(Date.now() - 6 * 60_000).toISOString()),
-    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
-    fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/testagram-qa-video-two\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
+    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/QaVid123456\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
+    fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/QbVid123456\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
   await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   const pageFixture = { id: "qa-page-community", owner_id: "qa-owner", name: "TestagramNews", slug: "testagram-news", description: "Trending 🤒", category: "Community", avatar_url: null, cover_url: null, followers: 2, owner_name: "Africana", can_post: 0 };

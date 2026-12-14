@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNote, buildCreate, buildFollow } from "@testagram/federation";
-import { bindStableActorIdentity, buildStableUndo, filterWebFingerLinks, handleFederationRequest, parseLocalWebFingerResource, parseLocalWebFingerTarget, webfingerJson } from "../worker/federation.ts";
+import { buildStableUndo, filterWebFingerLinks, handleFederationRequest, parseLocalWebFingerResource, parseLocalWebFingerTarget, webfingerJson } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 const federationUi = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 
@@ -13,15 +13,13 @@ test("published Create uses the immutable Testagram actor everywhere", () => {
   const note = buildNote({
     origin: federationOrigin,
     username: "trendy",
+    actorUrl: stableActorUrl,
     postId: "blog-1-post-1",
     content: "<p>Testagram post</p>",
     published: "2026-12-06T10:00:00.000Z",
     canonicalUrl: "https://example.blogspot.com/2026/12/post.html"
   });
-  const create = bindStableActorIdentity(
-    buildCreate({ origin: federationOrigin, username: "trendy", activityId: "create-1", note }),
-    stableActorUrl
-  );
+  const create = buildCreate({ origin: federationOrigin, username: "trendy", actorUrl: stableActorUrl, activityId: "create-1", note });
 
   assert.equal(create.actor, stableActorUrl);
   assert.equal(create.object.attributedTo, stableActorUrl);
@@ -31,15 +29,13 @@ test("published Create uses the immutable Testagram actor everywhere", () => {
 });
 
 test("outbound Follow uses the immutable Testagram actor", () => {
-  const follow = bindStableActorIdentity(
-    buildFollow({
-      origin: federationOrigin,
-      username: "trendy",
-      activityId: "follow-1",
-      targetActor: "https://mastodon.example/users/alice"
-    }),
-    stableActorUrl
-  );
+  const follow = buildFollow({
+    origin: federationOrigin,
+    username: "trendy",
+    actorUrl: stableActorUrl,
+    activityId: "follow-1",
+    targetActor: "https://mastodon.example/users/alice"
+  });
   assert.equal(follow.actor, stableActorUrl);
   assert.equal(follow.object, "https://mastodon.example/users/alice");
 });

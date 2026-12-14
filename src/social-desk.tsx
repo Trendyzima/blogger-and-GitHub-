@@ -110,7 +110,16 @@ function columnLabel(kind: ColumnKind): string {
   return OPTIONS.find(option => option.kind === kind)?.label || "Timeline";
 }
 function excerpt(value: string, limit = 150): string {
-  const text = value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const container = document.createElement("div");
+  container.innerHTML = value;
+  container.querySelectorAll("script,style,iframe,object,embed,noscript,svg,form,ins,.adsbygoogle,[data-ad],[id*=ad-container i],[id*=google_ads i],[class*=advert i],[aria-label*=advert i]").forEach(node => node.remove());
+  const text = (container.textContent || "")
+    .replace(/\(?\s*AdProvider\s*=\s*window\.AdProvider[\s\S]{0,300}?\)\s*\.push\s*\([^)]*\)\s*;?/gi, " ")
+    .replace(/window\.AdProvider[\s\S]{0,300}?(?:;|$)/gi, " ")
+    .replace(/(?:adsbygoogle|googletag\.cmd|googletag\.pubads|document\.write)\s*(?:\.|\[|\()[\s\S]{0,220}?(?:;|$)/gi, " ")
+    .replace(/https?:\/\/(?:pagead2\.googlesyndication\.com|googleads\.g\.doubleclick\.net)[^\s]*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
 }
 

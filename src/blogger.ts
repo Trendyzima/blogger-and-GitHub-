@@ -3,6 +3,7 @@ export const BLOG_HOME = BLOG_URL + "/";
 export const BLOG_ID = import.meta.env.VITE_BLOGGER_BLOG_ID || "1886380885620318522";
 
 type BloggerEntry = {
+  provider?: string;
   id?: { $t?: string }; title?: { $t?: string }; content?: { $t?: string }; summary?: { $t?: string };
   published?: { $t?: string }; updated?: { $t?: string };
   author?: Array<{ name?: { $t?: string }; uri?: { $t?: string }; "gd$image"?: { src?: string } }>;
@@ -13,7 +14,7 @@ type BloggerEntry = {
 };
 type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: { message?: string } };
 export type VideoCaptionTrack = { src:string; srclang:string; label:string; kind:"captions"|"subtitles"; default?:boolean };
-export type SocialPost = { id:string; title:string; html:string; author:string; authorUrl:string; authorImage?:string; published:string; url:string; labels:string[]; image?:string; images?:string[]; linkPreview?:{url:string;title:string;domain:string}; video?:string; captionTracks?:VideoCaptionTrack[]; commentsUrl:string };
+export type SocialPost = { provider?:"blogger"|"youtube"|"testagram"; id:string; title:string; html:string; author:string; authorUrl:string; authorImage?:string; published:string; url:string; labels:string[]; image?:string; images?:string[]; linkPreview?:{url:string;title:string;domain:string}; video?:string; captionTracks?:VideoCaptionTrack[]; commentsUrl:string };
 declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
@@ -33,16 +34,18 @@ async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=
 async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
  const posts=entries.map(entry=>parseEntry(entry,apiBase));
  if(!apiBase)return posts;
- await Promise.all(posts.map(async(post,index)=>{
+ for(let offset=0;offset<posts.length;offset+=4){
+  await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
   if(!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(post.html))return;
   try{
    const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},5000);
    if(!response.ok)return;
    if(typeof data.videoUrl==="string"){
-    try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[index]={...post,video:url.href}}catch{}
+    try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[offset+index]={...post,video:url.href}}catch{}
    }
   }catch(error){console.warn("Blogger native video player resolution deferred",error)}
- }));
+  }));
+ }
  return posts;
 }
 
@@ -54,9 +57,9 @@ export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  const image=images[0];
  const firstExternalLink=Array.from(media.querySelectorAll("a[href]")).map(node=>({url:node.getAttribute("href")||"",title:(node.textContent||"").trim()})).find(item=>{try{const u=new URL(item.url);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!/(^|\.)blogger\.com$|(^|\.)blogspot\.com$|(^|\.)testagram\.site$/i.test(u.hostname)&&! /\.(jpe?g|png|gif|webp|avif|mp4|webm)(?:$|\?)/i.test(u.pathname)}catch{return false}});
  const linkPreview=firstExternalLink?{url:firstExternalLink.url,title:firstExternalLink.title||new URL(firstExternalLink.url).hostname,domain:new URL(firstExternalLink.url).hostname.replace(/^www\./i,"")}:undefined;
- const videoNode=media.querySelector("video[src],video source[src]");const mediaVideo=(entry["media$content"]||[]).find(item=>["video/mp4","video/webm","video/ogg"].includes((item.type||"").split(";")[0].trim().toLowerCase())||/\.(mp4|webm|og[gv])(?:$|[?#])/i.test(item.url||""))?.url;const embedNode=media.querySelector('iframe[src*="youtube.com"],iframe[src*="youtube-nocookie.com"],iframe[src*="youtu.be"],iframe[src*="vimeo.com"],iframe[src*="www.blogger.com/video.g"]');const directVideoLink=Array.from(media.querySelectorAll("a[href]")).map(node=>node.getAttribute("href")||"").find(value=>/\.(?:mp4|webm|og[gv])(?:$|[?#])/i.test(value));const directVideoUrl=(html.match(/https?:\/\/[^"'\s<>]+\.(?:mp4|webm|og[gv])(?:[?#][^"'\s<>]*)?/i)||[])[0];const rawVideoValue=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||mediaVideo||embedNode?.getAttribute("src")||directVideoLink||directVideoUrl||undefined;const rawVideo=rawVideoValue?.startsWith("//")?"https:"+rawVideoValue:rawVideoValue;const video=bloggerVideoProxyUrl(rawVideo,apiBase);
+ const videoNode=media.querySelector("video[src],video source[src]");const mediaVideo=(entry["media$content"]||[]).find(item=>["video/mp4","video/webm","video/ogg"].includes((item.type||"").split(";")[0].trim().toLowerCase())||/\.(mp4|webm|og[gv])(?:$|[?#])/i.test(item.url||""))?.url;const embedNode=Array.from(media.querySelectorAll("iframe[src],a[href]")).find(node=>{try{const raw=node.getAttribute("src")||node.getAttribute("href")||"",url=new URL(raw,safeLink(entry,"alternate")),host=url.hostname.toLowerCase();const parts=url.pathname.split("/").filter(Boolean),youtubeHost=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"].includes(host),youtubeVideo=youtubeHost&&(host==="youtu.be"?/^[A-Za-z0-9_-]{11}$/.test(parts[0]||""):url.pathname==="/watch"?/^[A-Za-z0-9_-]{11}$/.test(url.searchParams.get("v")||""):parts.length>1&&["embed","shorts","live"].includes(parts[0])&&/^[A-Za-z0-9_-]{11}$/.test(parts[1])),vimeoHost=["vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host),vimeoVideo=vimeoHost&&(host==="player.vimeo.com"?parts[0]==="video"&&/^[0-9]+$/.test(parts[1]||""):/^[0-9]+$/.test(parts[0]||""));return url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&(youtubeVideo||vimeoVideo||(host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token")))}catch{return false}});const directVideoLink=Array.from(media.querySelectorAll("a[href]")).map(node=>node.getAttribute("href")||"").find(value=>/\.(?:mp4|webm|og[gv])(?:$|[?#])/i.test(value));const directVideoUrl=(html.match(/https?:\/\/[^"'\s<>]+\.(?:mp4|webm|og[gv])(?:[?#][^"'\s<>]*)?/i)||[])[0];const rawVideoValue=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||mediaVideo||embedNode?.getAttribute("src")||embedNode?.getAttribute("href")||directVideoLink||directVideoUrl||undefined;const rawVideo=rawVideoValue?.startsWith("//")?"https:"+rawVideoValue:rawVideoValue;const video=bloggerVideoProxyUrl(rawVideo,apiBase);
  const captionTracks:VideoCaptionTrack[]=[];const captionLanguages=new Set<string>();const canonicalCaptionLanguage=(value:string)=>{try{return (Intl.getCanonicalLocales(value)[0]||"").toLowerCase()}catch{return ""}};const isCaptionLanguage=(value:string)=>!!canonicalCaptionLanguage(value);if(videoNode&&rawVideo){for(const node of Array.from(media.querySelectorAll("video track[src]"))){if(captionTracks.length>=8)break;const kind=(node.getAttribute("kind")||"subtitles").toLowerCase();const srclang=(node.getAttribute("srclang")||"").trim();const label=(node.getAttribute("label")||srclang).trim().slice(0,48);try{const trackUrl=new URL(node.getAttribute("src")||"",safeLink(entry,"alternate"));if((kind!=="captions"&&kind!=="subtitles")||!isCaptionLanguage(srclang)||!label||captionLanguages.has(canonicalCaptionLanguage(srclang))||trackUrl.protocol!=="https:"||trackUrl.username||trackUrl.password||trackUrl.port||!trackUrl.pathname.toLowerCase().endsWith(".vtt"))continue;captionLanguages.add(canonicalCaptionLanguage(srclang));captionTracks.push({src:trackUrl.href,srclang,label,kind,default:node.hasAttribute("default")&&captionTracks.every(track=>!track.default)})}catch{continue}}}
- return {id:text(entry.id,safeLink(entry,"alternate")),title:text(entry.title,"Untitled update"),html,
+ const entryId=text(entry.id,safeLink(entry,"alternate"));const provider=entry.provider==="youtube"?"youtube":entry.provider==="testagram"?"testagram":entry.provider==="blogger"?"blogger":/^https:\/\/(?:www\.)?youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}(?:&|$)/i.test(entryId)?"youtube":undefined;return {provider,id:entryId,title:text(entry.title,"Untitled update"),html,
  author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,authorImage:entry.author?.[0]?.["gd$image"]?.src,
  published:text(entry.published,text(entry.updated)),url:safeLink(entry,"alternate"),
  labels:entry.category?.map(item=>item.term||"").filter(Boolean)||[],image,images:images.length?images:image?[image]:[],linkPreview,video,captionTracks:captionTracks.length?captionTracks:undefined,

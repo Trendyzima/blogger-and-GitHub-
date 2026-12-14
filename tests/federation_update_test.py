@@ -29,7 +29,9 @@ class FederationUpdateInteropTests(unittest.TestCase):
     def test_inbound_update_is_restricted_to_signing_actors_own_note(self):
         self.assertIn('activity.type === "Update" && activity.object?.type === "Note"', self.runtime)
         self.assertIn('WHERE object_id=? AND actor_url=? AND deleted=0', self.runtime)
-        self.assertIn('note.attributedTo', self.protocol)
+        self.assertIn("actorUrl: account.actor_url, postId:", self.protocol)
+        self.assertIn("actorUrl: account.actor_url, activityId:", self.protocol)
+        self.assertNotIn("bindStableActorIdentity", self.protocol)
 
     def test_visibility_downgrade_removes_public_note_material(self):
         self.assertIn("if (!isPublicAddressed(note))", self.runtime)

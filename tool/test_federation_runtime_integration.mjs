@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
-import { handleFederationRequest, dispatchFederationJobs } from "../worker/federation.ts";
+import { handleFederationRequest, dispatchFederationJobs, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -295,6 +295,202 @@ async function main() {
     assert.equal(DB.prepare("SELECT status FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
       .bind(localUserId, remoteActorUrl).first().status, "accepted");
 
+    // Signed remote Create -> Update -> visibility downgrade -> Delete lifecycle.
+    // This is a remote-to-local ingestion path, separate from the outbound delivery queue.
+    const PUBLIC = "https://www.w3.org/ns/activitystreams#Public";
+    const remoteNoteId = "https://remote.social/notes/post-1";
+    const remoteNote = {
+      id: remoteNoteId,
+      type: "Note",
+      attributedTo: remoteActorUrl,
+      content: "<p>Remote hello <script>window.pwned=true</script><a href=\"javascript:alert(1)\">unsafe</a></p>",
+      published: "2026-12-14T10:00:00Z",
+      url: "https://remote.social/@alice/1",
+      to: [PUBLIC],
+      cc: [],
+      attachment: [],
+      tag: []
+    };
+    const remoteCreate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-post-1",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: remoteNote,
+      to: [PUBLIC]
+    };
+    const createResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(createResponse.status, 202);
+    assert.equal((await json(createResponse, "signed inbound Create")).received, true);
+    let importedNote = DB.prepare("SELECT actor_url,attributed_to,content_html,content_text,canonical_url,visibility,deleted FROM federation_objects WHERE object_id=?")
+      .bind(remoteNoteId).first();
+    assert.equal(importedNote.actor_url, remoteActorUrl);
+    assert.equal(importedNote.attributed_to, remoteActorUrl);
+    assert.equal(importedNote.visibility, "public");
+    assert.equal(importedNote.deleted, 0);
+    assert.equal(importedNote.canonical_url, "https://remote.social/@alice/1");
+    assert.doesNotMatch(importedNote.content_html, /<script|javascript:/i, "remote HTML must be sanitized before it reaches the feed");
+    assert.doesNotMatch(importedNote.content_text, /window\.pwned|javascript:/i);
+    const duplicateCreate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateCreate, "duplicate Create")).duplicate, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first().total, 1);
+
+    const updatedNote = {
+      ...remoteNote,
+      content: "<p>Updated remote content</p>",
+      url: "https://remote.social/@alice/1-updated",
+      published: "2026-12-14T10:05:00Z"
+    };
+    const remoteUpdate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/update-post-1",
+      type: "Update",
+      actor: remoteActorUrl,
+      object: updatedNote,
+      to: [PUBLIC]
+    };
+    const updateResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteUpdate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(updateResponse.status, 202, "signed inbound Update must be accepted");
+    importedNote = DB.prepare("SELECT content_html,canonical_url,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
+    assert.match(importedNote.content_html, /Updated remote content/);
+    assert.equal(importedNote.canonical_url, "https://remote.social/@alice/1-updated");
+    assert.equal(importedNote.visibility, "public");
+    assert.equal(importedNote.deleted, 0);
+
+    const restrictedUpdate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/update-private-post-1",
+      type: "Update",
+      actor: remoteActorUrl,
+      object: {
+        ...updatedNote,
+        content: "<p>Followers-only material</p>",
+        to: [remoteActorUrl],
+        cc: [remoteActorUrl + "/followers"]
+      },
+      to: [remoteActorUrl]
+    };
+    const restrictedResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, restrictedUpdate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(restrictedResponse.status, 202, "signed inbound visibility downgrade Update must be accepted");
+    importedNote = DB.prepare("SELECT content_html,content_text,attachments_json,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
+    assert.equal(importedNote.visibility, "followers");
+    assert.equal(importedNote.content_html, "", "followers-only updates must be removed from public feed content");
+    assert.equal(importedNote.content_text, "");
+    assert.equal(importedNote.attachments_json, "[]");
+    assert.equal(importedNote.deleted, 0);
+
+    const remoteDelete = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/delete-post-1",
+      type: "Delete",
+      actor: remoteActorUrl,
+      object: remoteNoteId
+    };
+    const deleteResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, remoteDelete, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(deleteResponse.status, 202, "signed remote Delete must be accepted");
+    importedNote = DB.prepare("SELECT content_html,content_text,attachments_json,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
+    assert.equal(importedNote.deleted, 1);
+    assert.equal(importedNote.content_html, "");
+    assert.equal(importedNote.content_text, "");
+    assert.equal(importedNote.attachments_json, "[]");
+
+    // Original Testagram-native publication must federate as Create, then Update
+    // the same ActivityPub Note ID when the member edits the source post.
+    const nativePostKey = "https://testagram.social/posts/native-post-1";
+    DB.prepare("INSERT INTO testagram_native_posts(id,post_key,owner_id,title,content_html,published_at,status,idempotency_key,payload_hash) VALUES(?,?,?,?,?,?,'published',?,?)")
+      .bind("native-post-1", nativePostKey, localUserId, "Native post", "<p>First version</p>", "2026-12-14T10:00:00Z", "native-post-1", "native-post-hash").run();
+    const publishNative = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: nativePostKey })
+    }), env, services);
+    assert.equal(publishNative.status, 201, await publishNative.clone().text());
+    const publishedNative = await json(publishNative, "native post federation publish");
+    assert.equal(publishedNative.published, true);
+    const nativeObjectId = publishedNative.objectId;
+    const nativeCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(nativeObjectId).first();
+    assert.ok(nativeCreateJob, "native post publication must enqueue a signed ActivityPub Create");
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Create" && activity.object?.id === nativeObjectId).length, 1);
+    const deliveredNativeCreate = deliveries.find(activity => activity.type === "Create" && activity.object?.id === nativeObjectId);
+    assert.equal(deliveredNativeCreate.actor, localActorUrl);
+    assert.equal(deliveredNativeCreate.object.attributedTo, localActorUrl);
+    assert.deepEqual(deliveredNativeCreate.object.cc, [localActorUrl + "/followers"]);
+
+    DB.prepare("UPDATE testagram_native_posts SET content_html=?,updated_at=CURRENT_TIMESTAMP WHERE post_key=? AND owner_id=?")
+      .bind("<p>Edited native post</p>", nativePostKey, localUserId).run();
+    const updateNative = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: nativePostKey })
+    }), env, services);
+    assert.equal(updateNative.status, 201);
+    const updatedNative = await json(updateNative, "native post federation Update");
+    assert.equal(updatedNative.updated, true);
+    assert.equal(updatedNative.objectId, nativeObjectId, "editing a federated post must preserve its ActivityPub Note ID");
+    const nativeUpdateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(nativeObjectId).first();
+    assert.ok(nativeUpdateJob, "editing a native post must enqueue an ActivityPub Update");
+    assert.match(JSON.parse(nativeUpdateJob.payload_json).object.content, /Edited native post/);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Update" && activity.object?.id === nativeObjectId).length, 1);
+    const deliveredNativeUpdate = deliveries.find(activity => activity.type === "Update" && activity.object?.id === nativeObjectId);
+    assert.equal(deliveredNativeUpdate.actor, localActorUrl);
+    assert.equal(deliveredNativeUpdate.object.attributedTo, localActorUrl);
+
+    // Outbound local reply Create and Delete must use the same verified actor,
+    // recipient queue, signing and retry pipeline as ordinary federation delivery.
+    const localPostKey = "https://blogger.example/posts/local-1";
+    const localPostObjectId = localActorUrl + "/ap/objects/local-post-1";
+    DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
+      .bind("123456", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
+    DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
+      .bind(localPostKey, localUserId, "123456", "987654", "Local post").run();
+    DB.prepare("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES(?,?,?,?,?,?,?)")
+      .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
+        "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
+
+    // The earlier Accept, Follow retry, native Create and native Update exhaust this domain budget.
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
+    DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
+    const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
+    assert.equal(publishedReply.published, true);
+    const queuedCreate = DB.prepare("SELECT status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.inReplyTo')=?").bind(localPostObjectId).first();
+    assert.equal(queuedCreate.status, "pending");
+    const outboundCreate = JSON.parse(queuedCreate.payload_json);
+    assert.equal(outboundCreate.actor, localActorUrl);
+    assert.equal(outboundCreate.object.attributedTo, localActorUrl);
+    assert.equal(outboundCreate.object.inReplyTo, localPostObjectId);
+    assert.deepEqual(outboundCreate.object.to, [PUBLIC]);
+
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const deliveredReply = deliveries.find(activity => activity.type === "Create" && activity.object?.id === JSON.parse(queuedCreate.payload_json).object.id);
+    assert.ok(deliveredReply, "the queued reply Create must reach the remote inbox; delivered activities: " + JSON.stringify(deliveries));
+    assert.equal(deliveredReply.object.inReplyTo, localPostObjectId, "the delivered reply must retain its exact ActivityPub parent object ID");
+    const deletedReply = await deleteLocalReply(env, localUserId, "local-comment-1");
+    assert.equal(deletedReply.deleted, true);
+    assert.equal(deletedReply.federated, true);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Delete").length, 1);
+    assert.equal(DB.prepare("SELECT 1 FROM federation_local_replies WHERE id=?").bind("local-comment-1").first(), null);
+
     // Remote Undo of inbound Follow and local unfollow both persist and deliver correctly.
     const remoteUndo = {
       "@context": "https://www.w3.org/ns/activitystreams",
@@ -326,13 +522,13 @@ async function main() {
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Update", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 3);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 3);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 7);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 7);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
 
-    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow, duplicate suppression, signed Accept delivery, outbound Follow retry, inbound Accept, remote Undo and local unfollow delivery.\n");
+    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete, duplicate suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, local reply Create/Delete, remote Undo and local unfollow delivery.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
   } finally {
     globalThis.fetch = previousFetch;

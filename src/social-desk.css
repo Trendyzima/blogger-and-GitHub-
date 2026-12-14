@@ -54,3 +54,27 @@
 
 .social-desk-sync-status{color:var(--muted,#687386);font-size:11px;white-space:nowrap}
 .social-desk-toolbar .social-desk-sync-retry{min-height:30px;padding:5px 9px;font-size:11px}
+
+
+/* Mobile Social Desk: stack the desktop workspace instead of clipping adjacent columns. */
+@media(max-width:720px){
+  .page-grid.is-social-desk{display:block;width:100%;max-width:none;margin:8px auto 96px;padding:0 10px}
+  .page-grid.is-social-desk>.main-feed{width:100%;max-width:none;min-width:0}
+  .page-grid.is-social-desk .social-desk{gap:10px;padding-bottom:12px}
+  .page-grid.is-social-desk .social-desk-heading{padding:10px 2px 4px;gap:9px}
+  .page-grid.is-social-desk .social-desk-heading h2{font-size:22px}
+  .page-grid.is-social-desk .social-desk-heading p{font-size:12px;line-height:1.45}
+  .page-grid.is-social-desk .social-desk-heading-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .page-grid.is-social-desk .social-desk-heading-actions button{min-width:0;min-height:40px}
+  .page-grid.is-social-desk .social-desk-toolbar{align-items:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px}
+  .page-grid.is-social-desk .social-desk-toolbar label{min-width:0}
+  .page-grid.is-social-desk .social-desk-toolbar select{width:100%;min-width:0}
+  .page-grid.is-social-desk .social-desk-shortcuts{display:none}
+  .page-grid.is-social-desk .social-desk-columns{display:grid;grid-auto-flow:row;grid-auto-columns:unset;grid-template-columns:minmax(0,1fr);gap:12px;overflow:visible;padding:0 0 12px;scroll-snap-type:none}
+  .page-grid.is-social-desk .social-desk-column{width:100%;min-width:0;min-height:0;max-height:none;overflow:hidden;border-radius:15px}
+  .page-grid.is-social-desk .social-desk-column-header{position:relative;padding:12px}
+  .page-grid.is-social-desk .social-desk-column-body{max-height:min(58vh,520px);min-height:100px;overflow-y:auto;padding:9px}
+  .page-grid.is-social-desk .social-desk-entry-open{padding:12px}
+  .page-grid.is-social-desk .social-desk-entry-open>strong{font-size:14px}
+  .page-grid.is-social-desk .social-desk-entry-excerpt{font-size:12px;overflow-wrap:anywhere}
+}

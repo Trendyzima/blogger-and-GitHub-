@@ -6,7 +6,7 @@ test("classifies native video markup and supported provider embeds",()=>{
  for(const content of [
   '<video controls src="https://cdn.example.test/clip.mp4"></video>',
   '<video><source src="clip.webm" type="video/webm"></video>',
-  '<iframe src="https://www.youtube.com/embed/abc"></iframe>',
+  '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
   '<iframe src="https://www.blogger.com/video.g?token=abc"></iframe>',
   '<iframe src="https://player.vimeo.com/video/123"></iframe>',
   '<a href="https://cdn.example.test/clip.ogv">Watch</a>'
@@ -17,6 +17,15 @@ test("classifies structured Blogger video media without requiring HTML markers",
  assert.equal(isBloggerVideoPost({mediaContent:[{type:"video/mp4",url:"https://cdn.example.test/a"}]}),true);
  assert.equal(isBloggerVideoPost({"media$content":[{mimeType:"video/webm",url:"https://cdn.example.test/a"}]}),true);
  assert.equal(isBloggerVideoPost({attachments:[{mimeType:"video/quicktime",url:"https://cdn.example.test/a"}]}),true);
+});
+
+test("recognizes canonical YouTube watch links and rejects lookalike provider hosts",()=>{
+ assert.equal(isBloggerVideoPost({content:'<a href="https://www.youtube.com/watch?v=abcdefghijk">Watch on YouTube</a>'}),true);
+ assert.equal(isBloggerVideoPost({content:'<iframe src="https://m.youtube.com/embed/abcdefghijk"></iframe>'}),true);
+ assert.equal(isBloggerVideoPost({content:'<a href="https://www.youtube.com/shorts/abcdefghijk">Watch short</a>'}),true);
+ assert.equal(isBloggerVideoPost({content:'<a href="https://www.youtube.com/@creator">Creator channel</a>'}),false);
+ assert.equal(isBloggerVideoPost({content:'<iframe src="https://evil-youtube.com/embed/abcdefghijk"></iframe>'}),false);
+ assert.equal(isBloggerVideoPost({content:'<iframe src="https://youtube.com.evil.test/embed/abcdefghijk"></iframe>'}),false);
 });
 
 test("does not classify image-only or text-only posts as videos",()=>{

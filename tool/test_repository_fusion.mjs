@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "b3b7a509ed9459e7314a0bf661475018e7340f49";
+const federationCommit = "267f813d9eecbdbd35b85531eb9921a58daa3cc2";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -85,7 +85,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 72);
+  assert.equal(contract.contract_version, 73);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
@@ -371,6 +371,14 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
 
 });
 
+test("production federation serializers receive immutable Testagram actor URLs directly", () => {
+  const runtime = read("worker/federation.ts");
+  assert.ok(runtime.includes("actorUrl: profile.actor_url"), "Actor documents must be built with the stored immutable actor URL");
+  assert.ok(runtime.includes("actorUrl: account.actor_url, postId:"), "published Notes must be attributed by the protocol builder to the stored immutable actor URL");
+  assert.ok(runtime.includes('buildCreate({ origin: origin(env), username: account.username, actorUrl: account.actor_url'), "Create must receive the same immutable actor URL directly");
+  assert.ok(runtime.includes('buildFollow({ origin:origin(env),username:account.username,actorUrl:account.actor_url'), "Follow must receive the same immutable actor URL directly");
+  assert.doesNotMatch(runtime, /bindStableActorIdentity/, "production must not mutate protocol objects after serialization");
+});
 test("pinned federation checkout is the protocol library, not a second service", () => {
   const pkg = JSON.parse(read("federation-protocol/package.json"));
   assert.equal(pkg.name, "@testagram/federation");
@@ -385,6 +393,7 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
   assert.ok(protocol.includes("export async function signHttpMessageRequest"), "RFC9421 signing must be included in the pinned protocol library");
   assert.ok(protocol.includes("export function getSignatureKeyId"), "RFC9421 key discovery must be included in the pinned protocol library");
+  assert.ok(protocol.includes("function resolveActorId(base, username, actorUrl)"), "the pinned protocol library must support immutable Testagram actor URLs");
   for (const symbol of [
     "buildActor", "buildNote", "buildCreate", "buildFollow",
     "buildAcceptFollow", "validateInboundActivity", "verifyHttpSignature"
@@ -426,8 +435,20 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
     'new DatabaseSync(":memory:")',
     "handleFederationRequest",
     "dispatchFederationJobs",
+    "publishLocalReply",
+    "deleteLocalReply",
+    "Outbound local reply Create and Delete",
+    "native post federation publish",
+    "native post federation Update",
+    "preserve its ActivityPub Note ID",
+    "editing a native post must enqueue an ActivityPub Update",
     "verifyHttpSignature",
     "signed inbound Follow",
+    "signed inbound Create",
+    "duplicate Create",
+    "signed inbound Update",
+    "followers-only updates must be removed from public feed content",
+    "signed remote Delete",
     "duplicate Follow",
     "outbound Follow retry",
     "remote Undo",
@@ -442,6 +463,8 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
 test("production Worker deployment is gated by the local signed lifecycle and public discovery smoke", () => {
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.ok(deploy.includes("npm run test:federation-runtime"));
+  assert.ok(deploy.includes("name: Run read-only live federation smoke for audit-only preflight\n        if: ${{ inputs.audit_only }}\n        run: npm run test:federation-live"));
+  assert.ok(deploy.includes("name: Verify live federation interoperability after Worker deployment\n        if: ${{ !inputs.audit_only }}\n        run: npm run test:federation-live"));
   for (const required of ["WebFinger must reach the federation handler", "NodeInfo discovery must return HTTP 200", "NodeInfo 2.0 must return HTTP 200"]) {
     assert.ok(deploy.includes(required), required);
   }
@@ -568,7 +591,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 72);
+  assert.equal(contract.contract_version, 73);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -632,9 +655,9 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 72/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 73/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /version 72 machine-readable ownership contract/);
+  assert.match(actionsGuide, /version 73 machine-readable ownership contract/);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
@@ -642,4 +665,17 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.match(mediaContract, /videos on the Blogger-editor path/);
   assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
+});
+
+
+test("NodeInfo registration policy matches the live smoke and deployed Worker", () => {
+  const federation = read("worker/federation.ts");
+  const identity = read("tool/test_federation_identity.mjs");
+  const liveSmoke = read("tool/test_federation_live.mjs");
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  assert.match(federation, /openRegistrations:\s*true/);
+  assert.match(identity, /openRegistrations,\s*true/);
+  assert.match(liveSmoke, /openRegistrations,\s*true/);
+  assert.match(deploy, /nodeInfoData\.openRegistrations !== true/);
+  assert.doesNotMatch(deploy, /nodeInfoData\.openRegistrations !== false/);
 });

@@ -96,18 +96,6 @@ const origin = (env: FederationEnv) => {
 const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.APP_ORIGIN || "https://testagram.site", "application origin")).origin;
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 
-// Bind protocol-library activities to the immutable actor URL owned by the Worker.
-// The library's convenience builders use /@username; Testagram's public actor ID is
-// /ap/actors/{immutable-user-id}. Keep actor, attribution and follower addressing aligned.
-export function bindStableActorIdentity(activity: any, stableActorUrl: string) {
-  const bound = { ...activity, actor: stableActorUrl };
-  if (bound.type === "Create" && bound.object && bound.object.type === "Note") {
-    bound.object = { ...bound.object, attributedTo: stableActorUrl, cc: [stableActorUrl + "/followers"] };
-    if (Array.isArray(bound.cc)) bound.cc = [stableActorUrl + "/followers"];
-  }
-  return bound;
-}
-
 // Undo must use the same actor identifier as the original activity. Accept the
 // former username alias only for legacy rows created before stable-ID binding.
 export function buildStableUndo({ federationOrigin, stableActorUrl, username, activityId, originalActivity }: {
@@ -537,7 +525,7 @@ async function hasPendingRevocation(env: FederationEnv, userId: string) {
   return !!(await env.DB.prepare("SELECT 1 FROM federation_delivery_jobs WHERE local_user_id=? AND status IN ('pending','retry','sending') AND json_extract(payload_json,'$.type') IN ('Delete','Undo') LIMIT 1").bind(userId).first());
 }
 async function actorDocument(env: FederationEnv, profile: LocalProfile) {
-  const actor = buildActor({ origin: origin(env), username: profile.username, displayName: profile.display_name,
+  const actor = buildActor({ origin: origin(env), username: profile.username, actorUrl: profile.actor_url, displayName: profile.display_name,
     summary: profile.bio || "", publicKeyPem: profile.public_key_pem, iconUrl: profile.avatar_url || undefined }) as any;
   actor.id = profile.actor_url;
   actor.url = profile.actor_url;
@@ -912,14 +900,12 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   }
   const existing = await env.DB.prepare("SELECT object_id,content_html,canonical_url,activity_json FROM federation_local_objects WHERE user_id=? AND post_key=?").bind(user.id,postKey).first<{object_id:string;content_html:string;canonical_url:string;activity_json:string}>();
   const html = sanitizeHtml(rawContent);
-  const note = buildNote({ origin: origin(env), username: account.username, postId: owner ? owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision") : String(nativePost.id),
+  const note = buildNote({ origin: origin(env), username: account.username, actorUrl: account.actor_url, postId: owner ? owner.blog_id + "-" + owner.blogger_post_id + "-" + id("revision") : String(nativePost.id),
     content: html, published: post.published || new Date().toISOString(), canonicalUrl,
     hashtags: [...(Array.isArray(post.labels) ? post.labels : []), ...Array.from(rawContent.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,64})/gu), match => match[1])] }) as any;
   const registeredMedia = owner ? await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? ORDER BY created_at DESC LIMIT 200").bind(user.id,owner.blog_id).all<{media_url:string;mime_type:string}>() : {results:[] as Array<{media_url:string;mime_type:string}>};
   const knownMimeByUrl = Object.fromEntries((registeredMedia.results||[]).map(item=>[item.media_url,item.mime_type]));
   note.attachment = extractBloggerMediaAttachments(rawContent,knownMimeByUrl);
-  note.attributedTo = account.actor_url;
-  note.cc = [account.actor_url + "/followers"];
   if (existing) {
     if (existing.content_html === html && existing.canonical_url === canonicalUrl) {
       // Reuse the last Update ID to safely fill any delivery jobs that failed
@@ -930,7 +916,10 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
       return { published:false, alreadyPublished:true, objectId:existing.object_id, recipientsQueued };
     }
     // Preserve the original Note ID so Mastodon edits the existing status rather
-    // than displaying a second post. The Update is explicitly addressed publicly.
+    // than displaying a second post. Updates are built directly (not through
+    // buildCreate), so bind Note attribution and followers to the immutable actor.
+    note.attributedTo = account.actor_url;
+    note.cc = [account.actor_url + "/followers"];
     note.id = existing.object_id;
     note.updated = new Date().toISOString();
     const activity = {
@@ -944,7 +933,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
     const recipientsQueued = await deliverToFollowers(env,user.id,activity);
     return { published:false, updated:true, objectId:existing.object_id, recipientsQueued };
   }
-  const activity = bindStableActorIdentity(buildCreate({ origin: origin(env), username: account.username, activityId: id("create"), note }), account.actor_url);
+  const activity = buildCreate({ origin: origin(env), username: account.username, actorUrl: account.actor_url, activityId: id("create"), note });
   const stored = await env.DB.prepare(`INSERT OR IGNORE INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json)
     VALUES(?,?,?,?,?,?,?)`).bind(note.id, user.id, postKey, html, canonicalUrl, note.published, JSON.stringify(activity)).run();
   if (Number(stored.meta?.changes||0)!==1) return { published:false, alreadyPublished:true, objectId:note.id };
@@ -1351,7 +1340,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       await saveRemoteActor(env,resolved.actor,resolved.key!,resolved.inbox);
       const blocked = await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,resolvedActorId).first();
       if (blocked) return json({ error:"This remote account is blocked" },403);
-      const activity = bindStableActorIdentity(buildFollow({ origin:origin(env),username:account.username,activityId:id("follow"),targetActor:resolvedActorId }), account.actor_url);
+      const activity = buildFollow({ origin:origin(env),username:account.username,actorUrl:account.actor_url,activityId:id("follow"),targetActor:resolvedActorId });
       await env.DB.prepare(`INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url,follow_activity_json)
         VALUES(?,?,'outbound','pending',?,?) ON CONFLICT(local_user_id,remote_actor_url,direction)
         DO UPDATE SET status='pending',inbox_url=excluded.inbox_url,follow_activity_json=excluded.follow_activity_json,updated_at=CURRENT_TIMESTAMP`)

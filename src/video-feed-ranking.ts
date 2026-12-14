@@ -2,8 +2,47 @@ import { rankSocialFeed } from "./social-feed-ranking.ts";
 
 export type VideoFeedItem = {
   id: string; url: string; title: string; labels: string[]; published: string;
-  author: string; authorUrl: string; video?: string; image?: string;
+  author: string; authorUrl: string; video?: string; image?: string; provider?: "blogger" | "youtube" | "testagram";
 };
+
+function videoProvider(item: VideoFeedItem): "blogger" | "youtube" | "testagram" {
+  if (item.provider) return item.provider;
+  return youtubeVideoId(item.url) ? "youtube" : "blogger";
+}
+
+function youtubeVideoId(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (!["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com", "youtu.be"].includes(host)) return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    const id = host === "youtu.be" ? parts[0] : url.pathname === "/watch" ? url.searchParams.get("v") : parts.length > 1 && ["embed", "shorts", "live"].includes(parts[0]) ? parts[1] : "";
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  } catch { return null; }
+}
+
+/** Collapse the same YouTube asset when it arrives both as a Blogger post and as a connected-channel source. */
+function deduplicateYouTubeVideos<T extends VideoFeedItem>(items: T[]): T[] {
+  const result: T[] = [];
+  const indexes = new Map<string, number>();
+  for (const item of items) {
+    const videoId = youtubeVideoId(item.video) || (videoProvider(item) === "youtube" ? youtubeVideoId(item.url) : null);
+    if (!videoId) { result.push(item); continue; }
+    const index = indexes.get(videoId);
+    if (index === undefined) {
+      indexes.set(videoId, result.length);
+      result.push(item);
+      continue;
+    }
+    const previous = result[index];
+    const sameCreator = (previous.authorUrl || "").trim().toLocaleLowerCase() === (item.authorUrl || "").trim().toLocaleLowerCase();
+    const previousProvider = videoProvider(previous), nextProvider = videoProvider(item);
+    if ((sameCreator && previousProvider !== "blogger" && nextProvider === "blogger") ||
+        (!sameCreator && previousProvider !== "youtube" && nextProvider === "youtube")) result[index] = item;
+  }
+  return result;
+}
 
 export type VideoFeedPreferences = {
   mode: "for-you" | "following" | "latest";
@@ -22,7 +61,8 @@ export type VideoFeedPreferences = {
 /** Rank the shared public video inventory while preserving a predictable Latest tab. */
 export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: VideoFeedPreferences): T[] {
   const following = new Set((preferences.followedAuthors || []).map(value => value.trim().toLocaleLowerCase()));
-  const eligible = items.filter(item => preferences.mode !== "following" || following.has((item.authorUrl || "").trim().toLocaleLowerCase()));
+  const followedItems = items.filter(item => preferences.mode !== "following" || following.has((item.authorUrl || "").trim().toLocaleLowerCase()));
+  const eligible = deduplicateYouTubeVideos(followedItems);
   if (preferences.mode === "latest") {
     return [...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0));
   }
@@ -31,13 +71,13 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     // source label on the returned item too, so provider diversity caps apply.
     item: {
       ...item,
-      sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
+      sourceKey: videoProvider(item),
     },
     id: item.id,
     title: item.title,
-    sourceKey: item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger",
+    sourceKey: videoProvider(item),
     canonicalUrl: item.url,
-    labels: (item.labels || []).filter(label => label.trim().replace(/^#/, "").toLocaleLowerCase() !== "youtube"),
+    labels: videoProvider(item) === "youtube" ? (item.labels || []).filter(label => label.trim().replace(/^#/, "").toLocaleLowerCase() !== "youtube") : (item.labels || []),
     published: item.published,
     authorKey: item.authorUrl || item.author,
     mediaType: "video" as const,
@@ -61,7 +101,7 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
   const rankedItems = ranked.map(entry => entry.item);
   const sources = new Map<string, Array<{ item: T; index: number }>>();
   for (const [index, item] of rankedItems.entries()) {
-    const source = item.labels?.some(label => label.trim().replace(/^#/, "").toLocaleLowerCase() === "youtube") ? "youtube" : "blogger";
+    const source = videoProvider(item);
     const bucket = sources.get(source) || [];
     bucket.push({ item, index });
     sources.set(source, bucket);

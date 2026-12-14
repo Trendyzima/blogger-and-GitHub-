@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: b3b7a509ed9459e7314a0bf661475018e7340f49
+          ref: 267f813d9eecbdbd35b85531eb9921a58daa3cc2
           path: federation-protocol
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -537,6 +537,9 @@ jobs:
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
           npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+      - name: Verify live federation interoperability after Worker deployment
+        if: ${{ !inputs.audit_only }}
+        run: npm run test:federation-live
       - name: Verify native publishing capability is deployed
         if: ${{ !inputs.audit_only }}
         shell: bash
@@ -685,7 +688,7 @@ jobs:
           if (nodeInfo.status !== 200 || nodeInfoType !== "application/json") throw new Error("NodeInfo 2.0 must return HTTP 200 application/json; got " + nodeInfo.status + " (" + nodeInfoType + ")");
           if (nodeInfo.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo 2.0 must allow cross-origin reads.");
           if (nodeInfoData.version !== "2.0" || nodeInfoData.software?.name !== "testagram" || !Array.isArray(nodeInfoData.protocols) || !nodeInfoData.protocols.includes("activitypub")) throw new Error("NodeInfo 2.0 must identify Testagram and its ActivityPub protocol.");
-          if (nodeInfoData.openRegistrations !== false || !Number.isInteger(nodeInfoData.usage?.users?.total) || !Number.isInteger(nodeInfoData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose closed registration and aggregate-only public usage counts.");
+          if (nodeInfoData.openRegistrations !== true || !Number.isInteger(nodeInfoData.usage?.users?.total) || !Number.isInteger(nodeInfoData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose Google OAuth self-registration and aggregate-only public usage counts.");
           for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
@@ -827,6 +830,9 @@ jobs:
             echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
           fi
 
+      - name: Run read-only live federation smoke for audit-only preflight
+        if: ${{ inputs.audit_only }}
+        run: npm run test:federation-live
       - name: Confirm read-only audit-only completion
         if: ${{ inputs.audit_only }}
         run: echo "Read-only route audit completed. No D1 migrations, Worker deployment, secrets, DNS or routes were changed."
