@@ -4,7 +4,7 @@ export const MUTE_CONTEXTS = [
   { id: "search", label: "Search results" },
   { id: "notifications", label: "Notifications" },
   { id: "threads", label: "Threads and replies" },
-  { id: "profiles", label: "Profiles" },
+  { id: "profiles", label: "Profile timelines" },
   { id: "media", label: "Video and media" },
   { id: "conversations", label: "Direct conversations" },
 ];
