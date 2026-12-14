@@ -431,7 +431,7 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
     "signed inbound Create",
     "duplicate Create",
     "signed inbound Update",
-    "Followers-only updates must be removed from public feed content",
+    "followers-only updates must be removed from public feed content",
     "signed remote Delete",
     "duplicate Follow",
     "outbound Follow retry",
