@@ -34,16 +34,18 @@ async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=
 async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
  const posts=entries.map(entry=>parseEntry(entry,apiBase));
  if(!apiBase)return posts;
- await Promise.all(posts.map(async(post,index)=>{
+ for(let offset=0;offset<posts.length;offset+=4){
+  await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
   if(!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(post.html))return;
   try{
    const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},5000);
    if(!response.ok)return;
    if(typeof data.videoUrl==="string"){
-    try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[index]={...post,video:url.href}}catch{}
+    try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[offset+index]={...post,video:url.href}}catch{}
    }
   }catch(error){console.warn("Blogger native video player resolution deferred",error)}
- }));
+  }));
+ }
  return posts;
 }
 
