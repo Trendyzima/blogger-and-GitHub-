@@ -21,6 +21,19 @@ assert.equal(topics[0],"Technology","topic ordering uses recent coverage and mul
 assert.ok(topics.includes("Travel"));
 assert.deepEqual(rankDiscoveryTopics(videos,now,12),topics,"the same creator-diverse topic ranking is reusable across public discovery surfaces");
 assert.deepEqual(rankVideoTopics([],now),[]);
+const bloggerYouTubePost = {id:"blogger-youtube-copy",url:"https://creator.example.test/2026/12/youtube-post.html",title:"My video post",labels:["YouTube"],published:ago(1),author:"A",authorUrl:"https://x.test/a",video:"https://www.youtube.com/embed/abcdefghijk",provider:"blogger"};
+const connectedYouTubeVideo = {id:"youtube-source-copy",url:"https://www.youtube.com/watch?v=abcdefghijk",title:"My video post",labels:["YouTube"],published:ago(2),author:"A",authorUrl:"https://x.test/a",video:"https://www.youtube.com/watch?v=abcdefghijk",provider:"youtube"};
+const sameCreatorCopies = rankVideoFeed([connectedYouTubeVideo,bloggerYouTubePost],{mode:"latest",now});
+assert.equal(sameCreatorCopies.length,1,"a YouTube upload embedded in its owner's Blogger post must not appear twice");
+assert.equal(sameCreatorCopies[0].provider,"blogger","keep the owner's Blogger post when both sources belong to the same creator");
+const differentCreatorCopy = {...connectedYouTubeVideo,author:"Original channel",authorUrl:"https://youtube.example.test/channel"};
+const crossCreatorCopies = rankVideoFeed([bloggerYouTubePost,differentCreatorCopy],{mode:"latest",now});
+assert.equal(crossCreatorCopies.length,1,"the same YouTube asset must be deduplicated across different source records");
+assert.equal(crossCreatorCopies[0].provider,"youtube","preserve original YouTube-channel attribution when the Blogger post belongs to another creator");
+const followingCopies = rankVideoFeed([bloggerYouTubePost,differentCreatorCopy],{mode:"following",followedAuthors:["https://x.test/a"],now});
+assert.equal(followingCopies.length,1,"Following filters must run before cross-source deduplication");
+assert.equal(followingCopies[0].provider,"blogger","a followed Blogger creator's post remains visible even if the original YouTube channel is not followed");
+
 console.log("Shared public video ranking and topic ordering tests passed.");
 
 const mixedSources = [
