@@ -67,7 +67,6 @@ jobs:
           node --experimental-strip-types tool/test_federation_identity.mjs
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
           npm test --prefix federation-protocol
-          npm run test:federation-live
           npm run test:native-post-publishing
           npm run typecheck
           npm run build
@@ -538,6 +537,9 @@ jobs:
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
           npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+      - name: Verify live federation interoperability after Worker deployment
+        if: ${{ !inputs.audit_only }}
+        run: npm run test:federation-live
       - name: Verify native publishing capability is deployed
         if: ${{ !inputs.audit_only }}
         shell: bash
@@ -828,6 +830,9 @@ jobs:
             echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
           fi
 
+      - name: Run read-only live federation smoke for audit-only preflight
+        if: ${{ inputs.audit_only }}
+        run: npm run test:federation-live
       - name: Confirm read-only audit-only completion
         if: ${{ inputs.audit_only }}
         run: echo "Read-only route audit completed. No D1 migrations, Worker deployment, secrets, DNS or routes were changed."
