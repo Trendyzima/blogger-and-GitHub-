@@ -29,7 +29,7 @@ test("production search smoke test matches the Worker response contract", () => 
   assert.match(deploy, /nodeInfoDiscovery = await request\("\/\.well-known\/nodeinfo"\)/);
   assert.match(deploy, /nodeInfo = await request\("\/nodeinfo\/2\.0"\)/);
   assert.match(deploy, /nodeInfoData\.protocols/);
-  assert.match(deploy, /nodeInfoData\.openRegistrations !== false/);
+  assert.match(deploy, /nodeInfoData\.openRegistrations !== true/);
 });
 
 
