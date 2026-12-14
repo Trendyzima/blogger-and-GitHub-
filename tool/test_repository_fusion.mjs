@@ -371,13 +371,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
 
 });
 
-test("production federation serializers use immutable actor URLs end to end", () => {
+test("production federation serializers bind the immutable Testagram actor after protocol validation", () => {
   const runtime = read("worker/federation.ts");
-  const protocol = read("federation-protocol/src/index.js");
-  assert.ok(protocol.includes("function resolveActorId(base, username, actorUrl)"));
-  assert.ok(runtime.includes("actorUrl: account.actor_url, postId:"));
-  assert.ok(runtime.includes('actorUrl: account.actor_url, activityId: id("create"), note'));
-  assert.ok(runtime.includes("actorUrl:account.actor_url,activityId:id(\"follow\")"));
+  assert.ok(runtime.includes("bindStableActorIdentity(buildCreate("), "Create must be validated by the pinned protocol builder before binding the stable actor");
+  assert.ok(runtime.includes("bindStableActorIdentity(buildFollow("), "Follow must use the same immutable actor binding");
+  assert.ok(!runtime.includes("note.attributedTo = account.actor_url"), "do not mutate Note attribution before buildCreate validates it");
 });
 test("pinned federation checkout is the protocol library, not a second service", () => {
   const pkg = JSON.parse(read("federation-protocol/package.json"));
