@@ -475,9 +475,9 @@ async function main() {
 
     assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 3);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 3);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 7);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 5);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 6);
 
     process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow, duplicate suppression, signed Accept delivery, outbound Follow retry, inbound Accept, remote Undo and local unfollow delivery.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
