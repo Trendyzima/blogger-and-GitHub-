@@ -476,7 +476,9 @@ async function main() {
 
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-    assert.equal(deliveries.filter(activity => activity.type === "Create" && activity.object?.inReplyTo === localPostObjectId).length, 1);
+    const deliveredReply = deliveries.find(activity => activity.type === "Create" && activity.object?.id === JSON.parse(queuedCreate.payload_json).object.id);
+    assert.ok(deliveredReply, "the queued reply Create must reach the remote inbox; delivered activities: " + JSON.stringify(deliveries));
+    assert.equal(deliveredReply.object.inReplyTo, localPostObjectId, "the delivered reply must retain its exact ActivityPub parent object ID");
     const deletedReply = await deleteLocalReply(env, localUserId, "local-comment-1");
     assert.equal(deletedReply.deleted, true);
     assert.equal(deletedReply.federated, true);
