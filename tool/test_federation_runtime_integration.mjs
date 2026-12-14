@@ -233,7 +233,9 @@ async function main() {
     const nodeInfo = await json(nodeInfoResponse, "NodeInfo 2.0");
     assert.equal(nodeInfo.software.name, "testagram");
     assert.equal(nodeInfo.openRegistrations, true);
-    assert.equal(nodeInfo.usage.users.total, 1);
+    // Two local users are seeded in this integration fixture: the primary
+    // federation actor and the independent first-activation concurrency actor.
+    assert.equal(nodeInfo.usage.users.total, 2);
     assert.equal(nodeInfo.usage.localPosts, 0);
 
     // Invalid inbox traffic is rejected before resolution or database persistence.
