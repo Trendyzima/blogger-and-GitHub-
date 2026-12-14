@@ -928,7 +928,10 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
       return { published:false, alreadyPublished:true, objectId:existing.object_id, recipientsQueued };
     }
     // Preserve the original Note ID so Mastodon edits the existing status rather
-    // than displaying a second post. The Update is explicitly addressed publicly.
+    // than displaying a second post. Updates are built directly (not through
+    // buildCreate), so bind Note attribution and followers to the immutable actor.
+    note.attributedTo = account.actor_url;
+    note.cc = [account.actor_url + "/followers"];
     note.id = existing.object_id;
     note.updated = new Date().toISOString();
     const activity = {
