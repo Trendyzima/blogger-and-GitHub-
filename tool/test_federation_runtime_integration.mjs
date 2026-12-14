@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
-import { handleFederationRequest, dispatchFederationJobs } from "../worker/federation.ts";
+import { handleFederationRequest, dispatchFederationJobs, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -409,6 +409,39 @@ async function main() {
     assert.equal(importedNote.content_text, "");
     assert.equal(importedNote.attachments_json, "[]");
 
+    // Outbound local reply Create and Delete must use the same verified actor,
+    // recipient queue, signing and retry pipeline as ordinary federation delivery.
+    const localPostKey = "https://blogger.example/posts/local-1";
+    const localPostObjectId = localActorUrl + "/ap/objects/local-post-1";
+    DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
+      .bind("123456", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
+    DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
+      .bind(localPostKey, localUserId, "123456", "987654", "Local post").run();
+    DB.prepare("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES(?,?,?,?,?,?,?)")
+      .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
+        "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
+
+    const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
+    assert.equal(publishedReply.published, true);
+    const queuedCreate = DB.prepare("SELECT status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create'").first();
+    assert.equal(queuedCreate.status, "pending");
+    const outboundCreate = JSON.parse(queuedCreate.payload_json);
+    assert.equal(outboundCreate.actor, localActorUrl);
+    assert.equal(outboundCreate.object.attributedTo, localActorUrl);
+    assert.equal(outboundCreate.object.inReplyTo, localPostObjectId);
+    assert.deepEqual(outboundCreate.object.to, [PUBLIC]);
+
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Create").length, 1);
+    const deletedReply = await deleteLocalReply(env, localUserId, "local-comment-1");
+    assert.equal(deletedReply.deleted, true);
+    assert.equal(deletedReply.federated, true);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.equal(deliveries.filter(activity => activity.type === "Delete").length, 1);
+    assert.equal(DB.prepare("SELECT 1 FROM federation_local_replies WHERE id=?").bind("local-comment-1").first(), null);
+
     // Remote Undo of inbound Follow and local unfollow both persist and deliver correctly.
     const remoteUndo = {
       "@context": "https://www.w3.org/ns/activitystreams",
@@ -440,7 +473,7 @@ async function main() {
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 3);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 3);
