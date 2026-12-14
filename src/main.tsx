@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 import { RichText } from "./social-rich-text";
 import { EngagementIcon } from "./post-engagement-icons";
 import { loadBloggerFeed, loadBloggerFeedBatch, loadBloggerVideoFeedBatch, type SocialPost, type VideoCaptionTrack } from "./blogger";
+import { isGeneralAudienceTopicAllowed } from "./content-safety";
 import "./style.css";
 import "./action-hub.css";
 import "./home-feature-mosaic.css";
@@ -607,7 +608,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  React.useEffect(()=>{if(!API_BASE||!accountUser||(page!=="settings"&&page!=="profile")){setFollowRequests([]);setCreatorAnalytics(null);setProfileSettingsOwnerId("");setProfileSettingsLoading(false);return}let active=true;setProfileSettingsOwnerId("");setProfileSettingsLoading(true);const read=async(path:string)=>{const response=await fetch(API_BASE+path,{credentials:"include",cache:"no-store"});const data=await response.json().catch(()=>({}));return {response,data}};void Promise.allSettled([read("/api/profile/settings"),read("/api/follow-requests"),read("/api/creator/analytics")]).then(([settingsResult,requestsResult,analyticsResult])=>{if(!active)return;if(settingsResult.status==="fulfilled"&&settingsResult.value.response.ok){setProfilePrivate(!!settingsResult.value.data.isPrivate);setPinnedPostKey(typeof settingsResult.value.data.pinnedPostKey==="string"?settingsResult.value.data.pinnedPostKey:"");setProfileSettingsOwnerId(accountUser.id);setProfileMessage("")}else{const reason=settingsResult.status==="rejected"?settingsResult.reason:settingsResult.value.data.error;setProfileMessage(reason instanceof Error?reason.message:typeof reason==="string"?reason:"Profile privacy settings could not be loaded.")}if(requestsResult.status==="fulfilled"&&requestsResult.value.response.ok)setFollowRequests(Array.isArray(requestsResult.value.data.requests)?requestsResult.value.data.requests:[]);else setFollowRequests([]);if(analyticsResult.status==="fulfilled"&&analyticsResult.value.response.ok)setCreatorAnalytics(analyticsResult.value.data);else setCreatorAnalytics(null);setProfileSettingsLoading(false)});return()=>{active=false}},[accountUser?.id,page]);
  const visibleFederatedDiscoveryPosts=federatedDiscoveryPosts.filter(p=>!mutedUsers.some(m=>!!m.profile_url&&m.profile_url===p.actorUrl)&&!mutedKeywords.some(word=>word.trim().length>1&&p.title.toLowerCase().includes(word.toLowerCase())));
  const discoveryPosts=[...posts.map(p=>({title:p.title,labels:p.labels,published:p.published,source:"blogger" as const})),...visibleFederatedDiscoveryPosts];
- const labels=["All",...Array.from(new Set([...publicTopicTrends.map(topic=>topic.tag),...rankDiscoveryTopics([...posts,...visibleFederatedDiscoveryPosts.map(post=>({...post,authorUrl:post.actorUrl}))],Date.now(),30)])).slice(0,30)];
+ const labels=["All",...Array.from(new Set([...publicTopicTrends.map(topic=>topic.tag),...rankDiscoveryTopics([...posts,...visibleFederatedDiscoveryPosts.map(post=>({...post,authorUrl:post.actorUrl}))],Date.now(),30)].filter(isGeneralAudienceTopicAllowed))).slice(0,30)];
  const searchSuggestions=React.useMemo<SearchSuggestion[]>(()=>{
   const needle=query.trim().replace(/^#/,"").toLocaleLowerCase();
   if(!needle)return [];
@@ -627,7 +628,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  },[query,labels,posts,visibleFederatedDiscoveryPosts]);
  const searchNeedle=query.toLocaleLowerCase().trim();
  const searchFederatedPostMatches=(searchResults?.federatedPosts||[]).filter((post:any)=>!mutedKeywords.some(word=>word.trim().length>1&&(post.title||"").toLocaleLowerCase().includes(word.toLocaleLowerCase())));
- const searchTopicMatches=Array.from(new Map([...labels.slice(1),...publicTopicTrends.map(topic=>topic.tag),...searchApiTopics.map(topic=>topic.name),...posts.flatMap(post=>post.labels),...visibleFederatedDiscoveryPosts.flatMap(post=>post.labels||[])].filter(topic=>topic.toLocaleLowerCase().includes(searchNeedle.replace(/^#/,""))||searchApiTopics.some((item:any)=>item.name.toLocaleLowerCase()===topic.toLocaleLowerCase())).map(topic=>[topic.toLocaleLowerCase(),topic])).values());
+ const searchTopicMatches=Array.from(new Map([...labels.slice(1),...publicTopicTrends.map(topic=>topic.tag),...searchApiTopics.map(topic=>topic.name),...posts.flatMap(post=>post.labels),...visibleFederatedDiscoveryPosts.flatMap(post=>post.labels||[])].filter(isGeneralAudienceTopicAllowed).filter(topic=>topic.toLocaleLowerCase().includes(searchNeedle.replace(/^#/,""))||searchApiTopics.some((item:any)=>item.name.toLocaleLowerCase()===topic.toLocaleLowerCase())).map(topic=>[topic.toLocaleLowerCase(),topic])).values());
  const searchScopeHasResults=!!searchResults&&(
   searchScope==="all"?["people","posts","communities","questions","answers","pages","media"].some(key=>Array.isArray(searchResults[key])&&searchResults[key].length>0)||searchFederatedPostMatches.length>0||searchTopicMatches.length>0:
   searchScope==="people"?(searchResults.people||[]).length>0:
