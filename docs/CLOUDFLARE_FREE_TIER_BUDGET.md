@@ -40,6 +40,21 @@ The API Worker has one Cron Trigger, not a collection of per-feature Workers.
 
 The daily sweep gate is deterministic and tested. A scheduled timestamp that is invalid must never trigger destructive retention cleanup.
 
+## Browser refresh cadence
+
+The main application avoids rapid background polling:
+- Public topic trends refresh every five minutes, only while the page is visible.
+- Home/feed source mixing refreshes on a ten-minute window while the relevant feed is open.
+- Video inventory refreshes at most every ten minutes while the Videos page is visible, and refreshes sooner when the page becomes visible after a long absence.
+- Pending Blogger upload verification checks every 30 seconds and stops when the upload sessions settle.
+- Feed-learning updates are trailing-debounced for 30 seconds; exposure data is retained locally between syncs.
+
+Navigation, explicit refresh, search submission, publishing, messaging, and other user actions remain event-driven. These intervals are cost controls, not a removal of user-triggered refresh.
+
+## Other Cloudflare Worker in the project
+
+The auxiliary `Trendyzima/Testagram-backend-` repository contains the inbound bounce-email Worker. It has no Cron Trigger: it is invoked only when Cloudflare Email Routing receives a bounce message. Its per-delivery Durable Object persists and retries that actual bounce delivery. Keep it event-driven; do not add periodic polling or a cron just to check for work. Durable Object requests and storage still count against the account's Durable Objects allowance when real bounce events occur.
+
 ## Data and request efficiency rules
 
 1. Blogger remains each creator's canonical publishing/media store. Do not mirror Blogger media into R2 or D1.
