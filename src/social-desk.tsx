@@ -149,7 +149,8 @@ export function SocialDesk({
       const key = event.key.toLowerCase();
       if (key === "a") { event.preventDefault(); addSelect.current?.focus(); return; }
       if (key === "r") { event.preventDefault(); onRefresh(); return; }
-      const index = Number(event.key) - 1;
+      const digitKey = event.code.startsWith("Digit") ? event.code.slice(5) : event.key;
+      const index = Number(digitKey) - 1;
       if (Number.isInteger(index) && index >= 0 && index < columns.length) {
         event.preventDefault();
         const column = columns[index];
