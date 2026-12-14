@@ -14,6 +14,8 @@ assert.match(worker, /rawFeedIds\.length>3/);
 assert.match(worker, /visibility='public' OR \(owner_id=\? AND \?='private'\)/);
 assert.match(worker, /followedFeeds:newFeedIds\.length/);
 assert.match(worker, /custom_feed_follows\(feed_id,user_id\)/);
+assert.match(worker, /b\.blocked_id=custom_feeds\.owner_id/, "Feed curation must respect blocked account relationships");
+assert.match(worker, /b\.blocked_id=f\.owner_id/, "Following a starter pack must not subscribe to feeds from blocked accounts");
 assert.match(ui, /Recommend up to 3 custom feeds/);
 assert.match(ui, /feedIds:selectedFeedIds/);
 assert.match(ui, /Follow people \+ feeds/);
