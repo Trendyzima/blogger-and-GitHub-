@@ -2615,6 +2615,56 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   }
  }
 
+ if(p==="/api/social-desk-layout"&&(r.method==="GET"||r.method==="PUT")){
+  const me=await current(r,e);
+  if(!me)return json({error:"Sign in required"},401);
+  const defaults=[{id:"home",kind:"home"},{id:"notifications",kind:"notifications"},{id:"trending",kind:"trending"}];
+  const allowedKinds=new Set(["home","federation","notifications","trending","saved","feeds","communities","questions"]);
+  if(r.method==="GET"){
+   if(await rateLimited(r,e,"social-desk-layout-read",60,60,me.id))return json({error:"Workspace is refreshing too quickly"},429);
+   const row=await e.DB.prepare("SELECT columns_json,version,updated_at FROM user_social_desk_layouts WHERE user_id=?").bind(me.id).first<{columns_json:string;version:number;updated_at:string}>();
+   let columns=defaults;
+   try{
+    const parsed=JSON.parse(row?.columns_json||"null");
+    if(Array.isArray(parsed)&&parsed.length<=8){
+     const kinds=new Set<string>(),ids=new Set<string>(),clean:any[]=[];
+     for(const item of parsed){
+      if(!item||typeof item.id!=="string"||!/^[a-z][a-z0-9-]{0,95}$/.test(item.id)||typeof item.kind!=="string"||!allowedKinds.has(item.kind)||ids.has(item.id)||kinds.has(item.kind)){clean.length=0;break}
+      ids.add(item.id);kinds.add(item.kind);clean.push({id:item.id,kind:item.kind});
+     }
+     if(clean.length===parsed.length)columns=clean;
+    }
+   }catch{}
+   return json({columns,version:Number(row?.version||0),updatedAt:row?.updated_at||null});
+  }
+  if(await rateLimited(r,e,"social-desk-layout-write",20,60,me.id))return json({error:"Workspace changes are being saved too quickly"},429);
+  let body:any;try{const bytes=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Workspace layout is too large":"Invalid JSON request"},error instanceof RangeError?413:400)}
+  if(!Array.isArray(body?.columns)||body.columns.length>8)return json({error:"Workspace must contain at most eight columns"},400);
+  if(!Number.isSafeInteger(body?.expectedVersion)||body.expectedVersion<0)return json({error:"A valid workspace version is required"},400);
+  const ids=new Set<string>(),kinds=new Set<string>(),columns:any[]=[];
+  for(const item of body.columns){
+   if(!item||typeof item.id!=="string"||!/^[a-z][a-z0-9-]{0,95}$/.test(item.id)||typeof item.kind!=="string"||!allowedKinds.has(item.kind))return json({error:"Invalid workspace column"},400);
+   if(ids.has(item.id)||kinds.has(item.kind))return json({error:"Workspace columns must have unique IDs and types"},400);
+   ids.add(item.id);kinds.add(item.kind);columns.push({id:item.id,kind:item.kind});
+  }
+  const columnsJson=JSON.stringify(columns),expectedVersion=body.expectedVersion;
+  if(expectedVersion===0){
+   const inserted=await e.DB.prepare("INSERT INTO user_social_desk_layouts(user_id,columns_json,version,updated_at) VALUES(?,?,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO NOTHING").bind(me.id,columnsJson).run();
+   if(Number(inserted.meta?.changes||0)!==1){
+    const latest=await e.DB.prepare("SELECT columns_json,version FROM user_social_desk_layouts WHERE user_id=?").bind(me.id).first<{columns_json:string;version:number}>();
+    let latestColumns=defaults;try{const parsed=JSON.parse(latest?.columns_json||"null");if(Array.isArray(parsed))latestColumns=parsed}catch{}
+    return json({conflict:true,columns:latestColumns,version:Number(latest?.version||0)},409);
+   }
+   return json({saved:true,columns,version:1});
+  }
+  const updated=await e.DB.prepare("UPDATE user_social_desk_layouts SET columns_json=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND version=?").bind(columnsJson,me.id,expectedVersion).run();
+  if(Number(updated.meta?.changes||0)!==1){
+   const latest=await e.DB.prepare("SELECT columns_json,version FROM user_social_desk_layouts WHERE user_id=?").bind(me.id).first<{columns_json:string;version:number}>();
+   let latestColumns=defaults;try{const parsed=JSON.parse(latest?.columns_json||"null");if(Array.isArray(parsed))latestColumns=parsed}catch{}
+   return json({conflict:true,columns:latestColumns,version:Number(latest?.version||0)},409);
+  }
+  return json({saved:true,columns,version:expectedVersion+1});
+ }
  if(p==="/api/feed-preferences"&&(r.method==="GET"||r.method==="PUT")){
   const me=await current(r,e);
   if(r.method==="GET"){

@@ -47,6 +47,7 @@ jobs:
           npm run test:shared-public-ingestion
           npm run test:video-discovery
           npm run test:explore-studio
+          npm run test:social-desk-sync
           npm run test:profile-discovery
           npm run test:blogger-media-bridge
           npm run test:blogger-media-security
@@ -257,6 +258,11 @@ jobs:
           fi
       - name: Verify starter-pack feed bundle schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"
+      - name: Apply Social Desk account workspace schema
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_social_desk_layouts.sql
+      - name: Verify Social Desk account workspace schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"
       - name: Apply YouTube source synchronization schema
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_youtube_source_sync.sql
@@ -398,6 +404,7 @@ jobs:
             starter_packs
             starter_pack_members
             starter_pack_feeds
+            user_social_desk_layouts
             polls
             poll_options
             poll_votes

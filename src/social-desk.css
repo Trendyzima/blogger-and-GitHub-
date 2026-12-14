@@ -51,3 +51,6 @@
 .page-grid.is-social-desk .right-rail{display:none}
 .page-grid.is-social-desk .main-feed{width:100%;max-width:none;min-width:0}
 @media(max-width:850px){.page-grid.is-social-desk{grid-template-columns:minmax(0,1fr)}.page-grid.is-social-desk .left-rail{display:none}}
+
+.social-desk-sync-status{color:var(--muted,#687386);font-size:11px;white-space:nowrap}
+.social-desk-toolbar .social-desk-sync-retry{min-height:30px;padding:5px 9px;font-size:11px}
