@@ -44,8 +44,8 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_public_topic_filter_blocks_explicit_terms_and_keeps_safe_topics(self):
         base_line = next(line for line in self.worker.splitlines() if line.startswith("function generalAudienceTextAllowed"))
         topic_line = next(line for line in self.worker.splitlines() if line.startswith("function generalAudienceTopicAllowed"))
-        base_pattern = re.search(r"!/(.*)/i\\.test\\(value\\)", base_line).group(1)
-        topic_pattern = re.search(r"&&!/(.*)/i\\.test\\(value\\)", topic_line).group(1)
+        base_pattern = re.search(r"!/(.*)/i\.test\(value\)", base_line).group(1)
+        topic_pattern = re.search(r"&&!/(.*)/i\.test\(value\)", topic_line).group(1)
 
         def allowed(value):
             return not re.search(base_pattern, value, re.IGNORECASE) and not re.search(topic_pattern, value, re.IGNORECASE)
