@@ -86,7 +86,7 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
 });
 
 test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
- assert.ok(main.includes('url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"&&u.searchParams.has("token")'));
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
@@ -281,7 +281,9 @@ test("native video surfaces play only the most focused video and respect explici
 
 test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
  assert.ok(blogger.includes('iframe[src*="youtube.com"]')&&blogger.includes('iframe[src*="www.blogger.com/video.g"]'),"Blogger posts must discover both YouTube embeds and Blogger-native video players");
- assert.ok(main.includes('host==="youtu.be"||host.endsWith("youtube.com")||host.endsWith("youtube-nocookie.com")'),"the shared player must normalize supported YouTube watch and embed URLs");
+ assert.ok(main.includes('["youtu.be","youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)'),"the shared player must accept only canonical YouTube embed hosts");
+ assert.ok(main.includes('id&&/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
+ assert.ok(!main.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
  assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
  assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
