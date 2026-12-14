@@ -1,4 +1,5 @@
 import React from "react";
+import "./feed-directory.css";
 
 type Feed = {
   id: string;
