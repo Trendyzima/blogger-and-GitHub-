@@ -40,6 +40,7 @@ assert.ok(styles.includes("@media(max-width:640px)"), "Hashtag discovery must be
 assert.ok(component.includes('"/api/search?" + new URLSearchParams({ q: topic })'), "A clicked hashtag must retrieve matching content from the unified public search API");
 assert.ok(component.includes('credentials: "include"') && component.includes("new AbortController()"), "Hashtag discovery must preserve the signed-in Fediverse trust context and cancel stale requests");
 assert.ok(component.includes("12000"), "Hashtag search must have a bounded request timeout");
+assert.ok(component.includes('setRemoteLoading(false); }, 12000)'), "A hashtag request timeout must explicitly release its loading state");
 assert.ok(component.includes("remotePosts.filter(post => post.source === \"blogger\")"), "Hashtag search must not misroute Page or community results as Blogger posts");
 assert.ok(component.includes("post.labels.some(tag => keyOf(tag) === active.key)"), "Blogger hashtag results must match canonical labels");
 assert.ok(component.includes("extractTags(post.title || \"\")"), "Fediverse hashtag results must match the actual hashtag token");
