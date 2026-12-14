@@ -464,6 +464,9 @@ async function main() {
       .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
         "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
 
+    // This lifecycle test already exercised retries and several deliveries to the same domain.
+    // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
+    DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
     const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
     assert.equal(publishedReply.published, true);
     const queuedCreate = DB.prepare("SELECT status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.inReplyTo')=?").bind(localPostObjectId).first();
