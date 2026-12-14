@@ -28,7 +28,9 @@ test("Home leads with the X-style timeline controls and composer", () => {
 test("large discovery modules are kept off the primary Home timeline", () => {
   assert.doesNotMatch(main, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary[^>]*><React\.Suspense/);
-  assert.doesNotMatch(main, /<HomeDiscovery\b/, "Legacy HomeDiscovery must not mount beside the unified Explore route");
+  const homeRoute = main.slice(main.indexOf('{page==="home"&&<HomeFeatureMosaic'), main.indexOf('{page==="explore"&&<DeferredSectionBoundary'));
+  assert.doesNotMatch(homeRoute, /<HomeDiscovery\b/, "HomeDiscovery must stay off the primary Home timeline");
+  assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain its complementary Home discovery modules");
   assert.equal([...main.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery experience");
   assert.equal(main.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 1, "Explore must have one route-level lazy boundary");
 });
