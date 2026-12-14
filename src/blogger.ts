@@ -18,15 +18,26 @@ declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
 function bloggerVideoProxyUrl(value:string|undefined,apiBase:string){if(!value||!apiBase)return value;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");if(url.protocol!=="https:"||!allowed||url.username||url.password||url.port)return value;return apiBase.replace(/\/+$/,"")+"/media/proxy?url="+encodeURIComponent(url.href)}catch{return value}}
+async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=12000):Promise<{response:Response;data:T}>{
+ const controller=new AbortController();
+ const timeout=window.setTimeout(()=>controller.abort(),timeoutMs);
+ try{
+  const response=await fetch(url,{...init,signal:controller.signal});
+  const data=await response.json() as T;
+  return {response,data};
+ }catch(error){
+  if(controller.signal.aborted)throw new Error("Request timed out after "+Math.round(timeoutMs/1000)+" seconds.");
+  throw error;
+ }finally{window.clearTimeout(timeout)}
+}
 async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
  const posts=entries.map(entry=>parseEntry(entry,apiBase));
  if(!apiBase)return posts;
  await Promise.all(posts.map(async(post,index)=>{
   if(!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(post.html))return;
   try{
-   const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+   const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},5000);
    if(!response.ok)return;
-   const data=await response.json() as {videoUrl?:string};
    if(typeof data.videoUrl==="string"){
     try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[index]={...post,video:url.href}}catch{}
    }
@@ -52,7 +63,7 @@ export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
 }
 function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- if(apiBase){return fetch(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"}).then(async response=>{const payload=await response.json() as BloggerFeed;if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
+ if(apiBase){return fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000).then(async ({response,data:payload})=>{if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
  return new Promise((resolve,reject)=>{
   const callback="__flixnetBloggerFeed",script=document.createElement("script");
   const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
@@ -78,8 +89,7 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  return !blockedLabel&&!blockedText;
 }
 async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string):Promise<{posts:SocialPost[];total:number}>{
- const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
- const payload=await response.json() as BloggerFeed;
+ const {response,data:payload}=await fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
  return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
@@ -87,7 +97,14 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
 export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
  if(!apiBase){const fallback=await loadBloggerFeedPage(safeSize,safeStart);return {posts:fallback.posts.filter(post=>!!post.video&&isGeneralAudiencePost(post)),total:fallback.total,hasMore:safeStart+safeSize<=fallback.total,nextStartIndex:safeStart+safeSize}}
- const base=apiBase.endsWith("/")?apiBase.slice(0,-1):apiBase;const response=await fetch(base+"/api/public/videos?maxResults="+safeSize+"&startIndex="+safeStart,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"});
+ const base=apiBase.endsWith("/")?apiBase.slice(0,-1):apiBase;
+ const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),12000);
+ let response:Response,payload:BloggerFeed|undefined;
+ try{
+  response=await fetch(base+"/api/public/videos?maxResults="+safeSize+"&startIndex="+safeStart,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store",signal:controller.signal});
+  if(response.status!==404)payload=await response.json() as BloggerFeed;
+ }catch(error){if(controller.signal.aborted)throw new Error("Public video feed request timed out after 12 seconds.");throw error}
+ finally{window.clearTimeout(timeout)}
  if(response.status===404){
   // Older production Worker revisions may not yet expose the dedicated indexed
   // Reels route. Keep the all-creator index authoritative, while supplementing
@@ -110,9 +127,8 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   const sourceTotal=Math.max(shared.total,blogger.total);
   return {posts,total:posts.length,hasMore:safeStart+fallbackPageSize<=sourceTotal,nextStartIndex:safeStart+fallbackPageSize};
  }
- const payload=await response.json() as BloggerFeed;
- if(!response.ok)throw new Error(payload.error?.message||"Public videos are temporarily unavailable.");
- const feed=payload.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
+ if(!response.ok)throw new Error(payload?.error?.message||"Public videos are temporarily unavailable.");
+ const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
