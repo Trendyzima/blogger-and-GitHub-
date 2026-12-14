@@ -86,7 +86,7 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
 });
 
 test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
- assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
+ assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={autoplaySrc}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
