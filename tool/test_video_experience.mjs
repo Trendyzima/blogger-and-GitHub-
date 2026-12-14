@@ -77,6 +77,14 @@ test("immersive Reels use custom tap-to-pause and resume controls instead of bro
  assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
 });
 
+test("Blogger videos are rendered through the shared autoplay player in both vertical video discovery and ordinary post feeds",()=>{
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
+ assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must autoplay Blogger videos through the same visibility-aware player");
+ assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("BLOG_video_class"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
+ assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
+ assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
+});
+
 test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
  assert.ok(main.includes('url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={autoplaySrc}'));
