@@ -277,7 +277,6 @@ CREATE TABLE IF NOT EXISTS user_feed_preferences(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Account-scoped feed learning; explicit feedback persists while reading signals expire individually.
 -- Account-owned Social Desk workspace. Version is an optimistic concurrency token.
 CREATE TABLE IF NOT EXISTS user_social_desk_layouts(
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -286,6 +285,7 @@ CREATE TABLE IF NOT EXISTS user_social_desk_layouts(
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Account-scoped feed learning; explicit feedback persists while reading signals expire individually.
 CREATE TABLE IF NOT EXISTS user_feed_learning(
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  not_interested_ids_json TEXT NOT NULL DEFAULT '[]',
