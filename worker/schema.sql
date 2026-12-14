@@ -649,6 +649,16 @@ CREATE TABLE IF NOT EXISTS muted_keywords(
  PRIMARY KEY(user_id,keyword)
 );
 CREATE INDEX IF NOT EXISTS idx_muted_keywords_user ON muted_keywords(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS muted_keyword_rules(
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ keyword TEXT NOT NULL CHECK(length(keyword)>=2 AND length(keyword)<=80),
+ contexts_json TEXT NOT NULL DEFAULT '["home","public","search","notifications","threads","profiles","media","conversations"]',
+ whole_word INTEGER NOT NULL DEFAULT 0 CHECK(whole_word IN (0,1)),
+ expires_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,keyword)
+);
+CREATE INDEX IF NOT EXISTS idx_muted_keyword_rules_expiry ON muted_keyword_rules(user_id,expires_at);
 
 
 -- Threaded discussion on knowledge answers (separate from Blogger post comments).
