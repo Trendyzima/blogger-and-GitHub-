@@ -49,7 +49,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     setRemoteLoading(true); setRemoteError("");
-    fetch(apiBase.replace(/\\/+$/, "") + "/api/search?" + new URLSearchParams({ q: "#" + topic }), { credentials: "include", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
+    fetch(apiBase.replace(/\/+$/, "") + "/api/search?" + new URLSearchParams({ q: "#" + topic }), { credentials: "include", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Hashtag results could not be loaded"); return data; })
       .then(data => { if (controller.signal.aborted) return; setRemotePosts(Array.isArray(data.posts) ? data.posts : []); setRemoteFederatedPosts(Array.isArray(data.federatedPosts) ? data.federatedPosts : []); })
       .catch(reason => { if (!controller.signal.aborted) setRemoteError(reason instanceof Error ? reason.message : "Hashtag results could not be loaded"); })
