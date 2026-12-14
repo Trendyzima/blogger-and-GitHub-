@@ -417,7 +417,7 @@ async function main() {
     const publishNative = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: nativePostKey })
     }), env, services);
-    assert.equal(publishNative.status, 201);
+    assert.equal(publishNative.status, 201, await publishNative.clone().text());
     const publishedNative = await json(publishNative, "native post federation publish");
     assert.equal(publishedNative.published, true);
     const nativeObjectId = publishedNative.objectId;
