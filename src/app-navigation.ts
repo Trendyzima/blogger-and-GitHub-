@@ -3,14 +3,14 @@ export type AppPage =
   | "hashtags" | "search" | "explore" | "notifications" | "messages"
   | "profile" | "saved" | "people" | "trending" | "media" | "settings"
   | "about" | "pages" | "communities" | "questions" | "moderation"
-  | "marketplace" | "monetization" | "feeds" | "curation" | "federation";
+  | "marketplace" | "monetization" | "feeds" | "curation" | "federation" | "desk";
 
 export const APP_ROUTES: readonly AppPage[] = [
   "home", "mentions", "post", "videos", "video-history", "posts", "hashtags",
   "search", "explore", "notifications", "messages", "profile", "saved",
   "people", "trending", "media", "settings", "about", "pages", "communities",
   "questions", "moderation", "marketplace", "monetization", "feeds", "curation",
-  "federation",
+  "federation", "desk",
 ];
 const APP_ROUTE_SET: ReadonlySet<string> = new Set(APP_ROUTES);
 export function isAppPage(value: string): value is AppPage { return APP_ROUTE_SET.has(value); }
@@ -38,6 +38,7 @@ export const MOBILE_NAV_ITEMS = [
 
 export const APP_NAV_ITEMS = [
   { page: "home", label: "Home feed", icon: "⌂", section: "Discover" },
+  { page: "desk", label: "Social Desk", icon: "▥", section: "Discover" },
   { page: "explore", label: "Explore", icon: "✦", section: "Discover" },
   { page: "search", label: "Search everything", icon: "⌕", section: "Discover" },
   { page: "posts", label: "All posts", icon: "▤", section: "Discover" },
