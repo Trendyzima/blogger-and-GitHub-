@@ -1,5 +1,5 @@
 import React from "react";
-import { DEFAULT_MUTE_CONTEXTS, MUTE_CONTEXTS, isKeywordMuted, mutedTermsForContext, normalizeKeywordMuteRule, type KeywordMuteRule, type MuteContext } from "./content-filters";
+import { DEFAULT_MUTE_CONTEXTS, MUTE_CONTEXTS, isKeywordMuted, mutedTermsForContext, normalizeKeywordMuteRule, type KeywordMuteRule, type MuteContext } from "./content-filters.mjs";
 import { ProfileAvatarUpload } from "./ProfileAvatarUpload";
 import { BloggerMail2BloggerSettings } from "./BloggerMail2BloggerSettings";
 import { BloggerConnectionSettings } from "./BloggerConnectionSettings";
