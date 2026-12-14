@@ -8,7 +8,7 @@ const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const directory = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 
 test("Social Desk offers the six useful timeline and activity column types", () => {
-  for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds"]) {
+  for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds", "communities", "questions"]) {
     assert.match(component, new RegExp('kind: "' + kind + '"'));
     assert.match(component, new RegExp('column.kind === "' + kind + '"'));
   }
@@ -16,7 +16,7 @@ test("Social Desk offers the six useful timeline and activity column types", () 
 
 test("Social Desk supports account-scoped persistence and bounded layout", () => {
   assert.match(component, /testagram:social-desk:v1:/);
-  assert.match(component, /MAX_COLUMNS = 6/);
+  assert.match(component, /MAX_COLUMNS = 8/);
   assert.match(component, /localStorage\.setItem\(storageKey/);
   assert.match(component, /readColumns\(storageKey\)/);
   assert.match(component, /resetLayout/);
@@ -31,6 +31,8 @@ test("Social Desk supports add, remove, accessible reorder and drag-and-drop", (
   assert.match(component, /onDrop/);
   assert.match(component, /aria-label="Move left"/);
   assert.match(component, /aria-label="Move right"/);
+  assert.match(component, /onOpenCommunity/);
+  assert.match(component, /onOpenQuestion/);
 });
 
 test("Social Desk includes keyboard shortcuts and touch-friendly horizontal columns", () => {
