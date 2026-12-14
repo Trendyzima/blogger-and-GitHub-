@@ -71,11 +71,11 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
         safeGet<{ recommendedCommunities?: Community[]; trendingQuestions?: Question[] }>("/api/communities/discovery")
       ]);
       if (signal.aborted) return;
-      if (peopleData) setPeople(peopleData.suggestions || []);
-      if (pagesData) setPages(pagesData.pages || []);
+      if (peopleData) setPeople(Array.isArray(peopleData.suggestions) ? peopleData.suggestions : []);
+      if (pagesData) setPages(Array.isArray(pagesData.pages) ? pagesData.pages : []);
       if (communitiesData) {
-        setCommunities(communitiesData.recommendedCommunities || []);
-        setQuestions(communitiesData.trendingQuestions || []);
+        setCommunities(Array.isArray(communitiesData.recommendedCommunities) ? communitiesData.recommendedCommunities : []);
+        setQuestions(Array.isArray(communitiesData.trendingQuestions) ? communitiesData.trendingQuestions : []);
       }
       setLoadedAccountKey(accountKey); setLoaded(true);
     };
@@ -87,7 +87,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     if (!loaded || !questionsNear || questionsLoaded) return;
     const controller = new AbortController();
     void get<{ questions?: Question[] }>(apiBase, "/api/questions?sort=popular&limit=12", controller.signal)
-      .then(data => { if (!controller.signal.aborted) setQuestions(current => Array.from(new Map([...current, ...(data.questions || [])].map(item => [item.id, item])).values())); })
+      .then(data => { if (!controller.signal.aborted) setQuestions(current => Array.from(new Map([...current, ...(Array.isArray(data.questions) ? data.questions : [])].map(item => [item.id, item])).values())); })
       .catch(() => undefined)
       .finally(() => { if (!controller.signal.aborted) setQuestionsLoaded(true); });
     return () => controller.abort();
@@ -97,7 +97,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     if (!loaded || !offersNear || offersLoaded) return;
     const controller = new AbortController();
     void get<{ offers?: Offer[] }>(apiBase, "/api/creator/offers", controller.signal)
-      .then(data => { if (!controller.signal.aborted) setOffers(data.offers || []); })
+      .then(data => { if (!controller.signal.aborted) setOffers(Array.isArray(data.offers) ? data.offers : []); })
       .catch(() => undefined)
       .finally(() => { if (!controller.signal.aborted) setOffersLoaded(true); });
     return () => controller.abort();
@@ -132,7 +132,7 @@ export function HomeDiscovery({ apiBase, signedIn, accountKey, followedTopics = 
     ];
     void Promise.allSettled(publicationJobs).then(results => {
       if (controller.signal.aborted) return;
-      const allPublications = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 15);
+      const allPublications = results.flatMap(result => result.status === "fulfilled" && Array.isArray(result.value) ? result.value : []).slice(0, 15);
       setPublications(current => allPublications.length ? allPublications : current);
     }).catch(() => undefined).finally(() => {
       if (!controller.signal.aborted) setPublicationsLoaded(true);
