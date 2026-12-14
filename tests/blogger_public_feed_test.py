@@ -1,4 +1,5 @@
 import pathlib
+import re
 import sqlite3
 import unittest
 
@@ -31,6 +32,30 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("loadBloggerFeedPage(pageSize,1,apiBase)", self.frontend)
         self.assertIn("unique.set(post.url,post)", self.frontend)
         self.assertIn('cache:"no-store"', self.frontend)
+
+    def test_public_topics_filter_explicit_labels_and_bust_old_cache_namespace(self):
+        self.assertIn("function generalAudienceTopicAllowed", self.worker)
+        self.assertIn("generalAudienceTextAllowed(value)", self.worker)
+        self.assertIn("horny|blowjobs?|handjobs?|puss(?:y|ies)", self.worker)
+        self.assertIn('public-topics/v2', self.worker)
+        self.assertIn("!generalAudienceTopicAllowed(name)", self.worker)
+        self.assertIn("item.topic_name&&generalAudienceTopicAllowed(item.topic_name)", self.worker)
+        self.assertIn('.filter((row:any)=>generalAudienceTopicAllowed(String(row.topic||"")))', self.worker)
+        self.assertIn('typeof value==="string"&&generalAudienceTopicAllowed(value)', self.worker)
+
+    def test_public_topic_filter_blocks_explicit_terms_and_keeps_safe_topics(self):
+        base_line = next(line for line in self.worker.splitlines() if line.startswith("function generalAudienceTextAllowed"))
+        topic_line = next(line for line in self.worker.splitlines() if line.startswith("function generalAudienceTopicAllowed"))
+        base_pattern = re.search(r"!/(.*)/i\.test\(value\)", base_line).group(1)
+        topic_pattern = re.search(r"&&!/(.*)/i\.test\(value\)", topic_line).group(1)
+
+        def allowed(value):
+            return not re.search(base_pattern, value, re.IGNORECASE) and not re.search(topic_pattern, value, re.IGNORECASE)
+
+        for value in ("porn", "nudes", "18+", "Hot horny", "Hot blowjobs", "Fat pussy", "Ass ride", "hardcore f*ck"):
+            self.assertFalse(allowed(value), value)
+        for value in ("Kenya", "Breaking news", "Sports", "Education", "Assistance for creators"):
+            self.assertTrue(allowed(value), value)
 
     def test_public_post_index_schema_and_ordering_index(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS blogger_public_posts", self.schema)
