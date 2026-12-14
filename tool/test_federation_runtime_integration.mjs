@@ -359,7 +359,7 @@ async function main() {
       await signedInboundActivity(localInboxUrl, remoteUpdate, remoteKeyId, remoteKeys.privateKeyPem),
       env, services
     );
-    assert.equal(updateResponse.status, 202);
+    assert.equal(updateResponse.status, 202, "signed inbound Update must be accepted");
     importedNote = DB.prepare("SELECT content_html,canonical_url,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
     assert.match(importedNote.content_html, /Updated remote content/);
     assert.equal(importedNote.canonical_url, "https://remote.social/@alice/1-updated");
@@ -383,7 +383,7 @@ async function main() {
       await signedInboundActivity(localInboxUrl, restrictedUpdate, remoteKeyId, remoteKeys.privateKeyPem),
       env, services
     );
-    assert.equal(restrictedResponse.status, 202);
+    assert.equal(restrictedResponse.status, 202, "signed inbound visibility downgrade Update must be accepted");
     importedNote = DB.prepare("SELECT content_html,content_text,attachments_json,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
     assert.equal(importedNote.visibility, "followers");
     assert.equal(importedNote.content_html, "", "followers-only updates must be removed from public feed content");
@@ -402,7 +402,7 @@ async function main() {
       await signedInboundActivity(localInboxUrl, remoteDelete, remoteKeyId, remoteKeys.privateKeyPem),
       env, services
     );
-    assert.equal(deleteResponse.status, 202);
+    assert.equal(deleteResponse.status, 202, "signed remote Delete must be accepted");
     importedNote = DB.prepare("SELECT content_html,content_text,attachments_json,visibility,deleted FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first();
     assert.equal(importedNote.deleted, 1);
     assert.equal(importedNote.content_html, "");
