@@ -97,7 +97,7 @@ function publicDiscoveryCacheKey(request: Request, variant = ""): Request {
 }
 async function readPublicDiscoveryCache(request: Request, variant = ""): Promise<Response | null> {
   if (request.method !== "GET" || typeof caches === "undefined") return null;
-  return await caches.default.match(publicDiscoveryCacheKey(request, variant));
+  return (await caches.default.match(publicDiscoveryCacheKey(request, variant))) ?? null;
 }
 async function cachePublicDiscoveryResponse(request: Request, response: Response, variant = "", ttlSeconds = 20): Promise<Response> {
   if (!response.ok || request.method !== "GET" || typeof caches === "undefined") return response;
