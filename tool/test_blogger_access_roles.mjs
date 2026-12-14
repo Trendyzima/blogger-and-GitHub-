@@ -12,7 +12,8 @@ test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () 
 
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
   assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 3);
-  assert.match(worker, /DELETE FROM connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) NOT IN \('ADMIN','AUTHOR'\)/);
+  assert.equal((worker.match(/e\.DB\.batch\(\[e\.DB\.prepare\("DELETE FROM connected_blogs WHERE user_id=\?"\)/g) || []).length, 3, "OAuth, legacy recovery and manual refresh must atomically reconcile the complete current blog list");
+  assert.equal((worker.match(/if\(!Array\.isArray\((?:data|blogData)\.items\)\)/g) || []).length, 3, "an invalid Blogger response must never erase existing connections");
   assert.match(worker, /String\(blog\.role\)\.trim\(\)\.toUpperCase\(\)/);
 });
 
