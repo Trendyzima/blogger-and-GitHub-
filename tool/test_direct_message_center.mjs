@@ -22,7 +22,7 @@ assert.match(css,/dm-conversation-empty/);
 assert.match(css,/dm-inbox-filter select/);
 
 assert.match(main,/onOpenMessages=\{\(\)=>navigatePage\("messages"\)\}/,"own profile messaging shortcut must open the inbox");
-assert.match(main,/setMessageDraft\("";\)\s*try\{\s*const inbox=await fetch\(API_BASE\+"\/api\/messages"/,"a persisted send must not be rolled back in the UI when inbox refresh is unavailable");
+assert.match(main,/setMessageDraft\("+"\);\s*try\{\s*const inbox=await fetch\(API_BASE\+"\/api\/messages"/,"a persisted send must not be rolled back in the UI when inbox refresh is unavailable");
 assert.match(main,/data-testid="profile-inbox-shortcut"/,"the creator profile must expose a direct inbox icon");
 assert.match(main,/className="profile-message-shortcut"[^>]*data-testid="profile-inbox-shortcut"[^>]*onClick=\{\(\)=>navigatePage\("messages"\)\}/,"the creator profile icon must open the real messages route");
 assert.match(profile,/data-testid="profile-message-button"/,"profile must expose a stable messaging action");
