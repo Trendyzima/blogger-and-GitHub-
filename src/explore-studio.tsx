@@ -106,7 +106,20 @@ export function ExploreStudio({
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
   followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
 }: Props) {
-  const [mode, setMode] = React.useState<Mode>("for-you");
+  posts = Array.isArray(posts) ? posts : [];
+  federatedPosts = Array.isArray(federatedPosts) ? federatedPosts : [];
+  labels = Array.isArray(labels) ? labels : [];
+  communities = Array.isArray(communities) ? communities : [];
+  questions = Array.isArray(questions) ? questions : [];
+  pages = Array.isArray(pages) ? pages : [];
+  creators = Array.isArray(creators) ? creators : [];
+  trends = Array.isArray(trends) ? trends : [];
+  followedAuthors = Array.isArray(followedAuthors) ? followedAuthors : [];
+  followedTopics = Array.isArray(followedTopics) ? followedTopics : [];
+  mutedAuthors = Array.isArray(mutedAuthors) ? mutedAuthors : [];
+  mutedTopics = Array.isArray(mutedTopics) ? mutedTopics : [];
+  notInterestedIds = Array.isArray(notInterestedIds) ? notInterestedIds : [];
+  const [mode, setMode = React.useState<Mode>("for-you");
   const [category, setCategory] = React.useState<ExploreCategory>("explore");
   const [query, setQuery] = React.useState("");
   const [savedSearches, setSavedSearches] = React.useState<SavedSearch[]>([]);
