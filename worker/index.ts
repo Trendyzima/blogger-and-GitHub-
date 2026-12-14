@@ -2741,13 +2741,14 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/mutes/keywords"&&(r.method==="POST"||r.method==="DELETE")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {keyword?:string;contexts?:string[];wholeWord?:boolean;expiresAt?:string|null},keyword=(b.keyword||"").normalize("NFKC").trim().toLowerCase();
+  const b=await r.json() as {keyword?:string;contexts?:string[];wholeWord?:boolean;expiresAt?:string|null},keyword=(typeof b.keyword==="string"?b.keyword:"").normalize("NFKC").trim().toLowerCase();
   if(keyword.length<2||keyword.length>80)return json({error:"Muted keywords must contain 2–80 characters."},400);
   if(r.method==="POST"){
    const allowedContexts=["home","public","search","notifications","threads","profiles","media","conversations"],rawContexts=Array.isArray(b.contexts)?b.contexts:allowedContexts,contexts=Array.from(new Set(rawContexts.filter((value):value is string=>typeof value==="string"&&allowedContexts.includes(value))));
    if(!contexts.length||contexts.length!==rawContexts.length)return json({error:"Choose at least one valid filter context."},400);
    let expiresAt:string|null=null;
    if(b.expiresAt!==undefined&&b.expiresAt!==null){
+    if(typeof b.expiresAt!=="string")return json({error:"Filter expiry must be a date string."},400);
     const expiry=Date.parse(b.expiresAt);
     if(!Number.isFinite(expiry)||expiry<=Date.now()||expiry>Date.now()+365*24*60*60*1000)return json({error:"Filter expiry must be in the future and no more than one year away."},400);
     expiresAt=new Date(expiry).toISOString();
