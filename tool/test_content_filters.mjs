@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MUTE_CONTEXTS, isKeywordMuted, mutedTermsForContext, normalizeKeywordMuteRule } from "../src/content-filters.ts";
+import { DEFAULT_MUTE_CONTEXTS, isKeywordMuted, mutedTermsForContext, normalizeKeywordMuteRule } from "../src/content-filters.mjs";
 
 test("legacy keyword mutes normalize to all supported contexts", () => {
   const rule = normalizeKeywordMuteRule({ keyword: "  #Spoilers ", created_at: "2026-12-01T00:00:00.000Z" });
