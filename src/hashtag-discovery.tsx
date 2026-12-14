@@ -90,16 +90,18 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
   const visibleTopics = (tab === "following" ? matching.filter(item => followedKeys.has(item.key)) : tab === "media" ? matching.filter(item => item.media > 0) : matching);
   if (tab === "trending") visibleTopics.sort((a,b)=>Number(b.rising)-Number(a.rising)||Number(b.emerging)-Number(a.emerging)||b.count-a.count);
   if (tab === "latest") visibleTopics.sort((a,b)=>time(b.latest)-time(a.latest));
-  const active = topicItems.find(item => item.key === keyOf(initialTopic));
+  const active = topicItems.find(item => item.key === keyOf(initialTopic)) || (clean(initialTopic) ? { name: clean(initialTopic), key: keyOf(initialTopic), count: remotePosts.length + remoteFederatedPosts.length, latest: "", creators: 0, media: 0, rising: false, emerging: false, velocity: 0, recent: 0, previous: 0, related: [] as string[] } : undefined);
   const currentPosts = React.useMemo(() => {
     if (!active || mutedKeys.has(active.key)) return [];
     const blogger = allPosts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags((post.title || "") + " " + (post.html || "").replace(/<[^>]*>/g, " "))])).some(tag => keyOf(tag) === active.key));
     const remote = allFederatedPosts.filter(post => Array.from(new Set([...(post.labels || []), ...extractTags(post.title || "")])).some(tag => keyOf(tag) === active.key));
-    const entries = [...blogger.map(post => ({ kind: "blogger" as const, post, published: post.published })), ...remote.map(post => ({ kind: "federation" as const, post, published: post.published }))];
+    const searchedBlogger = searchBloggerPosts.filter(post => !blogger.some(item => item.url === post.url)).map(post => ({ kind: "blogger" as const, post, published: post.published }));
+    const searchedFederated = searchRemotePosts.filter(post => !remote.some(item => item.url === post.url)).map(post => ({ kind: "federation" as const, post, published: post.published }));
+    const entries = [...blogger.map(post => ({ kind: "blogger" as const, post, published: post.published })), ...remote.map(post => ({ kind: "federation" as const, post, published: post.published })), ...searchedBlogger, ...searchedFederated];
     if (tab === "media") return entries.filter(entry => entry.kind === "blogger" && !!(entry.post.image || entry.post.video || entry.post.images?.length)).sort((a,b)=>time(b.published)-time(a.published));
     if (tab === "trending") return entries.sort((a,b)=>time(b.published)-time(a.published));
     return entries.sort((a,b)=>time(b.published)-time(a.published));
-  }, [active, allPosts, allFederatedPosts, tab]);
+  }, [active, allPosts, allFederatedPosts, searchBloggerPosts, searchRemotePosts, tab]);
 
   const toggleFollow = async (item: TopicItem) => {
     if (!signedIn) { onSignIn(); return; }
