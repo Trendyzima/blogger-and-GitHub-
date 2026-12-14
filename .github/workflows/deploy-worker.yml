@@ -136,6 +136,91 @@ jobs:
           fi
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
+      - name: Verify required runtime secrets without changing production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            if ! jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              echo "Required Worker secret $name is missing. Deployment stopped without creating or rotating credentials."
+              exit 1
+            fi
+          done
+          echo "Required encryption and Blogger OAuth secrets exist. Existing values were preserved."
+          # YouTube may deliberately reuse the already-validated Blogger OAuth client.
+          # If a dedicated YouTube client is configured, require its secret as a pair.
+          HAS_YOUTUBE_CLIENT_ID=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_ID")' /tmp/flixnet-worker-secrets.json)
+          HAS_YOUTUBE_CLIENT_SECRET=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_SECRET")' /tmp/flixnet-worker-secrets.json)
+          if [[ "$HAS_YOUTUBE_CLIENT_ID" == "true" && "$HAS_YOUTUBE_CLIENT_SECRET" != "true" ]]; then
+            echo "YOUTUBE_CLIENT_ID exists without YOUTUBE_CLIENT_SECRET. Configure the pair or remove the dedicated client ID to use the validated Blogger OAuth client."
+            exit 1
+          fi
+          if [[ "$HAS_YOUTUBE_CLIENT_SECRET" == "true" && "$HAS_YOUTUBE_CLIENT_ID" != "true" ]]; then
+            echo "YOUTUBE_CLIENT_SECRET exists without YOUTUBE_CLIENT_ID. Configure the pair or remove the orphaned secret."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          expected = "https://api.flixnet.testagram.site/auth/youtube/callback"
+          actual = config.get("vars", {}).get("YOUTUBE_REDIRECT_URI")
+          if actual != expected:
+              raise SystemExit(f"YOUTUBE_REDIRECT_URI must be exactly {expected}; found {actual!r}")
+          print("YouTube callback URI matches the authoritative API origin.")
+          PY
+          echo "::notice::Google Cloud OAuth consent-screen scope and authorized redirect URI must still be verified in the Google project; this workflow cannot inspect that external console configuration."
+          if jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+            echo "Existing moderator secret found; preserving the existing Worker allowlist."
+          else
+            echo "TESTAGRAM_MODERATOR_EMAILS is absent from GitHub input; preserving the existing Worker allowlist state without writing or deleting any secret."
+          fi
+          echo "Payment and Web Push credentials are not changed by this release."
+      - name: Audit existing Cloudflare Worker route ownership (read-only)
+        id: route_audit
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AUDIT_ONLY: ${{ inputs.audit_only }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::warning::Cloudflare token unavailable; skipping optional route inventory."; exit 0; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          API="https://api.cloudflare.com/client/v4"
+          if ! ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones?name=testagram.site"); then
+            echo "::warning::Cloudflare zone inventory request failed; continuing without the optional route audit."
+            exit 0
+          fi
+          if ! jq -e '.success==true' <<<"$ZONES" >/dev/null 2>&1; then
+            echo "::warning::Cloudflare zone inventory was unavailable; continuing without the optional route audit."
+            jq -c '.errors // .messages // .' <<<"$ZONES" 2>/dev/null || echo "Cloudflare returned a non-JSON response."
+            exit 0
+          fi
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
+          if ! [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::warning::Could not resolve the Testagram zone for route inspection; continuing with the reviewed Wrangler configuration."
+            exit 0
+          fi
+          if ! ROUTES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$ZONE_ID/workers/routes"); then
+            echo "::warning::Cloudflare Worker route inventory request failed; continuing without the optional route audit."
+            exit 0
+          fi
+          if ! jq -e '.success==true' <<<"$ROUTES" >/dev/null 2>&1; then
+            echo "::warning::Cloudflare Worker route inventory was unavailable; continuing without the optional route audit."
+            jq -c '.errors // .messages // .' <<<"$ROUTES" 2>/dev/null || echo "Cloudflare returned a non-JSON response."
+            exit 0
+          fi
+          echo "Existing Worker route ownership (patterns and script names only):"
+          jq -r '.result[]? | [.pattern, (.script // "<zone-level>")] | @tsv' <<<"$ROUTES" | sort
+          echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
+          echo "Read-only route audit complete; no routes were changed."
+      - name: Require route inventory for audit-only mode
+        if: ${{ inputs.audit_only }}
+        env:
+          ROUTE_AUDIT_COMPLETE: ${{ steps.route_audit.outputs.route_audit_complete }}
+        run: |
+          test "$ROUTE_AUDIT_COMPLETE" = "true" || { echo "Audit-only mode requires a successful Cloudflare route inventory."; exit 1; }
       - name: Upgrade D1 for recursive social comment replies
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
@@ -442,91 +527,6 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id,creator_id,offer_id,status FROM creator_exclusive_content LIMIT 0" >/dev/null
           echo "Required rate-limit, post-owner, Page-post, Blogger-media metadata, quote-post, profile-link, threaded-reply, creator price, immutable ledger, membership and federation tables/views exist."
-      - name: Verify required runtime secrets without changing production credentials
-        shell: bash
-        run: |
-          set -euo pipefail
-          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
-            if ! jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
-              echo "Required Worker secret $name is missing. Deployment stopped without creating or rotating credentials."
-              exit 1
-            fi
-          done
-          echo "Required encryption and Blogger OAuth secrets exist. Existing values were preserved."
-          # YouTube may deliberately reuse the already-validated Blogger OAuth client.
-          # If a dedicated YouTube client is configured, require its secret as a pair.
-          HAS_YOUTUBE_CLIENT_ID=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_ID")' /tmp/flixnet-worker-secrets.json)
-          HAS_YOUTUBE_CLIENT_SECRET=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_SECRET")' /tmp/flixnet-worker-secrets.json)
-          if [[ "$HAS_YOUTUBE_CLIENT_ID" == "true" && "$HAS_YOUTUBE_CLIENT_SECRET" != "true" ]]; then
-            echo "YOUTUBE_CLIENT_ID exists without YOUTUBE_CLIENT_SECRET. Configure the pair or remove the dedicated client ID to use the validated Blogger OAuth client."
-            exit 1
-          fi
-          if [[ "$HAS_YOUTUBE_CLIENT_SECRET" == "true" && "$HAS_YOUTUBE_CLIENT_ID" != "true" ]]; then
-            echo "YOUTUBE_CLIENT_SECRET exists without YOUTUBE_CLIENT_ID. Configure the pair or remove the orphaned secret."
-            exit 1
-          fi
-          python3 - <<'PY'
-          import tomllib
-          with open("wrangler.toml", "rb") as stream:
-              config = tomllib.load(stream)
-          expected = "https://api.flixnet.testagram.site/auth/youtube/callback"
-          actual = config.get("vars", {}).get("YOUTUBE_REDIRECT_URI")
-          if actual != expected:
-              raise SystemExit(f"YOUTUBE_REDIRECT_URI must be exactly {expected}; found {actual!r}")
-          print("YouTube callback URI matches the authoritative API origin.")
-          PY
-          echo "::notice::Google Cloud OAuth consent-screen scope and authorized redirect URI must still be verified in the Google project; this workflow cannot inspect that external console configuration."
-          if jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
-            echo "Existing moderator secret found; preserving the existing Worker allowlist."
-          else
-            echo "TESTAGRAM_MODERATOR_EMAILS is absent from GitHub input; preserving the existing Worker allowlist state without writing or deleting any secret."
-          fi
-          echo "Payment and Web Push credentials are not changed by this release."
-      - name: Audit existing Cloudflare Worker route ownership (read-only)
-        id: route_audit
-        shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          AUDIT_ONLY: ${{ inputs.audit_only }}
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::warning::Cloudflare token unavailable; skipping optional route inventory."; exit 0; }
-          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
-          API="https://api.cloudflare.com/client/v4"
-          if ! ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones?name=testagram.site"); then
-            echo "::warning::Cloudflare zone inventory request failed; continuing without the optional route audit."
-            exit 0
-          fi
-          if ! jq -e '.success==true' <<<"$ZONES" >/dev/null 2>&1; then
-            echo "::warning::Cloudflare zone inventory was unavailable; continuing without the optional route audit."
-            jq -c '.errors // .messages // .' <<<"$ZONES" 2>/dev/null || echo "Cloudflare returned a non-JSON response."
-            exit 0
-          fi
-          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
-          if ! [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
-            echo "::warning::Could not resolve the Testagram zone for route inspection; continuing with the reviewed Wrangler configuration."
-            exit 0
-          fi
-          if ! ROUTES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$ZONE_ID/workers/routes"); then
-            echo "::warning::Cloudflare Worker route inventory request failed; continuing without the optional route audit."
-            exit 0
-          fi
-          if ! jq -e '.success==true' <<<"$ROUTES" >/dev/null 2>&1; then
-            echo "::warning::Cloudflare Worker route inventory was unavailable; continuing without the optional route audit."
-            jq -c '.errors // .messages // .' <<<"$ROUTES" 2>/dev/null || echo "Cloudflare returned a non-JSON response."
-            exit 0
-          fi
-          echo "Existing Worker route ownership (patterns and script names only):"
-          jq -r '.result[]? | [.pattern, (.script // "<zone-level>")] | @tsv' <<<"$ROUTES" | sort
-          echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
-          echo "Read-only route audit complete; no routes were changed."
-      - name: Require route inventory for audit-only mode
-        if: ${{ inputs.audit_only }}
-        env:
-          ROUTE_AUDIT_COMPLETE: ${{ steps.route_audit.outputs.route_audit_complete }}
-        run: |
-          test "$ROUTE_AUDIT_COMPLETE" = "true" || { echo "Audit-only mode requires a successful Cloudflare route inventory."; exit 1; }
       - name: Deploy Cloudflare Worker
         if: ${{ !inputs.audit_only }}
         shell: bash

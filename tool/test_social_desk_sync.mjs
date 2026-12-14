@@ -47,6 +47,9 @@ test("Production Worker release gates the additive migration and verifies the sc
   assert.match(release, /20261214_social_desk_layouts\.sql/);
   assert.match(release, /Verify Social Desk account workspace schema\s+run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"/);
   assert.match(release, /user_social_desk_layouts/);
+  assert.ok(release.indexOf("Verify required runtime secrets without changing production credentials") < release.indexOf("Upgrade D1 for recursive social comment replies"), "runtime secrets must be verified before any production D1 mutation");
+  assert.ok(release.indexOf("Audit existing Cloudflare Worker route ownership (read-only)") < release.indexOf("Upgrade D1 for recursive social comment replies"), "Cloudflare route inventory must run before production D1 mutations");
+  assert.ok(release.indexOf("Require route inventory for audit-only mode") < release.indexOf("Upgrade D1 for recursive social comment replies"), "audit-only route verification must precede migration steps");
 });
 
 test("Dedicated Social Desk synchronization regression is part of CI and release preflight", () => {
