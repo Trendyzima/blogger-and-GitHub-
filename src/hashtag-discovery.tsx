@@ -54,7 +54,7 @@ export function HashtagDiscovery({ apiBase, signedIn, onSignIn, initialTopic, po
     const topic = clean(initialTopic);
     if (!topic || !apiBase) { setRemotePosts([]); setRemoteFederatedPosts([]); setRemoteError(""); setRemoteLoading(false); return; }
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    const timeout = window.setTimeout(() => { controller.abort(); setRemoteError("Hashtag search timed out. Please retry."); setRemoteLoading(false); }, 12000);
     setRemoteLoading(true); setRemoteError("");
     fetch(apiBase.replace(/\/+$/, "") + "/api/search?" + new URLSearchParams({ q: topic }), { credentials: "include", cache: "no-store", signal: controller.signal, headers: { accept: "application/json" } })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Hashtag results could not be loaded"); return data; })
