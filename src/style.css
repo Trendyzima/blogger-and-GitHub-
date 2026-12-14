@@ -2993,3 +2993,21 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 
 .federated-media-source{display:block;margin-top:.35rem;font-size:.72rem;color:var(--muted,#64748b)}
 .federated-media-source a{color:var(--accent,#2563eb);text-decoration:underline;text-underline-offset:2px}
+
+
+.mute-rule-form{display:grid;gap:10px;margin-top:10px}
+.mute-context-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0;padding:12px;border:1px solid var(--border,#dfe3ea);border-radius:12px}
+.mute-context-grid legend{padding:0 5px;font-size:12px;font-weight:750}
+.mute-context-grid label{display:flex;align-items:center;gap:8px;min-height:34px;font-size:12px;line-height:1.35}
+.mute-context-grid input,.mute-rule-form .privacy-toggle input{width:17px;height:17px;flex:0 0 auto;accent-color:var(--accent,#2457d6)}
+.mute-expiry{display:grid;gap:5px;font-size:12px;font-weight:650}
+.mute-expiry select{min-height:38px;padding:7px 10px;border:1px solid var(--border,#dfe3ea);border-radius:9px;background:var(--surface,#fff);color:var(--text,#172033)}
+.mute-rule-form>button{min-height:40px;padding:8px 12px;border:0;border-radius:9px;background:var(--accent,#2457d6);color:#fff;font-weight:700}
+.mute-rule-form>button:disabled{opacity:.5;cursor:not-allowed}
+.muted-keyword-list{display:grid;gap:7px;margin-top:10px}
+.muted-keyword-rule{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--border,#dfe3ea);border-radius:10px;background:var(--surface-soft,#f8fafc)}
+.muted-keyword-rule>span{display:grid;gap:4px;min-width:0}
+.muted-keyword-rule b{font-size:13px;overflow-wrap:anywhere}
+.muted-keyword-rule small{color:var(--muted,#687386);font-size:11px;line-height:1.45}
+.muted-keyword-rule button{flex:0 0 30px;width:30px;height:30px;border:1px solid var(--border,#dfe3ea);border-radius:8px;background:var(--surface,#fff);color:var(--text,#172033)}
+@media(max-width:560px){.mute-context-grid{grid-template-columns:1fr 1fr}.muted-keyword-rule{align-items:flex-start}}
