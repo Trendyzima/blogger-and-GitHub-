@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const component = readFileSync(new URL("../src/social-desk.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/social-desk.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const directory = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 
 test("Social Desk offers the six useful timeline and activity column types", () => {
   for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds"]) {
@@ -44,6 +45,7 @@ test("Social Desk is lazy-loaded and excluded from the single-column post render
   assert.match(app, /const SocialDesk=React\.lazy\(\(\)=>import\("\.\/social-desk"\)/);
   assert.match(app, /page==="desk"&&[\s\S]*?<SocialDesk/);
   assert.match(app, /page!=="desk"/);
+  assert.match(directory, /page: "desk", label: "Social Desk"/, "Social Desk must be discoverable in Explore without interrupting Home");
   assert.match(app, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\)/, "Social Desk must use the unified Blogger and Fediverse feed mixer");
   assert.match(app, /page!=="home"&&page!=="desk"/, "Social Desk must use the same home feed ranking path");
 });
