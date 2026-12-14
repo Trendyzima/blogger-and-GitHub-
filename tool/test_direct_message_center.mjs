@@ -38,6 +38,11 @@ assert.match(worker,/const me=await current\(r,e\);if\(!me\)return json\(\{error
 assert.match(worker,/FROM user_blocks WHERE \(blocker_id=\? AND blocked_id=\?\) OR \(blocker_id=\? AND blocked_id=\?\)/,"blocked users must not exchange messages");
 assert.match(worker,/const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/,"messages must be encrypted before database persistence");
 assert.match(worker,/await notifyUser\(e,b\.toUserId,me\.id,"message",id\)/,"sending a message must notify its recipient");
+assert.match(worker,/UPDATE direct_messages SET read_at=CURRENT_TIMESTAMP WHERE sender_id=\? AND recipient_id=\? AND read_at IS NULL/,"opening a thread must mark incoming messages read");
+assert.match(worker,/UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching message notifications");
+assert.match(worker,/UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching aggregated message notifications");
+assert.match(main,/setThreadMessages\(d\.messages\|\|\[\]\);setMessages\(v=>v\.map\(x=>x\.user_id===userId\?\{\.\.\.x,unread_count:0\}:x\)\);void refreshNotifications\(\)/,"opening a conversation must refresh the global notification badge");
+assert.match(main,/setThreadMessages\(d\.messages\);void refreshNotifications\(\)/,"polling an open thread must keep the global notification badge synchronized");
 assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60,me\.id\)/,"message sends must be rate limited per authenticated sender");
 assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60,me\.id\)\|\|await rateLimited\(r,e,"direct-messages-send-ip",60,60,r\.headers\.get\("CF-Connecting-IP"\)\|\|"unknown"\)/,"message sends must be independently rate limited per authenticated sender and source IP");
 
