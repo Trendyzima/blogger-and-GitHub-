@@ -1659,7 +1659,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    let targetUserId=userId;
    if(requestedBloggerId){
     if(!/^[0-9]{5,30}$/.test(requestedBloggerId))return json({error:"Invalid Blogger ID"},400);
-    const owner=await e.DB.prepare("SELECT user_id FROM connected_blogs WHERE blog_id=? AND blog_id<>?").bind(requestedBloggerId,platformBloggerBlogId(e)).first<{user_id:string}>();
+    const owner=await e.DB.prepare("SELECT user_id FROM connected_blogs WHERE blog_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(requestedBloggerId,platformBloggerBlogId(e)).first<{user_id:string}>();
     if(!owner)return json({error:"Verified Blogger ID not found"},404);
     if(targetUserId&&targetUserId!==owner.user_id)return json({error:"Profile identifiers do not match"},404);
     targetUserId=owner.user_id;
@@ -1674,7 +1674,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    if(!targetUserId)return json({error:"A valid profile identifier is required"},400);
    const member=await e.DB.prepare("SELECT u.id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,u.locale,p.username,p.bio,p.blogger_profile_url AS profile_url,d.website,d.location,d.cover_url,COALESCE(mc.is_private,0) AS is_private,COALESCE(mc.verified_at,'') AS verified_at,COALESCE(mc.pinned_post_key,'') AS pinned_post_key,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id) AS following,(SELECT COUNT(*) FROM blogger_post_owners b WHERE b.owner_id=u.id) AS published_posts,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=u.id AND f.followed_id=?) AS follows_you,EXISTS(SELECT 1 FROM follow_requests fr WHERE fr.requester_id=? AND fr.target_id=u.id AND fr.status='pending') AS request_pending,(SELECT cb.blog_id FROM connected_blogs cb WHERE cb.user_id=u.id AND upper(cb.role) IN ('ADMIN','AUTHOR') ORDER BY cb.connected_at ASC,cb.blog_id ASC LIMIT 1) AS blogger_id FROM users u LEFT JOIN testagram_member_profiles p ON p.user_id=u.id LEFT JOIN member_profile_details d ON d.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))").bind(me?.id||"",me?.id||"",me?.id||"",targetUserId,me?.id||"",me?.id||"").first<any>();
    if(!member)return json({error:"Member not found"},404);
-   const ownedBlogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? ORDER BY connected_at ASC,blog_id ASC").bind(targetUserId).all<{blog_id:string}>();
+   const ownedBlogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY connected_at ASC,blog_id ASC").bind(targetUserId).all<{blog_id:string}>();
    const canSeeBloggerIds=targetUserId===me?.id||!member.is_private||!!member.is_following;
    return json({member:{...member,blogger_ids:canSeeBloggerIds?(ownedBlogs.results||[]).map(row=>row.blog_id):[]}});
   }
