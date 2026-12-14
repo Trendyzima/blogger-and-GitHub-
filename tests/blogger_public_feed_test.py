@@ -32,6 +32,14 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("unique.set(post.url,post)", self.frontend)
         self.assertIn('cache:"no-store"', self.frontend)
 
+    def test_public_topics_filter_explicit_labels_and_bust_old_cache_namespace(self):
+        self.assertIn("function generalAudienceTopicAllowed", self.worker)
+        self.assertIn("generalAudienceTextAllowed(value)", self.worker)
+        self.assertIn("horny|blowjobs?|handjobs?|puss(?:y|ies)", self.worker)
+        self.assertIn('public-topics/v2', self.worker)
+        self.assertIn('.filter((row:any)=>generalAudienceTopicAllowed(String(row.topic||"")))', self.worker)
+        self.assertIn('typeof value==="string"&&generalAudienceTopicAllowed(value)', self.worker)
+
     def test_public_post_index_schema_and_ordering_index(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS blogger_public_posts", self.schema)
         self.assertIn("idx_blogger_public_posts_published", self.schema)
