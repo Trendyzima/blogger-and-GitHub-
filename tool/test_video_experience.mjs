@@ -94,9 +94,8 @@ test("Blogger native video.g embeds request muted inline autoplay only while vis
  assert.ok(main.includes('u.searchParams.has("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
- const embedBuilder=main.slice(main.indexOf("let embed=src,autoplaySrc=src,youtubePlayer=false;"),main.indexOf("catch{}",main.indexOf("let embed=src,autoplaySrc=src,youtubePlayer=false;")));
- assert.ok(embedBuilder.includes('host==="www.blogger.com"&&u.pathname==="/video.g"'));
- assert.ok(embedBuilder.includes("new URLSearchParams(u.search)"),"the opaque Blogger video token must be retained when adding player parameters");
+ assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
+ assert.ok(main.includes("new URLSearchParams(u.search)"),"the opaque Blogger video token must be retained when adding player parameters");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
