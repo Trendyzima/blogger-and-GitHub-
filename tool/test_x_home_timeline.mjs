@@ -28,8 +28,9 @@ test("Home leads with the X-style timeline controls and composer", () => {
 test("large discovery modules are kept off the primary Home timeline", () => {
   assert.doesNotMatch(main, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary><React\.Suspense/);
-  assert.match(main, /<HomeDiscovery apiBase=\{API_BASE\}/);
-  assert.ok(main.indexOf("<ExploreStudio") < main.indexOf("<HomeDiscovery"), "Explore discovery should follow ExploreStudio");
+  assert.match(main, /page==="explore"&&<DeferredSectionBoundary><React\.Suspense/);
+  assert.match(main, /<ExploreStudio\b/);
+  assert.doesNotMatch(main, /<HomeDiscovery\b/, "Explore must not mount a second legacy discovery section beside Explore Studio");
 });
 
 test("composer remains wired to the existing authenticated publish flow", () => {
