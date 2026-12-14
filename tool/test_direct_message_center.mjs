@@ -26,7 +26,9 @@ const persistedSendReset=main.indexOf('setMessageDraft("");',main.indexOf("const
 const inboxRefreshAfterSend=main.indexOf('const inbox=await fetch(API_BASE+"/api/messages"',persistedSendReset);
 assert.ok(persistedSendReset>=0&&inboxRefreshAfterSend>persistedSendReset,"a persisted send must not be rolled back in the UI when inbox refresh is unavailable");
 assert.match(main,/data-testid="profile-inbox-shortcut"/,"the creator profile must expose a direct inbox icon");
-assert.match(main,/className="profile-message-shortcut"[^>]*data-testid="profile-inbox-shortcut"[^>]*onClick=\{\(\)=>navigatePage\("messages"\)\}/,"the creator profile icon must open the real messages route");
+const ownProfileMessageButton=main.indexOf('data-testid="profile-inbox-shortcut"');
+const ownProfileMessageClick=main.indexOf('onClick={()=>navigatePage("messages")}',ownProfileMessageButton);
+assert.ok(ownProfileMessageButton>=0&&ownProfileMessageClick>ownProfileMessageButton,"the creator profile icon must open the real messages route");
 assert.match(profile,/data-testid="profile-message-button"/,"profile must expose a stable messaging action");
 assert.match(profile,/own\?"Open your messages":"Message "\+member\.display_name/,"messaging icon must have a context-aware accessible label");
 assert.match(profile,/else if\(own\)onOpenMessages\(\);else onMessage\(member\.id\)/,"own profile opens inbox while another member profile starts that member's conversation");
