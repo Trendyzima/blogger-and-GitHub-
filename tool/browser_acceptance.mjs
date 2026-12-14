@@ -562,7 +562,7 @@ try {
   const mobileDirectory = mobile.locator('[data-testid="explore-destination-directory"]');
   await mobileDirectory.waitFor({ timeout: 10000 });
   assert.equal(await mobileDirectory.locator(".explore-destination-group").count(), 3, "Mobile Explore should retain all three destination groups");
-  assert.equal(await mobileDirectory.locator(".home-feature-tile").count(), 18, "Mobile Explore should expose all eighteen non-discovery destinations");
+  assert.equal(await mobileDirectory.locator(".home-feature-tile").count(), 19, "Mobile Explore should expose all nineteen non-discovery destinations");
   const mobileDirectoryMetrics = await mobile.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, columns: getComputedStyle(document.querySelector(".explore-destination-groups")).gridTemplateColumns.split(" ").length }));
   assert.ok(mobileDirectoryMetrics.width <= mobileDirectoryMetrics.viewport + 1, "Mobile Explore destinations must not overflow horizontally");
   assert.equal(mobileDirectoryMetrics.columns, 1, "Mobile Explore destination groups should stack into one column");
