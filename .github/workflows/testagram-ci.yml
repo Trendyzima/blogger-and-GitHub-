@@ -227,6 +227,7 @@ jobs:
           db.executescript(curation_migration)
           keyword_mute_migration = pathlib.Path("worker/migrations/20261214_contextual_keyword_filters.sql").read_text(encoding="utf-8")
           db.executescript(keyword_mute_migration)
+          db.executescript(keyword_mute_migration)  # Verify the migration is safe to re-run.
           required = [
               "notifications",
               "notification_preferences",
