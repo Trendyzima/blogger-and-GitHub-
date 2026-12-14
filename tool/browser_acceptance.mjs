@@ -182,13 +182,13 @@ async function exerciseExploreCategories(page, prefix) {
   await destinationDirectory.waitFor({ timeout: 10000 });
   const destinationGroups = destinationDirectory.locator(".explore-destination-group");
   assert.equal(await destinationGroups.count(), 3, prefix + " Explore should distribute destinations across three balanced sections");
-  const expectedGroups = [["Community", 7], ["Your space", 7], ["Create & grow", 4]];
+  const expectedGroups = [["Community", 7], ["Your space", 8], ["Create & grow", 4]];
   for (let index = 0; index < expectedGroups.length; index++) {
     const group = destinationGroups.nth(index);
     assert.equal(await group.locator("h4").innerText(), expectedGroups[index][0], prefix + " Explore destination group should be " + expectedGroups[index][0]);
     assert.equal(await group.locator(".home-feature-tile").count(), expectedGroups[index][1], prefix + " " + expectedGroups[index][0] + " should expose its complete destination set");
   }
-  assert.equal(await destinationDirectory.locator(".home-feature-tile").count(), 18, prefix + " Explore should contain all eighteen non-discovery destinations for ordinary users");
+  assert.equal(await destinationDirectory.locator(".home-feature-tile").count(), 19, prefix + " Explore should contain all nineteen non-discovery destinations for ordinary users");
   await destinationDirectory.getByRole("button", { name: /Community Pages/ }).click();
   await page.waitForFunction(() => location.hash.startsWith("#/pages"), null, { timeout: 10000 });
   await page.evaluate(() => { location.hash = "#/explore"; window.scrollTo(0, 0); });
