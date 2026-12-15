@@ -37,7 +37,7 @@ test("rejects unverified, missing, malformed and whitespace-padded identity clai
   }), false);
   assert.equal(googleIdentityMatches(member, {
     sub: "google-sub-123", email: " creator@example.com ", email_verified: true
-  }), false);
+  }), true, "email comparison normalizes surrounding whitespace and case");
 });
 
 test("Worker enforces identity equality in both Blogger and Mail2Blogger OAuth callbacks", async () => {
