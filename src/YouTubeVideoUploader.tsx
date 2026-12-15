@@ -41,6 +41,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
   const [message, setMessage] = React.useState("");
   const [uploadId, setUploadId] = React.useState("");
   const [privacyStatus, setPrivacyStatus] = React.useState<"public" | "unlisted" | "private">("public");
+  const [madeForKids, setMadeForKids] = React.useState(false);
   const storageKey = `testagram:youtube-upload:v1:${ownerId}:${encodeURIComponent(file.name)}:${file.size}:${file.lastModified}`;
 
   React.useEffect(() => {
@@ -75,7 +76,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       let id = uploadId;
       if (!id) {
         let key = "";
-        try { key = sessionStorage.getItem(storageKey + ":key") || ""; } catch {}
+        try { key = localStorage.getItem(storageKey + ":key") || ""; } catch {}
         if (!key) {
           key = crypto.randomUUID().replace(/-/g, "");
           try { localStorage.setItem(storageKey + ":key", key); } catch {}
@@ -83,13 +84,13 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
         const response = await fetch(apiBase + "/api/youtube/uploads", {
           method: "POST", credentials: "include",
           headers: { "content-type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ metadata: { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), description, privacyStatus }, mimeType: file.type.toLowerCase(), totalBytes: file.size }),
+          body: JSON.stringify({ metadata: { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), description, privacyStatus, madeForKids }, mimeType: file.type.toLowerCase(), totalBytes: file.size }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "YouTube upload could not start");
         id = data.uploadId;
         setUploadId(id);
-        try { sessionStorage.setItem(storageKey, id); } catch {}
+        try { localStorage.setItem(storageKey, id); } catch {}
       }
       let status = await getStatus(id);
       if (status.status === "succeeded") {
@@ -123,7 +124,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       for (let attempt = 0; attempt < 45; attempt++) {
         status = await getStatus(id);
         if (status.status === "succeeded") {
-          try { localStorage.removeItem(storageKey); sessionStorage.removeItem(storageKey + ":key"); } catch {}
+          try { localStorage.removeItem(storageKey); localStorage.removeItem(storageKey + ":key"); } catch {}
           onUploaded({ videoId: status.videoId, watchUrl: status.watchUrl, privacyStatus: status.privacyStatus, listedInPublicFeed: !!status.listedInPublicFeed });
           return;
         }
@@ -140,6 +141,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
   if (connected === false || (connected === true && uploadEnabled === false)) return <div className="youtube-upload-panel"><p>{connected ? "Reconnect your YouTube channel and approve video-upload permission to upload from Testagram." : "Connect your own YouTube channel to upload videos."}</p><a className="secondary-btn" href={apiBase + "/auth/youtube/start"}>{connected ? "Reconnect with upload permission" : "Connect my YouTube channel"}</a></div>;
   return <section className="youtube-upload-panel" aria-busy={busy}>
     <label>YouTube visibility <select value={privacyStatus} onChange={event => setPrivacyStatus(event.target.value as typeof privacyStatus)} disabled={busy || !!uploadId}><option value="public">Public · show in Testagram feeds</option><option value="unlisted">Unlisted · link only</option><option value="private">Private · only me</option></select></label>
+    <label className="youtube-upload-kids"><input type="checkbox" checked={madeForKids} onChange={event => setMadeForKids(event.currentTarget.checked)} disabled={busy || !!uploadId}/> This video is made for kids</label>
     <button type="button" className="secondary-btn" disabled={busy || connected !== true || uploadEnabled !== true} onClick={() => void upload()}>{busy ? "Uploading to your YouTube channel…" : uploadId ? "Resume / verify YouTube upload" : "Upload video to my YouTube channel"}</button>
     {busy && <progress max="100" value={progress} aria-label="Video upload progress"/>}
     {busy && <small>{progress}% uploaded · resumable 8 MB chunks</small>}
