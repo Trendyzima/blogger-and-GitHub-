@@ -158,3 +158,15 @@
 /* Infinite video pagination sentinel is observed inside the independently scrolling Reels viewport. */
 .short-video-infinite-sentinel{position:relative;display:grid;place-items:center;min-height:1px;width:100%;padding:10px 12px;background:#05070c;color:#c5ccda;font-size:11px;text-align:center;scroll-snap-align:none;}
 .short-video-infinite-sentinel button{min-height:38px;padding:0 14px;border:1px solid #ffffff40;border-radius:999px;background:#ffffff16;color:#fff;font-weight:800;}
+
+
+/* Every cross-origin embed keeps an explicit provider fallback, including when
+   browser privacy settings or provider policy prevent inline playback. */
+.embedded-video .embedded-video-open-link{
+ position:absolute;z-index:6;top:10px;right:10px;display:inline-flex;align-items:center;
+ min-height:32px;padding:0 11px;border:1px solid #ffffff55;border-radius:999px;
+ background:#101827d9;color:#fff;font-size:11px;font-weight:800;text-decoration:none;
+ opacity:.86;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.embedded-video .embedded-video-open-link:hover,
+.embedded-video .embedded-video-open-link:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:2px}
