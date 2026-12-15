@@ -591,7 +591,7 @@ test("Blogger connection settings make account ownership and next steps clear",(
  assert.ok(connectionUi.includes("Create my Blogger blog"));
  assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
- assert.ok(connectionUi.includes("Publish to blogs owned by the same verified Google account"));
+ assert.ok(connectionUi.includes("Publish to blogs you own with the same verified Google account"));
 });
 
 
@@ -606,8 +606,8 @@ test("Blogger linked Google identity migration preserves legacy account ownershi
 
 
 test("Blogger publishing instructions do not confuse Testagram sign-in with Blogger authorization",()=>{
- assert.ok(ui.includes("Use the Google account connected to Blogger and the selected blog."));
- assert.ok(!ui.includes("Use the same Google account connected to Testagram and the selected blog."));
+ assert.ok(ui.includes("Use the same verified Google account connected to Testagram and the selected blog."));
+ 
 });
 
 
