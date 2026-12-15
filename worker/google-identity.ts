@@ -42,7 +42,7 @@ async function googleSigningKeys(fetcher: typeof fetch, forceRefresh = false): P
     if (!response.ok) throw new Error("Google signing keys are temporarily unavailable");
     const body = await response.json() as { keys?: GoogleJwk[] };
     if (!Array.isArray(body.keys) || body.keys.length === 0) throw new Error("Google returned an invalid signing-key set");
-    const maxAge = Number(response.headers.get("cache-control")?.match(/max-age=(\\d+)/i)?.[1] || 300);
+    const maxAge = Number(response.headers.get("cache-control")?.match(/max-age=(\d+)/i)?.[1] || 300);
     cachedGoogleKeys = { keys: body.keys, expiresAt: Date.now() + Math.max(60, Math.min(maxAge, 21600)) * 1000 };
     return body.keys;
   })();
