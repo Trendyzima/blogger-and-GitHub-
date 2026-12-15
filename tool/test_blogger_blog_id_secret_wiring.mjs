@@ -24,6 +24,13 @@ test('the static frontend build never receives the Blogger blog ID or OAuth cred
   assert.ok(!source.includes('BLOGGER_CLIENT_SECRET'), 'OAuth client secrets must never enter the frontend build');
 });
 
+test('credentialed production Worker and editorial workflows are restricted to authoritative main', () => {
+  for (const path of ['.github/workflows/deploy-worker.yml', '.github/workflows/publish-to-blogger.yml', '.github/workflows/scheduled-editorial.yml']) {
+    const source = read(path);
+    assert.ok(source.includes("if: github.ref == 'refs/heads/main'"), path + ' must not deploy or publish from a feature branch');
+  }
+});
+
 test('Cloudflare release validates the supplied account ID against the Testagram zone', () => {
   const source = read('.github/workflows/deploy-worker.yml');
   assert.ok(source.includes('CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}'));
