@@ -17,6 +17,13 @@ test('every Blogger destination workflow reads BLOGGER_BLOG_ID from repository S
   }
 });
 
+test('Worker deployment rejects a missing Blogger blog ID instead of silently using the legacy fallback', () => {
+  const source = read('.github/workflows/deploy-worker.yml');
+  const required = source.indexOf('test -n "$BLOGGER_BLOG_ID_INPUT"');
+  const resolve = source.indexOf('python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT"');
+  assert.ok(required >= 0 && resolve > required, 'the supplied Blogger ID secret must be required before the resolver can apply any legacy default');
+});
+
 test('the static frontend build never receives the Blogger blog ID or OAuth credentials', () => {
   const source = read('.github/workflows/deploy.yml');
   assert.ok(!source.includes('secrets.BLOGGER_BLOG_ID'), 'Blogger identity must remain in the Worker deployment path');
