@@ -10,7 +10,6 @@ const migration = readFileSync(new URL("../worker/migrations/20261215_blogger_go
 const mailMigration = readFileSync(new URL("../worker/migrations/20261215_blogger_mail_google_identity.sql", import.meta.url), "utf8");
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
-const mailMigration = readFileSync(new URL("../worker/migrations/20261215_blogger_mail_google_identity.sql", import.meta.url), "utf8");
 
 const testagram = { sub: "google-sub-123", email: "creator@example.com", emailVerified: 1 };
 const blogger = { sub: "google-sub-123", email: "CREATOR@example.com ", emailVerified: "true" };
@@ -64,6 +63,7 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
   assert.match(deployWorkflow, /Require matching Google identity for Mail2Blogger credentials/);
   assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
   assert.match(worker, /isSameVerifiedGoogleIdentity\(\{sub:row\.testagram_google_sub,email:row\.testagram_email/);
+  assert.match(worker, /const gmailAuthorized=!!grant&&isSameVerifiedGoogleIdentity/);
 });
 
 test("settings never advertises cross-account Blogger connections", () => {
@@ -78,8 +78,8 @@ test("settings never advertises cross-account Blogger connections", () => {
 test("Mail2Blogger cannot reuse an unbound or different-account legacy Gmail refresh token", () => {
   assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
   assert.match(worker, /Reconnect Gmail using the same verified Google account and email/);
-  assert.match(worker, /existing&&isSameVerifiedGoogleIdentity/);
+  assert.match(worker, /if\(!row\|\|!isSameVerifiedGoogleIdentity/);
   assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_sub TEXT/);
   assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_email TEXT/);
-  assert.match(deployWorkflow, /Bind Mail2Blogger Gmail credentials to the verified account/);
+  assert.match(deployWorkflow, /Require matching Google identity for Mail2Blogger credentials/);
 });
