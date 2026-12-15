@@ -67,7 +67,7 @@ test("device file formats, optimization and byte limits match the shared orchest
  assert.ok(orchestrator.includes("DIRECT_BLOGGER_IMAGE_LIMIT = 3 * 1024 * 1024"));
  assert.ok(orchestrator.includes("file.type !== \"image/jpeg\""));
  assert.ok(orchestrator.includes("PNG or GIF is larger than 3 MB"));
- assert.ok(!picker.includes("image/webp")&&!picker.includes("image/avif"));
+ assert.ok(picker.includes("image/webp")&&picker.includes("image/avif"));\n assert.ok(orchestrator.includes("hasAnimatedContainerSignature"));\n assert.ok(orchestrator.includes("normalizeBloggerImageFile"));\n assert.ok(app.includes("image/jpeg,image/png,image/gif,image/webp,image/avif"));
 });
 
 test("pending upload state survives reload without storing file bytes or provider secrets",()=>{
