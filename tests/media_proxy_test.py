@@ -62,8 +62,8 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("Blogger remains the canonical binary host for public images and videos uploaded through each member’s own Blogger editor", DOCS)
         self.assertIn("Cloudflare Worker", DOCS)
         self.assertIn("byte ranges", DOCS)
-        self.assertIn("browser-to-Blogger CDN", DOCS)
-        self.assertIn("Worker never relays video bytes", DOCS)
+        self.assertIn("directly from the creator's Blogger CDN", DOCS)
+        self.assertIn("without a Worker redirect or proxy", DOCS)
 
 
 if __name__ == "__main__":
