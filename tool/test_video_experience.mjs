@@ -117,7 +117,7 @@ test("video composer uploads device videos to each member's YouTube channel and 
  assert.ok(main.includes("Existing Blogger-hosted videos remain available through the Blogger media library."));
  assert.ok(main.includes("YouTubeVideoUploader"));
  assert.ok(main.includes("BloggerMediaPicker"));
- assert.ok(main.includes("select its verified Blogger-hosted video from your library"));
+ assert.ok(main.includes("Your Blogger video library"));
  assert.ok(!main.includes("Device videos are preview-only here."));
 });
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
