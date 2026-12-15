@@ -47,5 +47,9 @@ assert.ok(youtubeRanked.length>0&&bloggerRanked.length>0,"For You video ranking 
 const rankedFront=mixedRanked.slice(0,70);
 assert.equal(rankedFront.filter(video=>video.labels.includes("YouTube")).length,14,"YouTube remains a secondary lane at one item per four Blogger videos");
 assert.equal(rankedFront.filter(video=>!video.labels.includes("YouTube")).length,56,"Blogger dominates the first page with a four-to-one source allocation");
+const latestMixed=rankVideoFeed(mixedSources,{mode:"latest",now});
+const latestFront=latestMixed.slice(0,70);
+assert.equal(latestFront.filter(video=>video.labels.includes("YouTube")).length,14,"Latest also retains the Blogger-first four-to-one mix");
+assert.equal(latestFront.filter(video=>!video.labels.includes("YouTube")).length,56,"Latest keeps Blogger dominant without dropping chronological ordering inside each provider lane");
 assert.equal(youtubeRanked.length,45,"deferred YouTube inventory remains available after the balanced first page");
 assert.equal(bloggerRanked.length,45,"deferred Blogger inventory remains available after the balanced first page");
