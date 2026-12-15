@@ -108,6 +108,8 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
         throw new Error("This YouTube upload can no longer be resumed. Start a new upload for this file.");
       }
       if (status.status === "succeeded") {
+        try { localStorage.removeItem(uploadStorageKey); localStorage.removeItem(uploadStorageKey + ":key"); } catch {}
+        setUploadId("");
         onUploaded({ videoId: status.videoId, watchUrl: status.watchUrl, privacyStatus: status.privacyStatus, listedInPublicFeed: !!status.listedInPublicFeed });
         return;
       }
@@ -157,9 +159,9 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
     <label>YouTube visibility <select value={privacyStatus} onChange={event => setPrivacyStatus(event.target.value as typeof privacyStatus)} disabled={busy || !!uploadId}><option value="public">Public · show in Testagram feeds</option><option value="unlisted">Unlisted · link only</option><option value="private">Private · only me</option></select></label>
     <label className="youtube-upload-kids"><input type="checkbox" checked={madeForKids} onChange={event => setMadeForKids(event.currentTarget.checked)} disabled={busy || !!uploadId}/> This video is made for kids</label>
     <button type="button" className="secondary-btn" disabled={busy || connected !== true || uploadEnabled !== true} onClick={() => void upload()}>{busy ? "Uploading to your YouTube channel…" : uploadId ? "Resume / verify YouTube upload" : "Upload video to my YouTube channel"}</button>
-    {busy && <progress max="100" value={progress} aria-label="Video upload progress"/>}
+    {busy && <progress max="100" value={progress} aria-label="Video upload progress" aria-valuetext={progress+" percent uploaded"}/>}
     {busy && <small>{progress}% uploaded · resumable 8 MB chunks</small>}
-    {message && <p role="status">{message}</p>}
+    {message && <p role="status" aria-live="polite" aria-atomic="true">{message}</p>}
     <small>Testagram sends video chunks to YouTube using your own channel authorization. Upload progress and the provider processing check are reported separately. The video enters public feeds only after YouTube confirms processing, public visibility and embeddability.</small>
   </section>;
 }
