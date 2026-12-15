@@ -51,8 +51,8 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn('"cache-control":"no-store"', route)
 
     def test_native_blogger_player_tokens_are_never_cached(self):
-        start = WORKER.index('if(p==="\/api\/public\/blogger-video"&&r.method==="GET"){')
-        end = WORKER.index('if(p==="\/api\/public\/posts"&&r.method==="GET"){', start)
+        start = WORKER.index('if(p==="/api/public/blogger-video"&&r.method==="GET"){')
+        end = WORKER.index('if(p==="/api/public/posts"&&r.method==="GET"){', start)
         route = WORKER[start:end]
         self.assertIn('"cache-control":"no-store"', route)
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', route)
