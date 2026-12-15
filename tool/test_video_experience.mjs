@@ -288,6 +288,17 @@ test("native video surfaces play only the most focused video and respect explici
 });
 
 
+test("embedded video URLs are canonicalized, query parameters are allowlisted, and provider fallback links remain available",()=>{
+ assert.ok(main.includes("function resolveTrustedVideoEmbed(value:string,muted:boolean,origin:string)"));
+ assert.ok(main.includes('url.pathname==="/watch"&&parts.length===1?url.searchParams.get("v")'));
+ assert.ok(main.includes('parts.length===2&&["embed","shorts","live"].includes(parts[0])'));
+ assert.ok(main.includes('new URLSearchParams({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin})'));
+ assert.ok(main.includes('token.length<8||token.length>4096'));
+ assert.ok(main.includes('className="embedded-video-open-link"'));
+ assert.ok(main.includes('href={trustedEmbed.watchUrl}')&&main.includes('rel="noopener noreferrer"'));
+ assert.ok(main.includes('aria-label={"Open "+trustedEmbed.provider+" video in a new tab"}'));
+ assert.ok(main.includes('const trustedEmbed=resolveTrustedVideoEmbed(src,muted,window.location.origin),embedded=!!trustedEmbed'));
+});
 test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
  assert.ok(blogger.includes('querySelectorAll("iframe[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
  assert.ok(main.includes('["youtu.be","youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)'),"the shared player must accept only canonical YouTube embed hosts");
