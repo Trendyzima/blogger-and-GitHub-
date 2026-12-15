@@ -668,7 +668,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
   assert.match(mainReadme, /Blogger's editor/i);
-  assert.match(mainReadme, /D1 stores encrypted Gmail\/Mail2Blogger credentials/i);
+  assert.match(mainReadme, /D1 stores encrypted provider credentials\/session capabilities/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
