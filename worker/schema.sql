@@ -1532,6 +1532,7 @@ CREATE TABLE IF NOT EXISTS youtube_public_videos (
   privacy_status TEXT NOT NULL CHECK(privacy_status='public'),
   embeddable INTEGER NOT NULL CHECK(embeddable=1),
   made_for_kids INTEGER CHECK(made_for_kids IN (0,1)),
+  is_testagram_upload INTEGER NOT NULL DEFAULT 0 CHECK(is_testagram_upload IN (0,1)),
   excluded_at TEXT,
   metadata_refreshed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
