@@ -174,7 +174,7 @@ jobs:
             exit 1
           }
           echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
-      - name: Synchronize approved GitHub repository secrets to Worker runtime
+      - name: Validate and stage approved Worker secrets for one atomic release
         if: ${{ !inputs.audit_only }}
         shell: bash
         env:
@@ -185,16 +185,32 @@ jobs:
           TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          umask 077
           for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY; do
             value="${!name}"
             test -n "$value" || { echo "Required repository secret $name is empty or unavailable."; exit 1; }
           done
-          printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | npx wrangler secret put BLOGGER_CLIENT_ID
-          printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | npx wrangler secret put BLOGGER_CLIENT_SECRET
-          printf '%s' "$GEMINI_API_KEY" | tr -d '\r\n' | npx wrangler secret put GEMINI_API_KEY
-          printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | tr -d '\r\n' | npx wrangler secret put VAPID_PUBLIC_KEY
-          printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | tr -d '\r\n' | npx wrangler secret put VAPID_PRIVATE_KEY
-          echo "Configured Blogger OAuth, Gemini and VAPID Worker secrets without printing their values."
+          node --experimental-strip-types --input-type=module <<'NODE'
+          import { validateVapidKeyPair } from "./worker/webpush.ts";
+          await validateVapidKeyPair(
+            process.env.TESTAGRAM_VAPID_PUBLIC_KEY,
+            process.env.TESTAGRAM_VAPID_PRIVATE_KEY,
+            "mailto:admin@testagram.site",
+          );
+          console.log("VAPID public/private key pair and P-256 signing capability verified.");
+          NODE
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          const secrets = {
+            BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
+            BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
+            GEMINI_API_KEY: process.env.GEMINI_API_KEY.trim(),
+            VAPID_PUBLIC_KEY: process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim(),
+            VAPID_PRIVATE_KEY: process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim(),
+          };
+          writeFileSync("/tmp/testagram-worker-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
+          NODE
+          echo "Validated and staged five Worker credentials for the single code-and-secrets deployment. Secret values were not printed."
       - name: Verify required Worker runtime secret names
         shell: bash
         run: |
@@ -619,7 +635,9 @@ jobs:
           set -euo pipefail
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
-          npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+          test -s /tmp/testagram-worker-secrets.json || { echo "Validated Worker secrets file is missing; refusing deployment."; exit 1; }
+          trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
+          npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ !inputs.audit_only }}
         shell: bash
