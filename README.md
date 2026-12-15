@@ -4,6 +4,10 @@
 
 Blogger is the canonical content and media platform. This repository contains the social-reading interface, build pipeline, and explicitly dispatched publishing automation.
 
+## Repository ownership and project scope
+
+The canonical three-repository allowlist, ownership boundaries, branch policy and cross-repository workflow are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md). Only `Trendyzima/blogger-and-GitHub-`, `Trendyzima/actions-rank` and `Trendyzima/federation` are in this engineering workstream.
+
 ## Architecture
 - **Blogger** stores canonical posts, HTML content, Blogger-hosted images/videos, labels, comments, archives, and public URLs.
 - **Cloudflare D1** stores social relationships and media metadata (ownership, Blogger URL, MIME type, dimensions, captions, and post references); it does not store media bytes.
