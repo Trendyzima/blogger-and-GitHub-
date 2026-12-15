@@ -34,7 +34,8 @@ function requestChunk(url: string, file: File, start: number, end: number, total
 }
 
 export function YouTubeVideoUploader({ apiBase, ownerId, file, title, description, onUploaded }: Props) {
-  const [connected, setConnected] = React.useState<boolean | null>(null);\n  const [uploadEnabled, setUploadEnabled] = React.useState<boolean | null>(null);
+  const [connected, setConnected] = React.useState<boolean | null>(null);
+  const [uploadEnabled, setUploadEnabled] = React.useState<boolean | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [message, setMessage] = React.useState("");
