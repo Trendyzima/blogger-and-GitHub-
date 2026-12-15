@@ -25,7 +25,7 @@ test("rejects a different email even when the Google subject is unexpectedly reu
   }), false);
 });
 
-test("rejects unverified, missing, malformed and whitespace-padded identity claims", () => {
+test("rejects unverified or missing claims and normalizes email case and whitespace", () => {
   assert.equal(googleIdentityMatches(member, {
     sub: "google-sub-123", email: "creator@example.com", email_verified: false
   }), false);
