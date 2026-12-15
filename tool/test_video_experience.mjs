@@ -162,13 +162,17 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: contain","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("video composer uploads device videos to each member's YouTube channel and preserves Blogger library fallback",()=>{
- assert.ok(main.includes("New device videos upload to your own YouTube channel"));
- assert.ok(main.includes("Existing Blogger-hosted videos remain available through the Blogger media library."));
- assert.ok(main.includes("YouTubeVideoUploader"));
+test("video composer makes the creator's Blogger editor the primary upload path and YouTube optional",()=>{
+ assert.ok(main.includes("Blogger is the primary video destination."));
+ assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
+ assert.ok(main.includes("Prepare Blogger video draft"));
  assert.ok(main.includes("BloggerMediaPicker"));
  assert.ok(main.includes("Your Blogger video library"));
- assert.ok(!main.includes("Device videos are preview-only here."));
+ const optionalYoutube=main.indexOf('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>');
+ const youtubeUploader=main.indexOf("<YouTubeVideoUploader",optionalYoutube);
+ const youtubeClose=main.indexOf("</details>",youtubeUploader);
+ assert.ok(optionalYoutube>=0&&youtubeUploader>optionalYoutube&&youtubeClose>youtubeUploader,"YouTube upload must be an explicitly optional secondary action");
+ assert.ok(main.includes("use the Blogger video uploader below"),"unuploaded local video previews must direct creators to the Blogger editor workflow");
 });
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
