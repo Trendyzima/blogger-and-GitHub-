@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createYouTubeResumableSession, inspectYouTubeUploadedVideo, isSafeYouTubeResumableSessionUrl, sendYouTubeResumableChunk, validateYouTubeUploadMetadata, YOUTUBE_UPLOAD_CHUNK_BYTES } from "../worker/youtube-upload.ts";
+import { readFileSync } from "node:fs";
+const workerSource = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 
 test("upload metadata is bounded and privacy is explicit",()=>{
  assert.deepEqual(validateYouTubeUploadMetadata({title:"  A video  ",description:"hello",privacyStatus:"public"}),{title:"A video",description:"hello",privacyStatus:"public",madeForKids:false});
@@ -41,4 +43,13 @@ test("verified public media requires processed, embeddable provider status",asyn
  const response={items:[{snippet:{channelId:"UC_creator_123",title:"Uploaded",description:"Desc",channelTitle:"Creator",publishedAt:"2026-12-15T00:00:00Z",thumbnails:{high:{url:"https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"}}},status:{privacyStatus:"public",embeddable:true,uploadStatus:"processed"},processingDetails:{processingStatus:"succeeded"}}]};
  const result=await inspectYouTubeUploadedVideo({accessToken:"token",videoId:"abcdefghijk",expectedChannelId:"UC_creator_123",fetcher:async()=>Response.json(response)});
  assert.equal(result.state,"succeeded");assert.equal(result.title,"Uploaded");assert.equal(result.privacyStatus,"public");assert.equal(result.embeddable,true);
+});
+
+test("Worker requires member upload scope and exposes verified upload-to-feed contract",()=>{
+ assert.ok(workerSource.includes('scope:YOUTUBE_READONLY_SCOPE+" "+YOUTUBE_UPLOAD_SCOPE'));
+ assert.ok(workerSource.includes("youtubeUploadAccessToken"));
+ assert.ok(workerSource.includes("encrypted_session_url"));
+ assert.ok(workerSource.includes("inspectYouTubeUploadedVideo"));
+ assert.ok(workerSource.includes("is_testagram_upload=1"));
+ assert.ok(workerSource.includes("OR is_testagram_upload=1"));
 });
