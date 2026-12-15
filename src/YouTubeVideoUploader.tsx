@@ -28,7 +28,7 @@ function requestChunk(url: string, file: File, start: number, end: number, total
     };
     xhr.onerror = () => reject(new Error("Network interrupted during video upload"));
     xhr.ontimeout = () => reject(new Error("Video upload chunk timed out"));
-    xhr.timeout = 120000;
+    xhr.timeout = 240000;
     xhr.send(file.slice(start, end + 1));
   });
 }
@@ -49,7 +49,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       .then(response => response.json())
       .then(data => { if (active) { setConnected(!!data.connected); setUploadEnabled(!!data.uploadEnabled); } })
       .catch(() => { if (active) setConnected(false); });
-    try { setUploadId(sessionStorage.getItem(storageKey) || ""); } catch {}
+    try { setUploadId(localStorage.getItem(storageKey) || ""); } catch {}
     return () => { active = false; };
   }, [apiBase, storageKey]);
 
@@ -78,7 +78,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
         try { key = sessionStorage.getItem(storageKey + ":key") || ""; } catch {}
         if (!key) {
           key = crypto.randomUUID().replace(/-/g, "");
-          try { sessionStorage.setItem(storageKey + ":key", key); } catch {}
+          try { localStorage.setItem(storageKey + ":key", key); } catch {}
         }
         const response = await fetch(apiBase + "/api/youtube/uploads", {
           method: "POST", credentials: "include",
@@ -123,7 +123,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       for (let attempt = 0; attempt < 45; attempt++) {
         status = await getStatus(id);
         if (status.status === "succeeded") {
-          try { sessionStorage.removeItem(storageKey); sessionStorage.removeItem(storageKey + ":key"); } catch {}
+          try { localStorage.removeItem(storageKey); sessionStorage.removeItem(storageKey + ":key"); } catch {}
           onUploaded({ videoId: status.videoId, watchUrl: status.watchUrl, privacyStatus: status.privacyStatus, listedInPublicFeed: !!status.listedInPublicFeed });
           return;
         }
@@ -144,6 +144,6 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
     {busy && <progress max="100" value={progress} aria-label="Video upload progress"/>}
     {busy && <small>{progress}% uploaded · resumable 8 MB chunks</small>}
     {message && <p role="status">{message}</p>}
-    <small>Testagram sends video chunks to YouTube using your own channel authorization. The video enters public feeds only after YouTube confirms processing, public visibility and embeddability.</small>
+    <small>Testagram sends video chunks to YouTube using your own channel authorization. Upload progress and the provider processing check are reported separately. The video enters public feeds only after YouTube confirms processing, public visibility and embeddability.</small>
   </section>;
 }
