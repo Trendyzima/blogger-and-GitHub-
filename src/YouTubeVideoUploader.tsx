@@ -93,6 +93,11 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
         try { localStorage.setItem(storageKey, id); } catch {}
       }
       let status = await getStatus(id);
+      if (status.status === "expired" || status.status === "failed") {
+        try { localStorage.removeItem(storageKey); localStorage.removeItem(storageKey + ":key"); } catch {}
+        setUploadId("");
+        throw new Error("This YouTube upload can no longer be resumed. Start a new upload for this file.");
+      }
       if (status.status === "succeeded") {
         onUploaded({ videoId: status.videoId, watchUrl: status.watchUrl, privacyStatus: status.privacyStatus, listedInPublicFeed: !!status.listedInPublicFeed });
         return;
