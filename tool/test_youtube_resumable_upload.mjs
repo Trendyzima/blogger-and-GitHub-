@@ -2,10 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createYouTubeResumableSession, inspectYouTubeUploadedVideo, isSafeYouTubeResumableSessionUrl, sendYouTubeResumableChunk, validateYouTubeUploadMetadata, YOUTUBE_UPLOAD_CHUNK_BYTES } from "../worker/youtube-upload.ts";
 import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerPostInput } from "../worker/publishing.ts";
+import { fingerprintYouTubeFile, YOUTUBE_FILE_FINGERPRINT_CHUNK_BYTES } from "../src/youtube-file-fingerprint.ts";
 import { readFileSync } from "node:fs";
 const workerSource = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const composerSource = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
+test("file fingerprint is stable, content-sensitive and bounded to upload-sized blocks",async()=>{
+ const first=new Blob([new Uint8Array([1,2,3,4,5])]);
+ const same=new Blob([new Uint8Array([1,2,3,4,5])]);
+ const different=new Blob([new Uint8Array([1,2,3,4,6])]);
+ const a=await fingerprintYouTubeFile(first);
+ assert.match(a,/^[a-f0-9]{64}$/);
+ assert.equal(await fingerprintYouTubeFile(same),a);
+ assert.notEqual(await fingerprintYouTubeFile(different),a);
+ const large=new Blob([new Uint8Array(YOUTUBE_FILE_FINGERPRINT_CHUNK_BYTES+3)]);
+ assert.match(await fingerprintYouTubeFile(large),/^[a-f0-9]{64}$/);
+});
 test("upload metadata is bounded and privacy is explicit",()=>{
  assert.deepEqual(validateYouTubeUploadMetadata({title:"  A video  ",description:"hello",privacyStatus:"public"}),{title:"A video",description:"hello",privacyStatus:"public",madeForKids:false});
  assert.equal(validateYouTubeUploadMetadata({title:"",description:"",privacyStatus:"public"}),null);
@@ -52,6 +64,13 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes('scope:YOUTUBE_READONLY_SCOPE+" "+YOUTUBE_UPLOAD_SCOPE'));
  assert.ok(workerSource.includes("youtubeUploadAccessToken"));
  assert.ok(workerSource.includes("encrypted_session_url"));
+ assert.ok(workerSource.includes("file_fingerprint"));
+ assert.ok(workerSource.includes("prior.file_fingerprint!==fileFingerprint"));
+ assert.ok(workerSource.includes("Number(prior.made_for_kids)!==(metadata.madeForKids?1:0)"));
+ assert.ok(workerSource.includes("prior.channel_id!==connection.channel_id"));
+ assert.ok(workerSource.includes("youtubeUploadTokenCache.size>2000"));
+ assert.ok(workerSource.includes("fileFingerprint:job.file_fingerprint||\"\""));
+ assert.ok(workerSource.includes("channelId:job.channel_id"));
  assert.ok(workerSource.includes("inspectYouTubeUploadedVideo"));
  assert.ok(workerSource.includes("is_testagram_upload=1"));
  assert.ok(workerSource.includes("OR is_testagram_upload=1"));

@@ -311,6 +311,7 @@ async function youtubeUploadAccessToken(userId:string,expectedChannelId:string,e
   const stillConnected=await e.DB.prepare("SELECT channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(userId).first<{channel_id:string;granted_scopes:string}>();
   if(!stillConnected||stillConnected.channel_id!==expectedChannelId||!String(stillConnected.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("The YouTube connection changed during authorization. Retry.");
   youtubeUploadTokenCache.set(cacheKey,{value:token.access_token,expiresAt:Date.now()+Math.max(60,Number(token.expires_in)||3600)*1000});
+  if(youtubeUploadTokenCache.size>2000){for(const [key,value] of youtubeUploadTokenCache){if(value.expiresAt<=Date.now()||youtubeUploadTokenCache.size>1800)youtubeUploadTokenCache.delete(key);if(youtubeUploadTokenCache.size<=1800)break}}
   return token.access_token;
  })();
  youtubeUploadTokenRefreshes.set(cacheKey,task);
@@ -857,26 +858,27 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(await rateLimited(r,e,"youtube:upload:init",5,300,me.id))return json({error:"Video upload is temporarily rate limited"},429);
   let body:any;try{const bytes=await readBoundedRequestBody(r,16*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"A valid video upload request is required"},400)}
   const metadata=validateYouTubeUploadMetadata(body?.metadata);
-  const mimeType=String(body?.mimeType||"").toLowerCase(),totalBytes=Number(body?.totalBytes),idempotencyKey=String(r.headers.get("Idempotency-Key")||"").trim();
+  const mimeType=String(body?.mimeType||"").toLowerCase(),totalBytes=Number(body?.totalBytes),idempotencyKey=String(r.headers.get("Idempotency-Key")||"").trim(),fileFingerprint=String(body?.fileFingerprint||"").trim().toLowerCase();
   if(!metadata)return json({error:"Provide a title and a valid public, unlisted or private visibility setting"},400);
   if(!["video/mp4","video/webm","video/quicktime","video/3gpp","video/3gpp2"].includes(mimeType))return json({error:"Choose an MP4, WebM or QuickTime video"},400);
   if(!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>YOUTUBE_UPLOAD_MAX_BYTES)return json({error:"Video must be between 1 byte and 2 GB"},400);
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required"},400);
-  const prior=await e.DB.prepare("SELECT id,channel_id,total_bytes,uploaded_bytes,status,video_id,title,description,mime_type,privacy_status FROM youtube_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
-  if(prior){
-   if(prior.total_bytes!==totalBytes||prior.title!==metadata.title||prior.description!==metadata.description||prior.mime_type!==mimeType||prior.privacy_status!==metadata.privacyStatus)return json({error:"This idempotency key was already used for a different video upload"},409);
-   return json({uploadId:prior.id,uploadedBytes:prior.uploaded_bytes,totalBytes:prior.total_bytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES,status:prior.status,videoId:prior.video_id||null,replayed:true});
-  }
+  if(!/^[a-f0-9]{64}$/.test(fileFingerprint))return json({error:"A valid video file fingerprint is required"},400);
   const connection=await e.DB.prepare("SELECT channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(me.id).first<{channel_id:string;granted_scopes:string}>();
   if(!connection)return json({error:"Connect your own YouTube channel before uploading",connectUrl:"/auth/youtube/start"},409);
   if(!String(connection.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))return json({error:"Reconnect your YouTube channel and approve video-upload permission",connectUrl:"/auth/youtube/start",code:"youtube_upload_scope_missing"},409);
+  const prior=await e.DB.prepare("SELECT id,channel_id,total_bytes,uploaded_bytes,status,video_id,title,description,mime_type,privacy_status,made_for_kids,file_fingerprint FROM youtube_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
+  if(prior){
+   if(prior.channel_id!==connection.channel_id||prior.total_bytes!==totalBytes||prior.title!==metadata.title||prior.description!==metadata.description||prior.mime_type!==mimeType||prior.privacy_status!==metadata.privacyStatus||Number(prior.made_for_kids)!==(metadata.madeForKids?1:0)||prior.file_fingerprint!==fileFingerprint)return json({error:"This idempotency key belongs to a different channel, video file or upload configuration"},409);
+   return json({uploadId:prior.id,uploadedBytes:prior.uploaded_bytes,totalBytes:prior.total_bytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES,status:prior.status,videoId:prior.video_id||null,fileFingerprint:prior.file_fingerprint,channelId:prior.channel_id,replayed:true});
+  }
   const jobId="ytu_"+rnd(18);
   try{
    const token=await youtubeUploadAccessToken(me.id,connection.channel_id,e);
    const session=await createYouTubeResumableSession({accessToken:token,channelId:connection.channel_id,metadata,mimeType,totalBytes});
-   const inserted=await e.DB.prepare("INSERT INTO youtube_upload_jobs(id,owner_id,channel_id,idempotency_key,title,description,mime_type,total_bytes,privacy_status,encrypted_session_url,status) VALUES(?,?,?,?,?,?,?,?,?,?,'uploading')").bind(jobId,me.id,connection.channel_id,idempotencyKey,metadata.title,metadata.description,mimeType,totalBytes,metadata.privacyStatus,await encrypt(session,e)).run();
+   const inserted=await e.DB.prepare("INSERT INTO youtube_upload_jobs(id,owner_id,channel_id,idempotency_key,title,description,mime_type,total_bytes,privacy_status,encrypted_session_url,status,file_fingerprint,made_for_kids) VALUES(?,?,?,?,?,?,?,?,?,?,'uploading',?,?)").bind(jobId,me.id,connection.channel_id,idempotencyKey,metadata.title,metadata.description,mimeType,totalBytes,metadata.privacyStatus,await encrypt(session,e),fileFingerprint,metadata.madeForKids?1:0).run();
    if(Number(inserted.meta?.changes||0)!==1)return json({error:"Could not reserve the upload safely. Retry with the same idempotency key."},409);
-   return json({uploadId:jobId,uploadedBytes:0,totalBytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES,status:"uploading"},201);
+   return json({uploadId:jobId,uploadedBytes:0,totalBytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES,status:"uploading",fileFingerprint,channelId:connection.channel_id},201);
   }catch(error){
    const message=error instanceof Error?error.message:"YouTube upload could not start";
    return json({error:message,code:message==="youtube_upload_scope_missing"?"youtube_upload_scope_missing":"youtube_upload_start_failed"},message==="youtube_upload_scope_missing"?409:502);
@@ -920,25 +922,25 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!/^ytu_[A-Za-z0-9_-]{16,64}$/.test(uploadId))return json({error:"Invalid upload identifier"},400);
   const job=await e.DB.prepare("SELECT * FROM youtube_upload_jobs WHERE id=? AND owner_id=?").bind(uploadId,me.id).first<any>();
   if(!job)return json({error:"Video upload not found"},404);
-  if(job.status!=="processing")return json({uploadId,status:job.status,uploadedBytes:job.uploaded_bytes,totalBytes:job.total_bytes,videoId:job.video_id||null,error:job.last_error_code||null});
+  if(job.status!=="processing")return json({uploadId,status:job.status,uploadedBytes:job.uploaded_bytes,totalBytes:job.total_bytes,videoId:job.video_id||null,error:job.last_error_code||null,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id});
   try{
    const token=await youtubeUploadAccessToken(me.id,job.channel_id,e);
    const verified=await inspectYouTubeUploadedVideo({accessToken:token,videoId:job.video_id,expectedChannelId:job.channel_id});
    if(verified.state==="failed"){
     await e.DB.prepare("UPDATE youtube_upload_jobs SET status='failed',encrypted_session_url='',last_error_code='youtube_processing_failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='processing'").bind(uploadId,me.id).run();
-    return json({uploadId,status:"failed",videoId:job.video_id,error:"YouTube could not process this video"},422);
+    return json({uploadId,status:"failed",videoId:job.video_id,error:"YouTube could not process this video",fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id},422);
    }
-   if(verified.state==="processing")return json({uploadId,status:"processing",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,processing:true},202);
+   if(verified.state==="processing")return json({uploadId,status:"processing",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,processing:true,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id},202);
    if(verified.privacyStatus==="public"&&verified.embeddable){
     const url="https://www.youtube.com/watch?v="+job.video_id;
     await e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at,is_testagram_upload) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,CURRENT_TIMESTAMP,1) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,metadata_refreshed_at=CURRENT_TIMESTAMP,is_testagram_upload=1,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id AND youtube_public_videos.channel_id=excluded.channel_id").bind(job.video_id,me.id,job.channel_id,url,verified.title,verified.description,verified.channelTitle,verified.publishedAt,verified.thumbnailUrl,verified.madeForKids===null?null:verified.madeForKids?1:0).run();
    }
    await e.DB.prepare("UPDATE youtube_upload_jobs SET status='succeeded',last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='processing'").bind(uploadId,me.id).run();
    await invalidateBloggerPublicPostsCache(r);
-   return json({uploadId,status:"succeeded",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,watchUrl:"https://www.youtube.com/watch?v="+job.video_id,privacyStatus:verified.privacyStatus,listedInPublicFeed:verified.privacyStatus==="public"&&verified.embeddable});
+   return json({uploadId,status:"succeeded",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,watchUrl:"https://www.youtube.com/watch?v="+job.video_id,privacyStatus:verified.privacyStatus,listedInPublicFeed:verified.privacyStatus==="public"&&verified.embeddable,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id});
   }catch(error){
    const message=error instanceof Error?error.message:"YouTube verification failed";
-   return json({uploadId,status:"processing",videoId:job.video_id,error:message,retryable:true},202);
+   return json({uploadId,status:"processing",videoId:job.video_id,error:message,retryable:true,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id},202);
   }
  }
  if(p==="/api/youtube/status"&&r.method==="GET"){
