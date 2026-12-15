@@ -99,7 +99,7 @@ test("immersive video preserves portrait and landscape source framing and report
 test("Blogger videos are rendered through the shared autoplay player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
  assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must autoplay Blogger videos through the same visibility-aware player");
- assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("BLOG_video_class"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
+ assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("hasBloggerNativeVideoMarkup")&&blogger.includes("isBloggerNativeVideoUrl"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
  assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
 });
@@ -364,7 +364,7 @@ test("Blogger native player tokens and Vimeo numeric IDs are validated without f
  assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/not-a-number",true,"https://testagram.site"),null);
 });
 test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
- assert.ok(blogger.includes('querySelectorAll("iframe[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
+ assert.ok(blogger.includes('querySelectorAll("iframe[src],embed[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
  assert.ok(videoEmbed.includes('const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"]'),"the shared player must accept only canonical YouTube embed hosts");
  assert.ok(videoEmbed.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
  assert.ok(!videoEmbed.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
