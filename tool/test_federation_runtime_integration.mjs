@@ -488,6 +488,113 @@ async function main() {
     assert.equal(deliveredNativeUpdate.actor, localActorUrl);
     assert.equal(deliveredNativeUpdate.object.attributedTo, localActorUrl);
 
+    // Inbound Like/Announce and their Undo activities are actor-scoped, idempotent,
+    // and reconcile only the local post whose stable ActivityPub object ID was addressed.
+    const inboundLike = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/like-native-1",
+      type: "Like",
+      actor: remoteActorUrl,
+      object: nativeObjectId,
+      to: [localActorUrl]
+    };
+    const likeResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(likeResponse.status, 202);
+    assert.equal((await json(likeResponse, "inbound Like")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1);
+    const duplicateLike = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateLike, "duplicate Like")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1, "duplicate Like must not inflate engagement counts");
+
+    const inboundAnnounce = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/announce-native-1",
+      type: "Announce",
+      actor: remoteActorUrl,
+      object: nativeObjectId,
+      to: [PUBLIC]
+    };
+    const announceResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(announceResponse.status, 202);
+    assert.equal((await json(announceResponse, "inbound Announce")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1);
+
+    const undoLike = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/undo-like-native-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: inboundLike,
+      to: [localActorUrl]
+    };
+    const undoLikeResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, undoLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(undoLikeResponse.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Undo Like must remove only the originating actor's reaction");
+
+    const undoAnnounce = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/undo-announce-native-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: inboundAnnounce,
+      to: [localActorUrl]
+    };
+    const undoAnnounceResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, undoAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(undoAnnounceResponse.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Undo Announce must remove only the originating actor's boost");
+
+    // Outbound Like/Announce delivery and local Undo use the same signed,
+    // retryable delivery queue as Follow, Create, Update and Delete.
+    for (const type of ["Like", "Announce"]) {
+      const interactionResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/interactions", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ objectId: remoteNoteId, type })
+      }), env, services);
+      assert.equal(interactionResponse.status, 200);
+      const interactionBody = await json(interactionResponse, "outbound " + type);
+      assert.equal(interactionBody.active, true);
+      assert.equal(interactionBody.queued, true);
+      deliveryStatuses.push(202);
+      await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+      const sentInteraction = deliveries.find(activity => activity.type === type && activity.object === remoteNoteId);
+      assert.ok(sentInteraction, "outbound " + type + " must reach the followed remote actor inbox");
+      assert.equal(sentInteraction.actor, localActorUrl);
+
+      const undoResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/interactions", {
+        method: "DELETE", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ objectId: remoteNoteId, type })
+      }), env, services);
+      assert.equal(undoResponse.status, 200);
+      const undoBody = await json(undoResponse, "outbound Undo " + type);
+      assert.equal(undoBody.active, false);
+      assert.equal(undoBody.queued, true);
+      deliveryStatuses.push(202);
+      await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+      const sentUndo = deliveries.find(activity => activity.type === "Undo" && activity.object?.id === sentInteraction.id);
+      assert.ok(sentUndo, "outbound Undo " + type + " must reference the exact original activity");
+      assert.equal(sentUndo.actor, localActorUrl);
+    }
+
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
     const localPostKey = "https://blogger.example/posts/local-1";
