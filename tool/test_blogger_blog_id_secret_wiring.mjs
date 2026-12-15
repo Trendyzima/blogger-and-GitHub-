@@ -14,6 +14,8 @@ test('every Blogger destination workflow reads BLOGGER_BLOG_ID from repository S
     const source = read(path);
     assert.ok(source.includes('${{ secrets.BLOGGER_BLOG_ID }}'), path + ' must read the configured repository Secret');
     assert.ok(!source.includes('${{ vars.BLOGGER_BLOG_ID }}'), path + ' must not read a repository Variable');
+    assert.ok(source.includes('scripts/resolve_blogger_blog_id.py'), path + ' must normalize the Blogger destination using the shared resolver');
+    assert.ok(source.includes('test -n "$BLOGGER_BLOG_ID_INPUT"'), path + ' must reject a missing Blogger ID rather than silently using a fallback');
   }
 });
 
