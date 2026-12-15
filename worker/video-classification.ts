@@ -1,5 +1,5 @@
 /** Classify public Blogger posts once at ingestion so feed reads use an indexed flag. */
-const VIDEO_HTML_PATTERN=/<object\b[^>]*class\s*=\s*["'][^"']*\bBLOG_video_class\b|<video\b|<source\b[^>]+(?:type\s*=\s*["']video\/|src\s*=\s*["'][^"']+\.(?:mp4|webm|ogv)(?:[?#][^"']*)?["'])|(?:https?:)?[^"'\s<>]+\.(?:mp4|m4v|webm|ogv)(?:[?#][^"'\s<>]*)?(?=["'\s<>]|$)/i;
+const VIDEO_HTML_PATTERN=/<(?:object|iframe|embed|div)\b[^>]*class\s*=\s*["'][^"']*\b(?:BLOG_video_class|b-hbp-video)\b|<video\b|<source\b[^>]+(?:type\s*=\s*["']video\/|src\s*=\s*["'][^"']+\.(?:mp4|webm|ogv)(?:[?#][^"']*)?["'])|(?:https?:)?[^"'\s<>]+\.(?:mp4|m4v|webm|ogv)(?:[?#][^"'\s<>]*)?(?=["'\s<>]|$)/i;
 const VIDEO_MIME_TYPES=new Set(["video/mp4","video/webm","video/ogg","application/x-shockwave-flash"]);
 
 function isSupportedVideoEmbed(value:string):boolean{
