@@ -85,7 +85,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 81);
+  assert.equal(contract.contract_version, 82);
+assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
+assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
+assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
+assert.match(contract.youtube_upload_contract.recovery.session_security, /encrypted at rest/);
+assert.match(contract.youtube_upload_contract.provider_acceptance.public_feed, /public visibility and embeddable=true/);
+assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the same member's connected Blogger blog");
+assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
+assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
   assert.match(contract.dual_provider_video_policy.playback, /both the official privacy-enhanced YouTube embed and Blogger's native \/video\.g player/);
   assert.equal(contract.federation_commit, federationCommit);
