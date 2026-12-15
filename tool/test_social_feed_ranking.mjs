@@ -212,5 +212,8 @@ const crossProviderRanked = rankSocialFeed(crossProviderInventory, { now, maxPer
 assert.equal(crossProviderRanked.length, 18,
   "the unified social feed must not impose an arbitrary per-provider quota");
 const explicitProviderLimited = rankSocialFeed(crossProviderInventory, { now, maxPerAuthor: 2, maxPerSource: 3 });
-assert.equal(explicitProviderLimited.length, 6,
-  "specialized custom feeds may still opt into an explicit source quota");
+assert.equal(explicitProviderLimited.slice(0, 6).filter(post => post.sourceKey === "blogger").length, 3,
+  "an explicit provider quota can shape the lead positions of a specialized feed");
+assert.equal(explicitProviderLimited.slice(0, 6).filter(post => post.sourceKey === "federation").length, 3,
+  "an explicit provider quota is symmetric across providers");
+assert.equal(explicitProviderLimited.length, 18, "source quotas defer lower-ranked items rather than deleting them");
