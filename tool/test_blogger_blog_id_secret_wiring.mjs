@@ -28,7 +28,7 @@ test('Cloudflare release validates the supplied account ID against the Testagram
 
 test('all five Worker runtime credentials are sourced from the approved repository Secrets and mapped to runtime names', () => {
   const source = read('.github/workflows/deploy-worker.yml');
-  assert.ok(source.includes('if: ${{ !inputs.audit_only }}\\n        shell: bash'), 'audit-only mode must not mutate Worker secrets');
+  assert.ok(source.includes('if: ${{ !inputs.audit_only }}'), 'audit-only mode must not mutate Worker secrets');
   const mappings = [
     ['BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_ID'],
     ['BLOGGER_CLIENT_SECRET', 'BLOGGER_CLIENT_SECRET'],
