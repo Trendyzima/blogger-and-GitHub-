@@ -41,7 +41,7 @@ async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<S
   await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
   if(!hasBloggerNativeVideoMarkup(post.html)||isBloggerNativeVideoUrl(post.video))return;
   try{
-   const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},5000);
+   const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
    if(!response.ok)return;
    if(typeof data.videoUrl==="string"){
     try{const url=new URL(data.videoUrl);if(isBloggerNativeVideoUrl(url.href))posts[offset+index]={...post,video:url.href}}catch{}
