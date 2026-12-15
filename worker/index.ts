@@ -27,6 +27,8 @@ type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:
 type CachedBloggerToken={value:string;expiresAt:number};
 const bloggerTokenCache=new Map<string,CachedBloggerToken>();
 const bloggerTokenRefreshes=new Map<string,Promise<string>>();
+const youtubeUploadTokenCache=new Map<string,CachedBloggerToken>();
+const youtubeUploadTokenRefreshes=new Map<string,Promise<string>>();
 const mailTokenCache=new Map<string,CachedBloggerToken>();
 const mailTokenRefreshes=new Map<string,Promise<string>>();
 const publicFeedRefreshes=new Map<string,Promise<Response>>();
@@ -297,15 +299,22 @@ function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"18863808
 async function youtubeUploadAccessToken(userId:string,expectedChannelId:string,e:Env){
  const connection=await e.DB.prepare("SELECT encrypted_refresh_token,channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string;channel_id:string;granted_scopes:string}>();
  if(!connection||connection.channel_id!==expectedChannelId)throw new Error("The connected YouTube channel changed. Reconnect and try again.");
- const scopes=String(connection.granted_scopes||"").split(/\s+/);
- if(!scopes.includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("youtube_upload_scope_missing");
- const refresh=await decrypt(connection.encrypted_refresh_token,e);
- const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
- const token=await response.json() as {access_token?:string;error?:string};
- if(!response.ok||!token.access_token)throw new Error("YouTube authorization expired. Reconnect the channel.");
- const stillConnected=await e.DB.prepare("SELECT channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(userId).first<{channel_id:string;granted_scopes:string}>();
- if(!stillConnected||stillConnected.channel_id!==expectedChannelId||!String(stillConnected.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("The YouTube connection changed during authorization. Retry.");
- return token.access_token;
+ if(!String(connection.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("youtube_upload_scope_missing");
+ const cacheKey=userId+":"+expectedChannelId,now=Date.now(),cached=youtubeUploadTokenCache.get(cacheKey);
+ if(cached&&cached.expiresAt>now+60_000)return cached.value;
+ const pending=youtubeUploadTokenRefreshes.get(cacheKey);if(pending)return pending;
+ const task=(async()=>{
+  const refresh=await decrypt(connection.encrypted_refresh_token,e);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
+  const token=await response.json() as {access_token?:string;expires_in?:number;error?:string};
+  if(!response.ok||!token.access_token)throw new Error("YouTube authorization expired. Reconnect the channel.");
+  const stillConnected=await e.DB.prepare("SELECT channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(userId).first<{channel_id:string;granted_scopes:string}>();
+  if(!stillConnected||stillConnected.channel_id!==expectedChannelId||!String(stillConnected.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("The YouTube connection changed during authorization. Retry.");
+  youtubeUploadTokenCache.set(cacheKey,{value:token.access_token,expiresAt:Date.now()+Math.max(60,Number(token.expires_in)||3600)*1000});
+  return token.access_token;
+ })();
+ youtubeUploadTokenRefreshes.set(cacheKey,task);
+ try{return await task;}finally{youtubeUploadTokenRefreshes.delete(cacheKey);}
 }
 async function accessToken(userId:string,e:Env){
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
@@ -875,7 +884,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p.startsWith("/api/youtube/uploads/")&&p.endsWith("/chunk")&&r.method==="PUT"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"youtube:upload:chunk",120,300,me.id))return json({error:"Video upload is temporarily rate limited"},429);
+  if(await rateLimited(r,e,"youtube:upload:chunk",400,300,me.id))return json({error:"Video upload is temporarily rate limited"},429);
   const uploadId=p.slice("/api/youtube/uploads/".length,-"/chunk".length);
   if(!/^ytu_[A-Za-z0-9_-]{16,64}$/.test(uploadId))return json({error:"Invalid upload identifier"},400);
   const job=await e.DB.prepare("SELECT * FROM youtube_upload_jobs WHERE id=? AND owner_id=?").bind(uploadId,me.id).first<any>();
