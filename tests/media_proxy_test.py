@@ -51,14 +51,15 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn('"cache-control":"no-store"', route)
 
     def test_blogger_feed_video_urls_use_the_testagram_worker(self):
-        self.assertIn("function bloggerVideoProxyUrl", BLOGGER)
-        self.assertIn("/media/proxy?url=", BLOGGER)
+        self.assertIn("function bloggerVideoDeliveryUrl", BLOGGER)
+        self.assertIn("blogger.googleusercontent.com", BLOGGER)
+        self.assertNotIn("/media/proxy?url=", BLOGGER)
         self.assertIn("parseEntry(entry,apiBase)", BLOGGER)
 
     def test_media_contract_keeps_blogger_as_store_and_cloudflare_as_delivery(self):
         self.assertIn("Blogger remains the canonical binary host for public images and videos uploaded through each member’s own Blogger editor", DOCS)
         self.assertIn("Cloudflare Worker", DOCS)
-        self.assertIn("byte-range", DOCS)
+        self.assertIn("byte ranges directly from Blogger", DOCS)
         self.assertIn("disables Cloudflare edge/Cache API storage", DOCS)
         self.assertIn("redirects the browser to the original Blogger CDN URL", DOCS)
         self.assertIn("Worker never relays video bytes", DOCS)
