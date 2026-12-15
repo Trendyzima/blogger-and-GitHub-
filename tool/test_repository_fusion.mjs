@@ -57,11 +57,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.source_branch, "main");
   assert.equal(contract.companion_role, "cross-repository-contract-and-ci");
   assert.equal(contract.runtime_owned_by_source, true);
+  assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
+  assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
   assert.deepEqual(contract.browser_navigation_policy, {
     blogger_is_backend_only: true,
     user_facing_blogger_navigation: false,
     post_quote_notification_profile_and_answer_links: "internal-testagram-navigation",
-    video_delivery: "blogger-native-player-and-direct-blogger-cdn-byte-ranges;worker-validates-registered-media-and-returns-no-store-redirects",
+    video_delivery: "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only",
     reject_upstream_redirects: true
   });
   assert.ok(!contract.required_runtime_features["src/main.tsx"].includes("Open Blogger editor"));
