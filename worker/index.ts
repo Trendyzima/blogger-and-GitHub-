@@ -16,6 +16,7 @@ import { buildMail2BloggerMimeMessage, isMail2BloggerReconciliationDue, MAIL2BLO
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { isWritableBloggerRole } from "./blogger-access";
+import { googleIdentityMatches } from "./google-identity";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
@@ -696,9 +697,9 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const tokens=await tokenResponse.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
    if(!tokenResponse.ok||!tokens.access_token||!tokens.id_token)return redirect("authorization_failed");
    const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tokens.id_token),{signal:AbortSignal.timeout(8000)});
-   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string}:null;
+   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string|boolean}:null;
    const issuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
-   if(!identity||identity.sub!==me.google_sub||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000))return redirect("account_mismatch");
+   if(!identity||!googleIdentityMatches(me,identity)||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000))return redirect("account_mismatch");
    const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokens.access_token),{signal:AbortSignal.timeout(8000)});
    const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
    const grantedScopes=String(accessInfo?.scope||tokens.scope||"");
@@ -724,7 +725,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tok.id_token),{signal:AbortSignal.timeout(8000)});
    const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string|boolean}:null;
    const identityIssuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
-   if(!identity?.sub||identity.aud!==oauthClientId(e)||!identityIssuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)||!identity.email||!(identity.email_verified===true||identity.email_verified==="true")){
+   if(!identity?.sub||!googleIdentityMatches(me,identity)||identity.aud!==oauthClientId(e)||!identityIssuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)){
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_invalid',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_invalid',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_mismatch","set-cookie":clearCookie}});
    }
