@@ -26,7 +26,7 @@ test('Cloudflare release validates the supplied account ID against the Testagram
   assert.ok(source.includes('[[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]]'));
 });
 
-test('all five Worker runtime credentials are sourced from the approved repository Secrets and mapped to runtime names', () => {
+test('all five Worker runtime credentials are staged from approved GitHub Secrets and deployed atomically with code', () => {
   const source = read('.github/workflows/deploy-worker.yml');
   assert.ok(source.includes('if: ${{ !inputs.audit_only }}'), 'audit-only mode must not mutate Worker secrets');
   const mappings = [
@@ -38,8 +38,11 @@ test('all five Worker runtime credentials are sourced from the approved reposito
   ];
   for (const [githubName, workerName] of mappings) {
     assert.ok(source.includes(githubName + ': ${{ secrets.' + githubName + ' }}'), githubName + ' must be read from GitHub Secrets');
-    assert.ok(source.includes('npx wrangler secret put ' + workerName), githubName + ' must be synchronized to Worker secret ' + workerName);
+    assert.ok(source.includes(workerName + ': process.env.' + githubName), githubName + ' must map to Worker binding ' + workerName);
   }
+  assert.ok(source.includes('validateVapidKeyPair'), 'VAPID key pair must be cryptographically validated before deployment');
+  assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and secrets must deploy in one version');
+  assert.ok(!source.includes('npx wrangler secret put '), 'individual secret puts would deploy partial intermediate versions');
   assert.ok(source.includes('APP_CRYPTO_SECRET'), 'the existing encryption root must remain independently required');
 });
 
