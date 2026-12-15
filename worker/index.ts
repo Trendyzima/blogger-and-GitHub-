@@ -351,6 +351,17 @@ async function fetchBloggerApiForUser(url:URL,userId:string,e:Env,initialToken?:
  return {response,token};
 }
 
+async function bloggerApiFailureHint(response:Response):Promise<string>{
+ let reason="";
+ try{
+  const payload=await response.clone().json() as any;
+  const error=payload?.error;
+  const candidate=typeof error?.errors?.[0]?.reason==="string"?error.errors[0].reason:
+   typeof error?.status==="string"?error.status:"";
+  if(/^[A-Za-z0-9_.-]{1,80}$/.test(candidate))reason=candidate;
+ }catch{}
+ return "Google HTTP "+response.status+(reason?" ("+reason+")":"");
+}
 async function mail2bloggerAccessToken(userId:string,e:Env){
  const now=Date.now(),cached=mailTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=mailTokenRefreshes.get(userId);if(inFlight)return inFlight;
@@ -3475,7 +3486,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   api.searchParams.set("status",requestedStatus.toLowerCase());api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","updated");
   if(pageToken)api.searchParams.set("pageToken",pageToken);
   let upstream:Response;try{const result=await fetchBloggerApiForUser(api,me.id,e);upstream=result.response}catch(error){console.warn("Blogger post listing request failed after authenticated retry",error instanceof Error?error.name:"unknown");return json({error:error instanceof Error&&/Reconnect Google|Google token refresh failed/.test(error.message)?error.message:"Blogger posts could not be reached after retry. Check your Google connection and try again."},502)}
-  if(!upstream.ok)return json({error:upstream.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":upstream.status===403?"Google denied access to the selected Blogger blog. Reconnect the correct Blogger account and check its permissions.":upstream.status===429?"Blogger is temporarily rate limiting post discovery. Retry shortly.":"Blogger could not list posts for the connected blog",upstreamStatus:upstream.status},502);
+  if(!upstream.ok){const hint=await bloggerApiFailureHint(upstream);return json({error:(upstream.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":upstream.status===403?"Google denied access to the selected Blogger blog. Reconnect the correct Blogger account and check its permissions.":upstream.status===429?"Blogger is temporarily rate limiting post discovery. Retry shortly.":"Blogger could not list posts for the connected blog")+" ("+hint+").",stage:"blogger_posts_list",upstreamStatus:upstream.status},502);}
   let payload:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,2*1024*1024));payload=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized draft list"},502)}
   const items=Array.isArray(payload?.items)?payload.items:[];
   const posts=items.filter((post:any)=>post&&/^\d{5,30}$/.test(String(post.id||""))).map((post:any)=>({id:String(post.id),title:String(post.title||"Untitled Blogger post").slice(0,300),updated:typeof post.updated==="string"?post.updated:null,url:typeof post.url==="string"?post.url:null,pageToken}));
@@ -3496,12 +3507,12 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   draftListUrl.searchParams.set("status",requestedStatus.toLowerCase());draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","updated");
   if(draftPageToken)draftListUrl.searchParams.set("pageToken",draftPageToken);
   let draftListResponse:Response;try{const result=await fetchBloggerApiForUser(draftListUrl,me.id,e,token);draftListResponse=result.response;token=result.token}catch(error){console.warn("Blogger post status verification failed after authenticated retry",error instanceof Error?error.name:"unknown");return json({error:error instanceof Error&&/Reconnect Google|Google token refresh failed/.test(error.message)?error.message:"Blogger post status could not be verified after retry. Reconnect Blogger if the problem continues."},502)}
-  if(!draftListResponse.ok)return json({error:draftListResponse.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":draftListResponse.status===403?"Google denied access to the selected Blogger blog. Check the connected account and blog permissions.":"Blogger could not verify the selected post",upstreamStatus:draftListResponse.status},502);
+  if(!draftListResponse.ok){const hint=await bloggerApiFailureHint(draftListResponse);return json({error:(draftListResponse.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":draftListResponse.status===403?"Google denied access to the selected Blogger blog. Check the connected account and blog permissions.":"Blogger could not verify the selected post")+" ("+hint+").",stage:"blogger_post_list_verification",upstreamStatus:draftListResponse.status},502);}
   let draftList:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(draftListResponse,2*1024*1024));draftList=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized draft list"},502)}
   if(!Array.isArray(draftList?.items)||!draftList.items.some((item:any)=>String(item?.id||"")===postId))return json({error:"The selected post is not in the selected Blogger post page for this connected blog. Reload posts and select a listed post."},409);
   const postUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),me.id);postUrl.searchParams.set("view","AUTHOR");
   let upstream:Response;try{const result=await fetchBloggerApiForUser(postUrl,me.id,e,token);upstream=result.response;token=result.token}catch(error){console.warn("Blogger post fetch failed after authenticated retry",error instanceof Error?error.name:"unknown");return json({error:error instanceof Error&&/Reconnect Google|Google token refresh failed/.test(error.message)?error.message:"Blogger post could not be reached after retry. Retry synchronization."},502)}
-  if(!upstream.ok)return json({error:upstream.status===404?"Blogger post was not found in the selected blog":upstream.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":upstream.status===403?"Google denied access to this Blogger post. Check the connected account and blog permissions.":"Blogger could not return this post",upstreamStatus:upstream.status},upstream.status===404?404:502);
+  if(!upstream.ok){const hint=await bloggerApiFailureHint(upstream);return json({error:(upstream.status===404?"Blogger post was not found in the selected blog":upstream.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":upstream.status===403?"Google denied access to this Blogger post. Check the connected account and blog permissions.":"Blogger could not return this post")+" ("+hint+").",stage:"blogger_post_fetch",upstreamStatus:upstream.status},upstream.status===404?404:502);}
   let post:any;try{const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(upstream,1024*1024));post=JSON.parse(raw)}catch{return json({error:"Blogger returned an invalid or oversized post response"},502)}
   if(!post||String(post.id)!==postId||String(post.blog?.id||"")!==blogId||typeof post.content!=="string")return json({error:"Blogger post response did not match the requested blog and post"},502);
   // Re-check the authoritative single-post resource: the post may have changed status after selection.

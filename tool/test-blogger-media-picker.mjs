@@ -85,7 +85,7 @@ test("composer can publish selected local photos in one action",()=>{
  assert.match(main,/for\(const item of localMedia\)\{const prepared=await prepareBloggerMediaUpload/);
  assert.match(main,/uploadedLocalAssets\.push\(asset\)/);
  assert.doesNotMatch(main,/disabled=\{publishBusy\|\|!accountUser\|\|!hasValidDraftBlog\|\|!!localMedia\.length/);
- assert.match(main,/localMedia\.some\(item=>item\.file\.type\.startsWith\("video\/"\)\)\?"Prepare video first":"Publish to Testagram"/);
+ assert.match(main,/localMedia\.some\(item=>item\.file\.type\.startsWith\("video\/"\)\)\?"Continue with Blogger video uploader":"Publish to Testagram"/);
 });
 test("Blogger post synchronization uses the documented posts.get query contract",()=>{
  const syncStart=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');

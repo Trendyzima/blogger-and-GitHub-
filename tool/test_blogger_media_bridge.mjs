@@ -185,6 +185,12 @@ test("Blogger media listing and synchronization refresh an invalid cached OAuth 
   assert.ok(sync.includes("fetchBloggerApiForUser(draftListUrl,me.id,e,token)"));
   assert.ok(sync.includes("fetchBloggerApiForUser(postUrl,me.id,e,token)"));
   assert.ok(sync.includes("upstreamStatus:draftListResponse.status"));
+  assert.ok(worker.includes("async function bloggerApiFailureHint(response:Response):Promise<string>"),"Google Blogger API failures must expose a safe diagnostic hint");
+  assert.ok(worker.includes('stage:"blogger_posts_list"'),"post discovery failures must identify their stage");
+  assert.ok(worker.includes('stage:"blogger_post_list_verification"'),"sync list failures must identify their stage");
+  assert.ok(worker.includes('stage:"blogger_post_fetch"'),"single-post fetch failures must identify their stage");
+  assert.ok(worker.includes('Google HTTP "+response.status'),"diagnostics must preserve the upstream HTTP status");
+  assert.ok(worker.includes("error?.errors?.[0]?.reason"),"diagnostics should expose a sanitized Google error reason when available");
 });
 
 test("discovers Blogger responsive srcset image variants and rejects untrusted sources", () => {
