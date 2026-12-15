@@ -563,7 +563,7 @@ test("Mail2Blogger reconciliation has one exact-provider-post fast path",()=>{
 });
 
 
-test("Blogger OAuth supports a separate Google account safely and pins an existing link",()=>{
+test("Blogger OAuth requires the same verified Google account and pins an existing verified link",()=>{
  const start=worker.indexOf('if(p==="/auth/blogger/start"){');
  const startEnd=worker.indexOf('if(p==="/auth/blogger/mail2blogger/start"){',start);
  const startRoute=worker.slice(start,startEnd);
@@ -571,7 +571,7 @@ test("Blogger OAuth supports a separate Google account safely and pins an existi
  const callback=worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'),worker.indexOf('const [saved,verifier]=(getCookie(r,"flixnet_oauth")'));
  assert.ok(callback.includes("identity.sub"),"the selected Google identity must be verified");
  assert.ok(callback.includes("isSameVerifiedGoogleIdentity"),"a first Blogger connection must use the same verified Google identity as Testagram sign-in");
- assert.ok(callback.includes("existingBloggerLink?.encrypted_refresh_token&&linkedGoogleSub&&linkedGoogleSub!==identity.sub"),"an existing Blogger grant must not be silently replaced by a different Google account");
+ assert.ok(callback.includes("existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&linkedGoogleSub&&linkedGoogleSub!==identity.sub"),"an existing Blogger grant must not be silently replaced by a different Google account");
  assert.ok(callback.includes('grantedScopes.includes("https://www.googleapis.com/auth/blogger")'),"the granted Blogger scope must be verified before saving");
  assert.ok(callback.includes("if(!refreshToken)"),"offline access must be available before declaring a durable connection");
  assert.ok(callback.includes("google_email"),"the connected Google account identity must be saved for clear user feedback");
@@ -591,7 +591,7 @@ test("Blogger connection settings make account ownership and next steps clear",(
  assert.ok(connectionUi.includes("Create my Blogger blog"));
  assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
- assert.ok(connectionUi.includes("Publish to blogs you own with the same verified Google account"));
+ assert.ok(connectionUi.includes("Use the same verified Google account and email you use to sign in to Testagram and that owns your Blogger blog."));
 });
 
 
