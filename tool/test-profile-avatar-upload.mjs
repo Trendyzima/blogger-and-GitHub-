@@ -49,6 +49,12 @@ test("saving a profile photo broadcasts the canonical avatar update to mounted p
  assert.match(profiles,/setProfileRefreshKey\(value=>value\+1\)/);
  assert.match(profiles,/\[apiBase,signedIn,query,profileRefreshKey\]/);
  assert.match(profiles,/\[apiBase,userId,profileRefreshKey\]/);
+ assert.match(profiles,/cache:"no-store"/);
+ assert.match(profiles,/setInterval\(\(\)=>void refresh\(\),30000\)/);
+ assert.match(profiles,/window\.addEventListener\("focus",onFocus\)/);
+ assert.match(profiles,/document\.addEventListener\("visibilitychange",onVisibility\)/);
+ assert.match(profiles,/setInterval\(refresh,60000\)/);
+
 });
 
 test("profile avatar updates synchronize all mounted first-party surfaces",()=>{
