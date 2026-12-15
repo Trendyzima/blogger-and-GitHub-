@@ -13,7 +13,7 @@ const errorCopy:Record<string,string>={
   token_exchange_failed:"Google could not complete authorization. Please try again.",
 };
 
-export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiBase:string;status:BloggerStatus;blogs:ConnectedBlog[];separateGoogleAccountAvailable?:boolean;onRefresh:()=>Promise<void>}){
+export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiBase:string;status:BloggerStatus;blogs:ConnectedBlog[];onRefresh:()=>Promise<void>}){
  const [busy,setBusy]=React.useState(false),[message,setMessage]=React.useState("");
  const refresh=async()=>{if(busy)return;setBusy(true);setMessage("");try{await onRefresh();setMessage("Your Blogger blog list is up to date.")}catch(error){setMessage(error instanceof Error?error.message:"Blogger could not be refreshed. Please try again.")}finally{setBusy(false)}};
  const connected=status.status==="connected"&&blogs.length>0;
