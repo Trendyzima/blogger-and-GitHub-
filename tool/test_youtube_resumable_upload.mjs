@@ -80,5 +80,5 @@ test("successful public YouTube upload is carried into the Blogger composer and 
  assert.ok(composerSource.includes('setDraftVideoUrl("https://www.youtube-nocookie.com/embed/"+result.videoId)'));
  assert.match(composerSource,/setPublishAfterUpload\(true\)/);
  assert.match(composerSource,/result\.privacyStatus!=="public"\|\|!result\.listedInPublicFeed/);
- assert.match(composerSource,/if\(videoUrl&&!youtubeVideoEmbed\)/);
+ assert.match(composerSource,/if\(videoUrl&&!videoUrl\.startsWith\("https:\/\/www\.youtube-nocookie\.com\/embed\/"\)\)/);
 });
