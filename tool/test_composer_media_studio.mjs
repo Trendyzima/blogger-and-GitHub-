@@ -53,7 +53,11 @@ test("local images are ingested directly through Mail2Blogger and auto-verified"
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });
 
-test("Blogger editor video picker remains an explicit legacy/manual fallback",()=>{
+test("Blogger-native video upload is a first-class composer destination alongside YouTube",()=>{
+ assert.ok(app.includes("choose YouTube or Blogger as the publishing destination"));
+ assert.ok(app.includes("Upload with Blogger’s native player"));
+ assert.ok(app.includes("Both providers are supported in the unified video feed on Android and desktop."));
+ assert.ok(app.includes("YouTubeVideoUploader"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
  assert.ok(picker.includes("href={pending.editUrl}"));
