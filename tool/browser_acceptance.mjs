@@ -717,6 +717,9 @@ try {
   await reelFeed.waitFor({ timeout: 10000 });
   const reelCards = reelFeed.locator(".short-video-card");
   await reelCards.nth(1).waitFor({ timeout: 10000 });
+  await reelCards.nth(0).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
+  const firstReelPlayer = await reelCards.nth(0).locator(".embedded-video iframe").getAttribute("src");
+  assert.match(firstReelPlayer || "", /^https:\/\/www\.blogger\.com\/video\.g\?token=qa-testagram-video-token-0001/, "the first mobile Reel must play through its creator's Blogger-native player");
   const reelMetrics = await mobile.evaluate(() => {
     const feed=document.querySelector(".short-video-feed"),card=feed?.querySelector(".short-video-card");
     if(!feed||!card)return null;
