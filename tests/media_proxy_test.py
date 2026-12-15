@@ -50,6 +50,16 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn('cf:{cacheTtl:0}', route)
         self.assertIn('"cache-control":"no-store"', route)
 
+    def test_native_blogger_player_tokens_are_never_cached(self):
+        start = WORKER.index('if(p==="\/api\/public\/blogger-video"&&r.method==="GET"){')
+        end = WORKER.index('if(p==="\/api\/public\/posts"&&r.method==="GET"){', start)
+        route = WORKER[start:end]
+        self.assertIn('"cache-control":"no-store"', route)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', route)
+        self.assertNotIn("caches.default.match", route)
+        self.assertNotIn("caches.default.put", route)
+        self.assertNotIn("max-age=60", route)
+
     def test_blogger_feed_video_urls_use_direct_blogger_cdn_delivery(self):
         self.assertIn("function bloggerVideoDeliveryUrl", BLOGGER)
         self.assertIn("return url.href", BLOGGER)
