@@ -109,6 +109,38 @@ function profileFromHash(){return parseTestagramHash(location.hash).params.get("
 function memberFromHash(){return parseTestagramHash(location.hash).params.get("userId")||""}
 function pageSectionFromHash():PageSection{const value=parseTestagramHash(location.hash).params.get("tab")||"overview";return ["overview","posts","highlights","resources","about","followers","team","insights"].includes(value)?value as PageSection:"overview"}
 function hashtagFromHash(){return (parseTestagramHash(location.hash).params.get("tag")||"").replace(/^#/,"").trim()}
+type TrustedVideoEmbed={provider:"YouTube"|"Blogger"|"Vimeo";url:string;watchUrl:string};
+function resolveTrustedVideoEmbed(value:string,muted:boolean,origin:string):TrustedVideoEmbed|null{
+ try{
+  const url=new URL(value),host=url.hostname.toLowerCase(),parts=url.pathname.split("/").filter(Boolean);
+  if(url.protocol!=="https:"||url.username||url.password||url.port)return null;
+  const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"];
+  if(youtubeHosts.includes(host)){
+   const id=host==="youtu.be"?(parts.length===1?parts[0]:""):url.pathname==="/watch"&&parts.length===1?url.searchParams.get("v")||"":parts.length===2&&["embed","shorts","live"].includes(parts[0])?parts[1]:"";
+   if(!/^[A-Za-z0-9_-]{11}$/.test(id))return null;
+   const params=new URLSearchParams({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin});
+   return {provider:"YouTube",url:"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?"+params.toString(),watchUrl:"https://www.youtube.com/watch?v="+encodeURIComponent(id)};
+  }
+  if(host==="www.blogger.com"&&url.pathname==="/video.g"){
+   const token=url.searchParams.get("token")||"";
+   if(token.length<8||token.length>4096)return null;
+   const params=new URLSearchParams({token});
+   const sourceOrigin=url.searchParams.get("origin")||"";
+   if(sourceOrigin&&/^[a-z0-9.-]{1,253}$/i.test(sourceOrigin))params.set("origin",sourceOrigin);
+   params.set("autoplay","1");params.set("mute",muted?"1":"0");params.set("playsinline","1");
+   return {provider:"Blogger",url:"https://www.blogger.com/video.g?"+params.toString(),watchUrl:url.href};
+  }
+  if(["vimeo.com","www.vimeo.com"].includes(host)&&parts.length===1&&/^[0-9]+$/.test(parts[0])){
+   const params=new URLSearchParams({autoplay:"1",muted:muted?"1":"0",playsinline:"1",controls:"1",loop:"1"});
+   return {provider:"Vimeo",url:"https://player.vimeo.com/video/"+parts[0]+"?"+params.toString(),watchUrl:"https://vimeo.com/"+parts[0]};
+  }
+  if(host==="player.vimeo.com"&&parts.length===2&&parts[0]==="video"&&/^[0-9]+$/.test(parts[1])){
+   const params=new URLSearchParams({autoplay:"1",muted:muted?"1":"0",playsinline:"1",controls:"1",loop:"1"});
+   return {provider:"Vimeo",url:"https://player.vimeo.com/video/"+parts[1]+"?"+params.toString(),watchUrl:"https://vimeo.com/"+parts[1]};
+  }
+  return null;
+ }catch{return null}
+}
 function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,onToggleMute,captions=[]}:{src:string;title:string;muted?:boolean;poster?:string;onPlayback?:()=>void;immersive?:boolean;onToggleMute?:()=>void;captions?:VideoCaptionTrack[]}){
  const ref=React.useRef<HTMLVideoElement|null>(null),frameRef=React.useRef<HTMLDivElement|null>(null),iframeRef=React.useRef<HTMLIFrameElement|null>(null),playbackRef=React.useRef(onPlayback);
  playbackRef.current=onPlayback;
@@ -116,7 +148,7 @@ function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,o
  const captionSignature=captions.map(track=>[track.src,track.srclang,track.label,track.kind,track.default?"1":"0"].join("\u001f")).join("\u001e");
  React.useEffect(()=>{const el=ref.current;el?.pause();if(el){try{el.currentTime=0}catch{}el.playbackRate=1}setCurrentTime(0);setDuration(0);setPlaybackRate(1);setFailed(false);setAutoplayBlocked(false);setUserPaused(false);setEmbeddedRequested(false);setCaptionErrors([]);const defaultIndex=captions.findIndex(track=>track.default);setSelectedCaption(Math.max(0,defaultIndex));setCaptionsEnabled(defaultIndex>=0)},[src,captionSignature]);
  React.useEffect(()=>{const preference=window.matchMedia("(prefers-reduced-motion: reduce)");const update=()=>setReducedMotion(preference.matches);preference.addEventListener("change",update);return()=>preference.removeEventListener("change",update)},[]);
- const embedded=(()=>{try{const url=new URL(src),host=url.hostname.toLowerCase();return ["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be","vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)||(host==="www.blogger.com"&&url.pathname==="/video.g"&&(url.searchParams.get("token")||"").length>=8)}catch{return false}})();
+ const trustedEmbed=resolveTrustedVideoEmbed(src,muted,window.location.origin),embedded=!!trustedEmbed;
  React.useEffect(()=>{
   if(!embedded)return;
   const onMessage=(event:MessageEvent)=>{
@@ -152,9 +184,9 @@ function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,o
  React.useEffect(()=>{const el=ref.current;if(!el||!captions.length)return;const sync=()=>{const list=el.textTracks;for(let index=0;index<list.length;index++){const track=list[index];track.mode=near&&captionsEnabled&&index===selectedCaption?"showing":"disabled"}};const list=el.textTracks;list.addEventListener("addtrack",sync);list.addEventListener("change",sync);sync();return()=>{list.removeEventListener("addtrack",sync);list.removeEventListener("change",sync)}},[captions,captionsEnabled,selectedCaption,src,near]);
  React.useEffect(()=>{const el=ref.current;if(!el||!immersive)return;setPipAvailable(Boolean(document.pictureInPictureEnabled&&typeof el.requestPictureInPicture==="function"))},[immersive,src]);
  if(!src)return <div className="video-player-fallback">Video unavailable</div>;
- if(embedded){
-  let embed=src,autoplaySrc=src,youtubePlayer=false;try{const u=new URL(src),host=u.hostname.toLowerCase();if(["youtu.be","youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)){const parts=u.pathname.split("/").filter(Boolean),id=host==="youtu.be"?parts[0]:u.searchParams.get("v")||parts[parts.length-1];if(id&&/^[A-Za-z0-9_-]{11}$/.test(id)){youtubePlayer=true;embed="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id);const params=new URLSearchParams(u.search);for(const [key,value] of Object.entries({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin:window.location.origin}))params.set(key,value);autoplaySrc=embed+"?"+params.toString()}}else if(host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")){const params=new URLSearchParams(u.search);params.set("autoplay","1");params.set("mute",muted?"1":"0");params.set("playsinline","1");autoplaySrc=u.origin+u.pathname+"?"+params.toString()}else if(["vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)){const params=new URLSearchParams(u.search);for(const [key,value] of Object.entries({autoplay:"1",muted:muted?"1":"0",playsinline:"1",controls:"1",loop:"1"}))params.set(key,value);autoplaySrc=u.origin+u.pathname+"?"+params.toString()}}catch{}
-  return <div ref={frameRef} className="embedded-video" data-active={active}>{mounted?<iframe ref={youtubePlayer?iframeRef:undefined} src={autoplaySrc} title={title} loading="eager" referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen onLoad={youtubePlayer?()=>{const frame=iframeRef.current;if(frame?.contentWindow)frame.contentWindow.postMessage(JSON.stringify({event:"command",func:"addEventListener",args:["onStateChange"]}),"https://www.youtube-nocookie.com")}:undefined}/>:active&&reducedMotion?<button type="button" className="video-tap-to-play" onClick={()=>setEmbeddedRequested(true)} aria-label="Play embedded video">▶ Play video</button>:<div className="video-waiting">Video loads as you scroll</div>}</div>;
+ if(embedded&&trustedEmbed){
+  const youtubePlayer=trustedEmbed.provider==="YouTube";
+  return <div ref={frameRef} className="embedded-video" data-active={active}>{mounted?<iframe ref={youtubePlayer?iframeRef:undefined} src={trustedEmbed.url} title={title} loading="eager" referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen onLoad={youtubePlayer?()=>{const frame=iframeRef.current;if(frame?.contentWindow)frame.contentWindow.postMessage(JSON.stringify({event:"command",func:"addEventListener",args:["onStateChange"]}),"https://www.youtube-nocookie.com")}:undefined}/>:active&&reducedMotion?<button type="button" className="video-tap-to-play" onClick={()=>setEmbeddedRequested(true)} aria-label="Play embedded video">▶ Play video</button>:<div className="video-waiting">Video loads as you scroll</div>}<a className="embedded-video-open-link" href={trustedEmbed.watchUrl} target="_blank" rel="noopener noreferrer" aria-label={"Open "+trustedEmbed.provider+" video in a new tab"}>Open {trustedEmbed.provider} ↗</a></div>;
  }
  return <div className={"autoplay-video-shell"+(immersive?" immersive-video-player":"")} data-active={active} data-playing={active&&!userPaused&&!autoplayBlocked}>
   <video ref={ref} src={near?src:undefined} poster={poster} autoPlay={active&&!userPaused} muted={muted} playsInline loop controls={!immersive} preload={active?"auto":near?"metadata":"none"} controlsList="nodownload" onClick={immersive?togglePlayback:undefined} onKeyDown={immersive?event=>{const el=event.currentTarget;if(event.key===" "||event.key.toLowerCase()==="k"){event.preventDefault();togglePlayback()}else if(event.key==="ArrowRight"||event.key==="ArrowLeft"){event.preventDefault();el.currentTime=Math.max(0,Math.min(duration,el.currentTime+(event.key==="ArrowRight"?5:-5)))}else if(event.key.toLowerCase()==="m"){event.preventDefault();onToggleMute?.()}else if(event.key.toLowerCase()==="f"){event.preventDefault();const node=el.parentElement;if(document.fullscreenElement)void document.exitFullscreen();else if(node?.requestFullscreen)void node.requestFullscreen();else (el as HTMLVideoElement&{webkitEnterFullscreen?:()=>void}).webkitEnterFullscreen?.()}}:undefined} tabIndex={immersive?0:undefined} aria-keyshortcuts={immersive?"Space ArrowLeft ArrowRight F K M":undefined} onPlay={()=>{setAutoplayBlocked(false);setFailed(false);playbackRef.current?.()}} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onVolumeChange={event=>setVolume(event.currentTarget.volume)} onLoadedMetadata={event=>{setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0);setPipAvailable(Boolean(document.pictureInPictureEnabled&&typeof event.currentTarget.requestPictureInPicture==="function"));const list=event.currentTarget.textTracks;for(let index=0;index<list.length;index++)list[index].mode=near&&captionsEnabled&&index===selectedCaption?"showing":"disabled"}} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onCanPlay={()=>{const el=ref.current;if(immersive&&active&&!userPaused&&el&&el.paused&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches)void el.play().then(()=>setAutoplayBlocked(false)).catch(()=>setAutoplayBlocked(true))}} onEnded={()=>{setCurrentTime(0)}} onError={()=>setFailed(true)} onLoadedData={()=>setFailed(false)} aria-label={title}>{near&&captions.map((track,index)=><track key={track.src} kind={track.kind} src={track.src} srcLang={track.srclang} label={track.label} default={!!track.default} onLoad={event=>{event.currentTarget.track.mode=near&&captionsEnabled&&index===selectedCaption?"showing":"disabled"}} onError={()=>setCaptionErrors(current=>current.includes(index)?current:[...current,index])}/>)}</video>
