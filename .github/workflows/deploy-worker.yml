@@ -129,16 +129,13 @@ jobs:
           GOOGLE_OAUTH_ERROR=$(printf '%s' "$TOKEN_PROBE" | jq -r '.error // empty')
           unset TOKEN_PROBE
           if [[ "$GOOGLE_OAUTH_ERROR" == "invalid_client" ]]; then
-            echo "::warning::Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deploying the crypto-key separation safely; user sign-in remains blocked until the GitHub OAuth secret pair is corrected."
-            echo "oauth_client_valid=false" >> "$GITHUB_OUTPUT"
-          echo "client_id_sha256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            echo "Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped before changing Worker credentials; correct the repository Secret pair first."
+            exit 1
           elif [[ "$GOOGLE_OAUTH_ERROR" != "invalid_grant" ]]; then
             echo "Google OAuth credential preflight returned an unexpected response. Expected invalid_grant for the intentionally invalid code; received: ${GOOGLE_OAUTH_ERROR:-no_error_field}. Deployment stopped."
             exit 1
           else
             echo "Google accepted the OAuth client credentials; the deliberately invalid code was rejected as expected."
-            echo "oauth_client_valid=true" >> "$GITHUB_OUTPUT"
-          echo "client_id_sha256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
           ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site&status=active" || true)
           echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
