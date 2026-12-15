@@ -78,8 +78,10 @@ test("attachment filenames are bounded and cannot inject MIME headers", () => {
 test("Worker scopes Gmail sending to the authenticated member and encrypts both secrets", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.match(worker, /https:\/\/www\.googleapis\.com\/auth\/gmail\.send/);
-  assert.match(worker, /identity\.sub!==me\.google_sub/);
+  assert.match(worker, /isSameVerifiedGoogleIdentity/);
   assert.match(worker, /encrypt\(refreshToken,e\)/);
+  assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
+  assert.match(worker, /google_sub=excluded\.google_sub,google_email=excluded\.google_email/);
   assert.match(worker, /encrypt\(address,e\)/);
   assert.match(worker, /DELETE FROM blogger_mail_credentials WHERE user_id=\?/);
   const settingsRoute = worker.slice(worker.indexOf('if(p==="/api/media/mail2blogger-settings"'), worker.indexOf('if(p==="/api/media/upload-session"'));
