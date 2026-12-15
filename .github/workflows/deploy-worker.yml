@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      sync_worker_secrets:
+        description: "Explicitly synchronize Blogger/Gemini/VAPID Worker secrets from repository secrets. Leave false to preserve every existing Cloudflare Worker secret during a code-only release."
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -173,7 +178,7 @@ jobs:
           }
           echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
       - name: Validate and stage approved Worker secrets for one atomic release
-        if: ${{ !inputs.audit_only }}
+        if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
         shell: bash
         env:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
@@ -616,9 +621,15 @@ jobs:
           test -n "$BLOGGER_BLOG_ID_INPUT" || { echo "BLOGGER_BLOG_ID repository Secret is missing; refusing to fall back to the built-in legacy blog ID."; exit 1; }
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
-          test -s /tmp/testagram-worker-secrets.json || { echo "Validated Worker secrets file is missing; refusing deployment."; exit 1; }
-          trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
-          npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+          if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
+            test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
+            trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
+            echo "Explicit Worker secret synchronization requested; applying the reviewed Blogger/Gemini/VAPID set."
+            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+          else
+            echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
+            npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+          fi
       - name: Verify all required Worker runtime secrets after atomic deployment
         if: ${{ !inputs.audit_only }}
         shell: bash
