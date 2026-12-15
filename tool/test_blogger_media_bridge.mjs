@@ -288,7 +288,7 @@ test("video draft-session rate limit is separate from direct image ingestion", (
   assert.ok(start>=0&&end>start,"Blogger upload-session route must exist");
   const route=worker.slice(start,end);
   assert.ok(route.includes('rateLimited(r,e,"blogger:media-upload-session",15,60,me.id)'));
-  assert.ok(ui.includes("Up to 10 JPEG, PNG or GIF photos")||picker.includes("image/jpeg,image/png,image/gif"));
+  assert.ok(ui.includes("Up to 10 JPEG, PNG, GIF, WebP or AVIF photos")||picker.includes("image/jpeg,image/png,image/gif,image/webp,image/avif"));
   assert.ok(route.includes("media_upload_jobs"));
   assert.ok(route.includes("binaryUploaded:false"));
 });
