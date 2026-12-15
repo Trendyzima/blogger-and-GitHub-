@@ -384,8 +384,24 @@ jobs:
       - name: Apply member-owned YouTube resumable upload schema
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_youtube_resumable_uploads.sql
+      - name: Upgrade YouTube upload file identity column when needed
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT file_fingerprint FROM youtube_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_youtube_upload_file_fingerprint.sql
+          fi
+      - name: Upgrade YouTube upload audience declaration when needed
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT made_for_kids FROM youtube_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_youtube_upload_made_for_kids.sql
+          fi
       - name: Verify owner-scoped YouTube resumable upload schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT id,owner_id,channel_id,idempotency_key,total_bytes,uploaded_bytes,encrypted_session_url,status FROM youtube_upload_jobs LIMIT 0"
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT id,owner_id,channel_id,idempotency_key,total_bytes,uploaded_bytes,encrypted_session_url,file_fingerprint,made_for_kids,status FROM youtube_upload_jobs LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
