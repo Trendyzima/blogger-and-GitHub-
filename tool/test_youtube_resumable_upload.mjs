@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createYouTubeResumableSession, inspectYouTubeUploadedVideo, isSafeYouTubeResumableSessionUrl, sendYouTubeResumableChunk, validateYouTubeUploadMetadata, YOUTUBE_UPLOAD_CHUNK_BYTES } from "../worker/youtube-upload.ts";
+import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerPostInput } from "../worker/publishing.ts";
 import { readFileSync } from "node:fs";
 const workerSource = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const composerSource = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 test("upload metadata is bounded and privacy is explicit",()=>{
  assert.deepEqual(validateYouTubeUploadMetadata({title:"  A video  ",description:"hello",privacyStatus:"public"}),{title:"A video",description:"hello",privacyStatus:"public",madeForKids:false});
@@ -56,4 +58,27 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes("declaredLength!==null&&Number(declaredLength)!==length"));
  assert.ok(workerSource.includes("Video chunk exceeded its declared byte range"));
  assert.ok(workerSource.includes("is_testagram_upload=1"));
+});
+
+test("verified YouTube videos can be embedded in a member-owned Blogger post without pretending to be Blogger assets",()=>{
+ const embed="https://www.youtube-nocookie.com/embed/abcdefghijk";
+ const html='<p>My new video</p><p><iframe src="'+embed+'" title="My video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></p>';
+ const checked=validateBloggerPostInput({blogId:"123456789",title:"My video",content:html,labels:[],draft:false});
+ assert.equal(checked.ok,true);
+ assert.deepEqual(extractYouTubeVideoIds(html),["abcdefghijk"]);
+ assert.deepEqual(extractBloggerMediaReferences(html),[]);
+ assert.equal(validateBloggerPostInput({blogId:"123456789",title:"Unsafe",content:'<iframe src="https://attacker.example/embed/abcdefghijk"></iframe>',labels:[]}).ok,false);
+});
+
+test("Blogger Worker verifies YouTube video ownership, public processing and the connected member channel",()=>{
+ assert.match(workerSource,/extractYouTubeVideoIds\(b\.content\)/);
+ assert.match(workerSource,/JOIN youtube_connections c ON c\.user_id=v\.owner_id AND c\.channel_id=v\.channel_id/);
+ assert.match(workerSource,/v\.owner_id=\? AND v\.privacy_status='public' AND v\.embeddable=1 AND v\.is_testagram_upload=1/);
+});
+
+test("successful public YouTube upload is carried into the Blogger composer and auto-published",()=>{
+ assert.match(composerSource,/setDraftVideoUrl\("https:\/\/www\.youtube-nocookie\.com\/embed\/\+"\+result\.videoId\)/);
+ assert.match(composerSource,/setPublishAfterUpload\(true\)/);
+ assert.match(composerSource,/result\.privacyStatus!=="public"\|\|!result\.listedInPublicFeed/);
+ assert.match(composerSource,/if\(videoUrl&&!youtubeVideoEmbed\)/);
 });
