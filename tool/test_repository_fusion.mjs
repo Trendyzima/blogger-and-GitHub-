@@ -103,7 +103,7 @@ assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /de
   assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
 
-  assert.match(contract.dual_provider_video_policy.playback, /both the official privacy-enhanced YouTube embed and Blogger's native \/video\.g player/);
+  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g iframes.*official privacy-enhanced YouTube embed/);
   assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger", "youtube"]);
   assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
   assert.match(contract.dual_provider_video_policy.youtube_upload, /Optional secondary publishing path/);
