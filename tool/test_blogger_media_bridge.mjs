@@ -23,6 +23,8 @@ test("extracts Blogger native player tokens from iframe and nested object markup
   const iframe=extractBloggerNativeVideoEmbedUrl('<iframe class="b-hbp-video" src="https://www.blogger.com/video.g?token='+token+'"></iframe>',"creator.blogspot.com");
   assert.equal(iframe?.searchParams.get("token"),token);
   assert.equal(iframe?.searchParams.has("origin"),false);
+  const protocolRelative=extractBloggerNativeVideoEmbedUrl('<iframe src="//www.blogger.com/video.g?token='+token+'"></iframe>',"creator.blogspot.com");
+  assert.equal(protocolRelative?.protocol,"https:");
   const object=extractBloggerNativeVideoEmbedUrl('<object class="BLOG_video_class" data="https://invalid.example/player"><param name="flashvars" value="autoplay=0"><param name="movie" value="https://www.blogger.com/video.g?token='+token+'&amp;origin=creator.blogspot.com"></object>',"creator.blogspot.com");
   assert.equal(object?.searchParams.get("token"),token);
   assert.equal(object?.searchParams.get("origin"),"creator.blogspot.com");
