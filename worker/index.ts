@@ -2,7 +2,7 @@ import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFedera
 import { isDailyMaintenanceWindow } from "./schedule-budget";
 import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
 
-import { extractBloggerMediaReferences, validateBloggerPostInput, validateNativePostInput } from "./publishing";
+import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
 import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE } from "./youtube";
 import { createYouTubeResumableSession, inspectYouTubeUploadedVideo, sendYouTubeResumableChunk, validateYouTubeUploadMetadata, YOUTUBE_UPLOAD_CHUNK_BYTES, YOUTUBE_UPLOAD_MAX_BYTES } from "./youtube-upload";
@@ -1244,6 +1244,12 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
   if(!generalAudienceTextAllowed([b.title,b.content,...b.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
+  const youtubeVideoIds=extractYouTubeVideoIds(b.content);
+  if(youtubeVideoIds.length>1)return json({error:"A Blogger post can attach at most one verified YouTube video"},400);
+  for(const videoId of youtubeVideoIds){
+   const verifiedVideo=await e.DB.prepare("SELECT v.video_id FROM youtube_public_videos v JOIN youtube_connections c ON c.user_id=v.owner_id AND c.channel_id=v.channel_id WHERE v.video_id=? AND v.owner_id=? AND v.privacy_status='public' AND v.embeddable=1 AND v.is_testagram_upload=1").bind(videoId,me.id).first();
+   if(!verifiedVideo)return json({error:"Only a processed, public, embeddable video uploaded to your own connected YouTube channel can be attached to a Blogger post."},422);
+  }
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(b.blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);
   const mediaReferences=extractBloggerMediaReferences(b.content);
   if(mediaReferences.length>11)return json({error:"A post can attach at most 10 photos and one video"},400);
