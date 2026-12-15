@@ -6,6 +6,7 @@
  * audiovisual bytes or thumbnail files.
  */
 export const YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+export const YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload";
 export const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3";
 
 export type YouTubeVideo = {
