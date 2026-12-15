@@ -8,6 +8,8 @@ test("classifies native video markup and supported provider embeds",()=>{
   '<video><source src="clip.webm" type="video/webm"></video>',
   '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
   '<iframe src="https://www.blogger.com/video.g?token=abc"></iframe>',
+  '<iframe class="b-hbp-video b-uploaded"></iframe>',
+  '<object class="BLOG_video_class" contentid="123"></object>',
   '<iframe src="https://player.vimeo.com/video/123"></iframe>',
   '<a href="https://cdn.example.test/clip.ogv">Watch</a>'
  ]) assert.equal(isBloggerVideoPost({content}),true,content);
