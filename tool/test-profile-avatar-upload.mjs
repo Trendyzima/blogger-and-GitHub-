@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const component=readFileSync(new URL("../src/ProfileAvatarUpload.tsx",import.meta.url),"utf8");
+const app=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
 const orchestrator=readFileSync(new URL("../src/media-upload-orchestrator.ts",import.meta.url),"utf8");
 const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
 test("profile avatar delegates to the shared Blogger media picker",()=>{
@@ -20,4 +21,14 @@ test("profile avatar only receives verified owned Blogger media",()=>{
  assert.match(worker,/avatarMediaAssetId\?:string;coverMediaAssetId\?:string/);
  assert.match(worker,/resolveOwnedProfileImage=async\(assetId\?:string,legacyUrl\?:string,previousUrl\?:string\)/);
  assert.match(worker,/Profile photos and covers must be selected from your verified Blogger image library/);
+});
+
+test("profile studio supports member-owned Blogger avatar and cover uploads end to end",()=>{
+ assert.match(app,/purpose="Profile cover image" mediaType="image"/);
+ assert.match(app,/ProfileAvatarUpload apiBase=\{API_BASE\} ownerId=\{accountUser\.id\}/);
+ assert.match(app,/avatarMediaAssetId:profileAvatarMediaAssetId\|\|undefined/);
+ assert.match(app,/coverMediaAssetId:profileCoverMediaAssetId\|\|undefined/);
+ assert.match(app,/Use \"\+a\.filename\+\" as profile cover/);
+ assert.match(worker,/resolveOwnedProfileImage\(b\.avatarMediaAssetId,b\.avatarUrl,existingBranding\?\.avatar_url\),coverAsset=await resolveOwnedProfileImage\(b\.coverMediaAssetId,b\.coverUrl,existingDetails\?\.cover_url\)/);
+ assert.match(worker,/member_profile_details\(user_id,website,location,cover_url\)/);
 });
