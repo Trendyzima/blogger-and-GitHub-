@@ -17,6 +17,7 @@ import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { isWritableBloggerRole } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
+import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
@@ -709,10 +710,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
    const tokens=await tokenResponse.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
    if(!tokenResponse.ok||!tokens.access_token||!tokens.id_token)return redirect("authorization_failed");
-   const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tokens.id_token),{signal:AbortSignal.timeout(8000)});
-   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string|boolean}:null;
-   const issuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
-   if(!identity||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)||!isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:identity.sub,email:identity.email,emailVerified:identity.email_verified}))return redirect("account_mismatch");
+    const identity=await verifyGoogleIdToken(tokens.id_token,oauthClientId(e)).catch(()=>null);
+    if(!identity||!isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:identity.sub,email:identity.email,emailVerified:identity.email_verified}))return redirect("account_mismatch");
    const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokens.access_token),{signal:AbortSignal.timeout(8000)});
    const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
    const grantedScopes=String(accessInfo?.scope||tokens.scope||"");
@@ -735,10 +734,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
    const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
    if(!tr.ok||!tok.access_token||!tok.id_token){await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,String(tok.error||"token_exchange_failed").slice(0,80)).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=authorization_required","set-cookie":clearCookie}})}
-   const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tok.id_token),{signal:AbortSignal.timeout(8000)});
-   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string|boolean}:null;
-   const identityIssuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
-   if(!identity?.sub||identity.aud!==oauthClientId(e)||!identityIssuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)||!identity.email||!(identity.email_verified===true||identity.email_verified==="true")){
+    const identity=await verifyGoogleIdToken(tok.id_token,oauthClientId(e)).catch(()=>null);
+    if(!identity?.sub||!identity.email||identity.email_verified!==true){
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_invalid',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_invalid',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_mismatch","set-cookie":clearCookie}});
    }
@@ -785,13 +782,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!saved||saved!==state||!verifier||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
   const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};if(!tok.access_token||!tok.id_token)return json({error:"Google token exchange failed: "+(tok.error||"missing token")},401);
-  const vr=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tok.id_token));if(!vr.ok)return json({error:"Google identity verification failed"},401);const info=await vr.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string;name?:string;picture?:string;locale?:string};const issuerOk=info.iss==="accounts.google.com"||info.iss==="https://accounts.google.com";const expiry=Number(info.exp||0);
-  if(!info.sub||info.aud!==oauthClientId(e)||!issuerOk||expiry<=Math.floor(Date.now()/1000)||!info.email||info.email_verified!=="true")return json({error:"Google identity or verified email check failed"},401);
+   const info=await verifyGoogleIdToken(tok.id_token,oauthClientId(e)).catch(()=>null);
+   if(!info?.sub||!info.email||info.email_verified!==true)return json({error:"Google identity or verified email check failed"},401);
   const id="usr_"+await digest(info.sub),now=Math.floor(Date.now()/1000);
   const emailOwner=await e.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE").bind(info.email).first<{user_id:string}>();
   const existingUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first<{id:string}>();
   if(emailOwner&&emailOwner.user_id!==id)return json({error:"This verified email is already linked to another Testagram identity. Sign in with the original account or contact support."},409);
-  await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,display_name=excluded.display_name,avatar_url=excluded.avatar_url,locale=excluded.locale,updated_at=CURRENT_TIMESTAMP").bind(id,info.sub,info.email,info.email_verified==="true"?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
+  await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,display_name=excluded.display_name,avatar_url=excluded.avatar_url,locale=excluded.locale,updated_at=CURRENT_TIMESTAMP").bind(id,info.sub,info.email,info.email_verified===true?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
   await e.DB.batch([
    e.DB.prepare("UPDATE testagram_email_identities SET is_primary=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(id),
    e.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'google_oidc') ON CONFLICT(email) DO UPDATE SET is_primary=1,verified_at=CURRENT_TIMESTAMP,source='google_oidc',updated_at=CURRENT_TIMESTAMP WHERE user_id=excluded.user_id").bind("eid_"+await digest(info.email.toLowerCase()),id,info.email),
