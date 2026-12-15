@@ -257,9 +257,11 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     };
   }
 
-  const key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+  let key = getBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
   // Video handoff is metadata only: binary bytes are selected and uploaded in Blogger's native editor.
-  const response = await fetch(base + "/api/media/upload-session", {
+  // A terminally failed session is safe to replace with a fresh idempotency key;
+  // ambiguous/in-flight sessions must retain their original key to prevent duplicates.
+  const createSession = () => fetch(base + "/api/media/upload-session", {
     method: "POST", credentials: "include",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -267,14 +269,35 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
       filename: options.file.name, bytes: options.file.size, altText: options.altText || "",
     }),
   });
-  const data = await readJson(response);
+  let response = await createSession();
+  let data = await readJson(response);
+  if (response.status === 409 && data.retryable === true) {
+    key = rotateBloggerMediaIdempotencyKey(options.file, options.blogId, options.altText || "");
+    response = await createSession();
+    data = await readJson(response);
+  }
   if (!response.ok) throw new Error(data.error || "Blogger upload session could not be prepared.");
-  if (!data.uploadId || !data.postId || !data.dashboardUrl) throw new Error(data.error || "Blogger did not confirm the upload draft. Check Blogger drafts before retrying.");
-  options.onProgress?.({ phase: "awaiting_blogger", message: "Video draft ready. Complete the video upload in Blogger's editor." });
+  if (!data.uploadId || !data.dashboardUrl) throw new Error(data.error || "Blogger did not return a recoverable upload session. Check Blogger drafts before retrying.");
+  // Blogger can accept a draft while its create response is delayed or incomplete.
+  // Reconcile by the same idempotency key until the server proves the exact post ID.
+  let postId = /^\d{5,30}$/.test(String(data.postId || "")) ? String(data.postId) : "";
+  for (let attempt = 0; !postId && attempt < 5; attempt++) {
+    options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger is confirming your exact draft. Checking safely without creating a duplicate…" });
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, Math.min(1500 * attempt, 5000)));
+    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key), {
+      credentials: "include", cache: "no-store",
+    });
+    const status = await readJson(statusResponse);
+    if (!statusResponse.ok && statusResponse.status !== 404) throw new Error(status.error || "Blogger draft status could not be reconciled.");
+    if (status.uploadStatus === "failed") throw new Error(status.error || "Blogger rejected the draft. Check Blogger and retry after correcting the issue.");
+    if (/^\d{5,30}$/.test(String(status.postId || ""))) postId = String(status.postId);
+  }
+  if (!postId) throw new Error("Blogger has not exposed the exact draft ID yet. Your upload session is retained; open your Blogger drafts, wait briefly, then choose the same file and retry. Testagram will reuse the same request key and will not intentionally create a duplicate.");
+  options.onProgress?.({ phase: "awaiting_blogger", message: "Exact Blogger draft confirmed. Complete the original video upload in Blogger's editor." });
   return {
-    key, uploadId: data.uploadId, blogId: options.blogId, postId: String(data.postId),
+    key, uploadId: data.uploadId, blogId: options.blogId, postId,
     filename: options.file.name, mediaType,
-    editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(String(data.postId)),
+    editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(postId),
     dashboardUrl: data.dashboardUrl,
     deliveryMode: "blogger_editor", file: options.file, fileMetadata:{name:options.file.name,size:options.file.size,lastModified:options.file.lastModified,type:options.file.type}, altText: options.altText || "",
   };

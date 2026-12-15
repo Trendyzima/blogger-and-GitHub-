@@ -1,5 +1,5 @@
 import { getBloggerMediaIdempotencyKey, rotateBloggerMediaIdempotencyKeyFromMetadata, validateLocalFile, normalizeBloggerImageFile, hasAnimatedContainerSignature } from "../src/media-upload-orchestrator.ts";
-import { isMail2BloggerReconciliationDue, MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS } from "../worker/blogger-mail2blogger.ts";
+import { isMediaUploadReconciliationDue, MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS } from "../worker/blogger-mail2blogger.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
@@ -45,7 +45,7 @@ assert.match(orchestrator,/deliveryMode: "blogger_editor"/);
 // The distinct videoUploadPath assertions below enforce the metadata-only native-editor handoff.
 // Images intentionally transfer bytes to the authenticated Worker as multipart FormData.
 const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
-const videoUploadStart=orchestrator.indexOf('const response = await fetch(base + "/api/media/upload-session"');
+const videoUploadStart=orchestrator.indexOf('const createSession = () => fetch(base + "/api/media/upload-session"');
 assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
 const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
 assert.match(imageUploadPath,/form\.set\("file",\s*uploadFile,\s*uploadFile\.name\)/);
@@ -54,7 +54,7 @@ assert.match(orchestrator,/xhr\.upload\.onprogress/);
 assert.match(orchestrator,/xhr\.send\(form\)/);
 assert.doesNotMatch(orchestrator,/xhr\.send\(file/);
 // Videos use a metadata-only draft/session handoff to Blogger's native editor.
-const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("const data = await readJson(response)",videoUploadStart));
+const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("let response = await createSession()",videoUploadStart));
 assert.match(videoUploadPath,/body:\s*JSON\.stringify/);
 assert.match(videoUploadPath,/filename:\s*options\.file\.name/);
 assert.match(videoUploadPath,/bytes:\s*options\.file\.size/);
@@ -109,10 +109,14 @@ assert.notEqual(rotated,firstRetryKey);
 
  
 const reconcileNow=Date.parse("2026-12-13T08:00:00.000Z");
-assert.equal(MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS,10_000);
-assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.001Z",reconcileNow),false,"provider scans must be throttled inside the 10-second cooldown");
-assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
-assert.equal(isMail2BloggerReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
-assert.equal(isMail2BloggerReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
-assert.ok(worker.includes("isMail2BloggerReconciliationDue(row.updated_at)"));
+assert.equal(MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS,10_000);
+assert.equal(isMediaUploadReconciliationDue("2026-12-13T07:59:50.001Z",reconcileNow),false,"provider scans must be throttled inside the 10-second cooldown");
+assert.equal(isMediaUploadReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
+assert.equal(isMediaUploadReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
+assert.equal(isMediaUploadReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
+assert.ok(worker.includes("isMediaUploadReconciliationDue(row.updated_at)"));
 assert.ok(worker.includes("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'"));
+
+assert.ok(worker.includes('row.status==="unknown"&&isMediaUploadReconciliationDue(row.updated_at)'),"all Blogger upload types must share a provider reconciliation cooldown");
+assert.ok(worker.includes('retryable:existing.status==="failed"'),"terminal failed video sessions must expose a safe retry signal");
+assert.ok(orchestrator.includes('if (response.status === 409 && data.retryable === true)'),"video uploader must rotate its key only after a terminally failed session");

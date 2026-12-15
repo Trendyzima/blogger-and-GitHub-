@@ -93,16 +93,20 @@ export function buildMail2BloggerMimeMessage(input: {
 }
 
 
-/** Minimum spacing between Mail2Blogger provider reconciliation attempts. */
-export const MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS = 10_000;
+/** Minimum spacing between provider reconciliation attempts for any Blogger media upload. */
+export const MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS = 10_000;
 
 /**
- * Blogger may take several seconds to ingest a delivered email. Avoid listing
- * drafts on every client status poll; invalid timestamps fail open so a job
- * can always recover after a worker restart or malformed legacy row.
+ * Blogger may take several seconds to ingest email images or expose a newly
+ * created editor draft. Avoid listing drafts on every client status poll;
+ * invalid timestamps fail open so a job can recover after a worker restart.
  */
-export function isMail2BloggerReconciliationDue(lastAttemptAt: unknown, now = Date.now()): boolean {
+export function isMediaUploadReconciliationDue(lastAttemptAt: unknown, now = Date.now()): boolean {
   const lastAttempt = typeof lastAttemptAt === "number" ? lastAttemptAt : Date.parse(String(lastAttemptAt ?? ""));
   if (!Number.isFinite(lastAttempt) || !Number.isFinite(now)) return true;
-  return now - lastAttempt >= MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS;
+  return now - lastAttempt >= MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS;
 }
+
+// Backward-compatible aliases for existing callers and historical tests.
+export const MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS = MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS;
+export const isMail2BloggerReconciliationDue = isMediaUploadReconciliationDue;

@@ -12,7 +12,7 @@ import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, extractBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
-import { buildMail2BloggerMimeMessage, isMail2BloggerReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
+import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { isWritableBloggerRole } from "./blogger-access";
@@ -177,7 +177,7 @@ async function reconcileFederatedBloggerUploads(e:Env){
    ORDER BY f.updated_at ASC LIMIT 20`).all<any>();
  let verified=0,checked=0;
  for(const row of rows.results||[]){
-  if(row.status==="unknown"&&!isMail2BloggerReconciliationDue(row.updated_at))continue;
+  if(row.status==="unknown"&&!isMediaUploadReconciliationDue(row.updated_at))continue;
   try{
    const token=await accessToken(String(row.owner_id),e);
    const result=await reconcileMail2BloggerUploadJob(e,String(row.owner_id),token,row);
@@ -512,9 +512,16 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
  if(job.provider_post_id&&String(post.id)!==String(job.provider_post_id))return {uploadStatus:"unknown",reason:"provider_post_identity_mismatch"};
  if(!Array.isArray(post.labels)||!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  if(!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"provider_post_is_not_an_unpublished_draft"};
+ // Persist the uniquely marked, owner-scoped Blogger draft as soon as its identity
+ // is proven. Video bytes are uploaded later in Blogger's native editor; waiting
+ // for media verification before saving this ID creates a circular dead end.
+ const confirmedPostId=String(post.id);
+ if(!job.provider_post_id){
+  await e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,status='unknown',error_code='awaiting_blogger_editor_upload',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','verifying','uploading')").bind(confirmedPostId,job.id,userId).run();
+ }
  const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,kind as "image"|"video");
- if(candidates.truncated)return {uploadStatus:"unknown",reason:"provider_media_discovery_truncated"};
- if(candidates.urls.length!==1)return {uploadStatus:"unknown",reason:candidates.urls.length?"provider_media_ambiguous":"provider_media_not_found"};
+ if(candidates.truncated)return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_discovery_truncated"};
+ if(candidates.urls.length!==1)return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:candidates.urls.length?"provider_media_ambiguous":"provider_media_not_found"};
  const candidate=candidates.urls[0];
  let verified:any=null;
  let nativeVideoUrl:URL|null=null;
@@ -525,9 +532,9 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   catch{return {uploadStatus:"unknown",reason:"provider_native_video_not_verified"}}
  }else{
   try{verified=await verifyBloggerMediaReference(candidate,kind as "image"|"video","auto",null)}
-  catch{return {uploadStatus:"unknown",reason:"provider_media_not_verified"}}
+  catch{return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_not_verified"}}
  }
- if(!verified)return {uploadStatus:"unknown",reason:"provider_media_not_verified"};
+ if(!verified)return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_not_verified"};
  const mediaUrl=verified.url,storedMime=verified.mimeType,storedBytes=verified.bytes??null;
  const assetId="med_"+rnd(16);
  await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,userId,blogId,mediaUrl,String(job.filename).slice(0,255),storedMime,storedBytes,String(job.alt_text||"").slice(0,300)).run();
@@ -3360,7 +3367,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const existing=await e.DB.prepare("SELECT id,blog_id,idempotency_key,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(existing){
    if(existing.blog_id!==blogId||existing.request_fingerprint!==fingerprint)return json({error:"This upload idempotency key was already used for different media metadata. Keep the original key for retries or choose a new file selection."},409);
-   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":existing.provider_post_id?"awaiting_blogger_editor_upload":"reconciling",postId:existing.provider_post_id||null,providerMarker:existing.provider_marker||null,errorCode:existing.error_code||null,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),idempotent:true},existing.status==="failed"?409:202);
+   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":existing.provider_post_id?"awaiting_blogger_editor_upload":"reconciling",postId:existing.provider_post_id||null,providerMarker:existing.provider_marker||null,errorCode:existing.error_code||null,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),idempotent:true,retryable:existing.status==="failed"},existing.status==="failed"?409:202);
   }
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
@@ -3466,7 +3473,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let row=key?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>() :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
   if(!row)return json({uploadStatus:"not_found"},404);
   const uploadAge=Date.parse(String(row.updated_at||""));
-  if(row.status==="verifying"||(row.status==="unknown"&&(row.ingestion_method!=="mail2blogger"||isMail2BloggerReconciliationDue(row.updated_at)))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
+  if(row.status==="verifying"||(row.status==="unknown"&&isMediaUploadReconciliationDue(row.updated_at))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
    try{
     const token=await accessToken(me.id,e);
     const reconciled=row.ingestion_method==="mail2blogger"?await reconcileMail2BloggerUploadJob(e,me.id,token,row):await reconcileMediaUploadJob(e,me.id,token,row);
@@ -3474,14 +3481,14 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
     // Record an attempt even when Blogger has not exposed the draft yet. The
     // next client poll must wait for the cooldown instead of repeating the
     // same two-page Blogger scan every 2.5 seconds.
-    if(row.status==="unknown"&&row.ingestion_method==="mail2blogger"){
+    if(row.status==="unknown"){
      await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(row.id,me.id).run();
     }
     row=key
      ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>()
      :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
    }catch(error){
-    if(row.status==="unknown"&&row.ingestion_method==="mail2blogger"){
+    if(row.status==="unknown"){
      try{await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(row.id,me.id).run()}catch{}
     }
     console.warn("Blogger media upload reconciliation deferred",error instanceof Error?error.name:"unknown");
