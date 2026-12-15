@@ -1,4 +1,5 @@
 import React from "react";
+import { fingerprintYouTubeFile } from "./youtube-file-fingerprint";
 
 type Props = {
   apiBase: string;
@@ -40,24 +41,28 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
   const [progress, setProgress] = React.useState(0);
   const [message, setMessage] = React.useState("");
   const [uploadId, setUploadId] = React.useState("");
+  const [channelId, setChannelId] = React.useState("");
   const [privacyStatus, setPrivacyStatus] = React.useState<"public" | "unlisted" | "private">("public");
   const [madeForKids, setMadeForKids] = React.useState(false);
-  const storageKey = `testagram:youtube-upload:v1:${ownerId}:${encodeURIComponent(file.name)}:${file.size}:${file.lastModified}`;
+  const storageKey = `testagram:youtube-upload:v2:${ownerId}:${encodeURIComponent(file.name)}:${file.size}:${file.lastModified}`;
 
   React.useEffect(() => {
     let active = true;
     fetch(apiBase + "/api/youtube/status", { credentials: "include" })
       .then(response => response.json())
-      .then(data => { if (active) { setConnected(!!data.connected); setUploadEnabled(!!data.uploadEnabled); } })
+      .then(data => { if (active) { setConnected(!!data.connected); setUploadEnabled(!!data.uploadEnabled); setChannelId(String(data.connection?.channel_id || "")); } })
       .catch(() => { if (active) setConnected(false); });
-    try { setUploadId(localStorage.getItem(storageKey) || ""); } catch {}
+    setUploadId("");
     return () => { active = false; };
   }, [apiBase, storageKey]);
 
-  const getStatus = async (id: string) => {
+  const getStatus = async (id: string, expectedFingerprint: string) => {
     const response = await fetch(apiBase + "/api/youtube/uploads/" + encodeURIComponent(id), { credentials: "include" });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not recover the video upload");
+    if (data.fileFingerprint !== expectedFingerprint || data.channelId !== channelId) {
+      throw new Error("This saved upload belongs to a different file or YouTube channel. Start a new upload.");
+    }
     return data;
   };
 
@@ -71,30 +76,34 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       setMessage("Choose an MP4, WebM or QuickTime video.");
       return;
     }
-    setBusy(true); setMessage(""); setProgress(0);
+    setBusy(true); setMessage("Checking file identity before upload…"); setProgress(0);
     try {
-      let id = uploadId;
+      const fileFingerprint = await fingerprintYouTubeFile(file);
+      const uploadStorageKey = storageKey + ":" + channelId + ":" + fileFingerprint + ":" + encodeURIComponent(title.trim() || file.name.replace(/\.[^.]+$/, "")) + ":" + encodeURIComponent(description) + ":" + privacyStatus + ":" + (madeForKids ? "1" : "0");
+      let id = "";
+      try { id = localStorage.getItem(uploadStorageKey) || ""; } catch {}
+      setUploadId(id);
       if (!id) {
         let key = "";
-        try { key = localStorage.getItem(storageKey + ":key") || ""; } catch {}
+        try { key = localStorage.getItem(uploadStorageKey + ":key") || ""; } catch {}
         if (!key) {
           key = crypto.randomUUID().replace(/-/g, "");
-          try { localStorage.setItem(storageKey + ":key", key); } catch {}
+          try { localStorage.setItem(uploadStorageKey + ":key", key); } catch {}
         }
         const response = await fetch(apiBase + "/api/youtube/uploads", {
           method: "POST", credentials: "include",
           headers: { "content-type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ metadata: { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), description, privacyStatus, madeForKids }, mimeType: file.type.toLowerCase(), totalBytes: file.size }),
+          body: JSON.stringify({ metadata: { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), description, privacyStatus, madeForKids }, mimeType: file.type.toLowerCase(), totalBytes: file.size, fileFingerprint }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "YouTube upload could not start");
         id = data.uploadId;
         setUploadId(id);
-        try { localStorage.setItem(storageKey, id); } catch {}
+        try { localStorage.setItem(uploadStorageKey, id); } catch {}
       }
-      let status = await getStatus(id);
+      let status = await getStatus(id, fileFingerprint);
       if (status.status === "expired" || status.status === "failed") {
-        try { localStorage.removeItem(storageKey); localStorage.removeItem(storageKey + ":key"); } catch {}
+        try { localStorage.removeItem(uploadStorageKey); localStorage.removeItem(uploadStorageKey + ":key"); } catch {}
         setUploadId("");
         throw new Error("This YouTube upload can no longer be resumed. Start a new upload for this file.");
       }
@@ -116,7 +125,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
           if (!Number.isSafeInteger(next) || next <= offset || next > file.size) throw new Error("YouTube did not acknowledge the uploaded byte range");
           offset = next; retries = 0; setProgress(Math.floor(offset / file.size * 100));
         } catch (error) {
-          status = await getStatus(id);
+          status = await getStatus(id, fileFingerprint);
           const recovered = Number(status.uploadedBytes || 0);
           if (status.status === "processing" || status.status === "succeeded") { offset = file.size; break; }
           if (recovered > offset) { offset = recovered; retries = 0; continue; }
@@ -127,9 +136,9 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       setProgress(100);
       setMessage("Video bytes accepted by YouTube. Waiting for provider processing and channel verification…");
       for (let attempt = 0; attempt < 45; attempt++) {
-        status = await getStatus(id);
+        status = await getStatus(id, fileFingerprint);
         if (status.status === "succeeded") {
-          try { localStorage.removeItem(storageKey); localStorage.removeItem(storageKey + ":key"); } catch {}
+          try { localStorage.removeItem(uploadStorageKey); localStorage.removeItem(uploadStorageKey + ":key"); } catch {}
           onUploaded({ videoId: status.videoId, watchUrl: status.watchUrl, privacyStatus: status.privacyStatus, listedInPublicFeed: !!status.listedInPublicFeed });
           return;
         }
