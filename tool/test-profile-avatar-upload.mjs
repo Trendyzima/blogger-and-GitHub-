@@ -50,3 +50,15 @@ test("saving a profile photo broadcasts the canonical avatar update to mounted p
  assert.match(profiles,/\[apiBase,signedIn,query,profileRefreshKey\]/);
  assert.match(profiles,/\[apiBase,userId,profileRefreshKey\]/);
 });
+
+test("profile avatar updates synchronize all mounted first-party surfaces",()=>{
+ assert.match(app,/setAccountUser\(v=>v\?\{\.\.\.v,[\s\S]*?avatarUrl:d\.avatarUrl/);
+ assert.match(app,/setPosts\(items=>items\.map\(post=>post\.authorUrl===accountUser\.profileUrl\?/);
+ assert.match(app,/setComments\(items=>items\.map\(comment=>comment\.user_id===detail\.userId\?/);
+ assert.match(app,/setNotifications\(items=>items\.map\(notification=>notification\.actor_id===detail\.userId\?/);
+ assert.match(app,/setMessages\(items=>items\.map\(message=>message\.user_id===detail\.userId/);
+ assert.match(app,/setMessageMembers\(items=>items\.map\(member=>member\.id===detail\.userId\?/);
+ assert.match(app,/setMutedUsers\(items=>items\.map\(member=>member\.id===detail\.userId\?/);
+ const profiles=readFileSync(new URL("../src/member-pages.tsx",import.meta.url),"utf8");
+ assert.match(profiles,/setConnections\(items=>items\.map\(item=>item\.id===userId\?/);
+});
