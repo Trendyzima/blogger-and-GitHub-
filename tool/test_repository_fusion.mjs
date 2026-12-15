@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "267f813d9eecbdbd35b85531eb9921a58daa3cc2";
+const federationCommit = "21905ff4f4bac9e3efe37d1a501f0cf425ecb8b3";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -181,7 +181,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     assert.ok(contract.required_runtime_files.includes(required), required);
   }
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("<ActionHub"));
-  assert.ok(contract.required_runtime_features["src/action-hub.css"].includes("bottom:146px"));
+  assert.ok(contract.required_runtime_features["src/action-hub.css"].includes("bottom:92px"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:deep-links"));
   for (const required of ["src/moderation-center.tsx", "src/moderation-center.css", "tool/test-moderation-center.mjs", "tool/test-infinite-feed-ui.mjs"]) {
     assert.ok(contract.required_runtime_files.includes(required), required);
@@ -211,6 +211,23 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const federationTests = read("federation-protocol/test/activitypub.test.js");
   assert.ok(federationSource.includes('if(component==="@query")return url.search;'));
   assert.ok(federationTests.includes("RFC9421 @query is the empty string when the target URI has no query component"));
+  for (const token of [
+    "const requiresDigest=method===\"POST\"||hasDigestComponent;",
+    "input.algorithm===\"ed25519\"?{name:\"Ed25519\"}"
+  ]) assert.ok(contract.required_federation_protocol_tokens.includes(token), token);
+  for (const token of [
+    "RFC9421 Ed25519 signs and verifies POST bodies and rejects tampering",
+    "RFC9421 Ed25519 Authorized Fetch GET does not require Content-Digest",
+    "RFC9421 parser rejects duplicate covered components, invalid timestamps and unknown algorithms"
+  ]) assert.ok(contract.required_federation_test_tokens.includes(token), token);
+  for (const token of [
+    "if(modern.contentDigest)modernHeaders.set(\"Content-Digest\",modern.contentDigest);",
+    "if(!modern.contentDigest)throw new Error(\"RFC9421 POST signature is missing Content-Digest\");"
+  ]) assert.ok(contract.required_authorized_fetch_tokens.includes(token), token);
+  assert.ok(federationSource.includes("const requiresDigest=method===\"POST\"||hasDigestComponent;"));
+  assert.ok(federationTests.includes("RFC9421 Ed25519 Authorized Fetch GET does not require Content-Digest"));
+  assert.ok(federationRuntime.includes("if(modern.contentDigest)modernHeaders.set(\"Content-Digest\",modern.contentDigest);"));
+  assert.ok(federationRuntime.includes("if(!modern.contentDigest)throw new Error(\"RFC9421 POST signature is missing Content-Digest\");"));
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
     "worker/migrations/20261209_testagram_universal_identity.sql",
@@ -352,10 +369,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     "api/public/posts?maxResults=",
     "loadTestagramPostsPage",
     "api/public/videos?maxResults=",
-    'iframe[src*="youtube.com"]',
     "youtube-nocookie.com",
     "parseFeedEntries"
   ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("https://www.youtube.com/embed/"));
+  assert.ok(read("worker/index.ts").includes("https://www.youtube.com/embed/"));
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));

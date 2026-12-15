@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 267f813d9eecbdbd35b85531eb9921a58daa3cc2
+          ref: 21905ff4f4bac9e3efe37d1a501f0cf425ecb8b3
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 3ad7ca0ad18c8b134ebf916480e9f3fd17688d4b
+          ref: 2882ae684a97d8420d0bd79c83be3085f87d599a
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js

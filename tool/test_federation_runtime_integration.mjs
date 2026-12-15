@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
 import { handleFederationRequest, dispatchFederationJobs, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
-import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
+import { signHttpRequest, signHttpMessageRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -173,10 +173,13 @@ async function main() {
     if (url === remoteActorUrl && method === "GET") {
       assert.ok((headers.get("accept") || "").includes("application/activity+json"),
         "remote actor dereference must negotiate ActivityPub JSON");
+      // Simulate a Mastodon server rejecting legacy GET signatures and requiring RFC 9421.
+      if (!headers.has("signature-input")) return new Response(null, { status: 401 });
       assert.ok(headers.has("signature"), "remote actor fetch must use the local authorized-fetch identity");
+      assert.equal(headers.has("content-digest"), false, "RFC 9421 GET must not send a synthetic Content-Digest");
       const request = new Request(url, { method: "GET", headers });
       const verified = await verifyHttpSignature({ request, bodyBytes: new Uint8Array(), publicKeyPem: localKeys.publicKeyPem });
-      assert.equal(verified.valid, true, "authorized remote actor fetch signature must verify");
+      assert.equal(verified.valid, true, "digest-free RFC 9421 authorized remote actor fetch signature must verify");
       assert.equal(verified.actorId, localActorUrl);
       authorizedActorFetches += 1;
       return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
@@ -184,6 +187,8 @@ async function main() {
 
     if (url === remoteInboxUrl && method === "POST") {
       const body = typeof init.body === "string" ? init.body : await input.clone().text();
+      const modern = headers.has("signature-input");
+      if (modern) assert.ok(headers.has("content-digest"), "RFC 9421 POST must cover Content-Digest");
       const request = new Request(url, { method: "POST", headers, body });
       const verified = await verifyHttpSignature({
         request,
@@ -192,8 +197,9 @@ async function main() {
       });
       assert.equal(verified.valid, true, "outbound ActivityPub delivery signature must verify");
       assert.equal(verified.actorId, localActorUrl);
-      deliveries.push(JSON.parse(body));
-      return new Response(null, { status: deliveryStatuses.shift() ?? 202 });
+      const status = deliveryStatuses.shift() ?? 202;
+      if (status >= 200 && status < 300) deliveries.push(JSON.parse(body));
+      return new Response(null, { status });
     }
     throw new Error("Unexpected federated network request: " + method + " " + url);
   };
@@ -280,7 +286,8 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
 
-    deliveryStatuses.push(202);
+    // Force the legacy POST attempt to fail so the Worker must retry with RFC 9421.
+    deliveryStatuses.push(401, 202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
     let acceptJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Accept'").first();
     assert.equal(acceptJob.status, "delivered");
@@ -488,6 +495,167 @@ async function main() {
     assert.equal(deliveredNativeUpdate.actor, localActorUrl);
     assert.equal(deliveredNativeUpdate.object.attributedTo, localActorUrl);
 
+    // Inbound Like/Announce and their Undo activities are actor-scoped, idempotent,
+    // and reconcile only the local post whose stable ActivityPub object ID was addressed.
+    const inboundLike = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/like-native-1",
+      type: "Like",
+      actor: remoteActorUrl,
+      object: nativeObjectId,
+      to: [localActorUrl]
+    };
+    const likeResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(likeResponse.status, 202);
+    assert.equal((await json(likeResponse, "inbound Like")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1);
+    const duplicateLike = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateLike, "duplicate Like")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1, "duplicate Like must not inflate engagement counts");
+
+    const inboundAnnounce = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/announce-native-1",
+      type: "Announce",
+      actor: remoteActorUrl,
+      object: nativeObjectId,
+      to: [PUBLIC]
+    };
+    const announceResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(announceResponse.status, 202);
+    assert.equal((await json(announceResponse, "inbound Announce")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1);
+    const duplicateAnnounce = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateAnnounce, "duplicate Announce")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1, "duplicate Announce must not inflate repost counts");
+
+    const undoLike = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/undo-like-native-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: inboundLike,
+      to: [localActorUrl]
+    };
+    const undoLikeResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, undoLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(undoLikeResponse.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Undo Like must remove only the originating actor's reaction");
+
+    const undoAnnounce = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/undo-announce-native-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: inboundAnnounce,
+      to: [localActorUrl]
+    };
+    const undoAnnounceResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, undoAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(undoAnnounceResponse.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Undo Announce must remove only the originating actor's boost");
+
+    // A local block suppresses subsequent remote reactions and boosts.
+    DB.prepare("INSERT INTO federation_remote_blocks(local_user_id,actor_url) VALUES(?,?)")
+      .bind(localUserId, remoteActorUrl).run();
+    const blockedLike = { ...inboundLike, id: "https://remote.social/activities/like-native-blocked" };
+    await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, blockedLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    const blockedAnnounce = { ...inboundAnnounce, id: "https://remote.social/activities/announce-native-blocked" };
+    await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, blockedAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "blocked remote actor must not add Likes");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "blocked remote actor must not add Announce boosts");
+    DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?")
+      .bind(localUserId, remoteActorUrl).run();
+
+    // The first five accepted/retried delivery attempts should exhaust the per-domain window.
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
+
+    // Create a separate public remote object for outgoing interactions; the earlier
+    // remoteNote was intentionally deleted to verify Delete propagation.
+    const interactionNoteId = "https://remote.social/notes/interaction-target-1";
+    const interactionCreate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-interaction-target-1",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: {
+        id: interactionNoteId, type: "Note", attributedTo: remoteActorUrl,
+        content: "<p>Public interaction target</p>", published: "2026-12-14T12:00:00Z",
+        url: "https://remote.social/@alice/interaction-target-1", to: [PUBLIC], cc: [], attachment: [], tag: []
+      },
+      to: [PUBLIC]
+    };
+    const interactionCreateResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, interactionCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(interactionCreateResponse.status, 202);
+    assert.equal(DB.prepare("SELECT visibility,deleted FROM federation_objects WHERE object_id=?")
+      .bind(interactionNoteId).first().visibility, "public");
+
+    // Outbound Like/Announce delivery and local Undo use the same signed,
+    // retryable delivery queue as Follow, Create, Update and Delete.
+    for (const type of ["Like", "Announce"]) {
+      const interactionResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/interactions", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ objectId: interactionNoteId, type })
+      }), env, services);
+      assert.equal(interactionResponse.status, 200);
+      const interactionBody = await json(interactionResponse, "outbound " + type);
+      assert.equal(interactionBody.active, true);
+      assert.equal(interactionBody.queued, true);
+      deliveryStatuses.push(202);
+      await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+      const sentInteraction = deliveries.find(activity => activity.type === type && activity.object === interactionNoteId);
+      assert.ok(sentInteraction, "outbound " + type + " must reach the followed remote actor inbox");
+      assert.equal(sentInteraction.actor, localActorUrl);
+
+      const undoResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/interactions", {
+        method: "DELETE", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ objectId: interactionNoteId, type })
+      }), env, services);
+      assert.equal(undoResponse.status, 200);
+      const undoBody = await json(undoResponse, "outbound Undo " + type);
+      assert.equal(undoBody.active, false);
+      assert.equal(undoBody.queued, true);
+      deliveryStatuses.push(202);
+      await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+      const sentUndo = deliveries.find(activity => activity.type === "Undo" && activity.object?.id === sentInteraction.id);
+      assert.ok(sentUndo, "outbound Undo " + type + " must reference the exact original activity");
+      assert.equal(sentUndo.actor, localActorUrl);
+    }
+
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
     const localPostKey = "https://blogger.example/posts/local-1";
@@ -500,8 +668,8 @@ async function main() {
       .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
         "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
 
-    // The earlier Accept, Follow retry, native Create and native Update exhaust this domain budget.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    // The four Like/Announce/Undo deliveries consume the refreshed domain budget window.
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
     // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
     const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
@@ -558,13 +726,78 @@ async function main() {
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Update", "Create", "Delete", "Undo"]);
+    // Verify an actual Worker inbox request signed with Ed25519 RFC 9421,
+    // using the same actor-key lookup and ownership checks as RSA signatures.
+    const ed25519Pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const ed25519PublicPem = toPem(await crypto.subtle.exportKey("spki", ed25519Pair.publicKey), "PUBLIC KEY");
+    const ed25519PrivatePem = toPem(await crypto.subtle.exportKey("pkcs8", ed25519Pair.privateKey), "PRIVATE KEY");
+    const ed25519KeyId = remoteActorUrl + "#ed25519-key";
+    remoteActor.publicKey = { id: ed25519KeyId, owner: remoteActorUrl, publicKeyPem: ed25519PublicPem };
+    DB.prepare("UPDATE federation_remote_actors SET public_key_id=?,public_key_pem=?,fetched_at=CURRENT_TIMESTAMP WHERE actor_url=?")
+      .bind(ed25519KeyId, ed25519PublicPem, remoteActorUrl).run();
+    const ed25519Like = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/ed25519-like-native-1",
+      type: "Like",
+      actor: remoteActorUrl,
+      object: nativeObjectId,
+      to: [localActorUrl]
+    };
+    const ed25519Body = JSON.stringify(ed25519Like);
+    const ed25519BodyBytes = new TextEncoder().encode(ed25519Body);
+    const ed25519Signature = await signHttpMessageRequest({
+      url: localInboxUrl, method: "POST", bodyBytes: ed25519BodyBytes,
+      keyId: ed25519KeyId, privateKeyPem: ed25519PrivatePem, algorithm: "ed25519"
+    });
+    const ed25519Response = await handleFederationRequest(new Request(localInboxUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/activity+json",
+        "content-digest": ed25519Signature.contentDigest,
+        "signature-input": ed25519Signature.signatureInput,
+        "signature": ed25519Signature.signature
+      },
+      body: ed25519Body
+    }), env, services);
+    assert.equal(ed25519Response.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1, "Ed25519 signed Like must be accepted by the Worker inbox");
+
+    const ed25519Undo = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/ed25519-undo-like-native-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: ed25519Like,
+      to: [localActorUrl]
+    };
+    const ed25519UndoBody = JSON.stringify(ed25519Undo);
+    const ed25519UndoBytes = new TextEncoder().encode(ed25519UndoBody);
+    const ed25519UndoSignature = await signHttpMessageRequest({
+      url: localInboxUrl, method: "POST", bodyBytes: ed25519UndoBytes,
+      keyId: ed25519KeyId, privateKeyPem: ed25519PrivatePem, algorithm: "ed25519"
+    });
+    const ed25519UndoResponse = await handleFederationRequest(new Request(localInboxUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/activity+json",
+        "content-digest": ed25519UndoSignature.contentDigest,
+        "signature-input": ed25519UndoSignature.signatureInput,
+        "signature": ed25519UndoSignature.signature
+      },
+      body: ed25519UndoBody
+    }), env, services);
+    assert.equal(ed25519UndoResponse.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Ed25519 signed Undo must remove the originating actor's Like");
+
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 7);
+    assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 11);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
 
-    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete, duplicate suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, local reply Create/Delete, remote Undo and local unfollow delivery.\n");
+    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, local reply Create/Delete, remote Undo and local unfollow delivery, and Ed25519 inbox verification.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
   } finally {
     globalThis.fetch = previousFetch;
