@@ -699,6 +699,71 @@ async function main() {
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
 
+    // Verify an actual Worker inbox request signed with Ed25519 RFC 9421,
+    // using the same actor-key lookup and ownership checks as RSA signatures.
+    const ed25519Pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const ed25519PublicPem = toPem(await crypto.subtle.exportKey("spki", ed25519Pair.publicKey), "PUBLIC KEY");
+    const ed25519PrivatePem = toPem(await crypto.subtle.exportKey("pkcs8", ed25519Pair.privateKey), "PRIVATE KEY");
+    const ed25519KeyId = remoteActorUrl + "#ed25519-key";
+    remoteActor.publicKey = { id: ed25519KeyId, owner: remoteActorUrl, publicKeyPem: ed25519PublicPem };
+    DB.prepare("UPDATE federation_remote_actors SET public_key_id=?,public_key_pem=?,fetched_at=CURRENT_TIMESTAMP WHERE actor_url=?")
+      .bind(ed25519KeyId, ed25519PublicPem, remoteActorUrl).run();
+    const ed25519Like = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/ed25519-like-native-1",
+      type: "Like",
+      actor: remoteActorUrl,
+      object: nativeObjectId,
+      to: [localActorUrl]
+    };
+    const ed25519Body = JSON.stringify(ed25519Like);
+    const ed25519BodyBytes = new TextEncoder().encode(ed25519Body);
+    const ed25519Signature = await signHttpMessageRequest({
+      url: localInboxUrl, method: "POST", bodyBytes: ed25519BodyBytes,
+      keyId: ed25519KeyId, privateKeyPem: ed25519PrivatePem, algorithm: "ed25519"
+    });
+    const ed25519Response = await handleFederationRequest(new Request(localInboxUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/activity+json",
+        "content-digest": ed25519Signature.contentDigest,
+        "signature-input": ed25519Signature.signatureInput,
+        "signature": ed25519Signature.signature
+      },
+      body: ed25519Body
+    }), env, services);
+    assert.equal(ed25519Response.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1, "Ed25519 signed Like must be accepted by the Worker inbox");
+
+    const ed25519Undo = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/ed25519-undo-like-native-1",
+      type: "Undo",
+      actor: remoteActorUrl,
+      object: ed25519Like,
+      to: [localActorUrl]
+    };
+    const ed25519UndoBody = JSON.stringify(ed25519Undo);
+    const ed25519UndoBytes = new TextEncoder().encode(ed25519UndoBody);
+    const ed25519UndoSignature = await signHttpMessageRequest({
+      url: localInboxUrl, method: "POST", bodyBytes: ed25519UndoBytes,
+      keyId: ed25519KeyId, privateKeyPem: ed25519PrivatePem, algorithm: "ed25519"
+    });
+    const ed25519UndoResponse = await handleFederationRequest(new Request(localInboxUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/activity+json",
+        "content-digest": ed25519UndoSignature.contentDigest,
+        "signature-input": ed25519UndoSignature.signatureInput,
+        "signature": ed25519UndoSignature.signature
+      },
+      body: ed25519UndoBody
+    }), env, services);
+    assert.equal(ed25519UndoResponse.status, 202);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Ed25519 signed Undo must remove the originating actor's Like");
+
     assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
