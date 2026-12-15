@@ -1132,7 +1132,7 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   let html="";try{html=new TextDecoder().decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
   const player=extractBloggerNativeVideoPlayerUrl(html,postUrl.hostname);
   if(!player)return json({error:"Blogger did not expose a matching public native video player for this post"},404);
-  const baseResult=json({videoUrl:player.href,provider:"blogger",resolved:true},200);const headers=new Headers(baseResult.headers);headers.set("cache-control","public, max-age=60");headers.set("cloudflare-cdn-cache-control","public, max-age=60");const result=new Response(baseResult.body,{status:200,headers});
+  const baseResult=json({videoUrl:player,provider:"blogger",resolved:true},200);const headers=new Headers(baseResult.headers);headers.set("cache-control","public, max-age=60");headers.set("cloudflare-cdn-cache-control","public, max-age=60");const result=new Response(baseResult.body,{status:200,headers});
   await caches.default.put(cacheKey,result.clone());return result;
 }
 
