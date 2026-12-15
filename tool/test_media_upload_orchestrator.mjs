@@ -45,7 +45,7 @@ assert.match(orchestrator,/deliveryMode: "blogger_editor"/);
 // The distinct videoUploadPath assertions below enforce the metadata-only native-editor handoff.
 // Images intentionally transfer bytes to the authenticated Worker as multipart FormData.
 const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
-const videoUploadStart=orchestrator.indexOf('const response = await fetch(base + "/api/media/upload-session"');
+const videoUploadStart=orchestrator.indexOf('const createSession = () => fetch(base + "/api/media/upload-session"');
 assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
 const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
 assert.match(imageUploadPath,/form\.set\("file",\s*uploadFile,\s*uploadFile\.name\)/);
@@ -54,7 +54,7 @@ assert.match(orchestrator,/xhr\.upload\.onprogress/);
 assert.match(orchestrator,/xhr\.send\(form\)/);
 assert.doesNotMatch(orchestrator,/xhr\.send\(file/);
 // Videos use a metadata-only draft/session handoff to Blogger's native editor.
-const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("const data = await readJson(response)",videoUploadStart));
+const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("let response = await createSession()",videoUploadStart));
 assert.match(videoUploadPath,/body:\s*JSON\.stringify/);
 assert.match(videoUploadPath,/filename:\s*options\.file\.name/);
 assert.match(videoUploadPath,/bytes:\s*options\.file\.size/);
