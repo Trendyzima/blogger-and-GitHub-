@@ -38,55 +38,31 @@ function publishedAt(value: string): number {
 }
 
 /**
- * Interleave canonical Blogger posts with attributed public Fediverse posts.
- * The 2:1 source pattern rotates on each two-minute active refresh window, so
- * visible clients see a stable ordering briefly and a fresh source mix on refresh.
+ * Build one social timeline from all eligible publishers.
+ *
+ * Blogger and ActivityPub are delivery/identity providers, not feed categories.
+ * Never reserve slots or apply a fixed provider ratio. Merge every candidate
+ * by publication time; the social ranking layer can then rank the unified pool.
+ * mixWindow remains for caller compatibility and intentionally has no effect.
  */
 export function mixCommunityFeed(
   bloggerPosts: SocialPost[],
   federatedPosts: FederatedDiscoveryPost[],
-  mixWindow: number,
+  _mixWindow: number,
 ): CommunityFeedEntry[] {
-  const blogger = [...bloggerPosts];
-  const seenUrls = new Set(blogger.map((post) => post.url));
-  const federated = federatedPosts
-    .filter((post) => {
-      if (!post || !post.title?.trim() || !isHttpsUrl(post.url) || seenUrls.has(post.url)) return false;
-      seenUrls.add(post.url);
-      return true;
-    })
-    .sort((a, b) =>
-      Number(b.personalized) - Number(a.personalized) ||
-      publishedAt(b.published) - publishedAt(a.published) ||
-      a.url.localeCompare(b.url)
-    );
-
-  const patterns: Array<Array<"blogger" | "federation">> = [
-    ["blogger", "blogger", "federation"],
-    ["blogger", "federation", "blogger"],
-    ["federation", "blogger", "blogger"],
-  ];
-  const pattern = patterns[((mixWindow % patterns.length) + patterns.length) % patterns.length];
-  const result: CommunityFeedEntry[] = [];
-  let bloggerIndex = 0;
-  let federatedIndex = 0;
-  let position = 0;
-
-  while (bloggerIndex < blogger.length || federatedIndex < federated.length) {
-    const preferred = pattern[position % pattern.length];
-    if (preferred === "blogger" && bloggerIndex < blogger.length) {
-      result.push({ source: "blogger", post: blogger[bloggerIndex++] });
-    } else if (preferred === "federation" && federatedIndex < federated.length) {
-      result.push({ source: "federation", post: federated[federatedIndex++] });
-    } else if (bloggerIndex < blogger.length) {
-      result.push({ source: "blogger", post: blogger[bloggerIndex++] });
-    } else {
-      result.push({ source: "federation", post: federated[federatedIndex++] });
-    }
-    position += 1;
+  const seenUrls = new Set<string>();
+  const entries: CommunityFeedEntry[] = [];
+  for (const post of bloggerPosts) {
+    if (!post?.url || seenUrls.has(post.url)) continue;
+    seenUrls.add(post.url);
+    entries.push({ source: "blogger", post });
   }
-
-  return result;
+  for (const post of federatedPosts) {
+    if (!post || !post.title?.trim() || !isHttpsUrl(post.url) || seenUrls.has(post.url)) continue;
+    seenUrls.add(post.url);
+    entries.push({ source: "federation", post });
+  }
+  return sortCommunityFeedChronologically(entries);
 }
 
 /** Strict newest-first ordering for Following; no source interleaving or popularity ranking. */

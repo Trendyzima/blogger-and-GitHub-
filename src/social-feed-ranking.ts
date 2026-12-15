@@ -114,7 +114,7 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
   const recentTopicCounts = options.recentTopicCounts || {};
   const maxPerAuthor = Math.max(1, Math.min(5, options.maxPerAuthor ?? 2));
   const maxPerTopic = Math.max(1, Math.min(8, options.maxPerTopic ?? 4));
-  const maxPerSource = Math.max(1, Math.min(10, options.maxPerSource ?? 10));
+  const maxPerSource = options.maxPerSource === undefined ? Number.POSITIVE_INFINITY : Math.max(1, Math.min(10, options.maxPerSource));
 
   const scored = items.map((item, index) => {
     const published = Date.parse(item.published || "");
