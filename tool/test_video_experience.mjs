@@ -300,3 +300,11 @@ test("YouTube embeds and Blogger-hosted videos use the same feed and immersive p
  assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes("const entryId=text(entry.id,safeLink(entry,\"alternate\"))")&&blogger.includes('entry.provider==="youtube"')&&blogger.includes("youtube")&&blogger.includes("watch"),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
  assert.ok(worker.includes("https://www.youtube.com/embed/")&&!worker.includes("googlevideo.com/videoplayback"),"playback must use the official YouTube embed, never a scraped media stream");
 });
+
+ 
+test("Reels cards visibly identify the original Blogger or YouTube provider without splitting the unified feed",()=>{
+ assert.ok(main.includes('className="short-video-provider" data-provider={p.provider||"blogger"}'));
+ assert.ok(main.includes('p.provider==="youtube"?"YouTube":p.provider==="blogger"?"Blogger":"Testagram"'));
+ assert.ok(css.includes(".short-video-provider")&&css.includes("text-transform: uppercase"));
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"provider attribution must not replace the shared player");
+});
