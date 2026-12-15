@@ -74,3 +74,5 @@ assert.ok(deployWorker.includes("blogger_video_sync_state\n")&&deployWorkerSmoke
 assert.ok(!deployWorker.includes('secret delete TESTAGRAM_MODERATOR_EMAILS'),"an absent optional GitHub secret must never silently delete a live Worker moderator allowlist");
 assert.ok(deployWorker.includes("20261211_public_post_last_seen.sql")&&deployWorker.includes("20261211_public_sync_crawl_marker.sql")&&deployWorkerSmoke.includes("SELECT last_seen_at FROM blogger_public_posts")&&deployWorkerSmoke.includes("SELECT crawl_started_at FROM blogger_video_sync_state"),"deployment must apply and verify the durable full-crawl reconciliation markers");
 console.log("PASS: scheduled platform-wide public creator indexing, privacy-safe Blogger enumeration, account-keyed Community highlights, video-only pagination and Reels integration");
+
+assert.ok(bloggerVideoRoute.includes("(?:object|div|iframe|embed|video)")&&bloggerVideoRoute.includes("playerMarkup")&&bloggerVideoRoute.includes("\\bvalue"),"native Blogger player resolution must inspect object/embed/iframe player markup and nested player parameters");
