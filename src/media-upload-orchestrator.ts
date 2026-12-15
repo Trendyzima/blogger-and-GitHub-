@@ -117,7 +117,7 @@ export async function normalizeBloggerImageFile(file: File, altText: string): Pr
       for (const quality of [0.86, 0.8, 0.74, 0.68, 0.62]) {
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
         if (blob && blob.size > 0 && blob.size <= DIRECT_BLOGGER_IMAGE_LIMIT) {
-          const name = file.name.replace(/\\.[^.]+$/, "") + ".jpg";
+          const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
           return new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified });
         }
       }
