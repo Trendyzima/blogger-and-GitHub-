@@ -147,7 +147,7 @@ test("embedded players fill the responsive post frame without oversized black le
 });
 
 test("TikTok-style feed uses vertical snap, full-height cards, touch controls and safe areas",()=>{
- for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: cover","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
+ for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: contain","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
 test("video composer uploads device videos to each member's YouTube channel and preserves Blogger library fallback",()=>{
