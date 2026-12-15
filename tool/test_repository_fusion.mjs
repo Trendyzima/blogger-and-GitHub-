@@ -373,6 +373,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     "youtube-nocookie.com",
     "parseFeedEntries"
   ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("https://www.youtube.com/embed/"));
+  assert.ok(read("worker/index.ts").includes("https://www.youtube.com/embed/"));
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
