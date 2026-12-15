@@ -597,6 +597,10 @@ async function main() {
     DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?")
       .bind(localUserId, remoteActorUrl).run();
 
+    // The first five accepted/retried delivery attempts should exhaust the per-domain window.
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
+
     // Create a separate public remote object for outgoing interactions; the earlier
     // remoteNote was intentionally deleted to verify Delete propagation.
     const interactionNoteId = "https://remote.social/notes/interaction-target-1";
@@ -664,8 +668,8 @@ async function main() {
       .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
         "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
 
-    // The earlier Accept, Follow retry, native Create and native Update exhaust this domain budget.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 9);
+    // The four Like/Announce/Undo deliveries consume the refreshed domain budget window.
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
     // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
     const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
