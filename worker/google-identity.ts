@@ -6,6 +6,9 @@ export type VerifiedGoogleIdentity = {
   iss: string;
   exp: number;
   iat: number;
+  name?: string;
+  picture?: string;
+  locale?: string;
 };
 
 type GoogleJwk = JsonWebKey & {
@@ -107,5 +110,8 @@ export async function verifyGoogleIdToken(
     iss: String(claims.iss),
     exp: Number(claims.exp),
     iat: Number(claims.iat),
+    name: typeof claims.name === "string" ? claims.name : undefined,
+    picture: typeof claims.picture === "string" ? claims.picture : undefined,
+    locale: typeof claims.locale === "string" ? claims.locale : undefined,
   };
 }
