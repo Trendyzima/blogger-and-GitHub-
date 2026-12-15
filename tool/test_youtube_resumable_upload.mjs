@@ -6,6 +6,7 @@ import { fingerprintYouTubeFile, YOUTUBE_FILE_FINGERPRINT_CHUNK_BYTES } from "..
 import { readFileSync } from "node:fs";
 const workerSource = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const composerSource = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const uploaderSource = readFileSync(new URL("../src/YouTubeVideoUploader.tsx", import.meta.url), "utf8");
 
 test("file fingerprint is stable, content-sensitive and bounded to upload-sized blocks",async()=>{
  const first=new Blob([new Uint8Array([1,2,3,4,5])]);
@@ -71,6 +72,8 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes("youtubeUploadTokenCache.size>2000"));
  assert.ok(workerSource.includes("fileFingerprint:job.file_fingerprint||\"\""));
  assert.ok(workerSource.includes("channelId:job.channel_id"));
+ assert.ok(workerSource.includes("mimeType:job.mime_type"));
+ assert.ok(uploaderSource.includes("file.type.toLowerCase() + \":\" + encodeURIComponent(title.trim()"));
  assert.ok(workerSource.includes("inspectYouTubeUploadedVideo"));
  assert.ok(workerSource.includes("is_testagram_upload=1"));
  assert.ok(workerSource.includes("OR is_testagram_upload=1"));

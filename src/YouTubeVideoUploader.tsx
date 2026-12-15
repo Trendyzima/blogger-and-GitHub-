@@ -60,7 +60,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
     const response = await fetch(apiBase + "/api/youtube/uploads/" + encodeURIComponent(id), { credentials: "include" });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not recover the video upload");
-    if (data.fileFingerprint !== expectedFingerprint || data.channelId !== channelId) {
+    if (data.fileFingerprint !== expectedFingerprint || data.channelId !== channelId || data.mimeType !== file.type.toLowerCase()) {
       throw new Error("This saved upload belongs to a different file or YouTube channel. Start a new upload.");
     }
     return data;
@@ -79,7 +79,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
     setBusy(true); setMessage("Checking file identity before upload…"); setProgress(0);
     try {
       const fileFingerprint = await fingerprintYouTubeFile(file);
-      const uploadStorageKey = storageKey + ":" + channelId + ":" + fileFingerprint + ":" + encodeURIComponent(title.trim() || file.name.replace(/\.[^.]+$/, "")) + ":" + encodeURIComponent(description) + ":" + privacyStatus + ":" + (madeForKids ? "1" : "0");
+      const uploadStorageKey = storageKey + ":" + channelId + ":" + fileFingerprint + ":" + file.type.toLowerCase() + ":" + encodeURIComponent(title.trim() || file.name.replace(/\.[^.]+$/, "")) + ":" + encodeURIComponent(description) + ":" + privacyStatus + ":" + (madeForKids ? "1" : "0");
       let id = "";
       try { id = localStorage.getItem(uploadStorageKey) || ""; } catch {}
       setUploadId(id);
