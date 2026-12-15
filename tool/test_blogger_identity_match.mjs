@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { googleIdentityMatches } from "../worker/google-identity.ts";
+
+const member = { google_sub: "google-sub-123", email: "Creator@Example.com" };
+
+test("Blogger authorization must use the same verified Google identity as Testagram sign-in", () => {
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: "creator@example.com", email_verified: true
+  }), true);
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: "creator@example.com", email_verified: "true"
+  }), true);
+});
+
+test("rejects a different Google account even if its email text is supplied", () => {
+  assert.equal(googleIdentityMatches(member, {
+    sub: "another-google-sub", email: "Creator@Example.com", email_verified: true
+  }), false);
+});
+
+test("rejects a different email even when the Google subject is unexpectedly reused", () => {
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: "attacker@example.com", email_verified: true
+  }), false);
+});
+
+test("rejects unverified, missing, malformed and whitespace-padded identity claims", () => {
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: "creator@example.com", email_verified: false
+  }), false);
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: "creator@example.com", email_verified: "false"
+  }), false);
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: "", email_verified: true
+  }), false);
+  assert.equal(googleIdentityMatches(member, {
+    sub: "google-sub-123", email: " creator@example.com ", email_verified: true
+  }), false);
+});
+
+test("Worker enforces identity equality in both Blogger and Mail2Blogger OAuth callbacks", async () => {
+  const { readFileSync } = await import("node:fs");
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.equal((worker.match(/googleIdentityMatches\(me,identity\)/g) || []).length, 2);
+  assert.match(worker, /googleIdentityMatches\(me,identity\).*account_mismatch/);
+});
