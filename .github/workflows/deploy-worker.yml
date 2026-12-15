@@ -55,6 +55,7 @@ jobs:
           npm run test:mail2blogger
           npm run test:media-upload-orchestrator
           npm run test:composer-media-studio
+          npm run test:youtube-resumable-upload
           npm run test:blogger-media-picker
           npm run test:private-message-media-security
           npm run test:profile-avatar-upload
