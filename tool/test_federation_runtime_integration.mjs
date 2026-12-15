@@ -530,6 +530,13 @@ async function main() {
     assert.equal((await json(announceResponse, "inbound Announce")).received, true);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
       .bind(remoteActorUrl, nativeObjectId).first().total, 1);
+    const duplicateAnnounce = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, inboundAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateAnnounce, "duplicate Announce")).received, true);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 1, "duplicate Announce must not inflate repost counts");
 
     const undoLike = {
       "@context": "https://www.w3.org/ns/activitystreams",
