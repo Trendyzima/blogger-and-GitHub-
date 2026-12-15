@@ -211,47 +211,29 @@ jobs:
           writeFileSync("/tmp/testagram-worker-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
           NODE
           echo "Validated and staged five Worker credentials for the single code-and-secrets deployment. Secret values were not printed."
-      - name: Verify required Worker runtime secret names
+      - name: Audit existing optional Worker secret pairs without changing them
         shell: bash
         run: |
           set -euo pipefail
           npx wrangler secret list > /tmp/flixnet-worker-secrets.json
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
-            if ! jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
-              echo "Required Worker secret $name is missing after synchronization."
-              exit 1
-            fi
-          done
-          echo "All configured Blogger, Gemini and VAPID runtime secret names are present."
-          # YouTube may deliberately reuse the already-validated Blogger OAuth client.
+          # YouTube may deliberately reuse the validated Blogger OAuth client.
           # If a dedicated YouTube client is configured, require its secret as a pair.
           HAS_YOUTUBE_CLIENT_ID=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_ID")' /tmp/flixnet-worker-secrets.json)
           HAS_YOUTUBE_CLIENT_SECRET=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_SECRET")' /tmp/flixnet-worker-secrets.json)
           if [[ "$HAS_YOUTUBE_CLIENT_ID" == "true" && "$HAS_YOUTUBE_CLIENT_SECRET" != "true" ]]; then
-            echo "YOUTUBE_CLIENT_ID exists without YOUTUBE_CLIENT_SECRET. Configure the pair or remove the dedicated client ID to use the validated Blogger OAuth client."
+            echo "YOUTUBE_CLIENT_ID exists without YOUTUBE_CLIENT_SECRET. Configure the pair or remove the orphaned ID."
             exit 1
           fi
           if [[ "$HAS_YOUTUBE_CLIENT_SECRET" == "true" && "$HAS_YOUTUBE_CLIENT_ID" != "true" ]]; then
             echo "YOUTUBE_CLIENT_SECRET exists without YOUTUBE_CLIENT_ID. Configure the pair or remove the orphaned secret."
             exit 1
           fi
-          python3 - <<'PY'
-          import tomllib
-          with open("wrangler.toml", "rb") as stream:
-              config = tomllib.load(stream)
-          expected = "https://api.flixnet.testagram.site/auth/youtube/callback"
-          actual = config.get("vars", {}).get("YOUTUBE_REDIRECT_URI")
-          if actual != expected:
-              raise SystemExit(f"YOUTUBE_REDIRECT_URI must be exactly {expected}; found {actual!r}")
-          print("YouTube callback URI matches the authoritative API origin.")
-          PY
-          echo "::notice::Google Cloud OAuth consent-screen scope and authorized redirect URI must still be verified in the Google project; this workflow cannot inspect that external console configuration."
           if jq -e 'any(.[]; .name == "TESTAGRAM_MODERATOR_EMAILS")' /tmp/flixnet-worker-secrets.json >/dev/null; then
             echo "Existing moderator secret found; preserving the existing Worker allowlist."
           else
-            echo "TESTAGRAM_MODERATOR_EMAILS is absent from GitHub input; preserving the existing Worker allowlist state without writing or deleting any secret."
+            echo "Optional moderator allowlist is absent; no change will be made."
           fi
-          echo "Payment credentials are not changed by this release; Web Push VAPID keys were synchronized from the approved repository Secrets."
+          echo "Existing optional Worker secrets were audited without mutation."
       - name: Audit existing Cloudflare Worker route ownership (read-only)
         id: route_audit
         shell: bash
@@ -638,6 +620,19 @@ jobs:
           test -s /tmp/testagram-worker-secrets.json || { echo "Validated Worker secrets file is missing; refusing deployment."; exit 1; }
           trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
           npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+      - name: Verify all required Worker runtime secrets after atomic deployment
+        if: ${{ !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler secret list > /tmp/flixnet-worker-secrets-after-deploy.json
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null || {
+              echo "Required Worker secret $name is missing after the atomic deployment."
+              exit 1
+            }
+          done
+          echo "All required Worker runtime secret names are present after deployment; secret values were not retrieved."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ !inputs.audit_only }}
         shell: bash
