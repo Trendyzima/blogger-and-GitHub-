@@ -746,6 +746,12 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_mismatch',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_mismatch',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_mismatch","set-cookie":clearCookie}});
    }
+   // Blogger must be connected with the exact Google identity used for this Testagram session.
+   // Compare Google's stable subject AND its verified email; never trust a client-supplied address.
+   if(!me.google_sub||me.google_sub!==identity.sub||String(me.email||"").trim().toLowerCase()!==identity.email.trim().toLowerCase()){
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','blogger_signin_account_mismatch',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET last_error_code='blogger_signin_account_mismatch',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
+    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=signin_account_mismatch","set-cookie":clearCookie}});
+   }
    const existingBloggerLink=await e.DB.prepare("SELECT b.google_sub,c.encrypted_refresh_token FROM blogger_onboarding b LEFT JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=?").bind(me.id).first<{google_sub:string|null;encrypted_refresh_token:string|null}>();
    const legacyGrant=existingBloggerLink?.encrypted_refresh_token?await e.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(me.id).first<{google_sub:string}>():null;
    const linkedGoogleSub=existingBloggerLink?.google_sub||legacyGrant?.google_sub||null;
