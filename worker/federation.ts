@@ -579,6 +579,30 @@ async function actorDocument(env: FederationEnv, profile: LocalProfile) {
   ];
   return actor;
 }
+
+/** Publish a fresh actor document after a member changes public profile metadata. */
+export async function publishLocalActorProfileUpdate(env: FederationEnv, userId: string) {
+  const profile = await localProfileById(env,userId);
+  if (!profile || !profile.enabled || profile.is_private || !profile.actor_url) return { queued:0, skipped:true };
+  const actor = await actorDocument(env,profile);
+  const activity = {
+    "@context":"https://www.w3.org/ns/activitystreams",
+    id:origin(env)+"/ap/activities/"+id("update"),
+    type:"Update",
+    actor:profile.actor_url,
+    object:actor,
+    to:[PUBLIC],
+    cc:[profile.actor_url+"/followers"]
+  };
+  const queued = await deliverToFollowers(env,userId,activity);
+  if (typeof caches !== "undefined") {
+    const request = new Request(profile.actor_url,{method:"GET"});
+    const variants = ["default",ACTIVITY_JSON,ACTIVITYPUB_POST_CONTENT_TYPE];
+    await Promise.all(variants.map(variant=>caches.default.delete(publicDiscoveryCacheKey(request,variant))));
+  }
+  return { queued, skipped:false, actorUrl:profile.actor_url };
+}
+
 async function revokeFederationAccount(env: FederationEnv, userId: string, account: any, invalidateFeedEngagementCounts?: (postKeys:string[])=>Promise<void>) {
   const interactions = await env.DB.prepare("SELECT i.activity_json,a.inbox_url FROM federation_local_interactions i JOIN federation_objects o ON o.object_id=i.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE i.local_user_id=?").bind(userId).all<any>();
   for (const interaction of interactions.results || []) {
