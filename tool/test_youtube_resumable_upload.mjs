@@ -71,6 +71,8 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes("youtubeUploadTokenCache.size>2000"));
  assert.ok(workerSource.includes("fileFingerprint:job.file_fingerprint||\"\""));
  assert.ok(workerSource.includes("channelId:job.channel_id"));
+ assert.ok(workerSource.includes("mimeType:job.mime_type"));
+ assert.ok(composerSource.includes("file.type.toLowerCase() + \":\" + encodeURIComponent(title.trim()"));
  assert.ok(workerSource.includes("inspectYouTubeUploadedVideo"));
  assert.ok(workerSource.includes("is_testagram_upload=1"));
  assert.ok(workerSource.includes("OR is_testagram_upload=1"));
