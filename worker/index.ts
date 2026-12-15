@@ -1100,6 +1100,32 @@ if(p==="/api/public/videos"&&r.method==="GET"){
    }catch(error){console.warn("Could not backfill a public video-discovery source post",error instanceof Error?error.name:"unknown")}
   }));
  }
+ // Repair stale index flags created before Blogger-native video classification was
+ // applied consistently. This is bounded, uses each owner's own read grant, and
+ // revalidates public blog/post identity before changing only the video metadata.
+ const stale=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id AND p.blog_id=b.blog_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0 AND (instr(lower(p.content_html),'blog_video_class')>0 OR instr(lower(p.content_html),'<video')>0 OR instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'youtube.com/embed/')>0 OR instr(lower(p.content_html),'youtu.be/')>0 OR instr(lower(p.content_html),'player.vimeo.com/video/')>0) ORDER BY b.created_at DESC LIMIT 12").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+ const staleRows=stale.results||[];
+ for(let offset=0;offset<staleRows.length;offset+=3){
+  await Promise.all(staleRows.slice(offset,offset+3).map(async row=>{
+   try{
+    const token=await accessToken(row.owner_id,e);
+    let blogCheck=publicBlogs.get(row.blog_id);
+    if(!blogCheck){
+     blogCheck=(async()=>{const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!response.ok)return false;const blog=await response.json() as any;return blog?.isPrivate!==true})();
+     publicBlogs.set(row.blog_id,blogCheck);
+    }
+    if(!(await blogCheck))return;
+    const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return;
+    const post=await response.json() as any;
+    if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT"||!isBloggerVideoPost(post))return;
+    const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
+    const firstImage=Array.isArray(post.images)?post.images[0]:null;
+    const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
+    await e.DB.prepare("UPDATE blogger_public_posts SET title=?,content_html=?,labels_json=?,published_at=?,source_updated_at=?,thumbnail_url=COALESCE(?,thumbnail_url),has_video=1 WHERE post_key=? AND owner_id=? AND blog_id=? AND has_video=0").bind(String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,row.post_key,row.owner_id,row.blog_id).run();
+   }catch(error){console.warn("Could not reconcile a stale Blogger video index row",error instanceof Error?error.name:"unknown")}
+  }));
+ }
  const maxResults=Math.max(1,Math.min(50,Number(u.searchParams.get("maxResults")||20)||20));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
  const videoMatch="p.has_video=1";

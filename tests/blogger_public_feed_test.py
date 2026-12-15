@@ -24,6 +24,16 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn('bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id)', self.worker)
         self.assertIn('post.status==="DRAFT"', self.worker)
 
+    def test_public_video_feed_repairs_stale_blogger_video_index_flags(self):
+        route = self.worker.split('if(p==="/api/public/videos"&&r.method==="GET"){', 1)[1].split('if(p==="/api/public/topics"', 1)[0]
+        self.assertIn("WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0", route)
+        self.assertIn("!isBloggerVideoPost(post)", route)
+        self.assertIn("has_video=1 WHERE post_key=?", route)
+        self.assertIn("'blogger' AS provider", route)
+        self.assertIn("'youtube' AS provider", route)
+        self.assertIn("ORDER BY feed_order LIMIT ? OFFSET ?", route)
+        self.assertIn("upper(cb.role) IN ('ADMIN','AUTHOR')", route)
+
     def test_private_profiles_are_excluded_from_public_post_feed(self):
         self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)
 
