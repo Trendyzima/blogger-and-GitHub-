@@ -512,9 +512,16 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
  if(job.provider_post_id&&String(post.id)!==String(job.provider_post_id))return {uploadStatus:"unknown",reason:"provider_post_identity_mismatch"};
  if(!Array.isArray(post.labels)||!post.labels.includes(marker))return {uploadStatus:"unknown",reason:"provider_marker_mismatch"};
  if(!isUnpublishedBloggerDraft(post))return {uploadStatus:"unknown",reason:"provider_post_is_not_an_unpublished_draft"};
+ // Persist the uniquely marked, owner-scoped Blogger draft as soon as its identity
+ // is proven. Video bytes are uploaded later in Blogger's native editor; waiting
+ // for media verification before saving this ID creates a circular dead end.
+ const confirmedPostId=String(post.id);
+ if(!job.provider_post_id){
+  await e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,status='unknown',error_code='awaiting_blogger_editor_upload',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','verifying','uploading')").bind(confirmedPostId,job.id,userId).run();
+ }
  const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,kind as "image"|"video");
- if(candidates.truncated)return {uploadStatus:"unknown",reason:"provider_media_discovery_truncated"};
- if(candidates.urls.length!==1)return {uploadStatus:"unknown",reason:candidates.urls.length?"provider_media_ambiguous":"provider_media_not_found"};
+ if(candidates.truncated)return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_discovery_truncated"};
+ if(candidates.urls.length!==1)return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:candidates.urls.length?"provider_media_ambiguous":"provider_media_not_found"};
  const candidate=candidates.urls[0];
  let verified:any=null;
  let nativeVideoUrl:URL|null=null;
@@ -525,9 +532,9 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   catch{return {uploadStatus:"unknown",reason:"provider_native_video_not_verified"}}
  }else{
   try{verified=await verifyBloggerMediaReference(candidate,kind as "image"|"video","auto",null)}
-  catch{return {uploadStatus:"unknown",reason:"provider_media_not_verified"}}
+  catch{return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_not_verified"}}
  }
- if(!verified)return {uploadStatus:"unknown",reason:"provider_media_not_verified"};
+ if(!verified)return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_not_verified"};
  const mediaUrl=verified.url,storedMime=verified.mimeType,storedBytes=verified.bytes??null;
  const assetId="med_"+rnd(16);
  await e.DB.prepare("INSERT INTO media_assets(id,owner_id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider) VALUES(?,?,?,?,?,?,?,?,'blogger') ON CONFLICT(owner_id,blog_id,media_url) DO UPDATE SET filename=excluded.filename,mime_type=excluded.mime_type,bytes=excluded.bytes,alt_text=excluded.alt_text").bind(assetId,userId,blogId,mediaUrl,String(job.filename).slice(0,255),storedMime,storedBytes,String(job.alt_text||"").slice(0,300)).run();
