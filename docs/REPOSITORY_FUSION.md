@@ -6,11 +6,11 @@
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `21905ff4f4bac9e3efe37d1a501f0cf425ecb8b3`, the merged production actor/WebFinger origin and RFC9421 empty-query canonicalization plus explicit same-origin `actorUrl` builder support. The Worker supplies its stored `/ap/actors/{userId}` URL directly to Actor, Note, Create and Follow serializers; it does not repair identity after serialization. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `26b2374ccf66b022278a901ee5903c8245cb1e07`, the merged production actor/WebFinger origin and RFC9421 empty-query canonicalization plus explicit same-origin `actorUrl` builder support. The Worker supplies its stored `/ap/actors/{userId}` URL directly to Actor, Note, Create and Follow serializers; it does not repair identity after serialization. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `91a0b46e7b82b3dabaaa7ab8a4ffe6152272a41f` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies, plus first-class Blogger-native and YouTube-resumable video publishing and both native players. Its current immutable v81 contract pin is `91a0b46e7b82b3dabaaa7ab8a4ffe6152272a41f`, and it must validate the same Federation protocol commit as the application runtime. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `2107548712ed9e061175f818806162f9137e8e68` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies, plus first-class Blogger-native and YouTube-resumable video publishing and both native players. Its current immutable v82 contract pin is `2107548712ed9e061175f818806162f9137e8e68`, and it must validate the same Federation protocol commit as the application runtime. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -19,7 +19,7 @@
 3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media metadata.
 4. The pinned federation package builds and validates protocol activities; the main Worker signs, persists, routes and delivers them.
 5. GitHub Actions runs approved editorial scheduling and read-only operational intelligence. It never accesses private member data or writes directly to D1.
-6. Web and Flutter clients use the main Testagram APIs; they do not connect directly to the protocol package or Actions Rank.
+6. The web client uses the main Testagram APIs; clients do not connect directly to the protocol package or Actions Rank.
 
 ## Cross-repository release gate
 
@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v81 at `91a0b46e7b82b3dabaaa7ab8a4ffe6152272a41f`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v82 at `2107548712ed9e061175f818806162f9137e8e68`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -50,7 +50,7 @@ Unified Search is owned by the main Testagram Worker. It merges Blogger-owned pu
 
 Federated search is scoped to the signed-in member's accepted remote follows. Each result carries the immutable ActivityPub object ID; opening it resolves that exact ID through the main Worker federation feed, which rechecks accepted-follow ownership, public visibility, deletion, moderation hides, and the member's remote-actor blocks. It does not depend on the first page of the remote timeline and never sends the user to a Blogger or remote-server redirect as the primary navigation.
 
-The federation package remains pinned at `21905ff4f4bac9e3efe37d1a501f0cf425ecb8b3` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
+The federation package remains pinned at `26b2374ccf66b022278a901ee5903c8245cb1e07` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
 
 
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "21905ff4f4bac9e3efe37d1a501f0cf425ecb8b3";
+const federationCommit = "26b2374ccf66b022278a901ee5903c8245cb1e07";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -85,7 +85,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 81);
+  assert.equal(contract.contract_version, 82);
+assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
+assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
+assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
+assert.match(contract.youtube_upload_contract.recovery.session_security, /encrypted at rest/);
+assert.match(contract.youtube_upload_contract.provider_acceptance.public_feed, /public visibility and embeddable=true/);
+assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the same member's connected Blogger blog");
+assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
+assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
   assert.match(contract.dual_provider_video_policy.playback, /both the official privacy-enhanced YouTube embed and Blogger's native \/video\.g player/);
   assert.equal(contract.federation_commit, federationCommit);
@@ -611,7 +619,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 81);
+  assert.equal(contract.contract_version, 82);
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
@@ -676,11 +684,11 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 81/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 82/i);
   assert.match(actionsReadme, /Blogger-native video publishing and member-owned YouTube resumable uploads equal composer destinations/i);
   assert.match(actionsReadme, /both native players/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /Machine-readable contract version: 81/i);
+  assert.match(actionsGuide, /Machine-readable contract version: 82/i);
   assert.match(actionsGuide, /dual-provider member-owned video publishing/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
