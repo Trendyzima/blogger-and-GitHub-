@@ -12,7 +12,7 @@ import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, extractBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
-import { buildMail2BloggerMimeMessage, isMail2BloggerReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
+import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { isWritableBloggerRole } from "./blogger-access";
@@ -177,7 +177,7 @@ async function reconcileFederatedBloggerUploads(e:Env){
    ORDER BY f.updated_at ASC LIMIT 20`).all<any>();
  let verified=0,checked=0;
  for(const row of rows.results||[]){
-  if(row.status==="unknown"&&!isMail2BloggerReconciliationDue(row.updated_at))continue;
+  if(row.status==="unknown"&&!isMediaUploadReconciliationDue(row.updated_at))continue;
   try{
    const token=await accessToken(String(row.owner_id),e);
    const result=await reconcileMail2BloggerUploadJob(e,String(row.owner_id),token,row);
@@ -3473,7 +3473,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let row=key?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>() :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
   if(!row)return json({uploadStatus:"not_found"},404);
   const uploadAge=Date.parse(String(row.updated_at||""));
-  if(row.status==="verifying"||(row.status==="unknown"&&isMail2BloggerReconciliationDue(row.updated_at))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
+  if(row.status==="verifying"||(row.status==="unknown"&&isMediaUploadReconciliationDue(row.updated_at))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
    try{
     const token=await accessToken(me.id,e);
     const reconciled=row.ingestion_method==="mail2blogger"?await reconcileMail2BloggerUploadJob(e,me.id,token,row):await reconcileMediaUploadJob(e,me.id,token,row);
