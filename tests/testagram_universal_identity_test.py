@@ -116,7 +116,8 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("https://www.googleapis.com/auth/blogger", blogger_start)
         self.assertIn("code_challenge_method:\"S256\"", blogger_start)
         self.assertIn("expectedUserId!==me.id", worker)
-        self.assertIn("identity.sub!==me.google_sub", worker)
+        self.assertIn("isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email", worker)
+        self.assertIn("emailVerified:Number(me.email_verified)===1", worker)
         self.assertIn("bloggerOnboarding:{status:resolvedOnboardingStatus", worker)
         self.assertIn("const resolvedOnboardingStatus=", worker)
         self.assertNotIn("DELETE FROM connected_blogs WHERE user_id=? AND blog_id=?", worker.split('if(p==="/api/me")', 1)[1].split('if(p==="/api/videos/sync"', 1)[0])
@@ -128,6 +129,8 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("worker/migrations/20261209_testagram_universal_identity.sql", workflow)
         self.assertIn("worker/migrations/20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("worker/migrations/20261209_google_login_blogger_onboarding.sql", workflow)
+        self.assertIn("worker/migrations/20261215_blogger_google_identity_reverification.sql", workflow)
+        self.assertIn("google_identity_verified_at", workflow)
         self.assertIn("blogger_onboarding", workflow)
         self.assertIn("media_upload_jobs", workflow)
         for table in ("testagram_email_identities", "testagram_media_identities", "testagram_media_storage_destinations"):
