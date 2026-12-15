@@ -62,3 +62,16 @@ test("profile avatar updates synchronize all mounted first-party surfaces",()=>{
  const profiles=readFileSync(new URL("../src/member-pages.tsx",import.meta.url),"utf8");
  assert.match(profiles,/setConnections\(items=>items\.map\(item=>item\.id===userId\?/);
 });
+
+test("Worker member-generated avatar responses always prefer the custom Blogger profile photo",()=>{
+ assert.match(worker,/COALESCE\(pb\.avatar_url,u\.avatar_url\) AS avatar_url,'local' AS source/);
+ assert.match(worker,/FROM social_comments c JOIN users u ON u\.id=c\.user_id LEFT JOIN member_profile_branding pb ON pb\.user_id=u\.id/);
+ assert.match(worker,/COALESCE\(pb\.avatar_url,u\.avatar_url\) AS avatar_url,1 AS event_count/);
+ assert.match(worker,/LEFT JOIN member_profile_branding pb ON pb\.user_id=u\.id WHERE n\.user_id/);
+ assert.match(worker,/COALESCE\(usrpb\.avatar_url,usr\.avatar_url\) AS avatar_url FROM notification_events/);
+ assert.match(worker,/LEFT JOIN member_profile_branding usrpb ON usrpb\.user_id=usr\.id/);
+ assert.match(worker,/COALESCE\(pb\.avatar_url,u\.avatar_url\) AS avatar_url,sp\.username/);
+});
+test("nested conversation replies refresh a member avatar without reopening the thread",()=>{
+ assert.match(app,/setItems\(items=>items\.map\(item=>item\.user_id===accountUserId/);
+});
