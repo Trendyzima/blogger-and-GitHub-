@@ -234,7 +234,7 @@ jobs:
           else
             echo "TESTAGRAM_MODERATOR_EMAILS is absent from GitHub input; preserving the existing Worker allowlist state without writing or deleting any secret."
           fi
-          echo "Payment and Web Push credentials are not changed by this release."
+          echo "Payment credentials are not changed by this release; Web Push VAPID keys were synchronized from the approved repository Secrets."
       - name: Audit existing Cloudflare Worker route ownership (read-only)
         id: route_audit
         shell: bash
