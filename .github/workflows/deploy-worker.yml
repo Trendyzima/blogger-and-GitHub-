@@ -72,6 +72,32 @@ jobs:
           npm run test:native-post-publishing
           npm run typecheck
           npm run build
+      - name: Validate authoritative Worker release configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          if config.get("name") != "flixnet-api":
+              raise SystemExit("Production Worker name must remain flixnet-api.")
+          routes = config.get("routes", [])
+          if routes != [{"pattern": "api.flixnet.testagram.site", "custom_domain": True}]:
+              raise SystemExit(f"Unexpected production Worker route configuration: {routes!r}")
+          databases = config.get("d1_databases", [])
+          if len(databases) != 1:
+              raise SystemExit("Exactly one production D1 binding is expected.")
+          database = databases[0]
+          if database.get("binding") != "DB" or database.get("database_name") != "flixnet-social":
+              raise SystemExit("Production Worker must bind DB to the existing flixnet-social database.")
+          if database.get("database_id") not in ("REPLACE-WITH-D1-DATABASE-ID",) and not __import__("re").fullmatch(r"[a-fA-F0-9]{32}", database.get("database_id", "")):
+              raise SystemExit("Production D1 database ID is malformed.")
+          crons = config.get("triggers", {}).get("crons", [])
+          if crons != ["*/5 * * * *"]:
+              raise SystemExit(f"Production Worker Cron must be exactly one five-minute trigger; found {crons!r}")
+          print("Authoritative Worker name, custom domain, D1 binding and five-minute Cron configuration verified.")
+          PY
       - name: Validate credentials and resolve Cloudflare account from domain zone
         id: config_validation
         shell: bash
@@ -547,6 +573,34 @@ jobs:
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
           npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+      - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
+        if: ${{ !inputs.audit_only }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          DB_ID=$(python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          print(config["d1_databases"][0]["database_id"])
+          PY
+          )
+          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/flixnet-api/settings")
+          jq -e --arg db "$DB_ID" '.success == true and any(.result.bindings[]?; .type == "d1" and .name == "DB" and .database_id == $db)' <<<"$SETTINGS" >/dev/null || {
+            echo "Deployed Worker D1 binding does not point to the existing flixnet-social database."
+            jq -c '.errors // .result.bindings // .' <<<"$SETTINGS"
+            exit 1
+          }
+          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/flixnet-api/schedules")
+          jq -e '.success == true and (.result.schedules | length == 1) and .result.schedules[0].cron == "*/5 * * * *"' <<<"$SCHEDULES" >/dev/null || {
+            echo "Deployed Worker Cron Trigger does not match the single five-minute schedule."
+            jq -c '.errors // .result.schedules // .' <<<"$SCHEDULES"
+            exit 1
+          }
+          echo "Cloudflare control plane confirms DB binding to the existing flixnet-social database and exactly one */5 * * * * Cron Trigger."
       - name: Verify live federation interoperability after Worker deployment
         if: ${{ !inputs.audit_only }}
         run: npm run test:federation-live
