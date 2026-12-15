@@ -47,7 +47,7 @@ export async function createYouTubeResumableSession(args: {
   fetcher?: typeof fetch;
 }): Promise<string> {
   if (!args.accessToken || !/^[A-Za-z0-9_-]{10,64}$/.test(args.channelId)) throw new TypeError("A valid member-owned YouTube channel is required");
-  if (!/^video\/(mp4|webm|quicktime)$/.test(args.mimeType)) throw new TypeError("Choose an MP4, WebM or QuickTime video");
+  if (!/^video\/(mp4|webm|quicktime|3gpp|3gpp2)$/.test(args.mimeType)) throw new TypeError("Choose an MP4, WebM or QuickTime video");
   if (!Number.isSafeInteger(args.totalBytes) || args.totalBytes < 1 || args.totalBytes > YOUTUBE_UPLOAD_MAX_BYTES) throw new RangeError("Video must be between 1 byte and 2 GB");
   const fetcher = args.fetcher || fetch;
   const url = new URL(YOUTUBE_UPLOAD_ENDPOINT);
