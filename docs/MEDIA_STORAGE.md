@@ -125,3 +125,7 @@ A real authenticated acceptance test is still required on a dedicated non-produc
 8. Attach verified media to a profile, a Testagram post and a threaded reply; confirm owner isolation and correct feed/profile rendering.
 
 Until these provider-backed tests pass, the implementation must not be described as production-verified.
+
+## In-app image upload formats
+
+The composer accepts JPEG, PNG, GIF, static WebP and static AVIF images up to 12 MB per source file. JPEGs are progressively resized and compressed to the 3 MB Mail2Blogger attachment ceiling. Static WebP/AVIF are converted locally to JPEG because the provider email-post path accepts JPEG/PNG/GIF; transparent pixels are flattened onto white. Animated WebP/AVIF are rejected with a clear instruction to export as GIF, avoiding silent frame loss. PNG and GIF are preserved byte-for-byte and therefore must be 3 MB or smaller. Videos remain on the separately documented Blogger-editor upload path; a prepared draft is never reported as an uploaded video.
