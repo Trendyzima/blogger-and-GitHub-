@@ -33,6 +33,8 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("'youtube' AS provider", route)
         self.assertIn("ORDER BY feed_order LIMIT ? OFFSET ?", route)
         self.assertIn("upper(cb.role) IN ('ADMIN','AUTHOR')", route)
+        self.assertGreaterEqual(route.count("EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id"), 2)
+        self.assertIn("AND p.has_video=1 AND EXISTS(SELECT 1 FROM connected_blogs", route)
 
     def test_private_profiles_are_excluded_from_public_post_feed(self):
         self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)
