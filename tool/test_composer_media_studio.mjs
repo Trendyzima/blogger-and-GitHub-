@@ -57,7 +57,7 @@ test("Blogger-native video upload is the primary composer destination with YouTu
  assert.ok(app.includes("Blogger is the primary video destination."));
  assert.ok(app.includes("Upload with Blogger’s native player"));
  assert.ok(app.includes("YouTube is an optional secondary destination."));
- assert.ok(app.includes("YouTubeVideoUploader"));
+ assert.ok(app.includes('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>'));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
  assert.ok(picker.includes("href={pending.editUrl}"));
@@ -127,9 +127,9 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes("storage_provider='blogger'"));
  assert.ok(worker.includes("readBoundedResponseBytes"));
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
- assert.ok(docs.includes("Blogger remains the canonical binary host"));
+ assert.ok(docs.includes("Blogger is the primary canonical binary host"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
- assert.ok(docs.includes("Testagram-created device videos are stored on the member’s own YouTube channel"));
+ assert.ok(docs.includes("YouTube is an optional secondary destination only when a member explicitly chooses it"));
  assert.ok(docs.includes("resumable YouTube upload session"));
  assert.ok(docs.includes("For Blogger publishing, members can choose their own connected Blogger blog"));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
