@@ -248,7 +248,6 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
 
     def test_all_blogger_workflows_read_blog_id_from_repository_secrets(self):
         workflows = [
-            ROOT / ".github" / "workflows" / "deploy.yml",
             ROOT / ".github" / "workflows" / "deploy-worker.yml",
             ROOT / ".github" / "workflows" / "publish-to-blogger.yml",
             ROOT / ".github" / "workflows" / "scheduled-editorial.yml",
@@ -258,6 +257,10 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
             self.assertIn("secrets.BLOGGER_BLOG_ID", source, str(path))
             self.assertNotIn("vars.BLOGGER_BLOG_ID", source, str(path))
 
+        frontend_workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        self.assertNotIn("secrets.BLOGGER_BLOG_ID", frontend_workflow)
+        self.assertNotIn("VITE_BLOGGER_BLOG_ID", frontend_workflow)
+
     def test_cloudflare_deploy_applies_and_probes_upload_ledger(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         self.assertIn("20261209_blogger_media_upload_jobs.sql", workflow)
@@ -266,7 +269,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
         schema_step = workflow.index("--file=worker/schema.sql")
         guard_step = workflow.index("--file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql")
-        deploy_step = workflow.index("npx wrangler deploy --var")
+        deploy_step = workflow.index("npx wrangler deploy --secrets-file")
         self.assertLess(schema_step, guard_step)
         self.assertLess(guard_step, deploy_step)
 
