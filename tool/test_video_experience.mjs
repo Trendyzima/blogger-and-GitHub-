@@ -87,8 +87,8 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
 
 test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
  assert.ok(main.includes('"youtube-nocookie.com"')&&main.includes('"www.youtube-nocookie.com"'));
- assert.ok(main.includes('embed="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
- assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
+ assert.ok(main.includes('"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
+ assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(blogger.includes('entry.provider==="youtube"?"youtube"')&&blogger.includes('entry.provider==="blogger"?"blogger"'));
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
@@ -96,15 +96,15 @@ test("YouTube and Blogger are both first-class player providers in the same feed
 
 test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
  assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(main.includes('src={autoplaySrc}'));
+ assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
  assert.ok(main.includes('params.set("autoplay","1")')&&main.includes('params.set("mute",muted?"1":"0")')&&main.includes('params.set("playsinline","1")'));
- assert.ok(main.includes('u.searchParams.has("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
+ assert.ok(main.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
  assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
- assert.ok(main.includes("new URLSearchParams(u.search)"),"the opaque Blogger video token must be retained when adding player parameters");
+ assert.ok(main.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be retained when adding player parameters");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -302,7 +302,7 @@ test("embedded video URLs are canonicalized, query parameters are allowlisted, a
 test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
  assert.ok(blogger.includes('querySelectorAll("iframe[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
  assert.ok(main.includes('["youtu.be","youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)'),"the shared player must accept only canonical YouTube embed hosts");
- assert.ok(main.includes('id&&/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
+ assert.ok(main.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
  assert.ok(!main.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
  assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
  assert.ok(main.includes('enablejsapi:"1",origin:window.location.origin')&&main.includes('data?.event==="onStateChange"')&&main.includes("event.source!==frame.contentWindow")&&main.includes('playbackRef.current?.()'),"YouTube playback history must be driven by the official iframe player state, with origin and frame-source validation");
