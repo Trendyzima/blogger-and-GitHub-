@@ -319,7 +319,18 @@ async function youtubeUploadAccessToken(userId:string,expectedChannelId:string,e
  youtubeUploadTokenRefreshes.set(cacheKey,task);
  try{return await task;}finally{youtubeUploadTokenRefreshes.delete(cacheKey);}
 }
+async function assertBloggerIdentityBound(userId:string,e:Env){
+ const row=await e.DB.prepare("SELECT u.google_sub AS member_sub,u.email AS member_email,u.email_verified,b.google_sub AS blogger_sub,b.google_email AS blogger_email FROM users u LEFT JOIN blogger_onboarding b ON b.user_id=u.id WHERE u.id=?").bind(userId).first<any>();
+ const sameSubject=!!row?.member_sub&&!!row?.blogger_sub&&row.member_sub===row.blogger_sub;
+ const memberEmail=typeof row?.member_email==="string"?row.member_email.trim().toLowerCase():"";
+ const bloggerEmail=typeof row?.blogger_email==="string"?row.blogger_email.trim().toLowerCase():"";
+ if(!sameSubject||!memberEmail||!bloggerEmail||memberEmail!==bloggerEmail||Number(row?.email_verified)!==1){
+  throw Error("Reconnect Blogger using the same verified Google account and email used for Testagram sign-in");
+ }
+}
+
 async function accessToken(userId:string,e:Env){
+ await assertBloggerIdentityBound(userId,e);
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=bloggerTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
@@ -364,6 +375,7 @@ async function bloggerApiFailureHint(response:Response):Promise<string>{
  return "Google HTTP "+response.status+(reason?" ("+reason+")":"");
 }
 async function mail2bloggerAccessToken(userId:string,e:Env){
+ await assertBloggerIdentityBound(userId,e);
  const now=Date.now(),cached=mailTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=mailTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
