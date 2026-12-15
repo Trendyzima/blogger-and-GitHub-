@@ -14,7 +14,7 @@ type Props = {
 };
 type StoredPending = Omit<PreparedBloggerMediaUpload,"file"> & { purpose:string; ownerId:string };
 
-const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif"]);
+const IMAGE_TYPES=new Set(["image/jpeg","image/png","image/gif","image/webp","image/avif"]);
 const VIDEO_TYPES=new Set(["video/mp4","video/webm","video/ogg"]);
 
 function isTrustedBloggerDraftUrl(value:string):boolean{
@@ -94,7 +94,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
     if(pending)return;
     if(!next){setFile(null);if(inputRef.current)inputRef.current.value="";return}
     const allowed=mediaType==="image"?IMAGE_TYPES:VIDEO_TYPES;
-    if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG or GIF photo.":"Choose an MP4, WebM or Ogg video.");return}
+    if(!allowed.has(next.type)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a JPEG, PNG, GIF, WebP or AVIF photo.":"Choose an MP4, WebM or Ogg video.");return}
     if(!Number.isSafeInteger(next.size)||next.size<1||(mediaType==="image"&&next.size>12*1024*1024)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video file.");return}
     setFile(next);
   };
@@ -141,7 +141,7 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
 
   return <section className="blogger-media-picker" aria-busy={busy}>
     <div className="blogger-media-picker-head"><div><b>{purpose}</b><small>Select a {mediaType} from your device. Blogger remains the permanent media host.</small></div><button type="button" onClick={()=>inputRef.current?.click()} disabled={busy||disabled||!ownerId||!!pending||!eligibleBlogs.length}>Choose {mediaType}</button></div>
-    <input ref={inputRef} type="file" disabled={!ownerId||disabled} accept={mediaType==="image"?"image/jpeg,image/png,image/gif":"video/mp4,video/webm,video/ogg"} hidden onChange={event=>choose(event.currentTarget.files?.[0]||null)} aria-label={"Choose "+mediaType+" from your device"}/>
+    <input ref={inputRef} type="file" disabled={!ownerId||disabled} accept={mediaType==="image"?"image/jpeg,image/png,image/gif,image/webp,image/avif":"video/mp4,video/webm,video/ogg"} hidden onChange={event=>choose(event.currentTarget.files?.[0]||null)} aria-label={"Choose "+mediaType+" from your device"}/>
     {eligibleBlogs.length>0?<label className="blogger-media-picker-blog">Blogger destination<select value={blogId} onChange={event=>{setBlogId(event.target.value);setMessage("");setProgress(null)}} disabled={busy||disabled||!!pending}>{eligibleBlogs.map(blog=><option key={blog.blog_id} value={blog.blog_id}>{blog.name||"Connected Blogger blog"}</option>)}</select></label>:<p className="blogger-media-picker-note">Connect a Blogger blog in Settings before adding media.</p>}
     {file&&<div className="blogger-media-picker-preview">{mediaType==="image"?<img src={preview} alt={"Local preview for "+purpose}/>:<video src={preview} controls playsInline preload="metadata"/>}<div><b>{file.name}</b><small>{pending?.deliveryMode==="mail2blogger"?"Sent to Blogger · awaiting provider verification":"Local preview only — not uploaded"} · {(file.size/1024/1024).toFixed(2)} MB</small><button type="button" onClick={()=>choose(null)} disabled={busy||!!pending}>Remove selection</button></div></div>}
     {file&&!pending&&<button type="button" className="blogger-media-picker-primary" onClick={()=>void prepare()} disabled={busy||disabled||!ownerId||!blogId}>{busy?(mediaType==="image"?"Uploading and verifying…":"Preparing Blogger draft…"):(mediaType==="image"?"Upload image to Blogger":"Prepare Blogger video draft")}</button>}
@@ -149,6 +149,6 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
     {pending&&pending.deliveryMode==="blogger_editor"&&<div className="blogger-media-picker-steps"><b>Video draft prepared · not uploaded</b><p>Draft ID: <strong>{pending.postId}</strong></p><p>Open Blogger separately in its app or website. Use the exact draft link below instead of searching by ID.</p>{isTrustedBloggerDraftUrl(pending.editUrl)&&<a className="blogger-media-picker-primary" href={pending.editUrl} target="_blank" rel="noopener noreferrer">Open exact Blogger draft</a>}<ol><li>Open the exact draft in Blogger's web editor.</li><li>Use Blogger's Insert video control to add the selected local video.</li><li>Save the draft, return here and verify the media.</li></ol><button type="button" className="blogger-media-picker-primary" onClick={()=>void verify(pending)} disabled={busy||disabled}>{busy?"Verifying Blogger media…":"Verify and select video"}</button></div>}
     {busy&&progress&&<p className="blogger-media-picker-status" role="status">{progress.message}</p>}
     {message&&<p className="blogger-media-picker-status" role="status">{message}</p>}
-    <small className="blogger-media-picker-footnote">A local preview or Gmail delivery receipt is not a stored asset. Testagram attaches media only after Blogger synchronization, ownership checks and provider verification succeed. JPEGs up to 12 MB are optimized to 3 MB; PNG/GIF must be 3 MB or smaller. Videos remain editor-mediated.</small>
+    <small className="blogger-media-picker-footnote">A local preview or Gmail delivery receipt is not a stored asset. Testagram attaches media only after Blogger synchronization, ownership checks and provider verification succeed. JPEGs up to 12 MB and static WebP/AVIF photos are optimized to 3 MB; PNG/GIF stay unchanged and must be 3 MB or smaller. Animated WebP/AVIF must be exported as GIF. Videos remain editor-mediated.</small>
   </section>;
 }

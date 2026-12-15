@@ -22,7 +22,8 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared)"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
- assert.ok(app.includes("Local video bytes cannot yet be uploaded directly by the Testagram Worker"));
+ assert.ok(app.includes("YouTubeVideoUploader"));
+ assert.ok(app.includes("Testagram verifies provider processing and channel ownership"));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
  assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
@@ -42,7 +43,7 @@ test("local images are ingested directly through Mail2Blogger and auto-verified"
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });
 
-test("videos remain on the documented Blogger editor path",()=>{
+test("Blogger editor video picker remains an explicit legacy/manual fallback",()=>{
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
  assert.ok(picker.includes("href={pending.editUrl}"));
@@ -54,6 +55,10 @@ test("videos remain on the documented Blogger editor path",()=>{
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
  assert.ok(worker.includes('if(p==="/api/media/upload-session"&&r.method==="POST"){'));
  assert.ok(worker.includes("binaryUploaded:false"));
+ assert.ok(worker.includes("youtube_upload_scope_missing"));
+ assert.ok(worker.includes("youtube_upload_jobs"));
+ assert.ok(worker.includes("sendYouTubeResumableChunk"));
+ assert.ok(worker.includes("uploadEnabled:!!connection"));
 });
 
 test("device file formats, optimization and byte limits match the shared orchestrator",()=>{
@@ -67,7 +72,10 @@ test("device file formats, optimization and byte limits match the shared orchest
  assert.ok(orchestrator.includes("DIRECT_BLOGGER_IMAGE_LIMIT = 3 * 1024 * 1024"));
  assert.ok(orchestrator.includes("file.type !== \"image/jpeg\""));
  assert.ok(orchestrator.includes("PNG or GIF is larger than 3 MB"));
- assert.ok(!picker.includes("image/webp")&&!picker.includes("image/avif"));
+ assert.ok(picker.includes("image/webp")&&picker.includes("image/avif"));
+ assert.ok(orchestrator.includes("hasAnimatedContainerSignature"));
+ assert.ok(orchestrator.includes("normalizeBloggerImageFile"));
+ assert.ok(app.includes("image/jpeg,image/png,image/gif,image/webp,image/avif"));
 });
 
 test("pending upload state survives reload without storing file bytes or provider secrets",()=>{
@@ -107,7 +115,9 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger remains the canonical binary host"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
- assert.ok(docs.includes("Blogger remains the canonical binary host for public images and videos"));
+ assert.ok(docs.includes("Testagram-created device videos are stored on the member’s own YouTube channel"));
+ assert.ok(docs.includes("resumable YouTube upload session"));
+ assert.ok(docs.includes("Legacy Blogger videos remain supported through the Blogger editor path."));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
  assert.ok(docs.includes("Marketplace"));
  assert.ok(docs.includes("Pages"));

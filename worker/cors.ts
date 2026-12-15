@@ -3,7 +3,7 @@ const ALLOWED_HEADERS = new Set([
   "content-type", "authorization", "cache-control", "x-requested-with",
   "x-csrf-token", "idempotency-key", "x-blog-id", "x-media-kind",
   "x-media-title", "x-media-alt-text", "x-media-filename", "x-media-size",
-  "x-upload-fingerprint",
+  "x-upload-fingerprint", "content-range",
 ]);
 const EXPOSED_HEADERS = "content-length, content-type, etag, x-request-id, content-range, accept-ranges";
 

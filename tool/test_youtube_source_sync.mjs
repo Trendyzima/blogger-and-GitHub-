@@ -111,7 +111,7 @@ test("existing public video endpoint adds YouTube without changing the response 
   assert.ok(worker.includes("COALESCE(c.is_private,0)=0"));
   assert.ok(worker.includes("y.excluded_at IS NULL"));
   assert.ok(worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'));
-  assert.ok(worker.includes("AND ?='true'"));
+  assert.ok(worker.includes("(?='true' OR y.is_testagram_upload=1)"));
   assert.ok(worker.includes("openSearch$totalResults"));
   assert.doesNotMatch(worker, /youtube\.com\/get_video|googlevideo\.com\/videoplayback/);
 });

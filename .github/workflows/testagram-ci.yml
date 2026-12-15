@@ -147,6 +147,8 @@ jobs:
         run: node --experimental-strip-types tool/test_video_feed_ranking.mjs
       - name: Test YouTube source discovery, metadata and privacy boundaries
         run: npm run test:youtube-source
+      - name: Test member-owned YouTube resumable uploads, recovery and provider verification
+        run: npm run test:youtube-resumable-upload
       - name: Test Fediverse-to-Blogger media import policy and bounded binary ingestion
         run: npm run test:federated-media-ingestion
       - name: Test Fediverse media import UI, lifecycle and D1 constraints

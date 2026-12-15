@@ -34,13 +34,13 @@ export type PrepareBloggerMediaOptions = {
   altText?: string;
   onProgress?: (progress: BloggerMediaUploadProgress) => void;
 };
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 12 * 1024 * 1024;
 type ApiPayload = { error?: string; errorCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
-function validateLocalFile(file: File): "image" | "video" {
-  const mediaType = IMAGE_TYPES.has(file.type) ? "image" : VIDEO_TYPES.has(file.type) ? "video" : null;
-  if (!mediaType) throw new TypeError("Choose a JPEG, PNG or GIF, MP4, WebM or Ogg file.");
+export function validateLocalFile(file: File): "image" | "video" {
+  const mediaType = IMAGE_TYPES.has(file.type.toLowerCase()) ? "image" : VIDEO_TYPES.has(file.type.toLowerCase()) ? "video" : null;
+  if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP or AVIF photo, or an MP4, WebM or Ogg video.");
   if (!Number.isSafeInteger(file.size) || file.size < 1 || (mediaType === "image" && file.size > IMAGE_LIMIT)) {
     throw new RangeError(mediaType === "image" ? "Images must be 12 MB or smaller." : "Choose a non-empty video file.");
   }
@@ -48,37 +48,81 @@ function validateLocalFile(file: File): "image" | "video" {
 }
 const DIRECT_BLOGGER_IMAGE_LIMIT = 3 * 1024 * 1024;
 
+async function readImageSignaturePrefix(file: File): Promise<Uint8Array> {
+  const reader = file.slice(0, 64 * 1024).stream().getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < 64 * 1024) {
+      const part = await reader.read();
+      if (part.done) break;
+      chunks.push(part.value);
+      total += part.value.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const prefix = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { prefix.set(chunk, offset); offset += chunk.byteLength; }
+  return prefix;
+}
+
+export function hasAnimatedContainerSignature(file: File, bytes: Uint8Array): boolean {
+  if (file.type === "image/webp") {
+    for (let i = 12; i + 4 <= bytes.length; i++) {
+      if (bytes[i] === 0x41 && bytes[i + 1] === 0x4e && bytes[i + 2] === 0x49 && bytes[i + 3] === 0x4d) return true;
+    }
+  }
+  if (file.type === "image/avif") {
+    for (let i = 8; i + 4 <= Math.min(bytes.length, 4096); i += 1) {
+      if (bytes[i] === 0x61 && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x69 && bytes[i + 3] === 0x73) return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Keep Gmail's simple RFC822 media upload small and mobile-friendly. JPEGs
- * larger than the direct-ingestion cap are resized/compressed locally; PNG/GIF
- * are not silently converted because that can destroy transparency/animation.
+ * Mail2Blogger accepts JPEG, PNG and GIF. Static WebP/AVIF are flattened to
+ * JPEG locally; PNG/GIF remain byte-identical to preserve alpha/animation.
+ * Animated WebP/AVIF are rejected rather than silently losing their frames.
  */
-async function normalizeBloggerImageFile(file: File, altText: string): Promise<File> {
-  if (file.size <= DIRECT_BLOGGER_IMAGE_LIMIT) return file;
-  if (file.type !== "image/jpeg") {
+export async function normalizeBloggerImageFile(file: File, altText: string): Promise<File> {
+  const mustConvert = file.type === "image/webp" || file.type === "image/avif";
+  if (!mustConvert && file.size <= DIRECT_BLOGGER_IMAGE_LIMIT) return file;
+  if (!mustConvert && file.type !== "image/jpeg") {
     throw new RangeError("This PNG or GIF is larger than 3 MB. Use a smaller file; Testagram preserves transparency and animation instead of converting it.");
   }
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
-    throw new Error("This JPEG is larger than 3 MB and this browser cannot optimize it. Resize the photo and try again.");
+    throw new Error("This photo format or size needs browser image optimization, which is unavailable here. Choose JPEG, PNG or GIF instead.");
+  }
+  if (mustConvert && hasAnimatedContainerSignature(file, await readImageSignaturePrefix(file))) {
+    throw new TypeError("Animated WebP/AVIF cannot be safely converted without losing frames. Export it as GIF to preserve the animation.");
   }
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
-    const maxDimension = /avatar/i.test(altText) ? 1024 : 1920;
-    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) throw new Error("Photo optimization is unavailable in this browser.");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.86, 0.82, 0.78, 0.74, 0.7, 0.66]) {
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (blob && blob.size <= DIRECT_BLOGGER_IMAGE_LIMIT) {
-        const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
-        return new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified });
+    const preferredDimension = /avatar/i.test(altText) ? 1024 : 1920;
+    const dimensions = Array.from(new Set([preferredDimension, 1600, 1280, 1024, 800].filter(value => value <= preferredDimension)));
+    for (const maxDimension of dimensions) {
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("Photo optimization is unavailable in this browser.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.86, 0.8, 0.74, 0.68, 0.62]) {
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob && blob.size > 0 && blob.size <= DIRECT_BLOGGER_IMAGE_LIMIT) {
+          const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+          return new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified });
+        }
       }
     }
-    throw new RangeError("This JPEG could not be optimized below 3 MB. Choose a smaller photo or resize it before uploading.");
+    throw new RangeError("This photo could not be optimized below 3 MB. Choose a smaller photo or resize it before uploading.");
   } finally {
     bitmap.close();
   }
