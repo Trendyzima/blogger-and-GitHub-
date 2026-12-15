@@ -1,13 +1,13 @@
 # Blogger media storage and ingestion contract
 
-**Status:** Direct in-app image ingestion is implemented on the authenticated Mail2Blogger path. Real Google-account/Blogger acceptance and production OAuth configuration are still required. Videos remain on the Blogger-editor path.
+**Status:** Direct in-app image ingestion uses the member-owned Mail2Blogger path. Device video uploads use each member’s own YouTube channel through a resumable upload and provider-verification path. Live Google OAuth, YouTube quota, provider acceptance and production acceptance remain required before declaring the flow production-ready.
 **Scope:** Public posts, profile avatars/covers, threaded replies, public community discussions, Pages, Marketplace product photos and the Blogger media library. Private-message attachments remain outside public Blogger storage; private-community media is blocked until private storage exists.
 
 ## 1. Storage authority and provider boundaries
 
-Blogger remains the canonical binary host for public images and videos. Testagram sends images through Blogger's documented **Post using email (Mail2Blogger)** product feature and uses the member's own Blogger email-to-post address. The email is sent with the Gmail API's documented `users.messages.send` media-upload URI. This is not a Blogger REST binary-upload endpoint.
+Blogger remains the canonical binary host for public images and videos uploaded through Blogger’s native editor. Testagram-created device videos are stored on the member’s own YouTube channel; Testagram stores only verified provider metadata and playback references. Testagram sends images through Blogger's documented **Post using email (Mail2Blogger)** product feature and uses the member's own Blogger email-to-post address. The email is sent with the Gmail API's documented `users.messages.send` media-upload URI. This is not a Blogger REST binary-upload endpoint.
 
-Blogger API v3 `posts.insert` remains a JSON post/draft operation; Testagram does not assume it accepts raw media bytes. Video files continue to use a clearly labelled Blogger draft and the Blogger editor's documented Insert video workflow. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or use undocumented upload URLs.
+Blogger API v3 `posts.insert` remains a JSON post/draft operation; Testagram does not assume it accepts raw media bytes. Legacy Blogger video ingestion remains available through a clearly labelled Blogger draft and the Blogger editor's documented Insert video workflow. For new device-video uploads in the Testagram composer, Testagram requests the member’s YouTube upload scope and sends bounded resumable chunks to YouTube. It never uses a central Testagram channel. Testagram does not automate private Blogger editor endpoints, replay browser cookies, or use undocumented upload URLs.
 
 Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only. D1 stores metadata and stable references only, never the media binary. It does not store image/video bytes. The Cloudflare Worker remains the bounded delivery gateway for registered Blogger media, forwarding byte-range video requests and returning no-store media responses. Registered media delivery disables Cloudflare edge/Cache API storage for these binaries. Do not introduce R2, a second binary host, or another storage provider into this flow. The Worker may temporarily hold a tightly bounded request in memory while constructing a small Gmail MIME message; this is transport, not persistent media storage.
 
@@ -61,9 +61,11 @@ The Blogger email-to-post address is a posting secret: Google warns that anyone 
 
 ## 3. Video ingestion
 
-Google's public Mail2Blogger documentation establishes image attachments, not a supported video attachment-to-Blogger-hosted-video workflow. Testagram therefore does not send local videos through Mail2Blogger.
+Google's public Mail2Blogger documentation establishes image attachments, not a supported video attachment-to-Blogger-hosted-video workflow. Testagram therefore never sends local videos through Mail2Blogger.
 
-For video, Testagram creates an owner-scoped, idempotent metadata-only Blogger draft using the documented Blogger API. The member opens Blogger separately, inserts the selected local video using Blogger's editor, saves the draft, then returns to Testagram to synchronize and verify the exact post. Testagram validates a non-empty supported video file but imposes no additional byte ceiling; Blogger's current editor and account limits are authoritative.
+For new device videos, Testagram uses the signed-in member’s own YouTube channel. The member explicitly grants the YouTube upload scope; the Worker creates a resumable YouTube upload session and stores its session URL encrypted. The browser sends 8 MB chunks through the Worker, which validates the owner, byte range and exact streamed byte count before forwarding to YouTube. The Worker verifies the returned video ID against the connected channel and polls YouTube until processing is complete. Only a processed, embeddable public video is registered in the public video source table and included in the unified feed; unlisted/private videos remain outside public feeds. The composer also supports a made-for-kids declaration. Uploads are limited by the current Testagram implementation to 2 GB and MP4, WebM or QuickTime MIME types; YouTube’s current account, quota and policy limits remain authoritative.
+
+Legacy Blogger videos remain supported through the Blogger editor path. The member inserts the video using Blogger’s editor, saves the post, then returns to Testagram to synchronize and verify the exact Blogger-hosted reference.
 
 The verifier distinguishes direct Blogger-hosted video URLs from Blogger-native `www.blogger.com/video.g?token=…` embeds. Native embeds are not MP4 URLs and must not be passed through the byte-range video proxy. Direct video delivery retains the existing byte-range and provider-verification rules.
 
@@ -72,7 +74,7 @@ The verifier distinguishes direct Blogger-hosted video URLs from Blogger-native 
 `src/media-upload-orchestrator.ts` and `src/BloggerMediaPicker.tsx` are the shared client entry points. Feature components must not implement their own upload protocol.
 
 - **Profile avatars and covers:** upload local images through Mail2Blogger and select only an owned, verified Blogger-hosted image.
-- **Post composer:** send selected images directly through Mail2Blogger; keep videos on the Blogger-editor path. Persist pending jobs by owner/blog/purpose and reconcile after reload before any retry.
+- **Post composer:** send selected images directly through Mail2Blogger; upload newly selected device videos to the member’s YouTube channel; preserve the Blogger-editor path for existing Blogger-hosted video ingestion. Persist pending jobs by owner/blog/purpose and reconcile after reload before any retry.
 - **Threaded replies:** use the same picker/orchestrator and attach only verified owner-scoped media references.
 - **Media library:** direct local image upload uses the same path; refresh and display an asset only after provider verification.
 - **Pages:** square logos and cover images use the shared picker and server-side owned-asset IDs.
