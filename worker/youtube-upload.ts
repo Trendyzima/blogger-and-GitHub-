@@ -135,7 +135,7 @@ export async function inspectYouTubeUploadedVideo(args: {
   videoId: string;
   expectedChannelId: string;
   fetcher?: typeof fetch;
-}): Promise<{ state: "processing" | "succeeded" | "failed"; title: string; description: string; channelTitle: string; publishedAt: string; thumbnailUrl: string | null; privacyStatus: YouTubePrivacy; embeddable: boolean }> {
+}): Promise<{ state: "processing" | "succeeded" | "failed"; title: string; description: string; channelTitle: string; publishedAt: string; thumbnailUrl: string | null; privacyStatus: YouTubePrivacy; embeddable: boolean; madeForKids: boolean | null }> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(args.videoId)) throw new TypeError("Invalid uploaded video ID");
   const url = new URL(YOUTUBE_DATA_API + "/videos");
   url.searchParams.set("part", "snippet,status,processingDetails");
@@ -154,10 +154,10 @@ export async function inspectYouTubeUploadedVideo(args: {
   const processing = item.processingDetails?.processingStatus;
   const upload = item.status?.uploadStatus;
   if (processing === "failed" || processing === "terminated" || upload === "failed" || upload === "rejected") {
-    return { state: "failed", title: "", description: "", channelTitle: "", publishedAt: "", thumbnailUrl: null, privacyStatus: "private", embeddable: false };
+    return { state: "failed", title: "", description: "", channelTitle: "", publishedAt: "", thumbnailUrl: null, privacyStatus: "private", embeddable: false, madeForKids: null };
   }
   if (processing !== "succeeded" || upload !== "processed") {
-    return { state: "processing", title: "", description: "", channelTitle: "", publishedAt: "", thumbnailUrl: null, privacyStatus: item.status?.privacyStatus || "private", embeddable: item.status?.embeddable === true };
+    return { state: "processing", title: "", description: "", channelTitle: "", publishedAt: "", thumbnailUrl: null, privacyStatus: item.status?.privacyStatus || "private", embeddable: item.status?.embeddable === true, madeForKids: typeof item.status?.madeForKids === "boolean" ? item.status.madeForKids : null };
   }
   const privacyStatus = item.status?.privacyStatus;
   if (!["public", "unlisted", "private"].includes(privacyStatus)) throw new Error("YouTube returned an invalid privacy status");
@@ -177,5 +177,6 @@ export async function inspectYouTubeUploadedVideo(args: {
     thumbnailUrl,
     privacyStatus,
     embeddable: item.status?.embeddable === true,
+    madeForKids: typeof item.status?.madeForKids === "boolean" ? item.status.madeForKids : null,
   };
 }
