@@ -28,7 +28,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("Post photo upload progress"));
  assert.ok(app.includes("removeLocalMedia(item.id);if(result.privacyStatus"));
- assert.ok(app.includes("Testagram verifies provider processing and channel ownership"));
+ assert.ok(app.includes("Choose either provider for each video"));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
  assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
