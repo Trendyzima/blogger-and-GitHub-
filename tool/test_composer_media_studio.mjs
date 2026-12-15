@@ -23,6 +23,11 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared)"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
  assert.ok(app.includes("YouTubeVideoUploader"));
+ assert.ok(app.includes("type BloggerMediaUploadProgress"));
+ assert.ok(app.includes("onProgress:progress=>setMediaUploadProgress"));
+ assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
+ assert.ok(app.includes("Post photo upload progress"));
+ assert.ok(app.includes("removeLocalMedia(item.id);if(result.privacyStatus"));
  assert.ok(app.includes("Testagram verifies provider processing and channel ownership"));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
