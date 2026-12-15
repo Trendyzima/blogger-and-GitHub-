@@ -211,6 +211,24 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const federationTests = read("federation-protocol/test/activitypub.test.js");
   assert.ok(federationSource.includes('if(component==="@query")return url.search;'));
   assert.ok(federationTests.includes("RFC9421 @query is the empty string when the target URI has no query component"));
+  for (const token of [
+    "const requiresDigest=method===\"POST\"||hasDigestComponent;",
+    "input.algorithm===\"ed25519\"?{name:\"Ed25519\"}"
+  ]) assert.ok(contract.required_federation_protocol_tokens.includes(token), token);
+  for (const token of [
+    "RFC9421 Ed25519 signs and verifies POST bodies and rejects tampering",
+    "RFC9421 Ed25519 Authorized Fetch GET does not require Content-Digest",
+    "RFC9421 parser rejects duplicate covered components, invalid timestamps and unknown algorithms"
+  ]) assert.ok(contract.required_federation_test_tokens.includes(token), token);
+  for (const token of [
+    "if(modern.contentDigest)modernHeaders.set(\"Content-Digest\",modern.contentDigest);",
+    "if(!modern.contentDigest)throw new Error(\"RFC9421 POST signature is missing Content-Digest\");"
+  ]) assert.ok(contract.required_authorized_fetch_tokens.includes(token), token);
+  assert.ok(federationSource.includes("const requiresDigest=method===\"POST\"||hasDigestComponent;"));
+  assert.ok(federationTests.includes("RFC9421 Ed25519 Authorized Fetch GET does not require Content-Digest"));
+  const federationRuntime = read("worker/federation.ts");
+  assert.ok(federationRuntime.includes("if(modern.contentDigest)modernHeaders.set(\"Content-Digest\",modern.contentDigest);"));
+  assert.ok(federationRuntime.includes("if(!modern.contentDigest)throw new Error(\"RFC9421 POST signature is missing Content-Digest\");"));
   for (const required of [
     "docs/UNIVERSAL_IDENTITY.md",
     "worker/migrations/20261209_testagram_universal_identity.sql",
