@@ -1,5 +1,5 @@
 import { getBloggerMediaIdempotencyKey, rotateBloggerMediaIdempotencyKeyFromMetadata, validateLocalFile, normalizeBloggerImageFile, hasAnimatedContainerSignature } from "../src/media-upload-orchestrator.ts";
-import { isMail2BloggerReconciliationDue, MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS } from "../worker/blogger-mail2blogger.ts";
+import { isMediaUploadReconciliationDue, MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS } from "../worker/blogger-mail2blogger.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
@@ -111,7 +111,7 @@ assert.notEqual(rotated,firstRetryKey);
 const reconcileNow=Date.parse("2026-12-13T08:00:00.000Z");
 assert.equal(MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS,10_000);
 assert.equal(isMediaUploadReconciliationDue("2026-12-13T07:59:50.001Z",reconcileNow),false,"provider scans must be throttled inside the 10-second cooldown");
-assert.equal(isMail2BloggerReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
+assert.equal(isMediaUploadReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
 assert.equal(isMail2BloggerReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
 assert.equal(isMail2BloggerReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
 assert.ok(worker.includes("isMail2BloggerReconciliationDue(row.updated_at)"));
