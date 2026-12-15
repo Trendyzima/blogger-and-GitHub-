@@ -859,7 +859,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const metadata=validateYouTubeUploadMetadata(body?.metadata);
   const mimeType=String(body?.mimeType||"").toLowerCase(),totalBytes=Number(body?.totalBytes),idempotencyKey=String(r.headers.get("Idempotency-Key")||"").trim();
   if(!metadata)return json({error:"Provide a title and a valid public, unlisted or private visibility setting"},400);
-  if(!["video/mp4","video/webm","video/quicktime"].includes(mimeType))return json({error:"Choose an MP4, WebM or QuickTime video"},400);
+  if(!["video/mp4","video/webm","video/quicktime","video/3gpp","video/3gpp2"].includes(mimeType))return json({error:"Choose an MP4, WebM or QuickTime video"},400);
   if(!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>YOUTUBE_UPLOAD_MAX_BYTES)return json({error:"Video must be between 1 byte and 2 GB"},400);
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required"},400);
   const prior=await e.DB.prepare("SELECT id,channel_id,total_bytes,uploaded_bytes,status,video_id,title,description,mime_type,privacy_status FROM youtube_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
