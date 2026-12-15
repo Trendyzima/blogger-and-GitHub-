@@ -35,7 +35,7 @@ export function extractBloggerNativeVideoEmbedUrl(markup:string,expectedOrigin?:
     .replace(/&#x0*26;/gi,"&")
     .replace(/&quot;/gi,'"')
     .replace(/&#0*39;/gi,"'");
-  const attributes=/(?:\\bsrc|\\bdata|\\bvalue)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/gi;
+  const attributes=/(?:\bsrc|\bdata|\bvalue)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
   for(const match of markup.matchAll(attributes)){
     const candidate=decode(match[1]||match[2]||match[3]||"").trim();
     const url=parseBloggerNativeVideoEmbedUrl(candidate);
