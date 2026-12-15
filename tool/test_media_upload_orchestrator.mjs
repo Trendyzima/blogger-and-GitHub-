@@ -1,8 +1,34 @@
-import { getBloggerMediaIdempotencyKey, rotateBloggerMediaIdempotencyKeyFromMetadata } from "../src/media-upload-orchestrator.ts";
+import { getBloggerMediaIdempotencyKey, rotateBloggerMediaIdempotencyKeyFromMetadata, validateLocalFile, normalizeBloggerImageFile, hasAnimatedContainerSignature } from "../src/media-upload-orchestrator.ts";
 import { isMail2BloggerReconciliationDue, MAIL2BLOGGER_RECONCILIATION_INTERVAL_MS } from "../worker/blogger-mail2blogger.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+for (const type of ["image/jpeg","image/png","image/gif","image/webp","image/avif"]) {
+  assert.equal(validateLocalFile(new File([new Uint8Array([1])],"photo",{type})),"image",type);
+}
+assert.throws(()=>validateLocalFile(new File([new Uint8Array([1])],"photo.heic",{type:"image/heic"})),/JPEG, PNG, GIF, WebP or AVIF/);
+const animatedWebp = new Uint8Array(32); animatedWebp.set([0x41,0x4e,0x49,0x4d],16);
+assert.equal(hasAnimatedContainerSignature({type:"image/webp"},animatedWebp),true);
+const animatedAvif = new Uint8Array(32); animatedAvif.set([0x61,0x76,0x69,0x73],8);
+assert.equal(hasAnimatedContainerSignature({type:"image/avif"},animatedAvif),true);
+assert.equal(hasAnimatedContainerSignature({type:"image/avif"},new Uint8Array(32)),false);
+const originalBitmap = globalThis.createImageBitmap;
+const originalDocument = globalThis.document;
+try {
+  globalThis.createImageBitmap = async () => ({width:2400,height:1600,close(){}});
+  globalThis.document = {createElement(){return {width:0,height:0,getContext(){return {fillStyle:"",fillRect(){},drawImage(){}}},toBlob(callback,type){callback(new Blob([new Uint8Array(128)],{type}))}}}};
+  const converted = await normalizeBloggerImageFile(new File([new Uint8Array([1,2,3])],"camera.webp",{type:"image/webp",lastModified:7}),"Testagram post photo");
+  assert.equal(converted.type,"image/jpeg");
+  assert.equal(converted.name,"camera.jpg");
+  assert.equal(converted.lastModified,7);
+  const preserved = new File([new Uint8Array([1,2,3])],"animation.gif",{type:"image/gif"});
+  assert.equal(await normalizeBloggerImageFile(preserved,"Testagram post photo"),preserved);
+  await assert.rejects(()=>normalizeBloggerImageFile(new File([animatedWebp],"motion.webp",{type:"image/webp"}),"Testagram post photo"),/Animated WebP\\/AVIF/);
+} finally {
+  if (originalBitmap === undefined) delete globalThis.createImageBitmap; else globalThis.createImageBitmap = originalBitmap;
+  if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
+}
+
 const worker=read("../worker/index.ts");
 const orchestrator=read("../src/media-upload-orchestrator.ts");
 const picker=read("../src/BloggerMediaPicker.tsx");
