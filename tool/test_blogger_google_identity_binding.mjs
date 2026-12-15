@@ -51,7 +51,7 @@ test("Mail2Blogger media delivery also requires the same verified Google account
 
 test("legacy Blogger grants require a fresh post-migration identity proof before reuse", () => {
   assert.match(migration, /ADD COLUMN google_identity_verified_at TEXT/);
-  assert.match(schema, /CREATE TABLE IF NOT EXISTS blogger_onboarding[\\s\\S]*google_identity_verified_at TEXT/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS blogger_onboarding[\s\S]*google_identity_verified_at TEXT/);
   assert.match(worker, /b\.google_identity_verified_at AS blogger_identity_verified_at/);
   assert.match(worker, /!!row\.blogger_identity_verified_at&&isSameVerifiedGoogleIdentity/);
   assert.match(worker, /google_identity_verified_at=CURRENT_TIMESTAMP/);
