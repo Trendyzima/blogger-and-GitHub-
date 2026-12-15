@@ -56,6 +56,13 @@ test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip 
   'prefers-reduced-motion: reduce',
  ]) assert.ok(main.includes(token),token);
 });
+test("Blogger CDN video URLs are assigned directly to the browser and never rewritten through the Cloudflare Worker",()=>{
+ assert.ok(blogger.includes("function bloggerVideoDeliveryUrl("));
+ assert.ok(blogger.includes("return url.href"),"validated Blogger CDN URLs must remain on their original host");
+ assert.ok(!blogger.includes('"/media/proxy?url="+encodeURIComponent(url.href)'),"feed playback must not route Blogger video bytes through the Worker");
+ assert.ok(blogger.includes('host==="blogger.googleusercontent.com"')&&blogger.includes('host==="bp.blogspot.com"'),"only HTTPS Blogger media hosts are treated as Blogger CDN sources");
+});
+
 test("native video elements across every feature surface autoplay muted only while visible",()=>{
  for(const token of [
   'querySelectorAll?.("video")',
