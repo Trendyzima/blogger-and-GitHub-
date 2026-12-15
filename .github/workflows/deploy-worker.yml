@@ -175,6 +175,7 @@ jobs:
           }
           echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
       - name: Synchronize approved GitHub repository secrets to Worker runtime
+        if: ${{ !inputs.audit_only }}
         shell: bash
         env:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
