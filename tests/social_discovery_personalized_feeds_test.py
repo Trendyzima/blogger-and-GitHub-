@@ -246,7 +246,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("videoHistoryAccount===activeAccountKey?videoHistory:[]", self.app)
         self.assertIn("notInterestedIds:accountLearningReady?notInterestedIds:[]", self.app)
         self.assertIn("preferredMedia:accountLearningReady?preferredMedia:[]", self.app)
-        self.assertIn("sourceKey:entry.source", self.app)
+        self.assertIn('sourceKey:entry.source==="blogger"?(entry.post.provider||"blogger"):entry.source', self.app)
         self.assertIn("youtubeTimelinePosts", self.app)
         self.assertIn('loadBloggerVideoFeedBatch(50,1,API_BASE)', self.app)
         self.assertIn('post.provider==="youtube"', self.app)
