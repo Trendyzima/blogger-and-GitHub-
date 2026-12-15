@@ -85,7 +85,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 83);
+  assert.equal(contract.contract_version, 84);
 assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
 assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
 assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
@@ -95,6 +95,12 @@ assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the 
 assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
 assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+  assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
+  assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
+  assert.equal(contract.browser_navigation_policy.video_delivery, "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only");
+  assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
+
   assert.match(contract.dual_provider_video_policy.playback, /both the official privacy-enhanced YouTube embed and Blogger's native \/video\.g player/);
   assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger", "youtube"]);
   assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
@@ -624,7 +630,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 83);
+  assert.equal(contract.contract_version, 84);
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
@@ -689,11 +695,11 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 83/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 84/i);
   assert.match(actionsReadme, /shared composer is Blogger-first: each member's own Blogger editor is the primary video upload path.*YouTube resumable uploads are an explicitly optional secondary route/i);
   assert.match(actionsReadme, /both native players/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /Machine-readable contract version: 83/i);
+  assert.match(actionsGuide, /Machine-readable contract version: 84/i);
   assert.match(actionsGuide, /Blogger-native editor upload is the primary member-owned video publishing path.*YouTube resumable upload is an explicitly optional secondary choice/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
