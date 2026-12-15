@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `42a6147739fbea88a1bce9703d1c31f9f40d26bd` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies, Blogger-native video publishing as the primary composer path, optional member-owned YouTube resumable uploads, and both native players. Its current immutable v84 contract pin is `42a6147739fbea88a1bce9703d1c31f9f40d26bd`, and it must validate the same Federation protocol commit as the application runtime. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `6dcd5665fc182ccb390a18d29ac730e5539af9a2` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies, Blogger-native video publishing as the primary composer path, optional member-owned YouTube resumable uploads, and both native players. Its current immutable v84 contract pin is `6dcd5665fc182ccb390a18d29ac730e5539af9a2`, and it must validate the same Federation protocol commit as the application runtime. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -40,7 +40,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins Actions Rank v84 at `42a6147739fbea88a1bce9703d1c31f9f40d26bd`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins Actions Rank v84 at `6dcd5665fc182ccb390a18d29ac730e5539af9a2`. That contract verifies the shared Blogger media orchestrator, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
