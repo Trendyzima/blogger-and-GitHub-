@@ -23,15 +23,26 @@ npm run build
 npm run dev
 ```
 
-## Blogger publishing workflow
-The workflow `.github/workflows/publish-to-blogger.yml` is a separately authorized platform editorial-publishing workflow; it is not the member publishing path. Configure its `BLOGGER_BLOG_ID` variable and Blogger OAuth secrets for the explicitly approved editorial account only. Ordinary member publishing uses the member's own connected Blogger blog through the authenticated Worker.
+## GitHub Actions and Cloudflare secret contract
 
-Configure these GitHub Actions repository secrets (never variables):
+The following eight GitHub Actions repository Secrets are the approved Testagram release configuration. All workflows must read these values from `secrets.*`, never `vars.*`:
+
+- `BLOGGER_BLOG_ID`
 - `BLOGGER_CLIENT_ID`
 - `BLOGGER_CLIENT_SECRET`
-- `BLOGGER_REFRESH_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
+- `GEMINI_API_KEY`
+- `TESTAGRAM_VAPID_PRIVATE_KEY`
+- `TESTAGRAM_VAPID_PUBLIC_KEY`
 
-The editorial workflow's Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. Its refresh token is a private credential: never put it in frontend code, commits, issues, or logs. Set the editorial account's blog ID as a GitHub Actions repository Variable (`vars.BLOGGER_BLOG_ID`), not a Secret. The workflow reads that ID from Variables and keeps OAuth credentials in Secrets. Member publishing does not use this shared editorial credential; it uses each member's own connected-blog authorization.
+The manual Cloudflare Worker release validates that `CLOUDFLARE_ACCOUNT_ID` exactly matches the Cloudflare account owning `testagram.site`, and uses `CLOUDFLARE_API_TOKEN` for control-plane operations. It injects `BLOGGER_BLOG_ID` as the public Worker configuration value after resolving the value supplied by the repository Secret. The frontend build also receives the canonical Blogger ID as `VITE_BLOGGER_BLOG_ID`; a Blogger blog ID is an identifier, not an OAuth credential.
+
+The Worker release synchronizes `BLOGGER_CLIENT_ID` and `BLOGGER_CLIENT_SECRET` to their same-named Worker secrets, `GEMINI_API_KEY` to the Gemini Worker secret, and the repository VAPID keys to Worker bindings `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. The existing Worker `APP_CRYPTO_SECRET` is a separate encryption root and must remain present and unchanged; do not remove it or derive it from a newly rotated OAuth secret. `VAPID_SUBJECT` defaults to `mailto:admin@testagram.site` in `wrangler.toml`. Secret values must never be printed, committed, embedded in frontend bundles, or exposed in logs.
+
+The workflow `.github/workflows/publish-to-blogger.yml` is a separately authorized platform editorial-publishing workflow, not the member publishing path. It also requires the additional `BLOGGER_REFRESH_TOKEN` GitHub Actions Secret for its dedicated editorial account. That extra credential is not part of the eight-secret release contract and is not used for member publishing. Member publishing uses each member's own connected Blogger blog and authorization through the authenticated Worker.
+
+The editorial workflow's Google OAuth consent must grant `https://www.googleapis.com/auth/blogger`. Its refresh token is a private credential: never put it in frontend code, commits, issues, or logs. Ordinary members never use the shared editorial credential; they publish through their own connected-blog authorization.
 
 Run it from **Actions → Publish a post to Blogger → Run workflow**. Start with draft mode and verify the post in Blogger before publishing.
 
