@@ -144,9 +144,9 @@ jobs:
           echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
           ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .account.id' | head -n1)
           [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve Cloudflare account ID from testagram.site. Check token Zone Read permission and zone access."; exit 1; }
-          if [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] && [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" != "$ACCOUNT_FROM_ZONE" ]]; then
-            echo "CLOUDFLARE_ACCOUNT_ID secret points to a different account than the testagram.site DNS zone."; exit 1
-          fi
+          CLOUDFLARE_ACCOUNT_ID_SECRET=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
+          [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret does not match the account owning testagram.site."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_FROM_ZONE" >> "$GITHUB_ENV"
           echo "Resolved the Cloudflare account from the exact testagram.site zone."
       - name: Provision Testagram D1 metadata database
@@ -164,18 +164,48 @@ jobs:
           fi
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
-      - name: Verify required runtime secrets without changing production credentials
+      - name: Preserve and verify the existing encryption root
         shell: bash
         run: |
           set -euo pipefail
           npx wrangler secret list > /tmp/flixnet-worker-secrets.json
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+          jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null || {
+            echo "Required Worker secret APP_CRYPTO_SECRET is missing. Refusing to deploy or derive encryption keys from a rotatable OAuth credential."
+            exit 1
+          }
+          echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
+      - name: Synchronize approved GitHub repository secrets to Worker runtime
+        shell: bash
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY; do
+            value="${!name}"
+            test -n "$value" || { echo "Required repository secret $name is empty or unavailable."; exit 1; }
+          done
+          printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | npx wrangler secret put BLOGGER_CLIENT_ID
+          printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | npx wrangler secret put BLOGGER_CLIENT_SECRET
+          printf '%s' "$GEMINI_API_KEY" | tr -d '\r\n' | npx wrangler secret put GEMINI_API_KEY
+          printf '%s' "$TESTAGRAM_VAPID_PUBLIC_KEY" | tr -d '\r\n' | npx wrangler secret put VAPID_PUBLIC_KEY
+          printf '%s' "$TESTAGRAM_VAPID_PRIVATE_KEY" | tr -d '\r\n' | npx wrangler secret put VAPID_PRIVATE_KEY
+          echo "Configured Blogger OAuth, Gemini and VAPID Worker secrets without printing their values."
+      - name: Verify required Worker runtime secret names
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
             if ! jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
-              echo "Required Worker secret $name is missing. Deployment stopped without creating or rotating credentials."
+              echo "Required Worker secret $name is missing after synchronization."
               exit 1
             fi
           done
-          echo "Required encryption and Blogger OAuth secrets exist. Existing values were preserved."
+          echo "All configured Blogger, Gemini and VAPID runtime secret names are present."
           # YouTube may deliberately reuse the already-validated Blogger OAuth client.
           # If a dedicated YouTube client is configured, require its secret as a pair.
           HAS_YOUTUBE_CLIENT_ID=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_ID")' /tmp/flixnet-worker-secrets.json)
