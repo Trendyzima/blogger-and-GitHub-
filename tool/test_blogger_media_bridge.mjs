@@ -96,7 +96,7 @@ test("video draft identity is persisted before media upload so the creator can o
   const persist=helper.indexOf("SET provider_post_id=?,status='unknown',error_code='awaiting_blogger_editor_upload'");
   const discover=helper.indexOf("discoverBloggerUploadCandidates(");
   assert.ok(persist>=0&&discover>persist,"save the verified draft identity before searching for uploaded media");
-  assert.ok(helper.includes('return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_not_found"}'));
+  assert.ok(helper.includes('return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:candidates.urls.length?"provider_media_ambiguous":"provider_media_not_found"}'));
   assert.ok(orchestrator.includes('"/api/media/upload-status?key=" + encodeURIComponent(key)'));
   assert.ok(orchestrator.includes("Blogger has not exposed the exact draft ID yet"));
 });
