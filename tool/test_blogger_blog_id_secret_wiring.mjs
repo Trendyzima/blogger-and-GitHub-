@@ -49,6 +49,9 @@ test('all five Worker runtime credentials are staged from approved GitHub Secret
   assert.ok(source.includes('validateVapidKeyPair'), 'VAPID key pair must be cryptographically validated before deployment');
   assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and secrets must deploy in one version');
   assert.ok(!source.includes('npx wrangler secret put '), 'individual secret puts would deploy partial intermediate versions');
+  const deployAt = source.indexOf('npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json');
+  const verifyAt = source.indexOf('Verify all required Worker runtime secrets after atomic deployment');
+  assert.ok(deployAt >= 0 && verifyAt > deployAt, 'required runtime secret names must be verified after deployment, not before');
   assert.ok(source.includes('APP_CRYPTO_SECRET'), 'the existing encryption root must remain independently required');
 });
 
