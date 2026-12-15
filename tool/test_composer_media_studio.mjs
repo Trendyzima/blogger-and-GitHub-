@@ -53,6 +53,13 @@ test("local images are ingested directly through Mail2Blogger and auto-verified"
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });
 
+test("the selected composer video is handed directly to the Blogger picker without a second device selection",()=>{
+ assert.ok(picker.includes("initialFile?:File|null"));
+ assert.ok(picker.includes("initialFileSeen.current===initialFile"));
+ assert.ok(app.includes('initialFile={draftType==="video"?localMedia.find(item=>item.file.type.startsWith("video/"))?.file||null:null}'));
+ assert.ok(app.includes("you do not need to choose the same file twice"));
+});
+
 test("Blogger-native video upload is the primary composer destination with YouTube optional",()=>{
  assert.ok(app.includes("Blogger is the primary video destination."));
  assert.ok(app.includes("Upload with Blogger’s native player"));
