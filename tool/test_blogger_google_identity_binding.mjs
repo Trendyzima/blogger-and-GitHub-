@@ -7,6 +7,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const settings = readFileSync(new URL("../src/BloggerConnectionSettings.tsx", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261215_blogger_google_identity_reverification.sql", import.meta.url), "utf8");
+const mailMigration = readFileSync(new URL("../worker/migrations/20261215_blogger_mail_google_identity.sql", import.meta.url), "utf8");
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 
@@ -70,7 +71,7 @@ test("Mail2Blogger cannot reuse an unbound or different-account legacy Gmail ref
   assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
   assert.match(worker, /Reconnect Gmail using the same verified Google account and email/);
   assert.match(worker, /existing&&isSameVerifiedGoogleIdentity/);
-  assert.match(migration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_sub TEXT/);
-  assert.match(migration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_email TEXT/);
+  assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_sub TEXT/);
+  assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_email TEXT/);
   assert.match(deployWorkflow, /Bind Mail2Blogger Gmail credentials to the verified account/);
 });
