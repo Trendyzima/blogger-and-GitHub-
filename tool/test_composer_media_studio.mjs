@@ -35,6 +35,11 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
 test("local images are ingested directly through Mail2Blogger and auto-verified",()=>{
  for(const token of ["Upload image to Blogger","deliveryMode==="+"\"mail2blogger\"","Image sent through Blogger's official email-post feature","Check upload status","writePending(result,purpose,ownerId)","readPending(ownerId,blogId,purpose,mediaType)","autoVerifyKey.current"]) assert.ok(picker.includes(token),token);
  assert.ok(orchestrator.includes('base + "/api/media/upload"'));
+ assert.ok(orchestrator.includes("postBloggerImageForm"));
+ assert.ok(orchestrator.includes("xhr.upload.onprogress"));
+ assert.ok(orchestrator.includes('phase:"uploading"'));
+ assert.ok(picker.includes('progress.phase==="uploading"'));
+ assert.ok(picker.includes('aria-label="Photo upload progress"'));
  assert.ok(orchestrator.includes("buildMail2BloggerMimeMessage")===false,"MIME construction belongs in the Worker, not the browser");
  assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
  assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
