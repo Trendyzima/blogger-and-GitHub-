@@ -212,8 +212,10 @@ jobs:
           fi
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
-      - name: Preserve and verify the existing encryption root
+      - name: Preflight existing Worker secrets without changing them
         shell: bash
+        env:
+          SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
         run: |
           set -euo pipefail
           npx wrangler secret list > /tmp/flixnet-worker-secrets.json
@@ -222,6 +224,17 @@ jobs:
             exit 1
           }
           echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
+          if [[ "$SYNC_WORKER_SECRETS" != "true" ]]; then
+            for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+              jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null || {
+                echo "Required existing Worker secret $name is missing. Refusing a code-only deployment; no secret will be created, overwritten or rotated."
+                exit 1
+              }
+            done
+            echo "All required existing Worker secret names are present. Code-only deployment will preserve their values."
+          else
+            echo "Explicit secret synchronization was requested; the approved secret set will be validated and staged before deployment."
+          fi
       - name: Validate and stage approved Worker secrets for one atomic release
         if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
         shell: bash
