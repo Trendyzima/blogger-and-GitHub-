@@ -66,6 +66,7 @@ test("Worker and Wrangler require the dedicated root and never fall back to OAut
   const deploy = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
   assert.match(worker, /APP_CRYPTO_SECRET:\s*string\b/);
   assert.match(worker, /deriveAppCryptoSecret\(env,/);
+  assert.match(worker, /if\(p===\"\/health\"\)\{try\{await sign\([\s\S]*?await aes\(e\);[\s\S]*?deriveSecret\(e,\"dm-message-encryption\"\)/);
   assert.doesNotMatch(worker, /APP_CRYPTO_SECRET\s*\|\|\s*env\.BLOGGER_CLIENT_SECRET/);
   assert.doesNotMatch(worker, /env\.BLOGGER_CLIENT_SECRET\s*\|\|\s*env\.APP_CRYPTO_SECRET/);
   assert.match(config, /\[secrets\][\s\S]*?required\s*=\s*\[\s*"APP_CRYPTO_SECRET"\s*\]/);
