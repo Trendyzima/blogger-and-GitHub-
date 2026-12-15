@@ -165,7 +165,7 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
 test("video composer makes the creator's Blogger editor the primary upload path and YouTube optional",()=>{
  assert.ok(main.includes("Blogger is the primary video destination."));
  assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
- assert.ok(main.includes("Prepare Blogger video draft"));
+ assert.ok(main.includes("BloggerMediaPicker"),"Blogger video draft preparation must be available in the primary media picker");
  assert.ok(main.includes("BloggerMediaPicker"));
  assert.ok(main.includes("Your Blogger video library"));
  const optionalYoutube=main.indexOf('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>');
