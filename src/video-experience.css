@@ -51,6 +51,7 @@
 .short-video-copy h3 { margin: 12px 0 7px; color: #fff; font-size: clamp(17px,2.3vw,22px); line-height: 1.25; letter-spacing: -.35px; text-shadow: 0 2px 12px #000b; }
 .short-video-copy p { margin: 0 0 10px; color: #f5f6fa; font-size: 13px; line-height: 1.5; text-shadow: 0 1px 8px #000; }
 .short-video-author { min-height: 42px; gap: 10px; font-size: 13px; }
+.short-video-provider { display: inline-flex; align-items: center; width: fit-content; margin: 5px 0 0 48px; padding: 4px 9px; border: 1px solid #ffffff55; border-radius: 999px; background: #07111dcc; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; text-shadow: 0 1px 4px #000; }
 .short-video-author img,.short-video-author span { width: 38px; height: 38px; border: 2px solid #fff; box-shadow: 0 2px 12px #0008; }
 .short-video-actions { display: flex; flex-direction: column; align-items: center; justify-items: center; gap: 17px; padding: 0 0 10px; pointer-events: auto; }
 .short-video-actions button { display: grid; place-items: center; gap: 4px; min-width: 48px; min-height: 52px; padding: 4px; border: 0; border-radius: 14px; background: #08101b30; color: #fff; font-size: 27px; text-shadow: 0 2px 8px #000b; cursor: pointer; }
