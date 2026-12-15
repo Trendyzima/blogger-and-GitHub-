@@ -111,7 +111,9 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger remains the canonical binary host"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
- assert.ok(docs.includes("Blogger remains the canonical binary host for public images and videos"));
+ assert.ok(docs.includes("Testagram-created device videos are stored on the member’s own YouTube channel"));
+ assert.ok(docs.includes("resumable YouTube upload session"));
+ assert.ok(docs.includes("Legacy Blogger videos remain supported through the Blogger editor path."));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
  assert.ok(docs.includes("Marketplace"));
  assert.ok(docs.includes("Pages"));
