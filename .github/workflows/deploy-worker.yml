@@ -401,6 +401,33 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_blogger_connected_google_identity.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"
+      - name: Require fresh Blogger Google identity proof for existing connections
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_google_identity_reverification.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0"
+      - name: Bind Mail2Blogger Gmail credentials to the verified account
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
+      - name: Require matching Google identity for Mail2Blogger credentials
+        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
       - name: Apply Testagram encrypted media device registry
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_media_devices.sql
