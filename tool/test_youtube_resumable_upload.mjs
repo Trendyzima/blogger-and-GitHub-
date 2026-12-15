@@ -40,9 +40,9 @@ test("video verification fails closed on a different channel and waits for proce
  await assert.rejects(()=>inspectYouTubeUploadedVideo({accessToken:"token",videoId:"abcdefghijk",expectedChannelId:"UC_other_123",fetcher:async()=>Response.json(response)}),/does not belong/);
 });
 test("verified public media requires processed, embeddable provider status",async()=>{
- const response={items:[{snippet:{channelId:"UC_creator_123",title:"Uploaded",description:"Desc",channelTitle:"Creator",publishedAt:"2026-12-15T00:00:00Z",thumbnails:{high:{url:"https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"}}},status:{privacyStatus:"public",embeddable:true,uploadStatus:"processed"},processingDetails:{processingStatus:"succeeded"}}]};
+ const response={items:[{snippet:{channelId:"UC_creator_123",title:"Uploaded",description:"Desc",channelTitle:"Creator",publishedAt:"2026-12-15T00:00:00Z",thumbnails:{high:{url:"https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"}}},status:{privacyStatus:"public",embeddable:true,uploadStatus:"processed",madeForKids:false},processingDetails:{processingStatus:"succeeded"}}]};
  const result=await inspectYouTubeUploadedVideo({accessToken:"token",videoId:"abcdefghijk",expectedChannelId:"UC_creator_123",fetcher:async()=>Response.json(response)});
- assert.equal(result.state,"succeeded");assert.equal(result.title,"Uploaded");assert.equal(result.privacyStatus,"public");assert.equal(result.embeddable,true);
+ assert.equal(result.state,"succeeded");assert.equal(result.title,"Uploaded");assert.equal(result.privacyStatus,"public");assert.equal(result.embeddable,true);assert.equal(result.madeForKids,false);
 });
 
 test("Worker requires member upload scope and exposes verified upload-to-feed contract",()=>{
@@ -53,4 +53,7 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes("is_testagram_upload=1"));
  assert.ok(workerSource.includes("OR is_testagram_upload=1"));
  assert.ok(workerSource.includes("uploadEnabled:!!connection"));
+ assert.ok(workerSource.includes("declaredLength!==null&&Number(declaredLength)!==length"));
+ assert.ok(workerSource.includes("Video chunk exceeded its declared byte range"));
+ assert.ok(workerSource.includes("is_testagram_upload=1"));
 });
