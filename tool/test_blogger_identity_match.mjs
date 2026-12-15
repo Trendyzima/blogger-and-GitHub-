@@ -45,4 +45,7 @@ test("Worker enforces identity equality in both Blogger and Mail2Blogger OAuth c
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.equal((worker.match(/googleIdentityMatches\(me,identity\)/g) || []).length, 2);
   assert.match(worker, /googleIdentityMatches\(me,identity\).*account_mismatch/);
+  assert.match(worker, /async function assertBloggerIdentityBound\(userId:string,e:Env\)/);
+  assert.equal((worker.match(/await assertBloggerIdentityBound\(userId,e\)/g) || []).length, 2, "Blogger and Gmail token paths must validate persisted identity before using cached grants");
+  assert.match(worker, /b\.google_sub AS blogger_sub,b\.google_email AS blogger_email/);
 });
