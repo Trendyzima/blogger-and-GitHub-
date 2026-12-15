@@ -18,6 +18,15 @@ function isBloggerNativeVideoEmbedUrl(value: string): boolean {
   } catch { return false; }
 }
 
+function isSafeYouTubeEmbedUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.toLowerCase() === "www.youtube-nocookie.com" &&
+      /^\/embed\/[A-Za-z0-9_-]{11}$/.test(url.pathname) && !url.username && !url.password &&
+      !url.port && !url.hash && Array.from(url.searchParams.keys()).every(key => ["start", "end", "rel", "modestbranding"].includes(key));
+  } catch { return false; }
+}
+
 const ALLOWED_TAGS = new Set([
   "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li",
   "blockquote", "h2", "h3", "a", "img", "video", "track", "iframe"
@@ -53,11 +62,30 @@ export function extractBloggerMediaReferences(content: string): BloggerMediaRefe
     if (!rawUrl) continue;
     let url: string;
     try { url = new URL(rawUrl).href; } catch { continue; }
+    // YouTube embeds are provider-owned references, not Blogger media-library assets.
+    if (tag === "iframe" && isSafeYouTubeEmbedUrl(url)) continue;
     if (seen.has(url)) continue;
     seen.add(url);
     references.push({ url, mediaType: tag === "img" ? "image" : "video", nativeEmbed: tag === "iframe" });
   }
   return references;
+}
+
+export function extractYouTubeVideoIds(content: string): string[] {
+  const ids = new Set<string>();
+  const tags = /<iframe\b([^>]*)>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = tags.exec(content))) {
+    const source = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[1]);
+    const raw = (source?.[1] ?? source?.[2] ?? source?.[3] ?? "").replace(/&amp;/gi, "&");
+    if (!raw) continue;
+    try {
+      const url = new URL(raw);
+      if (!isSafeYouTubeEmbedUrl(url.href)) continue;
+      ids.add(url.pathname.slice("/embed/".length));
+    } catch {}
+  }
+  return Array.from(ids);
 }
 
 function isCaptionLanguageTag(value: string): boolean {
@@ -103,7 +131,7 @@ function safePostMarkup(content: string): boolean {
       if (!ALLOWED_ATTRIBUTES.has(name)) return false;
       if ((name === "controls" || name === "playsinline") && value !== "") return false;
       if (name === "src") {
-        if (tag === "iframe") { if (!isBloggerNativeVideoEmbedUrl(value)) return false; }
+        if (tag === "iframe") { if (!isBloggerNativeVideoEmbedUrl(value) && !isSafeYouTubeEmbedUrl(value)) return false; }
         else if (tag === "track") { if (!isSafeWebVttUrl(value)) return false; }
         else if ((tag !== "img" && tag !== "video") || !isBloggerMediaUrl(value)) return false;
       }
