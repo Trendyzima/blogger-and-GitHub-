@@ -676,9 +676,10 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
    setFederatedDiscoveryPosts(items=>items.map(post=>previousNames.has(post.handle.replace(/^@/,"").toLowerCase())?{...post,avatarUrl:nextAvatar||undefined}:post));
   };
   const handleProfileUpdated=(event:Event)=>applyProfileUpdate((event as CustomEvent<ProfileUpdateDetail>).detail);
-  const handleStorage=(event:StorageEvent)=>{if(event.key!==PROFILE_SYNC_CHANNEL||!event.newValue)return;try{applyProfileUpdate(JSON.parse(event.newValue))}catch{}};
+  const applyRemoteProfileUpdate=(raw:unknown)=>{applyProfileUpdate(raw);window.dispatchEvent(new CustomEvent("testagram:profile-updated",{detail:raw}))};
+  const handleStorage=(event:StorageEvent)=>{if(event.key!==PROFILE_SYNC_CHANNEL||!event.newValue)return;try{applyRemoteProfileUpdate(JSON.parse(event.newValue))}catch{}};
   let channel:BroadcastChannel|null=null;
-  try{channel=new BroadcastChannel(PROFILE_SYNC_CHANNEL);channel.onmessage=event=>applyProfileUpdate(event.data)}catch{}
+  try{channel=new BroadcastChannel(PROFILE_SYNC_CHANNEL);channel.onmessage=event=>applyRemoteProfileUpdate(event.data)}catch{}
   const refreshFromServer=async()=>{
    if(document.visibilityState==="hidden")return;
    try{
