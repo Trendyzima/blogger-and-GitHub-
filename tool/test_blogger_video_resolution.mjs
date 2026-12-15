@@ -35,6 +35,11 @@ test("extracts a nested object embed player and decodes HTML ampersands", () => 
   assert.equal(extractBloggerNativeVideoPlayerUrl(html, "creator.blogspot.com"), player());
 });
 
+test("accepts a canonical token-only Blogger player URL when Blogger omits the optional origin parameter", () => {
+  const html = '<iframe class="b-hbp-video" src="https://www.blogger.com/video.g?token=' + token + '"></iframe>';
+  assert.equal(extractBloggerNativeVideoPlayerUrl(html, "creator.blogspot.com"), "https://www.blogger.com/video.g?token=" + token);
+});
+
 test("rejects player tokens bound to a different Blogger post origin", () => {
   const html = '<iframe class="b-hbp-video" src="' + player("attacker.blogspot.com") + '"></iframe>';
   assert.equal(extractBloggerNativeVideoPlayerUrl(html, "creator.blogspot.com"), null);
