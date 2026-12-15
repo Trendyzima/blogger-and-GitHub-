@@ -619,7 +619,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 81);
+  assert.equal(contract.contract_version, 82);
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
@@ -684,11 +684,11 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 81/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 82/i);
   assert.match(actionsReadme, /Blogger-native video publishing and member-owned YouTube resumable uploads equal composer destinations/i);
   assert.match(actionsReadme, /both native players/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /Machine-readable contract version: 81/i);
+  assert.match(actionsGuide, /Machine-readable contract version: 82/i);
   assert.match(actionsGuide, /dual-provider member-owned video publishing/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
