@@ -2,12 +2,62 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const workflows = ['deploy.yml','deploy-worker.yml','publish-to-blogger.yml','scheduled-editorial.yml'];
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const workflows = [
+  '.github/workflows/deploy.yml',
+  '.github/workflows/deploy-worker.yml',
+  '.github/workflows/publish-to-blogger.yml',
+  '.github/workflows/scheduled-editorial.yml',
+];
 
-test('all production and editorial Blogger workflows consume the configured repository secret', () => {
-  for (const workflow of workflows) {
-    const source = readFileSync(new URL('../.github/workflows/' + workflow, import.meta.url), 'utf8');
-    assert.ok(source.includes('${{ secrets.BLOGGER_BLOG_ID }}'), workflow + ' must read the configured Blogger blog ID secret');
-    assert.ok(!source.includes('${{ vars.BLOGGER_BLOG_ID }}'), workflow + ' must not silently read an unset repository variable');
+test('every Blogger destination workflow reads BLOGGER_BLOG_ID from repository Secrets', () => {
+  for (const path of workflows) {
+    const source = read(path);
+    assert.ok(source.includes('${{ secrets.BLOGGER_BLOG_ID }}'), path + ' must read the configured repository Secret');
+    assert.ok(!source.includes('${{ vars.BLOGGER_BLOG_ID }}'), path + ' must not read a repository Variable');
   }
+});
+
+test('Cloudflare release validates the supplied account ID against the Testagram zone', () => {
+  const source = read('.github/workflows/deploy-worker.yml');
+  assert.ok(source.includes('CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}'));
+  assert.ok(source.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+  assert.ok(source.includes('[[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]]'));
+  assert.ok(source.includes('[[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]]'));
+});
+
+test('all five Worker runtime credentials are sourced from the approved repository Secrets and mapped to runtime names', () => {
+  const source = read('.github/workflows/deploy-worker.yml');
+  const mappings = [
+    ['BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_ID'],
+    ['BLOGGER_CLIENT_SECRET', 'BLOGGER_CLIENT_SECRET'],
+    ['GEMINI_API_KEY', 'GEMINI_API_KEY'],
+    ['TESTAGRAM_VAPID_PUBLIC_KEY', 'VAPID_PUBLIC_KEY'],
+    ['TESTAGRAM_VAPID_PRIVATE_KEY', 'VAPID_PRIVATE_KEY'],
+  ];
+  for (const [githubName, workerName] of mappings) {
+    assert.ok(source.includes(githubName + ': ${{ secrets.' + githubName + ' }}'), githubName + ' must be read from GitHub Secrets');
+    assert.ok(source.includes('npx wrangler secret put ' + workerName), githubName + ' must be synchronized to Worker secret ' + workerName);
+  }
+  assert.ok(source.includes('APP_CRYPTO_SECRET'), 'the existing encryption root must remain independently required');
+});
+
+test('Wrangler supplies the documented default VAPID subject without adding another required repository Secret', () => {
+  const source = read('wrangler.toml');
+  assert.ok(source.includes('VAPID_SUBJECT = "mailto:admin@testagram.site"'));
+});
+
+test('README documents exactly the approved eight-secret release contract and the separate editorial refresh token', () => {
+  const source = read('README.md');
+  for (const name of [
+    'BLOGGER_BLOG_ID',
+    'BLOGGER_CLIENT_ID',
+    'BLOGGER_CLIENT_SECRET',
+    'CLOUDFLARE_ACCOUNT_ID',
+    'CLOUDFLARE_API_TOKEN',
+    'GEMINI_API_KEY',
+    'TESTAGRAM_VAPID_PRIVATE_KEY',
+    'TESTAGRAM_VAPID_PUBLIC_KEY',
+  ]) assert.ok(source.includes('`' + name + '`'), name + ' must be documented');
+  assert.ok(source.includes('BLOGGER_REFRESH_TOKEN'), 'the separate editorial-only credential must be disclosed');
 });
