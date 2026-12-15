@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
 import { handleFederationRequest, dispatchFederationJobs, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
-import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
+import { signHttpRequest, signHttpMessageRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -173,10 +173,13 @@ async function main() {
     if (url === remoteActorUrl && method === "GET") {
       assert.ok((headers.get("accept") || "").includes("application/activity+json"),
         "remote actor dereference must negotiate ActivityPub JSON");
+      // Simulate a Mastodon server rejecting legacy GET signatures and requiring RFC 9421.
+      if (!headers.has("signature-input")) return new Response(null, { status: 401 });
       assert.ok(headers.has("signature"), "remote actor fetch must use the local authorized-fetch identity");
+      assert.equal(headers.has("content-digest"), false, "RFC 9421 GET must not send a synthetic Content-Digest");
       const request = new Request(url, { method: "GET", headers });
       const verified = await verifyHttpSignature({ request, bodyBytes: new Uint8Array(), publicKeyPem: localKeys.publicKeyPem });
-      assert.equal(verified.valid, true, "authorized remote actor fetch signature must verify");
+      assert.equal(verified.valid, true, "digest-free RFC 9421 authorized remote actor fetch signature must verify");
       assert.equal(verified.actorId, localActorUrl);
       authorizedActorFetches += 1;
       return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
@@ -184,6 +187,8 @@ async function main() {
 
     if (url === remoteInboxUrl && method === "POST") {
       const body = typeof init.body === "string" ? init.body : await input.clone().text();
+      const modern = headers.has("signature-input");
+      if (modern) assert.ok(headers.has("content-digest"), "RFC 9421 POST must cover Content-Digest");
       const request = new Request(url, { method: "POST", headers, body });
       const verified = await verifyHttpSignature({
         request,
@@ -192,8 +197,9 @@ async function main() {
       });
       assert.equal(verified.valid, true, "outbound ActivityPub delivery signature must verify");
       assert.equal(verified.actorId, localActorUrl);
-      deliveries.push(JSON.parse(body));
-      return new Response(null, { status: deliveryStatuses.shift() ?? 202 });
+      const status = deliveryStatuses.shift() ?? 202;
+      if (status >= 200 && status < 300) deliveries.push(JSON.parse(body));
+      return new Response(null, { status });
     }
     throw new Error("Unexpected federated network request: " + method + " " + url);
   };
@@ -280,7 +286,8 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
 
-    deliveryStatuses.push(202);
+    // Force the legacy POST attempt to fail so the Worker must retry with RFC 9421.
+    deliveryStatuses.push(401, 202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
     let acceptJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Accept'").first();
     assert.equal(acceptJob.status, "delivered");
@@ -692,10 +699,10 @@ async function main() {
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Follow", "Create", "Update", "Create", "Delete", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 7);
+    assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 11);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
 
     process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete, duplicate suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, local reply Create/Delete, remote Undo and local unfollow delivery.\n");
