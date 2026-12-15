@@ -1163,8 +1163,13 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
   if(!upstream.ok){await upstream.body?.cancel();return json({error:"The published Blogger post could not be reached",upstreamStatus:upstream.status},502)}
   let html="";try{html=new TextDecoder().decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
-  const playerTag=html.match(/<(?:div|iframe)\b(?=[^>]*\bclass=["'][^"']*\b(?:b-hbp-video|BLOG_video_class)\b)[^>]*>/i)?.[0]||"";
-  const srcMatch=/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(playerTag);
+  const playerTag=html.match(/<(?:object|div|iframe|embed|video)\b(?=[^>]*\bclass=["'][^"']*\b(?:b-hbp-video|BLOG_video_class)\b)[^>]*>/i)?.[0]||"";
+  // Blogger may publish its native player as an object with a nested embed/param,
+  // or as an iframe/div. Inspect only the marked player and validate the result
+  // as a canonical Blogger video.g URL below.
+  const playerStart=playerTag?html.indexOf(playerTag):-1;
+  const playerMarkup=playerTag+(playerTag.toLowerCase().startsWith("<object")&&playerStart>=0?html.slice(playerStart+playerTag.length,Math.min(html.length,playerStart+playerTag.length+12000)):"");
+  const srcMatch=/(?:\bsrc|\bdata|\bvalue)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(playerMarkup);
   const rawPlayer=(srcMatch?.[1]||srcMatch?.[2]||srcMatch?.[3]||"").replace(/&amp;/gi,"&").replace(/&#38;/gi,"&");
   const player=parseBloggerNativeVideoEmbedUrl(rawPlayer);
   if(!player||((player.searchParams.get("origin")||"").toLowerCase()!==postUrl.hostname.toLowerCase()))return json({error:"Blogger did not expose a matching public native video player for this post"},404);
