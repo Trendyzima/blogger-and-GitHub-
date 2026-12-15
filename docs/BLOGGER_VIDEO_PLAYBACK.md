@@ -4,9 +4,9 @@
 
 Testagram does not become the owner or permanent storage location for member videos. Each creator continues to publish through their own Blogger blog. The public video index stores discovery metadata and a reference to the creator's original media/player URL.
 
-For direct Blogger-hosted video files, the Testagram Worker validates the HTTPS origin against the Blogger media host allow-list and responds with a no-store redirect to that original URL. The browser then requests the media bytes from Blogger directly. This keeps large responses, byte-range requests, seeking and buffering off the Worker data path.
+For direct Blogger-hosted video files, Testagram assigns the validated original Blogger CDN URL directly to the browser's native video element. There is no Worker redirect, byte relay, or Worker streaming hop in the feed playback path. The browser requests media bytes, byte ranges, seeks, and buffering directly from Blogger's CDN. This is the preferred and primary delivery path.
 
-The Worker must not cache signed media URLs or relay video bodies through a generic proxy. The redirect handler accepts only GET/HEAD, rejects credentials, non-HTTPS schemes, ports and unapproved hosts, and checks the registered MIME type when available.
+The legacy `/media/proxy` redirect endpoint may remain for older registered-media references during compatibility, but new feed entries must not generate or depend on it. If retained, it must remain redirect-only, accept only GET/HEAD, reject credentials, non-HTTPS schemes, ports and unapproved hosts, and never cache signed URLs or relay video bodies. Direct CDN playback must not fall back to that endpoint automatically.
 
 Blogger native editor uploads that use `www.blogger.com/video.g?token=...` are not direct MP4 URLs. They remain embedded in Blogger's native player. The opaque token is preserved; Testagram must not attempt to manufacture a direct media URL from it.
 
@@ -20,16 +20,17 @@ Blogger native editor uploads that use `www.blogger.com/video.g?token=...` are n
 
 ## Virtual CDN responsibilities
 
-The virtual CDN is a control-plane and metadata layer, not a video-byte relay:
+Cloudflare Worker is a control-plane and metadata layer, not a video-byte delivery dependency. It may still be used for authenticated account operations, public-post indexing, feed discovery, ownership checks, and resolving Blogger's native `video.g` token from a public post. Direct-file playback must remain browser-to-Blogger CDN. Its responsibilities are:
 
-1. Validate media origin and creator/post ownership before issuing a source reference.
+1. Validate media origin and creator/post ownership when indexing or issuing a source reference.
 2. Keep public discovery metadata and poster references separate from signed playback tokens.
 3. Use short-lived/no-store handling for token-bearing native player URLs.
-4. Allow the browser to fetch byte ranges directly from Blogger's CDN.
+4. Allow the browser to fetch media and byte ranges directly from Blogger's CDN without a Worker redirect or proxy.
 5. Recover visibly from origin failures with an explicit retry path; never silently replace a member's Blogger video with another account's media.
 
 ## Acceptance checklist
 
+- [ ] Network inspection confirms direct browser requests to the Blogger CDN and no `/media/proxy` request for feed video playback.
 - [ ] Real public Blogger MP4 plays in Chrome Android and desktop Chromium.
 - [ ] Seeking near the beginning, middle and end produces correct range responses from Blogger.
 - [ ] Portrait and landscape clips preserve their full frame.
