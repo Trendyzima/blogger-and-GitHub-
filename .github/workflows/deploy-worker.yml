@@ -143,6 +143,11 @@ jobs:
           else
             echo "Google accepted the OAuth client credentials; the deliberately invalid code was rejected as expected."
           fi
+          # Publish only a one-way client-ID fingerprint for the post-deploy OAuth
+          # redirect comparison; never expose the client secret as a workflow output.
+          CLIENT_ID_SHA256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | awk '{print $1}')
+          echo "client_id_sha256=$CLIENT_ID_SHA256" >> "$GITHUB_OUTPUT"
+          echo "oauth_client_valid=true" >> "$GITHUB_OUTPUT"
           ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site&status=active" || true)
           echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare zone lookup rejected the existing API token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
           ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .account.id' | head -n1)
