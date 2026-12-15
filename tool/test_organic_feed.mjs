@@ -66,3 +66,23 @@ test("Following is strictly newest-first across providers without mutating input
     "https://blog.example/posts/old", "https://social.example/@remote/newest", "https://blog.example/posts/middle"
   ]);
 });
+
+test("first-party YouTube creator videos join the same chronological social timeline", () => {
+  const youtube = { ...blogger("youtube-video", "2026-12-06T11:00:00Z"), provider: "youtube",
+    url: "https://www.youtube.com/watch?v=abcdefghijk", video: "https://www.youtube-nocookie.com/embed/abcdefghijk" };
+  const result = mixCommunityFeed(
+    [blogger("older", "2026-12-06T09:00:00Z")],
+    [fediverse("middle", "2026-12-06T10:00:00Z")],
+    0
+  );
+  const withYoutube = sortCommunityFeedChronologically([
+    ...result,
+    { source: "blogger", post: youtube }
+  ]);
+  assert.deepEqual(withYoutube.map(entry => entry.post.url), [
+    "https://www.youtube.com/watch?v=abcdefghijk",
+    "https://social.example/@remote/middle",
+    "https://blog.example/posts/older"
+  ]);
+  assert.equal(withYoutube[0].post.provider, "youtube", "provider remains attribution metadata, not a feed lane");
+});
