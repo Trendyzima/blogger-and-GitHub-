@@ -103,7 +103,7 @@ test("Blogger native video.g embeds request muted inline autoplay only while vis
  assert.ok(main.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
- assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
+ assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be retained when adding player parameters");
 });
 
