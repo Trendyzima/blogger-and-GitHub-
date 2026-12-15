@@ -31,6 +31,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Resolve required Blogger destination from repository Secret
+        shell: bash
+        env:
+          BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$BLOGGER_BLOG_ID_INPUT" || { echo "BLOGGER_BLOG_ID repository Secret is missing."; exit 1; }
+          BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
+          echo "BLOGGER_BLOG_ID=$BLOGGER_BLOG_ID" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -38,7 +47,6 @@ jobs:
         run: python -m py_compile scripts/publish_to_blogger.py
       - name: Validate Blogger configuration
         env:
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
