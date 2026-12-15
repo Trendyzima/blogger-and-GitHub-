@@ -21,3 +21,30 @@ export function isBloggerNativeVideoUrl(value: string | undefined): boolean {
     return false;
   }
 }
+
+/**
+ * Extract the provider-owned player URL from the marked player only.
+ * The origin check binds the tokenized embed to the public Blogger post's host.
+ */
+export function extractBloggerNativeVideoPlayerUrl(html: string, expectedOrigin: string): string | null {
+  if (!hasBloggerNativeVideoMarkup(html) || !expectedOrigin) return null;
+  const tag = html.match(/<(?:object|iframe|embed|div|video)\b(?=[^>]*\bclass\s*=\s*["'][^"']*\b(?:BLOG_video_class|b-hbp-video)\b)[^>]*>/i)?.[0] || "";
+  if (!tag) return null;
+  const start = html.indexOf(tag);
+  const playerMarkup = tag + (tag.toLowerCase().startsWith("<object") && start >= 0
+    ? html.slice(start + tag.length, Math.min(html.length, start + tag.length + 12000))
+    : "");
+  const attribute = /(?:\bsrc|\bdata|\bvalue)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(playerMarkup);
+  const raw = (attribute?.[1] || attribute?.[2] || attribute?.[3] || "")
+    .replace(/&amp;/gi, "&").replace(/&#38;/gi, "&");
+  if (!raw) return null;
+  try {
+    const url = new URL(raw, "https://www.blogger.com/");
+    if (!isBloggerNativeVideoUrl(url.href)) return null;
+    const sourceOrigin = url.searchParams.get("origin") || "";
+    if (sourceOrigin.toLowerCase() !== expectedOrigin.toLowerCase()) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
