@@ -107,7 +107,7 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
             1,
         )
 
-    def test_google_sign_in_and_blogger_authorization_are_separate(self):
+    def test_blogger_authorization_requires_the_same_verified_google_identity(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
         google_start = worker.split('if(p==="/auth/google/start"){', 1)[1].split('if(p==="/auth/blogger/start"){', 1)[0]
         blogger_start = worker.split('if(p==="/auth/blogger/start"){', 1)[1].split('if(p==="/auth/google/callback"){', 1)[0]
@@ -129,6 +129,7 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("worker/migrations/20261209_testagram_universal_identity.sql", workflow)
         self.assertIn("worker/migrations/20261209_blogger_media_upload_jobs.sql", workflow)
         self.assertIn("worker/migrations/20261209_google_login_blogger_onboarding.sql", workflow)
+        self.assertIn("worker/migrations/20261215_blogger_google_identity_reverification.sql", workflow)
         self.assertIn("worker/migrations/20261215_blogger_google_identity_reverification.sql", workflow)
         self.assertIn("google_identity_verified_at", workflow)
         self.assertIn("blogger_onboarding", workflow)
