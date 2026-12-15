@@ -86,7 +86,7 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
 });
 
 test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
- assert.ok(main.includes('host==="www.youtube-nocookie.com"')||main.includes('host==="youtube-nocookie.com"'));
+ assert.ok(main.includes('"youtube-nocookie.com"')&&main.includes('"www.youtube-nocookie.com"'));
  assert.ok(main.includes('embed="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
  assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
  assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
