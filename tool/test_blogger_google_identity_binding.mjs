@@ -5,6 +5,7 @@ import { isSameVerifiedGoogleIdentity } from "../worker/blogger-identity.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const settings = readFileSync(new URL("../src/BloggerConnectionSettings.tsx", import.meta.url), "utf8");
+const mailSettings = readFileSync(new URL("../src/BloggerMail2BloggerSettings.tsx", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261215_blogger_google_identity_reverification.sql", import.meta.url), "utf8");
 const mailMigration = readFileSync(new URL("../worker/migrations/20261215_blogger_mail_google_identity.sql", import.meta.url), "utf8");
@@ -70,6 +71,7 @@ test("settings never advertises cross-account Blogger connections", () => {
   assert.match(settings, /same verified Google account/);
   assert.doesNotMatch(settings, /can be different Google accounts/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
+  assert.match(mailSettings, /same verified Google account and email used for your Testagram sign-in and connected Blogger blog/);
   assert.match(worker, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
   assert.doesNotMatch(worker, /tokeninfo\?id_token=/);
 });
