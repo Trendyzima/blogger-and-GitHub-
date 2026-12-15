@@ -61,7 +61,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     blogger_is_backend_only: true,
     user_facing_blogger_navigation: false,
     post_quote_notification_profile_and_answer_links: "internal-testagram-navigation",
-    video_delivery: "cloudflare-worker-byte-range-stream",
+    video_delivery: "blogger-native-player-and-direct-blogger-cdn-byte-ranges;worker-validates-registered-media-and-returns-no-store-redirects",
     reject_upstream_redirects: true
   });
   assert.ok(!contract.required_runtime_features["src/main.tsx"].includes("Open Blogger editor"));
@@ -570,8 +570,9 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
   assert.doesNotMatch(mediaRoute, /status:302|location:asset\.media_url/);
   const blogger = read("src/blogger.ts");
-  assert.ok(blogger.includes("bloggerVideoProxyUrl"));
-  assert.ok(blogger.includes("/media/proxy?url="));
+  assert.ok(blogger.includes("bloggerVideoDeliveryUrl"));
+  assert.ok(blogger.includes("blogger.googleusercontent.com"));
+  assert.ok(!blogger.includes("/media/proxy?url="));
   assert.ok(blogger.includes("parseEntry(entry,apiBase)"));
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
   const deploy = read(".github/workflows/deploy-worker.yml");
