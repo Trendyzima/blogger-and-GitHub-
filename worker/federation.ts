@@ -210,7 +210,7 @@ async function fetchJson(
     // Mastodon 4.7+ can fall back to RFC9421 when legacy draft signatures fail.
     const modern=await signHttpMessageRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:signer.keyId,privateKeyPem:signer.privateKeyPem});
     const modernHeaders=new Headers({accept:ACTIVITYPUB_POST_CONTENT_TYPE+", "+ACTIVITY_JSON+", application/json"});
-    modernHeaders.set("Content-Digest",modern.contentDigest);
+    if(modern.contentDigest)modernHeaders.set("Content-Digest",modern.contentDigest);
     modernHeaders.set("Signature-Input",modern.signatureInput);
     modernHeaders.set("Signature",modern.signature);
     response=await fetch(url,{headers:modernHeaders,redirect:"error",signal:AbortSignal.timeout(10000)});
@@ -1689,6 +1689,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
         // Keep draft-cavage compatibility first, then retry RFC9421 for modern
         // Mastodon servers that reject the older signature format.
         const modern=await signHttpMessageRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
+        if(!modern.contentDigest)throw new Error("RFC9421 POST signature is missing Content-Digest");
         response=await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
           headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
           body:job.payload_json});
