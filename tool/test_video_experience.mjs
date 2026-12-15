@@ -301,7 +301,7 @@ test("embedded video URLs are canonicalized, query parameters are allowlisted, a
 });
 test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
  assert.ok(blogger.includes('querySelectorAll("iframe[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
- assert.ok(main.includes('["youtu.be","youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)'),"the shared player must accept only canonical YouTube embed hosts");
+ assert.ok(main.includes('const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"]'),"the shared player must accept only canonical YouTube embed hosts");
  assert.ok(main.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
  assert.ok(!main.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
  assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
