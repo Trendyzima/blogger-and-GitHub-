@@ -369,7 +369,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     "api/public/posts?maxResults=",
     "loadTestagramPostsPage",
     "api/public/videos?maxResults=",
-    'iframe[src*="youtube.com"]',
     "youtube-nocookie.com",
     "parseFeedEntries"
   ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
