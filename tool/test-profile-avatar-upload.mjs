@@ -43,7 +43,7 @@ test("profile studio supports member-owned Blogger avatar and cover uploads end 
 
 test("saving a profile photo broadcasts the canonical avatar update to mounted profile surfaces",()=>{
  assert.match(app,/new CustomEvent\("testagram:profile-updated"/);
- assert.match(app,/userId:accountUser\.id,avatarUrl:d\.avatarUrl/);
+ assert.match(app,/userId:accountUser\.id,profileUrl:d\.profileUrl[\s\S]*?avatarUrl:d\.avatarUrl/);
  const profiles=readFileSync(new URL("../src/member-pages.tsx",import.meta.url),"utf8");
  assert.match(profiles,/window\.addEventListener\("testagram:profile-updated"/);
  assert.match(profiles,/setProfileRefreshKey\(value=>value\+1\)/);
