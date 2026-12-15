@@ -28,6 +28,8 @@ jobs:
         run: npm run typecheck
       - name: Test dedicated Worker crypto root and fail-closed behavior
         run: npm run test:app-crypto-secret
+      - name: Test secret-preserving code-only Worker deployment contract
+        run: npm run test:worker-code-only-deploy
       - name: Test public creator video discovery and pagination
         run: npm run test:video-discovery
       - name: Test shared YouTube and Blogger autoplay player experience
