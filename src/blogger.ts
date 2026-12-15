@@ -99,7 +99,7 @@ async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBas
 }
 export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
- if(!apiBase){const fallback=await loadBloggerFeedPage(safeSize,safeStart);return {posts:fallback.posts.filter(post=>!!post.video&&isGeneralAudiencePost(post)),total:fallback.total,hasMore:safeStart+safeSize<=fallback.total,nextStartIndex:safeStart+safeSize}}
+ if(!apiBase)throw new Error("Unified member-owned video discovery requires the Testagram API; refusing to substitute a single Blogger account.");
  const base=apiBase.endsWith("/")?apiBase.slice(0,-1):apiBase;
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),12000);
  let response:Response,payload:BloggerFeed|undefined;
@@ -114,21 +114,17 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   // it with the canonical public Blogger feed so native video embeds are not lost
   // when older shared-index rows contain only quoted-post text.
   const fallbackPageSize=100;
-  const [sharedResult,bloggerResult]=await Promise.allSettled([
-   loadTestagramPostsPage(fallbackPageSize,safeStart,base),
-   loadBloggerFeedPage(fallbackPageSize,safeStart,base)
-  ]);
-  if(sharedResult.status==="rejected")throw sharedResult.reason;
-  const shared=sharedResult.value,blogger=bloggerResult.status==="fulfilled"?bloggerResult.value:{posts:[],total:0};
-  if(bloggerResult.status==="rejected")console.warn("Canonical Blogger video supplement unavailable",bloggerResult.reason);
+  const shared=await loadTestagramPostsPage(fallbackPageSize,safeStart,base);
   const seen=new Set<string>();
-  const posts=[...shared.posts,...blogger.posts].filter(post=>{
+  const posts=shared.posts.filter(post=>{
    const key=post.url||post.id;
    if(!post.video||!isGeneralAudiencePost(post)||seen.has(key))return false;
    seen.add(key);return true;
   });
-  const sourceTotal=Math.max(shared.total,blogger.total);
-  return {posts,total:posts.length,hasMore:safeStart+fallbackPageSize<=sourceTotal,nextStartIndex:safeStart+fallbackPageSize};
+  // The shared public-post index already represents all connected members'
+  // own Blogger publications. Never supplement it with BLOG_URL, which is a
+  // legacy single-account constant and cannot represent the decentralized feed.
+  return {posts,total:shared.total,hasMore:safeStart+fallbackPageSize<=shared.total,nextStartIndex:safeStart+fallbackPageSize};
  }
  if(!response.ok)throw new Error(payload?.error?.message||"Public videos are temporarily unavailable.");
  const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
