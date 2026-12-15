@@ -181,7 +181,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     assert.ok(contract.required_runtime_files.includes(required), required);
   }
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("<ActionHub"));
-  assert.ok(contract.required_runtime_features["src/action-hub.css"].includes("bottom:146px"));
+  assert.ok(contract.required_runtime_features["src/action-hub.css"].includes("bottom:92px"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:deep-links"));
   for (const required of ["src/moderation-center.tsx", "src/moderation-center.css", "tool/test-moderation-center.mjs", "tool/test-infinite-feed-ui.mjs"]) {
     assert.ok(contract.required_runtime_files.includes(required), required);
