@@ -38,7 +38,8 @@ export function extractBloggerNativeVideoEmbedUrl(markup:string,expectedOrigin?:
   const attributes=/(?:\bsrc|\bdata|\bvalue)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
   for(const match of markup.matchAll(attributes)){
     const candidate=decode(match[1]||match[2]||match[3]||"").trim();
-    const url=parseBloggerNativeVideoEmbedUrl(candidate);
+    const normalized=candidate.startsWith("//")?"https:"+candidate:candidate;
+    const url=parseBloggerNativeVideoEmbedUrl(normalized);
     if(!url)continue;
     const declaredOrigin=(url.searchParams.get("origin")||"").toLowerCase();
     if(declaredOrigin&&expectedOrigin&&declaredOrigin!==expectedOrigin.toLowerCase())continue;
