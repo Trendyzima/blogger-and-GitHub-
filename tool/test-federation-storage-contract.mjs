@@ -14,8 +14,8 @@ assert.match(imageRoute, /storage_provider='blogger'/, 'media lookup must only r
 assert.match(imageRoute, /cache-control":"no-store"/, 'Blogger image responses must not be persisted in Cloudflare cache');
 assert.doesNotMatch(imageRoute, /caches\.default|cache\.put|cacheTtlByStatus/, 'media binaries must not be cached in Cloudflare');
 assert.match(imageRoute, /cf:\{cacheTtl:0\}/, 'Blogger image origin subrequests must bypass Cloudflare cache');
-assert.match(worker, /cf:\{cacheTtl:0\}/, 'Blogger video origin subrequests must bypass Cloudflare cache');
-assert.match(worker, /async function proxyBloggerVideo[\s\S]*?cloudflare-cdn-cache-control\":\"no-store\"/, 'video responses must also be marked no-store');
+assert.match(worker, /async function proxyBloggerVideo[\s\S]*?status:302[\s\S]*?location:target.href/, 'registered Blogger videos use validated no-store redirects, not Worker byte relaying');
+assert.match(worker, /async function proxyBloggerVideo[\s\S]*?cache-control\":\"no-store\"/, 'legacy registered-video redirects must be marked no-store');
 assert.match(worker, /storage_provider\) VALUES\([\s\S]*?'blogger'/, 'media registry must record Blogger as the binary provider');
 assert.match(worker, /Blogger API v3 does not document a supported binary media-upload operation[\s\S]*?},501\)/, 'unsupported binary upload must remain fail-closed until the isolated Blogger probe passes');
 assert.doesNotMatch(wrangler, /r2_buckets|bucket_name\s*=|MEDIA_BUCKET/i, 'production Worker must not bind a Cloudflare R2 media bucket');
@@ -24,7 +24,7 @@ assert.match(federation, /FROM federation_objects o JOIN federation_remote_actor
 assert.match(federation, /storage:"remote-reference",importRequired:true/, 'remote attachments must retain origin and import-required provenance');
 assert.match(settings, /REMOTE MEDIA · Origin-hosted preview · Not yet imported into Blogger/, 'UI must distinguish remote previews from Blogger-imported media');
 assert.match(settings, /Cloudflare R2 and D1 are not media-binary destinations/, 'UI must clearly state the Blogger-only binary policy');
-assert.match(mediaDocs, /Registered media delivery disables Cloudflare edge\/Cache API storage for these binaries/i, 'media architecture documentation must prohibit edge storage');
+assert.match(mediaDocs, /Cloudflare Cache API storage and R2 are not part of this flow/i, 'media architecture documentation must prohibit edge storage');
 assert.match(scalingDocs, /Registered Blogger images \| `no-store`/i, 'cache policy must exclude registered media binaries');
 assert.match(ingestionDocs, /(?:Do not stage media binaries|No permanent binary staging) in Cloudflare Cache API, R2, (?:D1, Worker temporary objects|Worker temporary objects, D1)/, 'future upload bridge must not stage media binaries in Cloudflare');
 console.log('Federation ingestion and Blogger-only media storage contract passed.');

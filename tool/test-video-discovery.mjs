@@ -14,13 +14,13 @@ for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","l
 assert.ok(sync.includes('postsIndexed')&&sync.includes('if(hasVideo)indexed++'),"creator sync must index every public post while separately counting video posts");
 assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 5')&&sync.includes('for(let page=0;page<2;page++)')&&sync.includes('orderBy\",\"updated')&&sync.includes('pagination cursor did not advance')&&sync.includes('page_token=NULL,completed=excluded.completed'),"sync must persist pagination cursors across bounded runs");
 assert.ok(worker.includes('import { isBloggerVideoPost } from \"./video-classification\"')&&worker.includes('has_video=excluded.has_video')&&worker.includes('has_video,updated_at'),"all video index writes must persist one shared ingestion-time classification");
-assert.ok(worker.includes('if(p==="/api/public/blogger-video"&&r.method==="GET")')&&worker.includes("parseBloggerNativeVideoEmbedUrl(rawPlayer)")&&worker.includes("redirect:\"error\""),"native Blogger video resolution must be restricted to indexed post URLs and validated Blogger player references");
+assert.ok(worker.includes('if(p==="/api/public/blogger-video"&&r.method==="GET")')&&worker.includes("extractBloggerNativeVideoEmbedUrl")&&worker.includes("redirect:\"error\""),"native Blogger video resolution must be restricted to indexed post URLs and validated Blogger player references");
 const bloggerVideoRouteStart=worker.indexOf('if(p==="/api/public/blogger-video"&&r.method==="GET")');
 const bloggerVideoRouteEnd=worker.indexOf('if(p==="/api/public/posts"&&r.method==="GET")',bloggerVideoRouteStart);
 const bloggerVideoRoute=worker.slice(bloggerVideoRouteStart,bloggerVideoRouteEnd);
 assert.ok(bloggerVideoRoute.includes("JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id")&&bloggerVideoRoute.includes("COALESCE(c.is_private,0)=0"),"Blogger native video tokens must be resolved only for currently connected public creator profiles");
 assert.ok(bloggerVideoRoute.includes("blogUrl.origin!==postUrl.origin")&&bloggerVideoRoute.includes('redirect:"error"'),"Blogger player resolution must fetch only the exact connected blog origin and reject redirects");
-assert.ok(bloggerVideoRoute.indexOf("const indexed=")<bloggerVideoRoute.indexOf("caches.default.match")&&bloggerVideoRoute.includes("max-age=60"),"privacy and source ownership checks must precede cache hits, with a short player-token cache");
+assert.ok(bloggerVideoRoute.includes('"cache-control":"no-store"')&&bloggerVideoRoute.includes('"cloudflare-cdn-cache-control":"no-store"')&&!bloggerVideoRoute.includes("caches.default.match")&&!bloggerVideoRoute.includes("caches.default.put")&&!bloggerVideoRoute.includes("max-age=60"),"opaque Blogger player tokens must never enter Worker or CDN caches");
 assert.ok(client.includes("BLOG_video_class")&&client.includes("/api/public/blogger-video?postKey=")&&client.includes("parseFeedEntries"),"public feed parsing must resolve Blogger object-based native video embeds");
 assert.ok(client.includes("for(let offset=0;offset<posts.length;offset+=4)")&&client.includes("posts.slice(offset,offset+4)")&&client.includes("posts[offset+index]={...post,video:url.href}"),"Blogger native player resolution must use bounded concurrency so large video batches do not burst the Worker or Blogger origin");
 assert.ok(readFileSync(new URL("../worker/video-classification.ts",import.meta.url),"utf8").includes("BLOG_video_class"),"video classification must include Blogger native object markers");
@@ -33,7 +33,23 @@ assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includ
 assert.ok(sync.includes('member_profile_controls')&&sync.includes('privacy?.is_private'),"private creators must not be indexed");
 assert.ok(feed.includes('p.has_video=1')&&!feed.includes('lower(p.content_html) LIKE')&&feed.includes('COALESCE(c.is_private,0)=0'),"public endpoint must filter the indexed video classification and preserve profile privacy");
 assert.ok(feed.includes("ROW_NUMBER() OVER(PARTITION BY provider ORDER BY published_at DESC,post_key DESC)")&&feed.includes("SUM(CASE WHEN provider='blogger' THEN 1 ELSE 0 END) OVER()")&&feed.includes("SUM(CASE WHEN provider='youtube' THEN 1 ELSE 0 END) OVER()"),"the server must rank each provider independently before paginating the combined video inventory");
-assert.ok(feed.includes("MIN(blogger_total,youtube_total)")&&feed.includes("CASE WHEN provider='blogger' THEN 1 ELSE 2 END")&&feed.includes("ORDER BY feed_order LIMIT ? OFFSET ?"),"video pagination must interleave Blogger and YouTube, then continue from the exhausted provider without gaps or duplicates");
+assert.ok(feed.includes("source_rank+MIN(youtube_total,CAST((source_rank-1)/4 AS INTEGER))")&&feed.includes("MIN(blogger_total,source_rank*4)+source_rank")&&feed.includes("ORDER BY feed_order LIMIT ? OFFSET ?"),"video pagination must prioritize four Blogger videos per secondary-provider item and continue without gaps or duplicates");
+const bloggerOrder=rank=>rank+Math.floor((rank-1)/4);
+const youtubeOrder=(rank,bloggerTotal)=>Math.min(bloggerTotal,rank*4)+rank;
+for(const [bloggerTotal,youtubeTotal] of [[12,3],[3,8],[5,5],[0,4],[4,0]]){
+ const positions=[];
+ for(let rank=1;rank<=bloggerTotal;rank++)positions.push({provider:"blogger",rank,position:bloggerOrder(rank)});
+ for(let rank=1;rank<=youtubeTotal;rank++)positions.push({provider:"youtube",rank,position:youtubeOrder(rank,bloggerTotal)});
+ positions.sort((a,b)=>a.position-b.position);
+ assert.equal(new Set(positions.map(item=>item.position)).size,positions.length,"provider pagination must never assign duplicate positions");
+ const expected=[];
+ let b=0,y=0;
+ while(b<bloggerTotal||y<youtubeTotal){
+  for(let slot=0;slot<4&&b<bloggerTotal;slot++)expected.push("blogger"),b++;
+  if(y<youtubeTotal)expected.push("youtube"),y++;
+ }
+ assert.deepEqual(positions.map(item=>item.provider),expected,"server pagination must preserve four Blogger items per secondary-provider item and drain remaining inventory");
+}
 assert.ok(feed.includes('thumbnail_url')&&feed.includes('media$thumbnail'),"video cards must receive their Blogger poster metadata");
 assert.ok(feed.includes("const missing=await e.DB.prepare")&&feed.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id"),"public video discovery must backfill legacy indexed posts across every connected creator, not only the current account");
 assert.ok(feed.includes("publicBlogs=new Map<string,Promise<boolean>>()")&&feed.includes("blogInfo?.isPrivate!==true"),"cross-account backfill must verify the source Blogger blog is public before indexing");
@@ -75,4 +91,5 @@ assert.ok(!deployWorker.includes('secret delete TESTAGRAM_MODERATOR_EMAILS'),"an
 assert.ok(deployWorker.includes("20261211_public_post_last_seen.sql")&&deployWorker.includes("20261211_public_sync_crawl_marker.sql")&&deployWorkerSmoke.includes("SELECT last_seen_at FROM blogger_public_posts")&&deployWorkerSmoke.includes("SELECT crawl_started_at FROM blogger_video_sync_state"),"deployment must apply and verify the durable full-crawl reconciliation markers");
 console.log("PASS: scheduled platform-wide public creator indexing, privacy-safe Blogger enumeration, account-keyed Community highlights, video-only pagination and Reels integration");
 
-assert.ok(bloggerVideoRoute.includes("(?:object|div|iframe|embed|video)")&&bloggerVideoRoute.includes("playerMarkup")&&bloggerVideoRoute.includes("\\bvalue"),"native Blogger player resolution must inspect object/embed/iframe player markup and nested player parameters");
+assert.ok(bloggerVideoRoute.includes("playerTags")&&bloggerVideoRoute.includes("extractBloggerNativeVideoEmbedUrl")&&bloggerVideoRoute.includes("matchAll")&&bloggerVideoRoute.includes("12000"),"native Blogger player resolution must inspect all marked iframe/object/embed candidates and nested player parameters");
+assert.ok(!bloggerVideoRoute.includes('(player.searchParams.get("origin")||"").toLowerCase()!==postUrl.hostname.toLowerCase()'),"Blogger native player tokens without an optional origin parameter must remain playable when extracted from the exact connected public post");

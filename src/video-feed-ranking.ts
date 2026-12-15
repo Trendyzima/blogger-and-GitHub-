@@ -58,13 +58,31 @@ export type VideoFeedPreferences = {
   now?: number;
 };
 
+/** Keep Blogger as the dominant source while retaining a smaller YouTube discovery lane. */
+function prioritizeBloggerVideos<T extends VideoFeedItem>(items:T[],limit=70):T[]{
+  const blogger=items.filter(item=>videoProvider(item)==="blogger");
+  const other=items.filter(item=>videoProvider(item)!=="blogger");
+  if(!blogger.length||!other.length)return items;
+  const first:T[]=[],selected=new Set<T>();
+  let bloggerIndex=0,otherIndex=0;
+  while(first.length<Math.min(limit,items.length)&&(bloggerIndex<blogger.length||otherIndex<other.length)){
+    for(let slot=0;slot<4&&bloggerIndex<blogger.length&&first.length<limit;slot++){
+      const item=blogger[bloggerIndex++];first.push(item);selected.add(item);
+    }
+    if(otherIndex<other.length&&first.length<limit){
+      const item=other[otherIndex++];first.push(item);selected.add(item);
+    }
+  }
+  return [...first,...items.filter(item=>!selected.has(item))];
+}
+
 /** Rank the shared public video inventory while preserving a predictable Latest tab. */
 export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: VideoFeedPreferences): T[] {
   const following = new Set((preferences.followedAuthors || []).map(value => value.trim().toLocaleLowerCase()));
   const followedItems = items.filter(item => preferences.mode !== "following" || following.has((item.authorUrl || "").trim().toLocaleLowerCase()));
   const eligible = deduplicateYouTubeVideos(followedItems);
   if (preferences.mode === "latest") {
-    return [...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0));
+    return prioritizeBloggerVideos([...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0)));
   }
   const ranked = rankSocialFeed(eligible.map(item => ({
     // rankSocialFeed reads sourceKey from the rankable item itself. Keep the
@@ -99,29 +117,9 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     deduplicateNearDuplicates: true,
   });
   const rankedItems = ranked.map(entry => entry.item);
-  const sources = new Map<string, Array<{ item: T; index: number }>>();
-  for (const [index, item] of rankedItems.entries()) {
-    const source = videoProvider(item);
-    const bucket = sources.get(source) || [];
-    bucket.push({ item, index });
-    sources.set(source, bucket);
-  }
-  // Preserve the complete inventory, but make the first 70 cards a balanced
-  // cross-provider page. Deferred items remain available after that page.
-  if (sources.size < 2) return rankedItems;
-  const sourceOrder = [...sources.keys()];
-  const firstPage: T[] = [];
-  const selected = new Set<number>();
-  for (let round = 0; round < 35; round++) {
-    for (const source of sourceOrder) {
-      const candidate = sources.get(source)?.[round];
-      if (candidate && firstPage.length < 70) {
-        firstPage.push(candidate.item);
-        selected.add(candidate.index);
-      }
-    }
-  }
-  return [...firstPage, ...rankedItems.filter((_, index) => !selected.has(index))];
+  // Blogger is the primary creator publishing surface: show four Blogger uploads
+  // for each secondary-provider item, then continue with every remaining source item.
+  return prioritizeBloggerVideos(rankedItems);
 }
 
 /** Rank topic chips by breadth, freshness and creator diversity, not feed arrival order. */

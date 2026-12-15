@@ -56,6 +56,13 @@ test("Reels autoplay is muted, visibility-gated, inline, preloads the next clip 
   'prefers-reduced-motion: reduce',
  ]) assert.ok(main.includes(token),token);
 });
+test("Blogger CDN video URLs are assigned directly to the browser and never rewritten through the Cloudflare Worker",()=>{
+ assert.ok(blogger.includes("function bloggerVideoDeliveryUrl("));
+ assert.ok(blogger.includes("return url.href"),"validated Blogger CDN URLs must remain on their original host");
+ assert.ok(!blogger.includes('"/media/proxy?url="+encodeURIComponent(url.href)'),"feed playback must not route Blogger video bytes through the Worker");
+ assert.ok(blogger.includes('host==="blogger.googleusercontent.com"')&&blogger.includes('host==="bp.blogspot.com"'),"only HTTPS Blogger media hosts are treated as Blogger CDN sources");
+});
+
 test("native video elements across every feature surface autoplay muted only while visible",()=>{
  for(const token of [
   'querySelectorAll?.("video")',
@@ -96,9 +103,22 @@ test("immersive video preserves portrait and landscape source framing and report
  assert.ok(main.includes('className="video-player-loading" role="status"'),"loading state must be announced accessibly");
  assert.ok(main.includes("onError={()=>{setLoading(false);setFailed(true)}}"),"fatal media errors must transition to the retry state");
 });
-test("Blogger videos are rendered through the shared autoplay player in both vertical video discovery and ordinary post feeds",()=>{
+test("cross-origin Blogger embeds expose loading, timeout recovery and a retry without replacing Blogger native controls",()=>{
+ const start=main.indexOf("if(embedded&&trustedEmbed)");
+ const end=main.indexOf('return <div className={"autoplay-video-shell"',start);
+ const branch=main.slice(start,end);
+ assert.ok(branch.includes("key={embedRetry}")&&branch.includes("ref={iframeRef}"),"retries must remount the same trusted native player iframe");
+ assert.ok(main.includes("setTimeout(()=>{embedLoadTimerRef.current=undefined;setLoading(false);setFailed(true)},15000"),"a stalled embed must surface a bounded recovery state");
+ assert.ok(branch.includes("onLoad={()=>{clearEmbedLoadTimer();setLoading(false);setFailed(false);"),"successful iframe load must clear the loading state");
+ assert.ok(branch.includes("onError={()=>{clearEmbedLoadTimer();setLoading(false);setFailed(true)}}"),"iframe errors must expose recovery");
+ assert.ok(branch.includes("Retry video")&&branch.includes("setEmbedRetry(value=>value+1)"),"members must be able to retry a failed Blogger player inline");
+ assert.ok(branch.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"')&&branch.includes("allowFullScreen"),"Blogger retains its native playback controls and fullscreen capability");
+ assert.ok(css.includes(".embedded-video .video-player-status{z-index:5;bottom:56px;pointer-events:auto;}"),"the recovery surface must remain usable above the embedded player");
+});
+
+test("Blogger videos are rendered through the shared visibility-aware native player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
- assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must autoplay Blogger videos through the same visibility-aware player");
+ assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
  assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("BLOG_video_class"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
  assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
@@ -123,17 +143,16 @@ test("YouTube and Blogger are both first-class player providers in the same feed
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
 });
 
-test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
+test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(videoEmbed.includes('params.set("autoplay","1")')&&videoEmbed.includes('params.set("mute",muted?"1":"0")')&&videoEmbed.includes('params.set("playsinline","1")'));
- assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
+ assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may be embedded");
+ assert.ok(!videoEmbed.includes('params.set("autoplay","1")')&&!videoEmbed.includes('params.set("mute",')&&!videoEmbed.includes('params.set("playsinline","1")'),"do not apply undocumented YouTube-style playback parameters to Blogger");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
- assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be retained when adding player parameters");
+ assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be preserved");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -150,13 +169,18 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: contain","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("video composer uploads device videos to each member's YouTube channel and preserves Blogger library fallback",()=>{
- assert.ok(main.includes("New device videos upload to your own YouTube channel"));
- assert.ok(main.includes("Existing Blogger-hosted videos remain available through the Blogger media library."));
- assert.ok(main.includes("YouTubeVideoUploader"));
+test("video composer makes the creator's Blogger editor the primary upload path and YouTube optional",()=>{
+ assert.ok(main.includes("Blogger is the primary video destination."));
+ assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
+ assert.ok(main.includes("BloggerMediaPicker"),"Blogger video draft preparation must be available in the primary media picker");
  assert.ok(main.includes("BloggerMediaPicker"));
  assert.ok(main.includes("Your Blogger video library"));
- assert.ok(!main.includes("Device videos are preview-only here."));
+ const optionalYoutube=main.indexOf('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>');
+ const youtubeUploader=main.indexOf("<YouTubeVideoUploader",optionalYoutube);
+ const youtubeClose=main.indexOf("</details>",youtubeUploader);
+ assert.ok(optionalYoutube>=0&&youtubeUploader>optionalYoutube&&youtubeClose>youtubeUploader,"YouTube upload must be an explicitly optional secondary action");
+ assert.ok(main.includes("use the Blogger video uploader below"),"unuploaded local video previews must direct creators to the Blogger editor workflow");
+ assert.ok(main.includes("setLocalMedia(current=>{const retained=current.filter(item=>!item.file.type.startsWith(\"video/\"))"),"verified Blogger selection must clear the stale local preview so publishing is not blocked");
 });
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
@@ -356,6 +380,9 @@ test("Blogger native player tokens and Vimeo numeric IDs are validated without f
  assert.equal(bloggerUrl.searchParams.get("token"),token);
  assert.equal(bloggerUrl.searchParams.get("origin"),"creator.blogspot.com");
  assert.equal(bloggerUrl.searchParams.has("tracking"),false);
+ assert.equal(bloggerUrl.searchParams.has("autoplay"),false);
+ assert.equal(bloggerUrl.searchParams.has("mute"),false);
+ assert.equal(bloggerUrl.searchParams.has("playsinline"),false);
  assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://testagram.site"),null);
  assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://testagram.site"),null);
  const vimeo=resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site");

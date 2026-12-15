@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 2107548712ed9e061175f818806162f9137e8e68
+          ref: 42a6147739fbea88a1bce9703d1c31f9f40d26bd
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -167,6 +167,8 @@ jobs:
         run: npm run test:profile-avatar-upload
       - name: Test vertical autoplay video feed and safe Blogger ingestion gate
         run: node --test tool/test_video_experience.mjs
+      - name: Test Blogger native video discovery and direct CDN delivery
+        run: node --experimental-strip-types tool/test-video-discovery.mjs
       - name: Test question answer discovery and sorting
         run: npm run test:question-answer-discovery
       - name: Test community discussion search and pinned-first sorting
