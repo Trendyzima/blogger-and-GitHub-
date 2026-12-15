@@ -20,7 +20,7 @@ test("connected Blogger IDs are normalized before composer readiness is evaluate
 test("composer uses the shared picker and attaches only verified Blogger assets",()=>{
  assert.ok(app.includes("BloggerMediaPicker"));
  assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
- assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared)"));
+ assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
  assert.ok(app.includes("YouTubeVideoUploader"));
  assert.ok(app.includes("type BloggerMediaUploadProgress"));
