@@ -597,12 +597,35 @@ async function main() {
     DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?")
       .bind(localUserId, remoteActorUrl).run();
 
+    // Create a separate public remote object for outgoing interactions; the earlier
+    // remoteNote was intentionally deleted to verify Delete propagation.
+    const interactionNoteId = "https://remote.social/notes/interaction-target-1";
+    const interactionCreate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-interaction-target-1",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: {
+        id: interactionNoteId, type: "Note", attributedTo: remoteActorUrl,
+        content: "<p>Public interaction target</p>", published: "2026-12-14T12:00:00Z",
+        url: "https://remote.social/@alice/interaction-target-1", to: [PUBLIC], cc: [], attachment: [], tag: []
+      },
+      to: [PUBLIC]
+    };
+    const interactionCreateResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, interactionCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(interactionCreateResponse.status, 202);
+    assert.equal(DB.prepare("SELECT visibility,deleted FROM federation_objects WHERE object_id=?")
+      .bind(interactionNoteId).first().visibility, "public");
+
     // Outbound Like/Announce delivery and local Undo use the same signed,
     // retryable delivery queue as Follow, Create, Update and Delete.
     for (const type of ["Like", "Announce"]) {
       const interactionResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/interactions", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ objectId: remoteNoteId, type })
+        body: JSON.stringify({ objectId: interactionNoteId, type })
       }), env, services);
       assert.equal(interactionResponse.status, 200);
       const interactionBody = await json(interactionResponse, "outbound " + type);
@@ -610,13 +633,13 @@ async function main() {
       assert.equal(interactionBody.queued, true);
       deliveryStatuses.push(202);
       await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-      const sentInteraction = deliveries.find(activity => activity.type === type && activity.object === remoteNoteId);
+      const sentInteraction = deliveries.find(activity => activity.type === type && activity.object === interactionNoteId);
       assert.ok(sentInteraction, "outbound " + type + " must reach the followed remote actor inbox");
       assert.equal(sentInteraction.actor, localActorUrl);
 
       const undoResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/interactions", {
         method: "DELETE", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ objectId: remoteNoteId, type })
+        body: JSON.stringify({ objectId: interactionNoteId, type })
       }), env, services);
       assert.equal(undoResponse.status, 200);
       const undoBody = await json(undoResponse, "outbound Undo " + type);
