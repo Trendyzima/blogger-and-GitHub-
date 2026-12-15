@@ -44,7 +44,7 @@ async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<S
    const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
    if(!response.ok)return;
    if(typeof data.videoUrl==="string"){
-    try{const url=new URL(data.videoUrl);if(url.protocol==="https:"&&url.hostname==="www.blogger.com"&&url.pathname==="/video.g"&&url.searchParams.get("token"))posts[offset+index]={...post,video:url.href}}catch{}
+    try{const url=new URL(data.videoUrl);if(isBloggerNativeVideoUrl(url.href))posts[offset+index]={...post,video:url.href}}catch{}
    }
   }catch(error){console.warn("Blogger native video player resolution deferred",error)}
   }));
