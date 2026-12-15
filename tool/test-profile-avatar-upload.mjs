@@ -100,3 +100,6 @@ test("profile save queues a current ActivityPub actor Update without changing ac
  assert.match(federation,/cc:\[profile\.actor_url\+"\/followers"\]/);
  assert.match(federation,/caches\.default\.delete\(publicDiscoveryCacheKey/);
 });
+
+assert.match(app,/detail\.customAvatarUrl\|\|detail\.avatarUrl\|\|null/,'mounted views must prefer the canonical custom Blogger avatar over the Google fallback');
+assert.match(app,/customAvatarUrl\|\|accountUser\.avatarUrl/,'web navigation and profile previews must render the canonical custom avatar first');
