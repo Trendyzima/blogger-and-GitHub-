@@ -11,7 +11,7 @@ export type BloggerMediaAsset = {
   duration_seconds?: number | null;
   created_at?: string;
 };
-export type BloggerMediaUploadProgress = { phase: "preparing" | "awaiting_blogger" | "verifying"; message: string };
+export type BloggerMediaUploadProgress = { phase: "preparing" | "uploading" | "awaiting_blogger" | "verifying"; message: string; percent?: number };
 export type BloggerMediaFileMetadata = { name:string; size:number; lastModified:number; type:string };
 export type PreparedBloggerMediaUpload = {
   key: string;
@@ -193,6 +193,27 @@ export function rotateBloggerMediaIdempotencyKeyFromMetadata(file:BloggerMediaFi
   writeStoredIdempotencyKey(storageKey,key);
   return key;
 }
+function postBloggerImageForm(url:string,form:FormData,onProgress?:PrepareBloggerMediaOptions["onProgress"]):Promise<{status:number;ok:boolean;data:ApiPayload}>{
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  xhr.open("POST",url);
+  xhr.withCredentials=true;
+  xhr.timeout=120000;
+  xhr.upload.onprogress=event=>{
+   if(!event.lengthComputable||event.total<=0)return;
+   const percent=Math.max(0,Math.min(100,Math.floor(event.loaded/event.total*100)));
+   onProgress?.({phase:"uploading",percent,message:"Uploading photo to Testagram securely… "+percent+"%"});
+  };
+  xhr.onload=()=>{
+   let data:ApiPayload={};
+   try{data=JSON.parse(xhr.responseText||"{}") as ApiPayload}catch{}
+   resolve({status:xhr.status,ok:xhr.status>=200&&xhr.status<300,data});
+  };
+  xhr.onerror=()=>reject(new Error("Network interrupted while sending the photo. You can safely retry; Testagram checks the existing upload before creating another."));
+  xhr.ontimeout=()=>reject(new Error("Photo transfer timed out. Check the upload status before retrying."));
+  xhr.send(form);
+ });
+}
 async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
 }
@@ -215,15 +236,13 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     form.set("idempotencyKey", key);
     form.set("altText", options.altText || "");
     form.set("file", uploadFile, uploadFile.name);
-    let response = await fetch(base + "/api/media/upload", {
-      method: "POST", credentials: "include", body: form,
-    });
-    let data = await readJson(response);
-    if (response.status === 409 && (data as any).retryable === true) {
+    let response = await postBloggerImageForm(base + "/api/media/upload",form,options.onProgress);
+    let data = response.data;
+    if (response.status === 409 && data.retryable === true) {
       key = rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
       form.set("idempotencyKey", key);
-      response = await fetch(base + "/api/media/upload", { method: "POST", credentials: "include", body: form });
-      data = await readJson(response);
+      response = await postBloggerImageForm(base + "/api/media/upload",form,options.onProgress);
+      data = response.data;
     }
     if (!response.ok) {
       if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
