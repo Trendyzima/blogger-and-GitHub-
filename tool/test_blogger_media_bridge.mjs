@@ -88,6 +88,19 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("draftListUrl.searchParams.set(\"pageToken\",draftPageToken)"));
 });
 
+test("video draft identity is persisted before media upload so the creator can open the exact Blogger editor", () => {
+  const start=worker.indexOf("async function reconcileMediaUploadJob(");
+  const end=worker.indexOf("async function reconcileMail2BloggerUploadJob(",start+1);
+  assert.ok(start>=0&&end>start);
+  const helper=worker.slice(start,end);
+  const persist=helper.indexOf("SET provider_post_id=?,status='unknown',error_code='awaiting_blogger_editor_upload'");
+  const discover=helper.indexOf("discoverBloggerUploadCandidates(");
+  assert.ok(persist>=0&&discover>persist,"save the verified draft identity before searching for uploaded media");
+  assert.ok(helper.includes('return {uploadStatus:"awaiting_blogger_editor_upload",postId:confirmedPostId,reason:"provider_media_not_found"}'));
+  assert.ok(orchestrator.includes('"/api/media/upload-status?key=" + encodeURIComponent(key)'));
+  assert.ok(orchestrator.includes("Blogger has not exposed the exact draft ID yet"));
+});
+
 test("upload reconciliation uses Blogger's documented lowercase draft status", () => {
   const start=worker.indexOf("async function reconcileMediaUploadJob(");
   const end=worker.indexOf("function bloggerCommentText(",start+1);
