@@ -77,7 +77,7 @@ test("Blogger Worker verifies YouTube video ownership, public processing and the
 });
 
 test("successful public YouTube upload is carried into the Blogger composer and auto-published",()=>{
- assert.match(composerSource,/setDraftVideoUrl\("https:\/\/www\.youtube-nocookie\.com\/embed\/\+"\+result\.videoId\)/);
+ assert.ok(composerSource.includes('setDraftVideoUrl("https://www.youtube-nocookie.com/embed/"+result.videoId)'));
  assert.match(composerSource,/setPublishAfterUpload\(true\)/);
  assert.match(composerSource,/result\.privacyStatus!=="public"\|\|!result\.listedInPublicFeed/);
  assert.match(composerSource,/if\(videoUrl&&!youtubeVideoEmbed\)/);
