@@ -42,7 +42,7 @@ export function extractBloggerNativeVideoPlayerUrl(html: string, expectedOrigin:
     const url = new URL(raw, "https://www.blogger.com/");
     if (!isBloggerNativeVideoUrl(url.href)) return null;
     const sourceOrigin = url.searchParams.get("origin") || "";
-    if (sourceOrigin.toLowerCase() !== expectedOrigin.toLowerCase()) return null;
+    if (sourceOrigin && sourceOrigin.toLowerCase() !== expectedOrigin.toLowerCase()) return null;
     return url.href;
   } catch {
     return null;
