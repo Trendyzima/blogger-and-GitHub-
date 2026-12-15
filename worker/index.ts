@@ -710,9 +710,9 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const tokens=await tokenResponse.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
    if(!tokenResponse.ok||!tokens.access_token||!tokens.id_token)return redirect("authorization_failed");
    const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tokens.id_token),{signal:AbortSignal.timeout(8000)});
-   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string}:null;
+   const identity=identityResponse.ok?await identityResponse.json() as {sub?:string;aud?:string;iss?:string;exp?:string;email?:string;email_verified?:string|boolean}:null;
    const issuerOk=identity?.iss==="accounts.google.com"||identity?.iss==="https://accounts.google.com";
-   if(!identity||identity.sub!==me.google_sub||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000))return redirect("account_mismatch");
+   if(!identity||identity.aud!==oauthClientId(e)||!issuerOk||Number(identity.exp||0)<=Math.floor(Date.now()/1000)||!isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:identity.sub,email:identity.email,emailVerified:identity.email_verified}))return redirect("account_mismatch");
    const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokens.access_token),{signal:AbortSignal.timeout(8000)});
    const accessInfo=accessInfoResponse.ok?await accessInfoResponse.json() as {scope?:string}:null;
    const grantedScopes=String(accessInfo?.scope||tokens.scope||"");
