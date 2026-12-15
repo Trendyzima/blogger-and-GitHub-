@@ -68,6 +68,8 @@ jobs:
         run: npm run test:cloudflare-free-tier
       - name: Validate Cloudflare Worker bundle and Wrangler configuration
         shell: bash
+        env:
+          APP_CRYPTO_SECRET: ci-only-not-a-production-secret-for-wrangler-dry-run
         run: |
           set -euo pipefail
           sed -i 's/REPLACE-WITH-D1-DATABASE-ID/00000000000000000000000000000000/' wrangler.toml

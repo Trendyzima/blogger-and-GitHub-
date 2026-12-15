@@ -68,6 +68,7 @@
     "test:federated-media-import-ui": "node tool/test_federated_media_import_ui.mjs && python3 -m unittest tests.federated_media_import_jobs_test -v",
     "test:seo-foundation": "node --test tool/test_seo_foundation.mjs",
     "test:deploy-search-contract": "node --test tool/test_deploy_search_smoke_contract.mjs && node --test tool/test_blogger_blog_id_secret_wiring.mjs",
+    "test:app-crypto-secret": "node --experimental-strip-types --test tool/test_app_crypto_secret.mjs",
     "test:federation-live": "node tool/test_federation_live.mjs",
     "test:federation-runtime": "node --experimental-strip-types tool/test_federation_runtime_integration.mjs",
     "test:youtube-source": "node --experimental-strip-types tool/test_youtube_source_sync.mjs",
