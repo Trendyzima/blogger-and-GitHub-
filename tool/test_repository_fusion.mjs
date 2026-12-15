@@ -85,7 +85,9 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 79);
+  assert.equal(contract.contract_version, 81);
+  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+  assert.match(contract.dual_provider_video_policy.playback, /both the official privacy-enhanced YouTube embed and Blogger's native \/video\.g player/);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
