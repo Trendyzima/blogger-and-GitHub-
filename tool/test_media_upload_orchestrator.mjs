@@ -23,7 +23,7 @@ try {
   assert.equal(converted.lastModified,7);
   const preserved = new File([new Uint8Array([1,2,3])],"animation.gif",{type:"image/gif"});
   assert.equal(await normalizeBloggerImageFile(preserved,"Testagram post photo"),preserved);
-  await assert.rejects(()=>normalizeBloggerImageFile(new File([animatedWebp],"motion.webp",{type:"image/webp"}),"Testagram post photo"),/Animated WebP\\/AVIF/);
+  await assert.rejects(()=>normalizeBloggerImageFile(new File([animatedWebp],"motion.webp",{type:"image/webp"}),"Testagram post photo"),/Animated WebP\/AVIF/);
 } finally {
   if (originalBitmap === undefined) delete globalThis.createImageBitmap; else globalThis.createImageBitmap = originalBitmap;
   if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
