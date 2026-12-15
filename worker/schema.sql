@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS blogger_mail_credentials(
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  encrypted_refresh_token TEXT NOT NULL,
  granted_scopes TEXT NOT NULL DEFAULT '',
+ google_sub TEXT,
+ google_email TEXT,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 -- The Mail2Blogger address is a posting secret. Store only authenticated encryption, never return it to clients.
