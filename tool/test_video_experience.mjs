@@ -173,6 +173,7 @@ test("video composer makes the creator's Blogger editor the primary upload path 
  const youtubeClose=main.indexOf("</details>",youtubeUploader);
  assert.ok(optionalYoutube>=0&&youtubeUploader>optionalYoutube&&youtubeClose>youtubeUploader,"YouTube upload must be an explicitly optional secondary action");
  assert.ok(main.includes("use the Blogger video uploader below"),"unuploaded local video previews must direct creators to the Blogger editor workflow");
+ assert.ok(main.includes("setLocalMedia(current=>{const retained=current.filter(item=>!item.file.type.startsWith(\"video/\"))"),"verified Blogger selection must clear the stale local preview so publishing is not blocked");
 });
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
