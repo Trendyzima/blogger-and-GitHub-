@@ -78,6 +78,46 @@ jobs:
           npm run test:native-post-publishing
           npm run typecheck
           npm run build
+      - name: Verify member-owned YouTube OAuth release wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          config = tomllib.loads(Path("wrangler.toml").read_text(encoding="utf-8"))
+          worker = Path("worker/index.ts").read_text(encoding="utf-8")
+          youtube = Path("worker/youtube.ts").read_text(encoding="utf-8")
+          redirect = config.get("vars", {}).get("YOUTUBE_REDIRECT_URI", "")
+          expected_redirect = "https://api.flixnet.testagram.site/auth/youtube/callback"
+          if redirect != expected_redirect:
+              raise SystemExit("YOUTUBE_REDIRECT_URI must match the canonical Testagram YouTube callback.")
+
+          required_worker_tokens = (
+              "YOUTUBE_REDIRECT_URI?:string",
+              "YOUTUBE_CLIENT_ID?:string",
+              "YOUTUBE_CLIENT_SECRET?:string",
+              'p==="/auth/youtube/callback"&&r.method==="GET"',
+              'scope:YOUTUBE_READONLY_SCOPE+" "+YOUTUBE_UPLOAD_SCOPE',
+              "includes(YOUTUBE_READONLY_SCOPE)",
+              "includes(YOUTUBE_UPLOAD_SCOPE)",
+          )
+          missing = [token for token in required_worker_tokens if token not in worker]
+          if missing:
+              raise SystemExit("YouTube OAuth callback/client/scope contract is incomplete: " + ", ".join(missing))
+
+          required_scopes = (
+              'YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"',
+              'YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"',
+          )
+          missing_scopes = [scope for scope in required_scopes if scope not in youtube]
+          if missing_scopes:
+              raise SystemExit("YouTube Data API OAuth scope declarations are incomplete: " + ", ".join(missing_scopes))
+
+          print("YouTube OAuth redirect, callback, client fallback and granted-scope checks are aligned.")
+          print("Google Cloud OAuth consent-screen scope prerequisite: the configured OAuth client must have YouTube Data API v3 enabled and approve youtube.readonly plus youtube.upload.")
+          PY
       - name: Validate authoritative Worker release configuration
         shell: bash
         run: |
