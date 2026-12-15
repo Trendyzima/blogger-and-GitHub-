@@ -246,7 +246,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn(' :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN (\'uploading\',\'verifying\',\'verified\',\'unknown\') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1")', status_route)
         self.assertIn('if(!row)return json({uploadStatus:"not_found"},404);', status_route)
 
-    def test_all_blogger_workflows_read_blog_id_from_repository_variables_not_secrets(self):
+    def test_all_blogger_workflows_read_blog_id_from_repository_secrets(self):
         workflows = [
             ROOT / ".github" / "workflows" / "deploy.yml",
             ROOT / ".github" / "workflows" / "deploy-worker.yml",
@@ -255,8 +255,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         ]
         for path in workflows:
             source = path.read_text(encoding="utf-8")
-            self.assertIn("vars.BLOGGER_BLOG_ID", source, str(path))
-            self.assertNotIn("secrets.BLOGGER_BLOG_ID", source, str(path))
+            self.assertIn("secrets.BLOGGER_BLOG_ID", source, str(path))
+            self.assertNotIn("vars.BLOGGER_BLOG_ID", source, str(path))
 
     def test_cloudflare_deploy_applies_and_probes_upload_ledger(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
