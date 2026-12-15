@@ -591,7 +591,7 @@ test("Blogger connection settings make account ownership and next steps clear",(
  assert.ok(connectionUi.includes("Create my Blogger blog"));
  assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
- assert.ok(connectionUi.includes("Publish to blogs you own"));
+ assert.ok(connectionUi.includes("Publish to blogs owned by the same verified Google account"));
 });
 
 
