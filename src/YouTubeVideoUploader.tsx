@@ -34,7 +34,7 @@ function requestChunk(url: string, file: File, start: number, end: number, total
 }
 
 export function YouTubeVideoUploader({ apiBase, ownerId, file, title, description, onUploaded }: Props) {
-  const [connected, setConnected] = React.useState<boolean | null>(null);
+  const [connected, setConnected] = React.useState<boolean | null>(null);\n  const [uploadEnabled, setUploadEnabled] = React.useState<boolean | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [message, setMessage] = React.useState("");
@@ -46,7 +46,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
     let active = true;
     fetch(apiBase + "/api/youtube/status", { credentials: "include" })
       .then(response => response.json())
-      .then(data => { if (active) setConnected(!!data.connected); })
+      .then(data => { if (active) { setConnected(!!data.connected); setUploadEnabled(!!data.uploadEnabled); } })
       .catch(() => { if (active) setConnected(false); });
     try { setUploadId(sessionStorage.getItem(storageKey) || ""); } catch {}
     return () => { active = false; };
@@ -136,10 +136,10 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
     } finally { setBusy(false); }
   };
 
-  if (connected === false) return <div className="youtube-upload-panel"><p>Connect your own YouTube channel to upload videos.</p><a className="secondary-btn" href={apiBase + "/auth/youtube/start"}>Connect my YouTube channel</a></div>;
+  if (connected === false || (connected === true && uploadEnabled === false)) return <div className="youtube-upload-panel"><p>{connected ? "Reconnect your YouTube channel and approve video-upload permission to upload from Testagram." : "Connect your own YouTube channel to upload videos."}</p><a className="secondary-btn" href={apiBase + "/auth/youtube/start"}>{connected ? "Reconnect with upload permission" : "Connect my YouTube channel"}</a></div>;
   return <section className="youtube-upload-panel" aria-busy={busy}>
     <label>YouTube visibility <select value={privacyStatus} onChange={event => setPrivacyStatus(event.target.value as typeof privacyStatus)} disabled={busy || !!uploadId}><option value="public">Public · show in Testagram feeds</option><option value="unlisted">Unlisted · link only</option><option value="private">Private · only me</option></select></label>
-    <button type="button" className="secondary-btn" disabled={busy || connected !== true} onClick={() => void upload()}>{busy ? "Uploading to your YouTube channel…" : uploadId ? "Resume / verify YouTube upload" : "Upload video to my YouTube channel"}</button>
+    <button type="button" className="secondary-btn" disabled={busy || connected !== true || uploadEnabled !== true} onClick={() => void upload()}>{busy ? "Uploading to your YouTube channel…" : uploadId ? "Resume / verify YouTube upload" : "Upload video to my YouTube channel"}</button>
     {busy && <progress max="100" value={progress} aria-label="Video upload progress"/>}
     {busy && <small>{progress}% uploaded · resumable 8 MB chunks</small>}
     {message && <p role="status">{message}</p>}
