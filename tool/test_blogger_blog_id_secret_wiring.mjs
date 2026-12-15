@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const workflows = [
-  '.github/workflows/deploy.yml',
   '.github/workflows/deploy-worker.yml',
   '.github/workflows/publish-to-blogger.yml',
   '.github/workflows/scheduled-editorial.yml',
@@ -16,6 +15,13 @@ test('every Blogger destination workflow reads BLOGGER_BLOG_ID from repository S
     assert.ok(source.includes('${{ secrets.BLOGGER_BLOG_ID }}'), path + ' must read the configured repository Secret');
     assert.ok(!source.includes('${{ vars.BLOGGER_BLOG_ID }}'), path + ' must not read a repository Variable');
   }
+});
+
+test('the static frontend build never receives the Blogger blog ID or OAuth credentials', () => {
+  const source = read('.github/workflows/deploy.yml');
+  assert.ok(!source.includes('secrets.BLOGGER_BLOG_ID'), 'Blogger identity must remain in the Worker deployment path');
+  assert.ok(!source.includes('VITE_BLOGGER_BLOG_ID'), 'Blogger configuration must not be injected into browser build variables');
+  assert.ok(!source.includes('BLOGGER_CLIENT_SECRET'), 'OAuth client secrets must never enter the frontend build');
 });
 
 test('Cloudflare release validates the supplied account ID against the Testagram zone', () => {
