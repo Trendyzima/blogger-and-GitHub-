@@ -752,6 +752,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  const youtubeTimelineBase=React.useMemo(()=>youtubeTimelinePosts.filter(post=>{
   const text=[post.title,excerpt(post.html),post.author,...post.labels].join(" ").toLowerCase();
   const rules=activeCustomFeed?.rules;
+  if(view==="following"&&!followingProfiles.includes(post.authorUrl))return false;
   if((label!=="All"&&!post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())&&!post.title.toLowerCase().includes(label.toLowerCase()))||!text.includes(query.toLowerCase()))return false;
   if(mutedUsers.some(member=>!!member.profile_url&&member.profile_url===post.authorUrl)||mutedKeywords.some(keyword=>text.includes(keyword)))return false;
   if(rules){
@@ -762,7 +763,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
    if(rules.mediaOnly&&!post.video&&!post.image)return false;
   }
   return true;
- }),[youtubeTimelinePosts,label,query,mutedUsers,mutedKeywords,activeCustomFeed]);
+ }),[youtubeTimelinePosts,label,query,view,followingProfiles,mutedUsers,mutedKeywords,activeCustomFeed]);
  const federatedFeedBase=visibleFederatedDiscoveryPosts.filter(post=>{
   const rules=activeCustomFeed?.rules;
   if(!((view==="latest"||(view==="following"&&post.personalized))&&(label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&[post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase())))return false;
