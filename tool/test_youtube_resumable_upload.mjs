@@ -55,6 +55,7 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes("is_testagram_upload=1"));
  assert.ok(workerSource.includes("OR is_testagram_upload=1"));
  assert.ok(workerSource.includes("uploadEnabled:!!connection"));
+ assert.ok(workerSource.includes('String(connection.granted_scopes||"").trim().split(" ").filter(Boolean).includes(YOUTUBE_UPLOAD_SCOPE)'));
  assert.ok(workerSource.includes("declaredLength!==null&&Number(declaredLength)!==length"));
  assert.ok(workerSource.includes("Video chunk exceeded its declared byte range"));
  assert.ok(workerSource.includes("is_testagram_upload=1"));
