@@ -24,6 +24,7 @@ test("creates a YouTube session with member channel metadata and byte contract",
  assert.equal(url,session);
  assert.equal(call.init.headers["x-upload-content-length"],"123456");
  assert.equal(call.init.headers["x-upload-content-type"],"video/mp4");
+ assert.equal(validateYouTubeUploadMetadata({title:"x",description:"",privacyStatus:"public"}).title,"x");
  assert.equal(JSON.parse(call.init.body).status.privacyStatus,"public");
  assert.equal(new URL(call.url).searchParams.get("uploadType"),"resumable");
 });
