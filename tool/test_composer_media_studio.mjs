@@ -28,7 +28,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("Post photo upload progress"));
  assert.ok(app.includes("removeLocalMedia(item.id);if(result.privacyStatus"));
- assert.ok(app.includes("Testagram verifies provider processing and channel ownership"));
+ assert.ok(app.includes("Choose either provider for each video"));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
  assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
@@ -53,7 +53,11 @@ test("local images are ingested directly through Mail2Blogger and auto-verified"
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });
 
-test("Blogger editor video picker remains an explicit legacy/manual fallback",()=>{
+test("Blogger-native video upload is a first-class composer destination alongside YouTube",()=>{
+ assert.ok(app.includes("choose YouTube or Blogger as the publishing destination"));
+ assert.ok(app.includes("Upload with Blogger’s native player"));
+ assert.ok(app.includes("Both providers are supported in the unified video feed on Android and desktop."));
+ assert.ok(app.includes("YouTubeVideoUploader"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
  assert.ok(picker.includes("href={pending.editUrl}"));
@@ -127,7 +131,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
  assert.ok(docs.includes("Testagram-created device videos are stored on the member’s own YouTube channel"));
  assert.ok(docs.includes("resumable YouTube upload session"));
- assert.ok(docs.includes("Legacy Blogger videos remain supported through the Blogger editor path."));
+ assert.ok(docs.includes("For Blogger publishing, members can choose their own connected Blogger blog"));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
  assert.ok(docs.includes("Marketplace"));
  assert.ok(docs.includes("Pages"));

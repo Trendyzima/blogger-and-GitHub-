@@ -16,6 +16,18 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.reconcile_dns == true", pages_workflow)
 
+    def test_code_only_release_preflights_every_existing_runtime_secret_before_worker_deployment(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        preflight = workflow.index("- name: Preflight existing Worker secrets without changing them")
+        deploy = workflow.index("- name: Deploy Cloudflare Worker")
+        block = workflow[preflight:deploy]
+        self.assertLess(preflight, deploy, "Existing secret names must be verified before deploying code")
+        self.assertIn('SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}', block)
+        for name in ("APP_CRYPTO_SECRET", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "GEMINI_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"):
+            self.assertIn(name, block)
+        self.assertIn('if [[ "$SYNC_WORKER_SECRETS" != "true" ]] ; then'.replace(" ]] ;", " ]];"), block)
+        self.assertIn("no secret will be created, overwritten or rotated", block)
+
     def test_required_d1_table_loop_is_one_valid_shell_word_list(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         match = re.search(r"required_tables=\(\s*(.*?)\s*\)", workflow, re.DOTALL)

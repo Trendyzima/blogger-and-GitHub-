@@ -85,6 +85,15 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
 });
 
+test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
+ assert.ok(main.includes('"youtube-nocookie.com"')&&main.includes('"www.youtube-nocookie.com"'));
+ assert.ok(main.includes('embed="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
+ assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
+ assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(blogger.includes('entry.provider==="youtube"?"youtube"')&&blogger.includes('entry.provider==="blogger"?"blogger"'));
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
+});
+
 test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
  assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={autoplaySrc}'));
