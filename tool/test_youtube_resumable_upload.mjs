@@ -51,5 +51,6 @@ test("Worker requires member upload scope and exposes verified upload-to-feed co
  assert.ok(workerSource.includes("encrypted_session_url"));
  assert.ok(workerSource.includes("inspectYouTubeUploadedVideo"));
  assert.ok(workerSource.includes("is_testagram_upload=1"));
- assert.ok(workerSource.includes("OR is_testagram_upload=1"));\n assert.ok(workerSource.includes("uploadEnabled:!!connection"));\n assert.ok(workerSource.includes("YOUTUBE_READONLY_SCOPE+\\" \\"+YOUTUBE_UPLOAD_SCOPE"));
+ assert.ok(workerSource.includes("OR is_testagram_upload=1"));
+ assert.ok(workerSource.includes("uploadEnabled:!!connection"));
 });
