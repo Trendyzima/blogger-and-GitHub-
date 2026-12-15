@@ -67,7 +67,7 @@ export function YouTubeVideoUploader({ apiBase, ownerId, file, title, descriptio
       setMessage("Choose a non-empty video up to 2 GB.");
       return;
     }
-    if (!["video/mp4", "video/webm", "video/quicktime"].includes(file.type.toLowerCase())) {
+    if (!["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2"].includes(file.type.toLowerCase())) {
       setMessage("Choose an MP4, WebM or QuickTime video.");
       return;
     }
