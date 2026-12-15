@@ -1025,7 +1025,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await ensureTestagramProfile(e,me.id);
   const preferredBlogId=String((blogs.results||[])[0]?.blog_id||"");
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
-  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_email||null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
+  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_email||null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
  
 if(p==="/api/videos/sync"&&r.method==="POST"){
  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -1384,7 +1384,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
  }
 if(p==="/api/profiles/link"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string};
+  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string;clearAvatar?:boolean;clearCover?:boolean};
   const currentProfile=await ensureTestagramProfile(e,me.id);
   const username=(b.username||currentProfile.handle).trim().replace(/^@/,"").toLowerCase();
   if(!/^[a-z0-9_]{3,24}$/.test(username))return json({error:"Your Testagram handle must contain 3–24 letters, numbers or underscores."},400);
@@ -1406,7 +1406,8 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)=>{
    return await resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl||previousUrl||undefined);
   };
-  const avatarAsset=await resolveOwnedProfileImage(b.avatarMediaAssetId,b.avatarUrl,existingBranding?.avatar_url),coverAsset=await resolveOwnedProfileImage(b.coverMediaAssetId,b.coverUrl,existingDetails?.cover_url);
+  if((b.clearAvatar&&(b.avatarMediaAssetId||b.avatarUrl))||(b.clearCover&&(b.coverMediaAssetId||b.coverUrl)))return json({error:"Choose a profile image or clear it, not both."},400);
+  const avatarAsset=b.clearAvatar?null:await resolveOwnedProfileImage(b.avatarMediaAssetId,b.avatarUrl,existingBranding?.avatar_url),coverAsset=b.clearCover?null:await resolveOwnedProfileImage(b.coverMediaAssetId,b.coverUrl,existingDetails?.cover_url);
   if((b.avatarMediaAssetId&&!avatarAsset)||(b.coverMediaAssetId&&!coverAsset)||(b.avatarUrl&&!avatarAsset)||(b.coverUrl&&!coverAsset))return json({error:"Profile photos and covers must be selected from your verified Blogger image library."},403);
   const avatarUrl=avatarAsset?.media_url||"",bio=(b.bio||"").trim().slice(0,280);
   let website="";
@@ -1417,14 +1418,15 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    e.DB.prepare("INSERT INTO member_profile_details(user_id,website,location,cover_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET website=excluded.website,location=excluded.location,cover_url=excluded.cover_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,website,location,coverUrl)
   ];
   if(effectiveProfileUrl)statements.push(e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,username=excluded.username,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,effectiveProfileUrl,username,bio));
+  if(avatarUrl)statements.push(e.DB.prepare("INSERT INTO member_profile_branding(user_id,avatar_url) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,avatarUrl));
+  else statements.push(e.DB.prepare("DELETE FROM member_profile_branding WHERE user_id=?").bind(me.id));
   try{await e.DB.batch(statements)}catch(error){
    const collision=await e.DB.prepare("SELECT 1 FROM testagram_profiles WHERE handle=? COLLATE NOCASE AND user_id<>?").bind(username,me.id).first();
    if(collision)return json({error:"That Testagram handle was just claimed. Choose another one."},409);
    throw error;
   }
-  if(avatarUrl)await e.DB.prepare("INSERT INTO member_profile_branding(user_id,avatar_url) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,avatarUrl).run();
-  else await e.DB.prepare("DELETE FROM member_profile_branding WHERE user_id=?").bind(me.id).run();
-  return json({linked:true,profileUrl:effectiveProfileUrl||null,username,handle:username,bio,website,location,coverUrl,avatarUrl},201);
+  const googleIdentity=await e.DB.prepare("SELECT avatar_url FROM users WHERE id=?").bind(me.id).first<{avatar_url:string|null}>();
+  return json({linked:true,profileUrl:effectiveProfileUrl||null,username,handle:username,bio,website,location,coverUrl,customAvatarUrl:avatarUrl,avatarUrl:avatarUrl||googleIdentity?.avatar_url||""},201);
  }
  if(p==="/api/profiles/lookup"&&r.method==="GET"){const profileUrl=u.searchParams.get("url")||"";const profile=await e.DB.prepare("SELECT p.user_id,p.blogger_profile_url,p.username,p.bio,u.display_name,COALESCE(b.avatar_url,u.avatar_url) AS avatar_url,(SELECT COUNT(*) FROM profile_follows f WHERE f.profile_url=p.blogger_profile_url) AS followers FROM testagram_member_profiles p JOIN users u ON u.id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=u.id WHERE p.blogger_profile_url=?").bind(profileUrl).first();return json({profile:profile||null})}
  if(p==="/api/follows"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const profileUrl=u.searchParams.get("profileUrl");if(profileUrl){const row=await e.DB.prepare("SELECT 1 AS following FROM profile_follows WHERE follower_id=? AND profile_url=?").bind(me.id,profileUrl).first();const target=await e.DB.prepare("SELECT user_id FROM social_profiles WHERE blogger_profile_url=?").bind(profileUrl).first<{user_id:string}>();const pending=target?await e.DB.prepare("SELECT 1 FROM follow_requests WHERE requester_id=? AND target_id=? AND status='pending'").bind(me.id,target.user_id).first():null;return json({following:!!row,pending:!!pending})}const rows=await e.DB.prepare("SELECT profile_url,created_at FROM profile_follows WHERE follower_id=? ORDER BY created_at DESC LIMIT 500").bind(me.id).all();return json({following:rows.results||[]})}

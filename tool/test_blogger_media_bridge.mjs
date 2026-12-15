@@ -260,7 +260,7 @@ test("Blogger upload sessions create an idempotent native-editor draft without s
   assert.ok(picker.includes("prepareBloggerMediaUpload"));
   assert.ok(orchestrator.includes("metadata only"));
   assert.ok(orchestrator.includes("Blogger's native editor"));
-  assert.ok(!orchestrator.includes("xhr.send"));
+  assert.ok(!orchestrator.includes("xhr.send(file")); // Blogger video bytes remain editor-mediated; multipart XHR is only for photo uploads.
  assert.ok(orchestrator.includes("getBloggerMediaIdempotencyKey"));
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });

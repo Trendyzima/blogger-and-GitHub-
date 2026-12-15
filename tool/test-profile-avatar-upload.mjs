@@ -29,6 +29,13 @@ test("profile studio supports member-owned Blogger avatar and cover uploads end 
  assert.match(app,/avatarMediaAssetId:profileAvatarMediaAssetId\|\|undefined/);
  assert.match(app,/coverMediaAssetId:profileCoverMediaAssetId\|\|undefined/);
  assert.match(app,/Use \"\+a\.filename\+\" as profile cover/);
- assert.match(worker,/resolveOwnedProfileImage\(b\.avatarMediaAssetId,b\.avatarUrl,existingBranding\?\.avatar_url\),coverAsset=await resolveOwnedProfileImage\(b\.coverMediaAssetId,b\.coverUrl,existingDetails\?\.cover_url\)/);
+ assert.match(worker,/b\.clearAvatar\?null:await resolveOwnedProfileImage\(b\.avatarMediaAssetId,b\.avatarUrl,existingBranding\?\.avatar_url\)/);
+ assert.match(worker,/b\.clearCover\?null:await resolveOwnedProfileImage\(b\.coverMediaAssetId,b\.coverUrl,existingDetails\?\.cover_url\)/);
+ assert.match(worker,/if\(avatarUrl\)statements\.push\(e\.DB\.prepare\("INSERT INTO member_profile_branding/);
+ assert.match(worker,/else statements\.push\(e\.DB\.prepare\("DELETE FROM member_profile_branding/);
+ assert.match(worker,/customAvatarUrl:profile\?\.profile_avatar_url\|\|""/);
+ assert.match(app,/clearAvatar:profileAvatarCleared,clearCover:profileCoverCleared/);
+ assert.match(app,/setProfileAvatarCleared\(true\)/);
+ assert.match(app,/setProfileCoverCleared\(true\)/);
  assert.match(worker,/member_profile_details\(user_id,website,location,cover_url\)/);
 });
