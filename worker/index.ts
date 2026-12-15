@@ -11,6 +11,7 @@ import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDe
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
+import { hasBloggerNativeVideoMarkup } from "../src/blogger-video";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
 import { buildMail2BloggerMimeMessage, isMail2BloggerReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
@@ -1121,7 +1122,7 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   // Validate its canonical blog origin before any upstream fetch to prevent a
   // poisoned index row from turning this endpoint into an arbitrary URL fetcher.
   const indexed=await e.DB.prepare("SELECT p.post_key,p.content_html,cb.url AS blog_url FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 LIMIT 1").bind(postUrl.href).first<{post_key:string;content_html:string;blog_url:string}>();
-  if(!indexed||!/<object\b[^>]*class=["'][^"']*\bBLOG_video_class\b/i.test(indexed.content_html||""))return json({error:"No indexed public Blogger-native video is available for this post"},404);
+  if(!indexed||!hasBloggerNativeVideoMarkup(indexed.content_html||""))return json({error:"No indexed public Blogger-native video is available for this post"},404);
   let blogUrl:URL;try{blogUrl=new URL(indexed.blog_url)}catch{return json({error:"The connected Blogger source is invalid"},404)}
   if(blogUrl.protocol!=="https:"||blogUrl.origin!==postUrl.origin)return json({error:"The post does not belong to its connected Blogger source"},404);
   const cacheKey=new Request(new URL("/__testagram_cache/blogger-video/v1?postKey="+encodeURIComponent(postUrl.href),r.url).toString(),{method:"GET"});
@@ -1129,7 +1130,7 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
   if(!upstream.ok){await upstream.body?.cancel();return json({error:"The published Blogger post could not be reached",upstreamStatus:upstream.status},502)}
   let html="";try{html=new TextDecoder().decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
-  const playerTag=html.match(/<(?:object|div|iframe|embed|video)\b(?=[^>]*\bclass=["'][^"']*\b(?:b-hbp-video|BLOG_video_class)\b)[^>]*>/i)?.[0]||"";
+  const playerTag=html.match(/<(?:object|div|iframe|embed|video)\b(?=[^>]*\bclass\s*=\s*["'][^"']*\b(?:b-hbp-video|BLOG_video_class)\b)[^>]*>/i)?.[0]||"";
   // Blogger may publish its native player as an object with a nested embed/param,
   // or as an iframe/div. Inspect only the marked player and validate the result
   // as a canonical Blogger video.g URL below.
