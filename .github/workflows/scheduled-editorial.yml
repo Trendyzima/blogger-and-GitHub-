@@ -29,7 +29,6 @@ jobs:
       TESTAGRAM_AUTOMATION_ENABLED: ${{ vars.TESTAGRAM_AUTOMATION_ENABLED }}
       TESTAGRAM_EDITORIAL_PUBLISHING_ENABLED: ${{ vars.TESTAGRAM_EDITORIAL_PUBLISHING_ENABLED }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-      BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
       BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
       BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
       BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
@@ -38,6 +37,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: true
+      - name: Resolve required Blogger destination from repository Secret
+        shell: bash
+        env:
+          BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$BLOGGER_BLOG_ID_INPUT" || { echo "BLOGGER_BLOG_ID repository Secret is missing."; exit 1; }
+          BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
+          echo "BLOGGER_BLOG_ID=$BLOGGER_BLOG_ID" >> "$GITHUB_ENV"
       - name: Validate editorial automation
         run: |
           python3 -m py_compile scripts/testagram_editorial_publish.py

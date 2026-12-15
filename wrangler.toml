@@ -14,14 +14,17 @@ GOOGLE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/google/callback"
 YOUTUBE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/youtube/callback"
 SESSION_TTL_SECONDS = "604800"
 GEMINI_MODEL = "gemini-flash-latest"
+VAPID_SUBJECT = "mailto:admin@testagram.site"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "flixnet-social"
 database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
-# The existing BLOGGER_CLIENT_SECRET is the root for HKDF-derived session and
-# refresh-token keys. Rotating it later requires a token-encryption migration.
+# APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
+# BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not the production
+# encryption root. The Worker deployment requires APP_CRYPTO_SECRET before it
+# synchronizes the Blogger OAuth secret from GitHub Actions.
 
 [triggers]
 # Keep one bounded queue tick; avoid per-minute D1 scans and scheduled invocations.

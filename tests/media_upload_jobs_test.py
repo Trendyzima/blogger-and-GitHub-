@@ -246,17 +246,20 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn(' :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN (\'uploading\',\'verifying\',\'verified\',\'unknown\') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1")', status_route)
         self.assertIn('if(!row)return json({uploadStatus:"not_found"},404);', status_route)
 
-    def test_all_blogger_workflows_read_blog_id_from_repository_variables_not_secrets(self):
+    def test_all_blogger_workflows_read_blog_id_from_repository_secrets(self):
         workflows = [
-            ROOT / ".github" / "workflows" / "deploy.yml",
             ROOT / ".github" / "workflows" / "deploy-worker.yml",
             ROOT / ".github" / "workflows" / "publish-to-blogger.yml",
             ROOT / ".github" / "workflows" / "scheduled-editorial.yml",
         ]
         for path in workflows:
             source = path.read_text(encoding="utf-8")
-            self.assertIn("vars.BLOGGER_BLOG_ID", source, str(path))
-            self.assertNotIn("secrets.BLOGGER_BLOG_ID", source, str(path))
+            self.assertIn("secrets.BLOGGER_BLOG_ID", source, str(path))
+            self.assertNotIn("vars.BLOGGER_BLOG_ID", source, str(path))
+
+        frontend_workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        self.assertNotIn("secrets.BLOGGER_BLOG_ID", frontend_workflow)
+        self.assertNotIn("VITE_BLOGGER_BLOG_ID", frontend_workflow)
 
     def test_cloudflare_deploy_applies_and_probes_upload_ledger(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
@@ -266,7 +269,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
         schema_step = workflow.index("--file=worker/schema.sql")
         guard_step = workflow.index("--file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql")
-        deploy_step = workflow.index("npx wrangler deploy --var")
+        deploy_step = workflow.index("npx wrangler deploy --secrets-file")
         self.assertLess(schema_step, guard_step)
         self.assertLess(guard_step, deploy_step)
 
