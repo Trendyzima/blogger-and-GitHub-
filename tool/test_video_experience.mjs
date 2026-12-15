@@ -79,6 +79,23 @@ test("immersive Reels use custom tap-to-pause and resume controls instead of bro
  assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
 });
 
+test("Blogger direct-origin delivery redirects validated media to its owner CDN instead of relaying video bytes through the Worker",()=>{
+ const start=worker.indexOf("async function proxyBloggerVideo(");
+ const end=worker.indexOf("\nasync function run(",start);
+ assert.ok(start>=0&&end>start,"Blogger delivery handler must remain isolated and auditable");
+ const handler=worker.slice(start,end);
+ assert.ok(handler.includes('target.protocol!=="https:"')&&handler.includes('host.endsWith(".blogger.googleusercontent.com")')&&handler.includes('host.endsWith(".bp.blogspot.com")'),"only HTTPS Blogger media origins may be redirected");
+ assert.ok(handler.includes("status:302")&&handler.includes("location:target.href"),"video bytes must be delivered directly by Blogger rather than streamed through the Worker");
+ assert.ok(!handler.includes("await fetch(")&&!handler.includes("new Response(upstream.body"),"the Worker must not relay Blogger video payloads");
+ assert.ok(handler.includes('"cache-control":"no-store"')&&handler.includes('"referrer-policy":"no-referrer"'),"signed source URLs must not be cached or leaked as referrers");
+});
+test("immersive video preserves portrait and landscape source framing and reports buffering",()=>{
+ assert.ok(css.includes(".short-video-media .immersive-video-player video { object-fit: contain; cursor: pointer; }"),"immersive video must not crop portrait or landscape footage");
+ assert.ok(css.includes(".short-video-media iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: contain;"),"provider players must use the non-cropping frame");
+ assert.ok(main.includes("onWaiting={()=>setLoading(true)}")&&main.includes("onStalled={()=>setLoading(true)}")&&main.includes("onPlaying={()=>setLoading(false)}"),"buffering and recovery events must drive visible player state");
+ assert.ok(main.includes('className="video-player-loading" role="status"'),"loading state must be announced accessibly");
+ assert.ok(main.includes("onError={()=>{setLoading(false);setFailed(true)}}"),"fatal media errors must transition to the retry state");
+});
 test("Blogger videos are rendered through the shared autoplay player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
  assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must autoplay Blogger videos through the same visibility-aware player");
