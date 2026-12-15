@@ -882,7 +882,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!job)return json({error:"Video upload not found"},404);
   if(job.status==="processing"||job.status==="succeeded")return json({uploadId,status:job.status,uploadedBytes:job.total_bytes,videoId:job.video_id},200);
   if(job.status!=="uploading")return json({error:"This video upload is no longer resumable",status:job.status},409);
-  const range=String(r.headers.get("Content-Range")||""),length=Number(r.headers.get("Content-Length")||0),match=/^bytes (\\d+)-(\\d+)\\/(\\d+)$/.exec(range);
+  const range=String(r.headers.get("Content-Range")||""),length=Number(r.headers.get("Content-Length")||0),match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(range)
   if(!match||!Number.isSafeInteger(length)||length<1||length>YOUTUBE_UPLOAD_CHUNK_BYTES||!r.body)return json({error:"A bounded video chunk and valid Content-Range are required"},400);
   const start=Number(match[1]),end=Number(match[2]),total=Number(match[3]);
   if(start!==Number(job.uploaded_bytes)||total!==Number(job.total_bytes)||end-start+1!==length||end>=total||(end+1<total&&length%(256*1024)!==0))return json({error:"Video chunk does not match the acknowledged upload offset"},409);
