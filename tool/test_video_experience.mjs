@@ -76,7 +76,7 @@ test("immersive Reels use custom tap-to-pause and resume controls instead of bro
  assert.ok(main.includes('className={"autoplay-video-shell"+(immersive?" immersive-video-player":"")}'));
  assert.ok(main.includes('setUserPaused(true);el.pause()'));
  assert.ok(main.includes('aria-label="Resume video"'));
- assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: cover; cursor: pointer; }'));
+ assert.ok(css.includes('.short-video-media .immersive-video-player video { object-fit: contain; cursor: pointer; }'));
 });
 
 test("Blogger direct-origin delivery redirects validated media to its owner CDN instead of relaying video bytes through the Worker",()=>{
