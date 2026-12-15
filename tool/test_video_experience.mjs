@@ -136,17 +136,16 @@ test("YouTube and Blogger are both first-class player providers in the same feed
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
 });
 
-test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
+test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(videoEmbed.includes('params.set("autoplay","1")')&&videoEmbed.includes('params.set("mute",muted?"1":"0")')&&videoEmbed.includes('params.set("playsinline","1")'));
- assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
+ assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may be embedded");
+ assert.ok(!videoEmbed.includes('params.set("autoplay","1")')&&!videoEmbed.includes('params.set("mute",')&&!videoEmbed.includes('params.set("playsinline","1")'),"do not apply undocumented YouTube-style playback parameters to Blogger");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
- assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be retained when adding player parameters");
+ assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be preserved");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -369,6 +368,9 @@ test("Blogger native player tokens and Vimeo numeric IDs are validated without f
  assert.equal(bloggerUrl.searchParams.get("token"),token);
  assert.equal(bloggerUrl.searchParams.get("origin"),"creator.blogspot.com");
  assert.equal(bloggerUrl.searchParams.has("tracking"),false);
+ assert.equal(bloggerUrl.searchParams.has("autoplay"),false);
+ assert.equal(bloggerUrl.searchParams.has("mute"),false);
+ assert.equal(bloggerUrl.searchParams.has("playsinline"),false);
  assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://testagram.site"),null);
  assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://testagram.site"),null);
  const vimeo=resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site");
