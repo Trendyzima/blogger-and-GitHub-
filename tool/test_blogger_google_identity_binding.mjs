@@ -64,3 +64,13 @@ test("settings never advertises cross-account Blogger connections", () => {
   assert.doesNotMatch(settings, /can be different Google accounts/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
 });
+
+
+test("Mail2Blogger cannot reuse an unbound or different-account legacy Gmail refresh token", () => {
+  assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
+  assert.match(worker, /Reconnect Gmail using the same verified Google account and email/);
+  assert.match(worker, /existing&&isSameVerifiedGoogleIdentity/);
+  assert.match(migration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_sub TEXT/);
+  assert.match(migration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_email TEXT/);
+  assert.match(deployWorkflow, /Bind Mail2Blogger Gmail credentials to the verified account/);
+});
