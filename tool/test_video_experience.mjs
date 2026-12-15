@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { resolveTrustedVideoEmbed } from "../src/video-embed.ts";
 
 const main=readFileSync("src/main.tsx","utf8");
+const videoEmbed=readFileSync("src/video-embed.ts","utf8");
 const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 const blogger=readFileSync("src/blogger.ts","utf8");
@@ -86,25 +88,25 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
 });
 
 test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
- assert.ok(main.includes('"youtube-nocookie.com"')&&main.includes('"www.youtube-nocookie.com"'));
- assert.ok(main.includes('"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
- assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(videoEmbed.includes('"youtube-nocookie.com"')&&videoEmbed.includes('"www.youtube-nocookie.com"'));
+ assert.ok(videoEmbed.includes('"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
+ assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(blogger.includes('entry.provider==="youtube"?"youtube"')&&blogger.includes('entry.provider==="blogger"?"blogger"'));
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
 });
 
 test("Blogger native video.g embeds request muted inline autoplay only while visible and preserve their signed token",()=>{
- assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(main.includes('params.set("autoplay","1")')&&main.includes('params.set("mute",muted?"1":"0")')&&main.includes('params.set("playsinline","1")'));
- assert.ok(main.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
+ assert.ok(videoEmbed.includes('params.set("autoplay","1")')&&videoEmbed.includes('params.set("mute",muted?"1":"0")')&&videoEmbed.includes('params.set("playsinline","1")'));
+ assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may receive playback parameters");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
  assert.ok(main.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(main.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be retained when adding player parameters");
+ assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be retained when adding player parameters");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -289,22 +291,57 @@ test("native video surfaces play only the most focused video and respect explici
 
 
 test("embedded video URLs are canonicalized, query parameters are allowlisted, and provider fallback links remain available",()=>{
- assert.ok(main.includes("function resolveTrustedVideoEmbed(value:string,muted:boolean,origin:string)"));
- assert.ok(main.includes('url.pathname==="/watch"&&parts.length===1?url.searchParams.get("v")'));
- assert.ok(main.includes('parts.length===2&&["embed","shorts","live"].includes(parts[0])'));
- assert.ok(main.includes('new URLSearchParams({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin})'));
- assert.ok(main.includes('token.length<8||token.length>4096'));
+ assert.ok(videoEmbed.includes("export function resolveTrustedVideoEmbed(value:string,muted:boolean,origin:string)"));
+ assert.ok(videoEmbed.includes('url.pathname==="/watch"&&parts.length===1?url.searchParams.get("v")'));
+ assert.ok(videoEmbed.includes('parts.length===2&&["embed","shorts","live"].includes(parts[0])'));
+ assert.ok(videoEmbed.includes('new URLSearchParams({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin})'));
+ assert.ok(videoEmbed.includes('token.length<8||token.length>4096'));
  assert.ok(main.includes('className="embedded-video-open-link"'));
  assert.ok(main.includes('href={trustedEmbed.watchUrl}')&&main.includes('rel="noopener noreferrer"'));
  assert.ok(main.includes('aria-label={"Open "+trustedEmbed.provider+" video in a new tab"}'));
  assert.ok(main.includes('const trustedEmbed=resolveTrustedVideoEmbed(src,muted,window.location.origin),embedded=!!trustedEmbed'));
 });
+test("trusted provider URL resolver accepts canonical public video URLs and rejects malformed or lookalike hosts",()=>{
+ const origin="https://testagram.site",id="AbCdEfGh_12";
+ for(const source of ["https://youtu.be/"+id,"https://www.youtube.com/watch?v="+id,"https://youtube.com/embed/"+id,"https://m.youtube.com/shorts/"+id,"https://youtube-nocookie.com/live/"+id]){
+  const resolved=resolveTrustedVideoEmbed(source,true,origin);
+  assert.equal(resolved?.provider,"YouTube",source);
+  const embed=new URL(resolved.url);
+  assert.equal(embed.hostname,"www.youtube-nocookie.com");
+  assert.equal(embed.pathname,"/embed/"+id);
+  assert.equal(embed.searchParams.get("origin"),origin);
+  assert.equal(embed.searchParams.get("mute"),"1");
+  assert.equal(embed.searchParams.get("playlist"),id);
+ }
+ const tracking=resolveTrustedVideoEmbed("https://youtu.be/"+id+"?si=tracking&evil=1",false,origin);
+ assert.ok(tracking);
+ assert.equal(new URL(tracking.url).searchParams.has("evil"),false);
+ assert.equal(new URL(tracking.url).searchParams.has("si"),false);
+ for(const source of ["http://youtu.be/"+id,"https://youtube.com.evil.example/embed/"+id,"https://youtube.com/channel/"+id,"https://youtube.com/embed/not-an-id","https://user@youtube.com/embed/"+id,"https://youtube.com:8443/embed/"+id]){
+  assert.equal(resolveTrustedVideoEmbed(source,true,origin),null,source);
+ }
+});
+test("Blogger native player tokens and Vimeo numeric IDs are validated without forwarding arbitrary query strings",()=>{
+ const token="BloggerSignedToken123456";
+ const blogger=resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token="+token+"&origin=creator.blogspot.com&tracking=secret",true,"https://testagram.site");
+ assert.equal(blogger?.provider,"Blogger");
+ const bloggerUrl=new URL(blogger.url);
+ assert.equal(bloggerUrl.searchParams.get("token"),token);
+ assert.equal(bloggerUrl.searchParams.get("origin"),"creator.blogspot.com");
+ assert.equal(bloggerUrl.searchParams.has("tracking"),false);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://testagram.site"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://testagram.site"),null);
+ const vimeo=resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site");
+ assert.equal(vimeo?.provider,"Vimeo");
+ assert.equal(new URL(vimeo.url).pathname,"/video/123456789");
+ assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/not-a-number",true,"https://testagram.site"),null);
+});
 test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
  assert.ok(blogger.includes('querySelectorAll("iframe[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
- assert.ok(main.includes('const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"]'),"the shared player must accept only canonical YouTube embed hosts");
- assert.ok(main.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
- assert.ok(!main.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
- assert.ok(main.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
+ assert.ok(videoEmbed.includes('const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"]'),"the shared player must accept only canonical YouTube embed hosts");
+ assert.ok(videoEmbed.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
+ assert.ok(!videoEmbed.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
+ assert.ok(videoEmbed.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
  assert.ok(main.includes('enablejsapi:"1",origin})')&&main.includes('resolveTrustedVideoEmbed(src,muted,window.location.origin)')&&main.includes('data?.event==="onStateChange"')&&main.includes("event.source!==frame.contentWindow")&&main.includes('playbackRef.current?.()'),"YouTube playback history must be driven by the official iframe player state, with origin and frame-source validation");
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
  assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
