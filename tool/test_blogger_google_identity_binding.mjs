@@ -10,6 +10,7 @@ const migration = readFileSync(new URL("../worker/migrations/20261215_blogger_go
 const mailMigration = readFileSync(new URL("../worker/migrations/20261215_blogger_mail_google_identity.sql", import.meta.url), "utf8");
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+const mailMigration = readFileSync(new URL("../worker/migrations/20261215_blogger_mail_google_identity.sql", import.meta.url), "utf8");
 
 const testagram = { sub: "google-sub-123", email: "creator@example.com", emailVerified: 1 };
 const blogger = { sub: "google-sub-123", email: "CREATOR@example.com ", emailVerified: "true" };
@@ -58,12 +59,19 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
   assert.match(worker, /google_identity_verified_at=CURRENT_TIMESTAMP/);
   assert.match(worker, /existingBloggerLink\.google_identity_verified_at\)refreshToken=await decrypt/);
   assert.match(deployWorkflow, /Require fresh Blogger Google identity proof for existing connections/);
+  assert.match(mailMigration, /ADD COLUMN google_sub TEXT/);
+  assert.match(mailMigration, /ADD COLUMN google_email TEXT/);
+  assert.match(deployWorkflow, /Require matching Google identity for Mail2Blogger credentials/);
+  assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
+  assert.match(worker, /isSameVerifiedGoogleIdentity\(\{sub:row\.testagram_google_sub,email:row\.testagram_email/);
 });
 
 test("settings never advertises cross-account Blogger connections", () => {
   assert.match(settings, /same verified Google account/);
   assert.doesNotMatch(settings, /can be different Google accounts/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
+  assert.match(worker, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
+  assert.doesNotMatch(worker, /tokeninfo\?id_token=/);
 });
 
 
