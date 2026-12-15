@@ -75,3 +75,10 @@ test("Worker member-generated avatar responses always prefer the custom Blogger 
 test("nested conversation replies refresh a member avatar without reopening the thread",()=>{
  assert.match(app,/setItems\(items=>items\.map\(item=>item\.user_id===accountUserId/);
 });
+
+test("every Worker SQL projection of a local user's avatar resolves the custom profile image first",()=>{
+ const statements=[...worker.matchAll(/e\\.DB\\.prepare\\("((?:\\\\.|[^"\\\\])*)"\\)/g)].map(match=>match[1]);
+ const projections=statements.filter(sql=>sql.includes("u.avatar_url"));
+ assert.ok(projections.length>=25,"expected broad coverage of member avatar queries");
+ for(const sql of projections) assert.match(sql,/COALESCE\\((?:pb|b)\\.avatar_url,u\\.avatar_url\\)/,"stale Google-only avatar query: "+sql.slice(0,180));
+});
