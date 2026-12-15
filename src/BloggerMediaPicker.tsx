@@ -11,6 +11,7 @@ type Props = {
   mediaType?:"image"|"video";
   onSelect:(asset:BloggerMediaAsset)=>void;
   disabled?:boolean;
+  initialFile?:File|null;
 };
 type StoredPending = Omit<PreparedBloggerMediaUpload,"file"> & { purpose:string; ownerId:string };
 
@@ -57,9 +58,10 @@ function clearPending(pending:PreparedBloggerMediaUpload,purpose:string,ownerId:
   try{if(typeof localStorage!=="undefined")localStorage.removeItem(pendingStorageKey(ownerId,pending.blogId,purpose,pending.mediaType))}catch{}
 }
 
-export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="image",onSelect,disabled=false}:Props){
+export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="image",onSelect,disabled=false,initialFile=null}:Props){
   const inputRef=React.useRef<HTMLInputElement|null>(null);
   const autoVerifyKey=React.useRef("");
+  const initialFileSeen=React.useRef<File|null>(null);
   const [file,setFile]=React.useState<File|null>(null);
   const [preview,setPreview]=React.useState("");
   const [blogId,setBlogId]=React.useState("");
@@ -98,6 +100,13 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
     if(!Number.isSafeInteger(next.size)||next.size<1||(mediaType==="image"&&next.size>12*1024*1024)){setFile(null);if(inputRef.current)inputRef.current.value="";setMessage(mediaType==="image"?"Choose a non-empty image up to 12 MB.":"Choose a non-empty video file.");return}
     setFile(next);
   };
+
+  React.useEffect(()=>{
+    if(!initialFile){initialFileSeen.current=null;return}
+    if(initialFileSeen.current===initialFile||pending||disabled)return;
+    initialFileSeen.current=initialFile;
+    choose(initialFile);
+  },[initialFile,pending,disabled,ownerId,mediaType]);
 
   const verify=async(target:PreparedBloggerMediaUpload)=>{
     if(disabled||!ownerId)return;
