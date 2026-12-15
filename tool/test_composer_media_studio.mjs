@@ -127,7 +127,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes("storage_provider='blogger'"));
  assert.ok(worker.includes("readBoundedResponseBytes"));
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
- assert.ok(docs.includes("Blogger is the primary canonical binary host"));
+ assert.ok(docs.includes("Blogger remains the canonical binary host for public images and videos uploaded through each member’s own Blogger editor"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
  assert.ok(docs.includes("YouTube is an optional secondary destination only when a member explicitly chooses it"));
  assert.ok(docs.includes("resumable YouTube upload session"));
