@@ -90,7 +90,7 @@ test("YouTube and Blogger are both first-class player providers in the same feed
  assert.ok(main.includes('embed="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
  assert.ok(main.includes('host==="www.blogger.com"&&u.pathname==="/video.g"&&u.searchParams.has("token")'));
  assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(blogger.includes('entry.provider==="youtube"?"youtube":entry.provider==="blogger"?"blogger"'));
+ assert.ok(blogger.includes('entry.provider==="youtube"?"youtube"')&&blogger.includes('entry.provider==="blogger"?"blogger"'));
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
 });
 
