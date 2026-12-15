@@ -112,11 +112,11 @@ const reconcileNow=Date.parse("2026-12-13T08:00:00.000Z");
 assert.equal(MEDIA_UPLOAD_RECONCILIATION_INTERVAL_MS,10_000);
 assert.equal(isMediaUploadReconciliationDue("2026-12-13T07:59:50.001Z",reconcileNow),false,"provider scans must be throttled inside the 10-second cooldown");
 assert.equal(isMediaUploadReconciliationDue("2026-12-13T07:59:50.000Z",reconcileNow),true,"provider scans become eligible at the cooldown boundary");
-assert.equal(isMail2BloggerReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
-assert.equal(isMail2BloggerReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
-assert.ok(worker.includes("isMail2BloggerReconciliationDue(row.updated_at)"));
+assert.equal(isMediaUploadReconciliationDue("not-a-timestamp",reconcileNow),true,"invalid legacy timestamps must not strand an upload");
+assert.equal(isMediaUploadReconciliationDue("2026-12-13T08:00:01.000Z",reconcileNow),false,"future timestamps must remain inside cooldown");
+assert.ok(worker.includes("isMediaUploadReconciliationDue(row.updated_at)"));
 assert.ok(worker.includes("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'"));
 
-assert.ok(worker.includes('row.status==="unknown"&&isMail2BloggerReconciliationDue(row.updated_at)'),"all Blogger upload types must share a provider reconciliation cooldown");
+assert.ok(worker.includes('row.status==="unknown"&&isMediaUploadReconciliationDue(row.updated_at)'),"all Blogger upload types must share a provider reconciliation cooldown");
 assert.ok(worker.includes('retryable:existing.status==="failed"'),"terminal failed video sessions must expose a safe retry signal");
 assert.ok(orchestrator.includes('if (response.status === 409 && data.retryable === true)'),"video uploader must rotate its key only after a terminally failed session");
