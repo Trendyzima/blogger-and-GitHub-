@@ -1,5 +1,7 @@
 # Actions Rank — fused into the authoritative Testagram repository
 
+**Machine-readable contract version: 81** — the dual-provider member-owned video publishing contract requires both Blogger-native and YouTube resumable uploads and both native players in the shared feed.
+
 The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. The separate [`actions-rank` repository](https://github.com/Trendyzima/actions-rank) is a companion contract and contributor-check repository, not a second runtime.
 
 ## Architecture and ownership
