@@ -82,3 +82,12 @@ test("every Worker SQL projection of a local user's avatar resolves the custom p
  assert.ok(projections.length>=25,"expected broad coverage of member avatar queries");
  for(const sql of projections) assert.match(sql,/COALESCE\((?:pb|b)\.avatar_url,u\.avatar_url\)/,"stale Google-only avatar query: "+sql.slice(0,180));
 });
+
+test("profile save queues a current ActivityPub actor Update without changing actor identity",()=>{
+ assert.match(worker,/publishLocalActorProfileUpdate\(e,me\.id\)/);
+ assert.match(worker,/federationActorUpdateQueued/);
+ const federation=readFileSync(new URL("../worker/federation.ts",import.meta.url),"utf8");
+ assert.match(federation,/type:"Update",[\s\S]*?object:actor/);
+ assert.match(federation,/cc:\[profile\.actor_url\+"\/followers"\]/);
+ assert.match(federation,/caches\.default\.delete\(publicDiscoveryCacheKey/);
+});
