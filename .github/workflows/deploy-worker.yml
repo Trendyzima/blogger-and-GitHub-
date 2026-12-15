@@ -613,6 +613,7 @@ jobs:
           BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
+          test -n "$BLOGGER_BLOG_ID_INPUT" || { echo "BLOGGER_BLOG_ID repository Secret is missing; refusing to fall back to the built-in legacy blog ID."; exit 1; }
           BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
           echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
           test -s /tmp/testagram-worker-secrets.json || { echo "Validated Worker secrets file is missing; refusing deployment."; exit 1; }
