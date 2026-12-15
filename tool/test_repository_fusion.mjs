@@ -528,8 +528,9 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
     "video/webm",
     "duration_seconds",
     "proxyBloggerVideo",
-    'headers.set("Range",range)',
-    'redirect:"error"',
+    'status:302',
+    "location:target.href",
+    "target.protocol!==\"https:\"",
     "storage_provider='blogger'",
     "Blogger API v3 does not document a supported binary media-upload operation",
     "uploadMode:\"native-blogger-editor\"",
@@ -561,8 +562,8 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger remains the canonical binary host/);
-  assert.match(mediaDocs, /Cloudflare Worker.*byte-range video requests/);
-  assert.doesNotMatch(mediaDocs, /playback redirects to Blogger|Video delivery redirects to the original Blogger URL/);
+  assert.match(mediaDocs, /Cloudflare Worker.*no-store redirect/);
+  assert.match(mediaDocs, /redirects the browser to the original Blogger CDN URL/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
   assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
   assert.doesNotMatch(mediaRoute, /status:302|location:asset\.media_url/);
