@@ -272,7 +272,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   if (!data.uploadId || !data.dashboardUrl) throw new Error(data.error || "Blogger did not return a recoverable upload session. Check Blogger drafts before retrying.");
   // Blogger can accept a draft while its create response is delayed or incomplete.
   // Reconcile by the same idempotency key until the server proves the exact post ID.
-  let postId = /^\\d{5,30}$/.test(String(data.postId || "")) ? String(data.postId) : "";
+  let postId = /^\d{5,30}$/.test(String(data.postId || "")) ? String(data.postId) : "";
   for (let attempt = 0; !postId && attempt < 5; attempt++) {
     options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger is confirming your exact draft. Checking safely without creating a duplicate…" });
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, Math.min(1500 * attempt, 5000)));
@@ -282,7 +282,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     const status = await readJson(statusResponse);
     if (!statusResponse.ok && statusResponse.status !== 404) throw new Error(status.error || "Blogger draft status could not be reconciled.");
     if (status.uploadStatus === "failed") throw new Error(status.error || "Blogger rejected the draft. Check Blogger and retry after correcting the issue.");
-    if (/^\\d{5,30}$/.test(String(status.postId || ""))) postId = String(status.postId);
+    if (/^\d{5,30}$/.test(String(status.postId || ""))) postId = String(status.postId);
   }
   if (!postId) throw new Error("Blogger has not exposed the exact draft ID yet. Your upload session is retained; open your Blogger drafts, wait briefly, then choose the same file and retry. Testagram will reuse the same request key and will not intentionally create a duplicate.");
   options.onProgress?.({ phase: "awaiting_blogger", message: "Exact Blogger draft confirmed. Complete the original video upload in Blogger's editor." });
