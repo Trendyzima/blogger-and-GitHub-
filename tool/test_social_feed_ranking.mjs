@@ -198,3 +198,19 @@ assert.equal(activityAware[0].id, "fresh-relevant", "community activity remains 
 const activityExplain = explainSocialFeedItem({ id: "active", title: "An active discussion", labels: [], recentReplies: 4, uniqueParticipants: 3 }, { now });
 assert.ok(activityExplain.some(reason => reason.includes("distinct public participants")), "the reason card discloses community participation signals");
 
+
+
+const crossProviderInventory = Array.from({ length: 18 }, (_, index) => ({
+  id: "provider-post-" + index,
+  title: "Independent social conversation " + index,
+  labels: [],
+  published: ago(index),
+  sourceKey: index % 2 ? "federation" : "blogger",
+  authorKey: "creator-" + index,
+}));
+const crossProviderRanked = rankSocialFeed(crossProviderInventory, { now, maxPerAuthor: 2 });
+assert.equal(crossProviderRanked.length, 18,
+  "the unified social feed must not impose an arbitrary per-provider quota");
+const explicitProviderLimited = rankSocialFeed(crossProviderInventory, { now, maxPerAuthor: 2, maxPerSource: 3 });
+assert.equal(explicitProviderLimited.length, 6,
+  "specialized custom feeds may still opt into an explicit source quota");
