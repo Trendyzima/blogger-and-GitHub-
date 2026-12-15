@@ -570,6 +570,26 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
       .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Undo Announce must remove only the originating actor's boost");
 
+    // A local block suppresses subsequent remote reactions and boosts.
+    DB.prepare("INSERT INTO federation_remote_blocks(local_user_id,actor_url) VALUES(?,?)")
+      .bind(localUserId, remoteActorUrl).run();
+    const blockedLike = { ...inboundLike, id: "https://remote.social/activities/like-native-blocked" };
+    await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, blockedLike, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    const blockedAnnounce = { ...inboundAnnounce, id: "https://remote.social/activities/announce-native-blocked" };
+    await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, blockedAnnounce, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "blocked remote actor must not add Likes");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_local_announces WHERE actor_url=? AND object_id=?")
+      .bind(remoteActorUrl, nativeObjectId).first().total, 0, "blocked remote actor must not add Announce boosts");
+    DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?")
+      .bind(localUserId, remoteActorUrl).run();
+
     // Outbound Like/Announce delivery and local Undo use the same signed,
     // retryable delivery queue as Follow, Create, Update and Delete.
     for (const type of ["Like", "Announce"]) {
