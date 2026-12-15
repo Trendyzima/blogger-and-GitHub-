@@ -770,7 +770,7 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 11);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
 
-    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, local reply Create/Delete, and Ed25519 inbox verification.\n");
+    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, local reply Create/Delete, remote Undo and local unfollow delivery, and Ed25519 inbox verification.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
   } finally {
     globalThis.fetch = previousFetch;
