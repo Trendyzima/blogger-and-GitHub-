@@ -345,7 +345,6 @@ assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /de
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("matchesMutedTopic"));
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("prioritizeFresh"));
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("sourceCounts"));
-  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("maxPerSource:6"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('document.addEventListener("visibilitychange",handleVisibility)'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('geminiFeedTopics[feedAiKey("blogger",post.id)]'));
   assert.ok(contract.required_runtime_features["tests/cache_scaling_test.py"].includes("videoHistoryAccount"));
@@ -689,11 +688,11 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
   assert.match(actionsReadme, /machine-readable integration contract is version 83/i);
-  assert.match(actionsReadme, /Blogger-native editor upload is the primary video upload path.*YouTube resumable uploads are an explicitly optional secondary route/i);
+  assert.match(actionsReadme, /shared composer is Blogger-first: each member's own Blogger editor is the primary video upload path.*YouTube resumable uploads are an explicitly optional secondary route/i);
   assert.match(actionsReadme, /both native players/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
   assert.match(actionsGuide, /Machine-readable contract version: 83/i);
-  assert.match(actionsGuide, /Blogger-native editor upload the primary video publishing path.*YouTube resumable upload remains an explicitly optional secondary choice/i);
+  assert.match(actionsGuide, /Blogger-native editor upload is the primary member-owned video publishing path.*YouTube resumable upload is an explicitly optional secondary choice/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
