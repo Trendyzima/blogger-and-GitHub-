@@ -107,6 +107,7 @@ assert.match(app,/customAvatarUrl\|\|accountUser\.avatarUrl/,'web navigation and
 test("profile changes synchronize across tabs and refresh from the member API when Android or desktop returns to the app",()=>{
  assert.match(app,/new BroadcastChannel\(PROFILE_SYNC_CHANNEL\)/);
  assert.match(app,/channel\.postMessage\(detail\)/);
+ assert.match(app,/const applyRemoteProfileUpdate=\(raw:unknown\)=>\{applyProfileUpdate\(raw\);window\.dispatchEvent\(new CustomEvent\("testagram:profile-updated"/);
  assert.match(app,/window\.addEventListener\("storage",handleStorage\)/);
  assert.match(app,/window\.addEventListener\("focus",refreshFromServer\)/);
  assert.match(app,/window\.addEventListener\("pageshow",refreshFromServer\)/);
