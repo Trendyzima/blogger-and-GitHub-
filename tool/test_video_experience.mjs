@@ -96,6 +96,19 @@ test("immersive video preserves portrait and landscape source framing and report
  assert.ok(main.includes('className="video-player-loading" role="status"'),"loading state must be announced accessibly");
  assert.ok(main.includes("onError={()=>{setLoading(false);setFailed(true)}}"),"fatal media errors must transition to the retry state");
 });
+test("cross-origin Blogger embeds expose loading, timeout recovery and a retry without replacing Blogger native controls",()=>{
+ const start=main.indexOf("if(embedded&&trustedEmbed)");
+ const end=main.indexOf('return <div className={"autoplay-video-shell"',start);
+ const branch=main.slice(start,end);
+ assert.ok(branch.includes("key={embedRetry}")&&branch.includes("ref={iframeRef}"),"retries must remount the same trusted native player iframe");
+ assert.ok(main.includes("setTimeout(()=>{embedLoadTimerRef.current=undefined;setLoading(false);setFailed(true)},15000"),"a stalled embed must surface a bounded recovery state");
+ assert.ok(branch.includes("onLoad={()=>{clearEmbedLoadTimer();setLoading(false);setFailed(false);"),"successful iframe load must clear the loading state");
+ assert.ok(branch.includes("onError={()=>{clearEmbedLoadTimer();setLoading(false);setFailed(true)}}"),"iframe errors must expose recovery");
+ assert.ok(branch.includes("Retry video")&&branch.includes("setEmbedRetry(value=>value+1)"),"members must be able to retry a failed Blogger player inline");
+ assert.ok(branch.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"')&&branch.includes("allowFullScreen"),"Blogger retains its native playback controls and fullscreen capability");
+ assert.ok(css.includes(".embedded-video .video-player-status{z-index:5;bottom:56px;pointer-events:auto;}"),"the recovery surface must remain usable above the embedded player");
+});
+
 test("Blogger videos are rendered through the shared autoplay player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
  assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must autoplay Blogger videos through the same visibility-aware player");
