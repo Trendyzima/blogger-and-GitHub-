@@ -378,11 +378,15 @@ async function bloggerApiFailureHint(response:Response):Promise<string>{
  return "Google HTTP "+response.status+(reason?" ("+reason+")":"");
 }
 async function mail2bloggerAccessToken(userId:string,e:Env){
+ const row=await e.DB.prepare("SELECT m.encrypted_refresh_token,m.granted_scopes,m.google_sub,m.google_email,u.google_sub AS testagram_google_sub,u.email AS testagram_email,u.email_verified AS testagram_email_verified FROM blogger_mail_credentials m JOIN users u ON u.id=m.user_id WHERE m.user_id=?").bind(userId).first<{encrypted_refresh_token:string;granted_scopes:string;google_sub:string|null;google_email:string|null;testagram_google_sub:string;testagram_email:string;testagram_email_verified:number}>();
+ if(!row||!isSameVerifiedGoogleIdentity({sub:row.testagram_google_sub,email:row.testagram_email,emailVerified:Number(row.testagram_email_verified)===1},{sub:row.google_sub,email:row.google_email,emailVerified:!!row.google_sub&&!!row.google_email})){
+  mailTokenCache.delete(userId);
+  throw Error("Reconnect Gmail using the same verified Google account and email used for Testagram and Blogger.");
+ }
+ if(!String(row.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))throw Error("Authorize Gmail sending for Blogger image uploads in Settings first");
  const now=Date.now(),cached=mailTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=mailTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
-  const row=await e.DB.prepare("SELECT encrypted_refresh_token,granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string;granted_scopes:string}>();
-  if(!row||!String(row.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))throw Error("Authorize Gmail sending for Blogger image uploads in Settings first");
   const refresh=await decrypt(row.encrypted_refresh_token,e);
   const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
   const data=await response.json() as {access_token?:string;expires_in?:number;error?:string};
@@ -718,11 +722,11 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!grantedScopes.split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return redirect("scope_missing");
    let refreshToken=tokens.refresh_token;
    if(!refreshToken){
-    const existing=await e.DB.prepare("SELECT encrypted_refresh_token FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
-    if(existing)refreshToken=await decrypt(existing.encrypted_refresh_token,e);
+    const existing=await e.DB.prepare("SELECT encrypted_refresh_token,google_sub,google_email FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string;google_sub:string|null;google_email:string|null}>();
+    if(existing&&isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:existing.google_sub,email:existing.google_email,emailVerified:!!existing.google_sub&&!!existing.google_email}))refreshToken=await decrypt(existing.encrypted_refresh_token,e);
    }
    if(!refreshToken)return redirect("refresh_token_missing");
-   await e.DB.prepare("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e),grantedScopes).run();
+   await e.DB.prepare("INSERT INTO blogger_mail_credentials(user_id,encrypted_refresh_token,granted_scopes,google_sub,google_email) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,granted_scopes=excluded.granted_scopes,google_sub=excluded.google_sub,google_email=excluded.google_email,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e),grantedScopes,identity.sub,identity.email.toLowerCase()).run();
    mailTokenCache.delete(me.id);
    return redirect("authorized");
   }
