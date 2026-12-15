@@ -1,4 +1,3 @@
-ALTER TABLE youtube_public_videos ADD COLUMN is_testagram_upload INTEGER NOT NULL DEFAULT 0 CHECK(is_testagram_upload IN (0,1));
 -- Owner-scoped YouTube resumable uploads. Session URLs are encrypted capabilities, never returned to clients.
 CREATE TABLE IF NOT EXISTS youtube_upload_jobs (
   id TEXT PRIMARY KEY,
