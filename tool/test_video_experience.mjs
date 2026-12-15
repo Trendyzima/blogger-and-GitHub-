@@ -87,6 +87,16 @@ test("Blogger videos are rendered through the shared autoplay player in both ver
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
 });
 
+test("video discovery never substitutes the legacy single Blogger account for the member-owned community feed",()=>{
+ const start=blogger.indexOf("export async function loadBloggerVideoFeedBatch");
+ const end=blogger.indexOf("export async function loadBloggerFeedBatch",start);
+ assert.ok(start>=0&&end>start,"video feed loader must remain a bounded independent function");
+ const loader=blogger.slice(start,end);
+ assert.ok(loader.includes("Unified member-owned video discovery requires the Testagram API"));
+ assert.ok(!loader.includes("loadBloggerFeedPage(fallbackPageSize"),"404 fallback must not supplement the all-member index with the legacy single-account Blogger feed");
+ assert.ok(loader.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base)"),"older Worker fallback must use the all-member shared public-post index");
+ assert.ok(loader.includes("return {posts,total:shared.total"),"fallback pagination total must remain the shared index total, not only the current page's video count");
+});
 test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
  assert.ok(videoEmbed.includes('"youtube-nocookie.com"')&&videoEmbed.includes('"www.youtube-nocookie.com"'));
  assert.ok(videoEmbed.includes('"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
