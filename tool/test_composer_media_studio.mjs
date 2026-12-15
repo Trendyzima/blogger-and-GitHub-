@@ -22,7 +22,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared)"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
- assert.ok(app.includes("Local video bytes cannot yet be uploaded directly by the Testagram Worker"));
+ assert.ok(app.includes("YouTubeVideoUploader"));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
  assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
@@ -42,7 +42,7 @@ test("local images are ingested directly through Mail2Blogger and auto-verified"
  assert.ok(orchestrator.includes("rotateBloggerMediaIdempotencyKeyFromMetadata"));
 });
 
-test("videos remain on the documented Blogger editor path",()=>{
+test("Blogger editor video picker remains an explicit legacy/manual fallback",()=>{
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
  assert.ok(picker.includes("href={pending.editUrl}"));
@@ -54,6 +54,9 @@ test("videos remain on the documented Blogger editor path",()=>{
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
  assert.ok(worker.includes('if(p==="/api/media/upload-session"&&r.method==="POST"){'));
  assert.ok(worker.includes("binaryUploaded:false"));
+ assert.ok(worker.includes("youtube_upload_scope_missing"));
+ assert.ok(worker.includes("youtube_upload_jobs"));
+ assert.ok(worker.includes("sendYouTubeResumableChunk"));
 });
 
 test("device file formats, optimization and byte limits match the shared orchestrator",()=>{
