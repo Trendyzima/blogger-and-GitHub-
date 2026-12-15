@@ -14,6 +14,7 @@ GOOGLE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/google/callback"
 YOUTUBE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/youtube/callback"
 SESSION_TTL_SECONDS = "604800"
 GEMINI_MODEL = "gemini-flash-latest"
+VAPID_SUBJECT = "mailto:admin@testagram.site"
 
 [[d1_databases]]
 binding = "DB"
