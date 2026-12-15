@@ -226,7 +226,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   ]) assert.ok(contract.required_authorized_fetch_tokens.includes(token), token);
   assert.ok(federationSource.includes("const requiresDigest=method===\"POST\"||hasDigestComponent;"));
   assert.ok(federationTests.includes("RFC9421 Ed25519 Authorized Fetch GET does not require Content-Digest"));
-  const federationRuntime = read("worker/federation.ts");
   assert.ok(federationRuntime.includes("if(modern.contentDigest)modernHeaders.set(\"Content-Digest\",modern.contentDigest);"));
   assert.ok(federationRuntime.includes("if(!modern.contentDigest)throw new Error(\"RFC9421 POST signature is missing Content-Digest\");"));
   for (const required of [
