@@ -25,7 +25,7 @@ npm run dev
 
 ## GitHub Actions and Cloudflare secret contract
 
-The following eight GitHub Actions repository Secrets are the approved Testagram release configuration. All workflows must read these values from `secrets.*`, never `vars.*`:
+The following eight GitHub Actions repository Secrets are the approved Testagram release configuration. Whenever a workflow needs one of these credentials or identifiers, it must read it from `secrets.*`, never `vars.*`; unrelated feature flags may remain non-secret repository Variables:
 
 - `BLOGGER_BLOG_ID`
 - `BLOGGER_CLIENT_ID`
