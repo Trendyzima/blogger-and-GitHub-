@@ -1124,8 +1124,6 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   if(!indexed||!isBloggerVideoPost({content_html:indexed.content_html||""}))return json({error:"No indexed public Blogger-native video is available for this post"},404);
   let blogUrl:URL;try{blogUrl=new URL(indexed.blog_url)}catch{return json({error:"The connected Blogger source is invalid"},404)}
   if(blogUrl.protocol!=="https:"||blogUrl.origin!==postUrl.origin)return json({error:"The post does not belong to its connected Blogger source"},404);
-  const cacheKey=new Request(new URL("/__testagram_cache/blogger-video/v1?postKey="+encodeURIComponent(postUrl.href),r.url).toString(),{method:"GET"});
-  const cached=await caches.default.match(cacheKey);if(cached)return new Response(cached.body,{status:cached.status,headers:cached.headers});
   let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
   if(!upstream.ok){await upstream.body?.cancel();return json({error:"The published Blogger post could not be reached",upstreamStatus:upstream.status},502)}
   let html="";try{html=new TextDecoder().decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
@@ -1142,8 +1140,9 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
     if(player)break;
   }
   if(!player)return json({error:"Blogger did not expose a matching public native video player for this post"},404);
-  const baseResult=json({videoUrl:player.href,provider:"blogger",resolved:true},200);const headers=new Headers(baseResult.headers);headers.set("cache-control","public, max-age=60");headers.set("cloudflare-cdn-cache-control","public, max-age=60");const result=new Response(baseResult.body,{status:200,headers});
-  await caches.default.put(cacheKey,result.clone());return result;
+  // Blogger video.g tokens are opaque playback capabilities, not ordinary feed metadata.
+  // Never cache token-bearing responses in the Worker Cache API or at the CDN edge.
+  return new Response(JSON.stringify({videoUrl:player.href,provider:"blogger",resolved:true}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
 }
 
 if(p==="/api/public/posts"&&r.method==="GET"){
