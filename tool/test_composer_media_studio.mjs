@@ -22,7 +22,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared)"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
- assert.ok(app.includes("YouTubeVideoUploader"));
+ assert.ok(app.includes("YouTubeVideoUploader"));\n assert.ok(app.includes("Testagram verifies provider processing and channel ownership"));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
  assert.ok(app.includes("Synchronize selected draft") && app.includes("Synchronize selected scheduled post"));
@@ -56,7 +56,7 @@ test("Blogger editor video picker remains an explicit legacy/manual fallback",()
  assert.ok(worker.includes("binaryUploaded:false"));
  assert.ok(worker.includes("youtube_upload_scope_missing"));
  assert.ok(worker.includes("youtube_upload_jobs"));
- assert.ok(worker.includes("sendYouTubeResumableChunk"));
+ assert.ok(worker.includes("sendYouTubeResumableChunk"));\n assert.ok(worker.includes("uploadEnabled:!!connection"));
 });
 
 test("device file formats, optimization and byte limits match the shared orchestrator",()=>{
