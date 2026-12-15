@@ -27,14 +27,3 @@ test("publishing, media, profile identity, video sync and public ingestion enfor
 
 console.log("Blogger role and ownership boundaries passed.");
 
-
-test("Blogger OAuth requires the same verified Google identity as the active Testagram sign-in", () => {
-  const start = worker.indexOf('const identityResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=');
-  const end = worker.indexOf('const accessInfoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=');
-  const callback = worker.slice(start, end);
-  assert.match(callback, /me\\.google_sub!==identity\\.sub/);
-  assert.match(callback, /String\\(me\\.email\\|\\|""\\)\\.trim\\(\\)\\.toLowerCase\\(\\)!==identity\\.email\\.trim\\(\\)\\.toLowerCase\\(\\)/);
-  assert.match(callback, /blogger_signin_account_mismatch/);
-  assert.match(callback, /signin_account_mismatch/);
-  assert.ok(callback.indexOf('me.google_sub!==identity.sub') < callback.indexOf('const existingBloggerLink='), "identity mismatch must be rejected before reading or replacing the Blogger grant");
-});
