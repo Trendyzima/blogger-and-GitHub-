@@ -49,7 +49,10 @@ const videoUploadStart=orchestrator.indexOf('const response = await fetch(base +
 assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
 const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
 assert.match(imageUploadPath,/form\.set\("file",\s*uploadFile,\s*uploadFile\.name\)/);
-assert.match(imageUploadPath,/body:\s*form/);
+assert.match(imageUploadPath,/postBloggerImageForm\(base \+ "\/api\/media\/upload",form,options\.onProgress\)/);
+assert.match(orchestrator,/xhr\.upload\.onprogress/);
+assert.match(orchestrator,/xhr\.send\(form\)/);
+assert.doesNotMatch(orchestrator,/xhr\.send\(file/);
 // Videos use a metadata-only draft/session handoff to Blogger's native editor.
 const videoUploadPath=orchestrator.slice(videoUploadStart,orchestrator.indexOf("const data = await readJson(response)",videoUploadStart));
 assert.match(videoUploadPath,/body:\s*JSON\.stringify/);
@@ -58,7 +61,7 @@ assert.match(videoUploadPath,/bytes:\s*options\.file\.size/);
 assert.doesNotMatch(videoUploadPath,/form\.set\("file"/);
 assert.match(orchestrator,/owned, verified Blogger-hosted asset/);
 assert.match(orchestrator,/rotateBloggerMediaIdempotencyKeyFromMetadata/);
-assert.doesNotMatch(orchestrator,/xhr\.send|arrayBuffer\(\)|readAsDataURL|btoa\(/);
+assert.doesNotMatch(orchestrator,/xhr\.send\(file|arrayBuffer\(\)|readAsDataURL|btoa\(/);
 const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
 const uploadEnd=worker.indexOf('if(p==="/api/media/upload-status"&&r.method==="GET"){',uploadStart);
 assert.ok(uploadStart>=0&&uploadEnd>uploadStart);
