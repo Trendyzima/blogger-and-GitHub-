@@ -161,6 +161,12 @@
 .short-video-infinite-sentinel button{min-height:38px;padding:0 14px;border:1px solid #ffffff40;border-radius:999px;background:#ffffff16;color:#fff;font-weight:800;}
 
 
+/* YouTube is a deliberately secondary upload choice; Blogger's editor path stays primary. */
+.compose-youtube-secondary{margin:10px 0;padding:10px 12px;border:1px solid var(--line,#dce2ec);border-radius:12px;background:var(--surface-muted,#f7f8fa)}
+.compose-youtube-secondary>summary{cursor:pointer;color:var(--muted,#64748b);font-size:12px;font-weight:700}
+.compose-youtube-secondary[open]>summary{margin-bottom:10px}
+.compose-youtube-secondary .youtube-video-uploader{margin-top:8px}
+
 /* Every cross-origin embed keeps an explicit provider fallback, including when
    browser privacy settings or provider policy prevent inline playback. */
 .embedded-video .embedded-video-open-link{
