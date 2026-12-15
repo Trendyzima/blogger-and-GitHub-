@@ -11,10 +11,10 @@ test("shared picker uses the common Blogger preparation and verification contrac
  for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Upload image to Blogger","Prepare Blogger video draft","Check upload status","onSelect(asset)","deliveryMode===\"mail2blogger\"","deliveryMode===\"blogger_editor\""]) assert.ok(picker.includes(token),token);
  assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
  assert.ok(!picker.includes("FormData")&&!picker.includes("arrayBuffer()")&&!picker.includes("readAsDataURL"),"the picker must use the shared orchestrator");
- assert.ok(picker.includes("image/jpeg,image/png,image/gif"));
+ assert.ok(picker.includes("image/jpeg,image/png,image/gif,image/webp,image/avif"));
  assert.ok(picker.includes("12*1024*1024"));
  assert.ok(!picker.includes("25*1024*1024"));
- assert.ok(!picker.includes("image/webp")&&!picker.includes("image/avif"));
+ assert.ok(picker.includes("image/webp")&&picker.includes("image/avif"));
  assert.ok(orchestrator.includes('base + "/api/media/upload"'));
  assert.ok(orchestrator.includes('deliveryMode: "mail2blogger"'));
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
