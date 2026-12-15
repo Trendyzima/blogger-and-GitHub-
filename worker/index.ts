@@ -902,7 +902,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const [session,token]=await Promise.all([decrypt(job.encrypted_session_url,e),youtubeUploadAccessToken(me.id,job.channel_id,e)]);
    const result=await sendYouTubeResumableChunk({sessionUrl:session,accessToken:token,contentRange:range,contentLength:length,body:(()=>{const reader=r.body!.getReader();let seen=0;return new ReadableStream<Uint8Array>({async pull(controller){try{const part=await reader.read();if(part.done){if(seen!==length)throw new Error("Video chunk ended before its declared byte range was complete");controller.close();return;}seen+=part.value.byteLength;if(seen>length){await reader.cancel();throw new Error("Video chunk exceeded its declared byte range");}controller.enqueue(part.value);}catch(error){controller.error(error);}},cancel(reason){return reader.cancel(reason);}})})()});
    if(result.complete){
-    await e.DB.prepare("UPDATE youtube_upload_jobs SET uploaded_bytes=total_bytes,video_id=?,status='processing',lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(result.videoId,uploadId,me.id).run();
+    await e.DB.prepare("UPDATE youtube_upload_jobs SET uploaded_bytes=total_bytes,video_id=?,status='processing',encrypted_session_url='',lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(result.videoId,uploadId,me.id).run();
     return json({uploadId,status:"processing",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:result.videoId},202);
    }
    const changed=await e.DB.prepare("UPDATE youtube_upload_jobs SET uploaded_bytes=?,lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading' AND uploaded_bytes=?").bind(result.acknowledgedBytes,uploadId,me.id,start).run();
@@ -910,7 +910,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    return json({uploadId,status:"uploading",uploadedBytes:result.acknowledgedBytes,totalBytes:job.total_bytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES},200);
   }catch(error){
    const message=error instanceof Error?error.message:"YouTube rejected the video chunk";
-   await e.DB.prepare("UPDATE youtube_upload_jobs SET lease_until=NULL,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(message.replace(/[^a-zA-Z0-9_.:-]/g,"_").slice(0,80),uploadId,me.id).run().catch(()=>{});
+   await e.DB.prepare("UPDATE youtube_upload_jobs SET status=CASE WHEN ?=1 THEN 'expired' ELSE status END,encrypted_session_url=CASE WHEN ?=1 THEN '' ELSE encrypted_session_url END,lease_until=NULL,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(/HTTP (404|410)/.test(message)?1:0,/HTTP (404|410)/.test(message)?1:0,message.replace(/[^a-zA-Z0-9_.:-]/g,"_").slice(0,80),uploadId,me.id).run().catch(()=>{});
    return json({error:message,uploadedBytes:job.uploaded_bytes,retryable:true},502);
   }
  }
@@ -925,7 +925,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const token=await youtubeUploadAccessToken(me.id,job.channel_id,e);
    const verified=await inspectYouTubeUploadedVideo({accessToken:token,videoId:job.video_id,expectedChannelId:job.channel_id});
    if(verified.state==="failed"){
-    await e.DB.prepare("UPDATE youtube_upload_jobs SET status='failed',last_error_code='youtube_processing_failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='processing'").bind(uploadId,me.id).run();
+    await e.DB.prepare("UPDATE youtube_upload_jobs SET status='failed',encrypted_session_url='',last_error_code='youtube_processing_failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='processing'").bind(uploadId,me.id).run();
     return json({uploadId,status:"failed",videoId:job.video_id,error:"YouTube could not process this video"},422);
    }
    if(verified.state==="processing")return json({uploadId,status:"processing",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,processing:true},202);
