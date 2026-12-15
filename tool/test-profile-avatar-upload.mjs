@@ -46,7 +46,7 @@ test("profile studio supports member-owned Blogger avatar and cover uploads end 
 
 test("saving a profile photo broadcasts the canonical avatar update to mounted profile surfaces",()=>{
  assert.match(app,/new CustomEvent\("testagram:profile-updated"/);
- assert.match(app,/userId:accountUser\.id,profileUrl:d\.profileUrl[\s\S]*?avatarUrl:d\.avatarUrl/);
+ assert.match(app,/userId:accountUser\.id,profileUrl:d\.profileUrl[\s\S]*?avatarUrl:d\.customAvatarUrl\|\|d\.avatarUrl/);
  const profiles=readFileSync(new URL("../src/member-pages.tsx",import.meta.url),"utf8");
  assert.match(profiles,/window\.addEventListener\("testagram:profile-updated"/);
  assert.match(profiles,/setProfileRefreshKey\(value=>value\+1\)/);
@@ -61,7 +61,7 @@ test("saving a profile photo broadcasts the canonical avatar update to mounted p
 });
 
 test("profile avatar updates synchronize all mounted first-party surfaces",()=>{
- assert.match(app,/setAccountUser\(v=>v\?\{\.\.\.v,[\s\S]*?avatarUrl:d\.avatarUrl/);
+ assert.match(app,/setAccountUser\(v=>v\?\{\.\.\.v,[\s\S]*?avatarUrl:d\.customAvatarUrl\|\|d\.avatarUrl/);
  assert.match(app,/setPosts\(items=>items\.map\(post=>post\.authorUrl===\(detail\.profileUrl\|\|accountUser\.profileUrl\)\?/);
  assert.match(app,/setComments\(items=>items\.map\(comment=>comment\.user_id===detail\.userId\?/);
  assert.match(app,/setNotifications\(items=>items\.map\(notification=>notification\.actor_id===detail\.userId\?/);
@@ -100,3 +100,6 @@ test("profile save queues a current ActivityPub actor Update without changing ac
  assert.match(federation,/cc:\[profile\.actor_url\+"\/followers"\]/);
  assert.match(federation,/caches\.default\.delete\(publicDiscoveryCacheKey/);
 });
+
+assert.match(app,/detail\.customAvatarUrl\|\|detail\.avatarUrl\|\|null/,'mounted views must prefer the canonical custom Blogger avatar over the Google fallback');
+assert.match(app,/customAvatarUrl\|\|accountUser\.avatarUrl/,'web navigation and profile previews must render the canonical custom avatar first');
