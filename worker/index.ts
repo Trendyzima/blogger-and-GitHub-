@@ -3311,10 +3311,10 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(blogId,me.id,platformBloggerBlogId(e)).first();
    if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
    const [grant,settings]=await Promise.all([
-    e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>(),
+    e.DB.prepare("SELECT granted_scopes,google_sub,google_email FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string;google_sub:string|null;google_email:string|null}>(),
     e.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(me.id,blogId).first<{draft_mode_confirmed_at:string}>()
    ]);
-   const gmailAuthorized=!!grant&&String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send");
+   const gmailAuthorized=!!grant&&isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:grant.google_sub,email:grant.google_email,emailVerified:!!grant.google_sub&&!!grant.google_email})&&String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send");
    return json({blogId,gmailAuthorized,configured:!!settings,draftModeConfirmed:!!settings?.draft_mode_confirmed_at,provider:"blogger-mail2blogger",supportedMedia:["image/jpeg","image/png","image/gif"],maxImageBytes:MAIL2BLOGGER_IMAGE_MAX_BYTES,videoInAppSupported:false});
   }
   const blogId=(r.method==="DELETE"?u.searchParams.get("blogId"):null)||"";
@@ -3324,8 +3324,8 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    if(!/^\d{5,30}$/.test(requestedBlog)||!address||body?.saveAsDraftConfirmed!==true)return json({error:"Choose a connected blog, enter its Blogger Post using email address, and confirm Blogger is set to Save emails as draft posts."},400);
    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(requestedBlog,me.id,platformBloggerBlogId(e)).first();
    if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
-   const grant=await e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string}>();
-   if(!grant||!String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Authorize Gmail sending before saving the Mail2Blogger address."},412);
+   const grant=await e.DB.prepare("SELECT granted_scopes,google_sub,google_email FROM blogger_mail_credentials WHERE user_id=?").bind(me.id).first<{granted_scopes:string;google_sub:string|null;google_email:string|null}>();
+   if(!grant||!isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:grant.google_sub,email:grant.google_email,emailVerified:!!grant.google_sub&&!!grant.google_email})||!String(grant.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send"))return json({error:"Reconnect Gmail with the same verified Google account and email used for Testagram and Blogger before saving Mail2Blogger settings."},412);
    await e.DB.prepare("INSERT INTO blogger_mail2blogger_settings(user_id,blog_id,encrypted_email_address,draft_mode_confirmed_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET encrypted_email_address=excluded.encrypted_email_address,draft_mode_confirmed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(me.id,requestedBlog,await encrypt(address,e)).run();
    return json({blogId:requestedBlog,configured:true,draftModeConfirmed:true,gmailAuthorized:true});
   }
