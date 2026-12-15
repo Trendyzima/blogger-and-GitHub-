@@ -103,3 +103,22 @@ test("profile save queues a current ActivityPub actor Update without changing ac
 
 assert.match(app,/detail\.customAvatarUrl\|\|detail\.avatarUrl\|\|null/,'mounted views must prefer the canonical custom Blogger avatar over the Google fallback');
 assert.match(app,/customAvatarUrl\|\|accountUser\.avatarUrl/,'web navigation and profile previews must render the canonical custom avatar first');
+
+test("profile changes synchronize across tabs and refresh from the member API when Android or desktop returns to the app",()=>{
+ assert.match(app,/new BroadcastChannel\(PROFILE_SYNC_CHANNEL\)/);
+ assert.match(app,/channel\.postMessage\(detail\)/);
+ assert.match(app,/window\.addEventListener\("storage",handleStorage\)/);
+ assert.match(app,/window\.addEventListener\("focus",refreshFromServer\)/);
+ assert.match(app,/window\.addEventListener\("pageshow",refreshFromServer\)/);
+ assert.match(app,/document\.addEventListener\("visibilitychange",onVisibility\)/);
+ assert.match(app,/fetch\(API_BASE\+"\/api\/me",\{credentials:"include",cache:"no-store"\}\)/);
+ assert.match(app,/previousProfileUrl:accountUser\.profileUrl/);
+ assert.match(app,/previousUsername:accountUser\.username/);
+ assert.match(app,/previousUrls\.has\(post\.authorUrl\)/);
+ assert.match(app,/previousNames\.has\(post\.handle\.replace/);
+});
+test("completed YouTube uploads clear their persisted resume token even when recovered as already succeeded",()=>{
+ const uploader=readFileSync(new URL("../src/YouTubeVideoUploader.tsx",import.meta.url),"utf8");
+ assert.match(uploader,/if \(status\.status === "succeeded"\) \{\s*try \{ localStorage\.removeItem\(uploadStorageKey\); localStorage\.removeItem\(uploadStorageKey \+ ":key"\); \} catch \{\}/);
+ assert.match(uploader,/aria-live="polite" aria-atomic="true"/);
+});
