@@ -3367,7 +3367,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const existing=await e.DB.prepare("SELECT id,blog_id,idempotency_key,request_fingerprint,status,provider_post_id,provider_marker,error_code,filename,media_kind,mime_type,bytes FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
   if(existing){
    if(existing.blog_id!==blogId||existing.request_fingerprint!==fingerprint)return json({error:"This upload idempotency key was already used for different media metadata. Keep the original key for retries or choose a new file selection."},409);
-   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":existing.provider_post_id?"awaiting_blogger_editor_upload":"reconciling",postId:existing.provider_post_id||null,providerMarker:existing.provider_marker||null,errorCode:existing.error_code||null,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),idempotent:true},existing.status==="failed"?409:202);
+   return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":existing.provider_post_id?"awaiting_blogger_editor_upload":"reconciling",postId:existing.provider_post_id||null,providerMarker:existing.provider_marker||null,errorCode:existing.error_code||null,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),idempotent:true,retryable:existing.status==="failed"},existing.status==="failed"?409:202);
   }
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
@@ -3473,7 +3473,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   let row=key?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>() :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
   if(!row)return json({uploadStatus:"not_found"},404);
   const uploadAge=Date.parse(String(row.updated_at||""));
-  if(row.status==="verifying"||(row.status==="unknown"&&(row.ingestion_method!=="mail2blogger"||isMail2BloggerReconciliationDue(row.updated_at)))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
+  if(row.status==="verifying"||(row.status==="unknown"&&isMail2BloggerReconciliationDue(row.updated_at))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
    try{
     const token=await accessToken(me.id,e);
     const reconciled=row.ingestion_method==="mail2blogger"?await reconcileMail2BloggerUploadJob(e,me.id,token,row):await reconcileMediaUploadJob(e,me.id,token,row);
@@ -3481,14 +3481,14 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
     // Record an attempt even when Blogger has not exposed the draft yet. The
     // next client poll must wait for the cooldown instead of repeating the
     // same two-page Blogger scan every 2.5 seconds.
-    if(row.status==="unknown"&&row.ingestion_method==="mail2blogger"){
+    if(row.status==="unknown"){
      await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(row.id,me.id).run();
     }
     row=key
      ?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>()
      :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
    }catch(error){
-    if(row.status==="unknown"&&row.ingestion_method==="mail2blogger"){
+    if(row.status==="unknown"){
      try{await e.DB.prepare("UPDATE media_upload_jobs SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(row.id,me.id).run()}catch{}
     }
     console.warn("Blogger media upload reconciliation deferred",error instanceof Error?error.name:"unknown");
