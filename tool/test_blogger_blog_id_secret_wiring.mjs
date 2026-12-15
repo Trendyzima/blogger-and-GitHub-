@@ -47,6 +47,8 @@ test('all five Worker runtime credentials are staged from approved GitHub Secret
     assert.ok(source.includes(workerName + ': process.env.' + githubName), githubName + ' must map to Worker binding ' + workerName);
   }
   assert.ok(source.includes('validateVapidKeyPair'), 'VAPID key pair must be cryptographically validated before deployment');
+  assert.ok(source.includes('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped'), 'invalid Google OAuth credentials must block release');
+  assert.ok(source.indexOf('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped') < source.indexOf('Validate and stage approved Worker secrets'), 'OAuth client validation must happen before staging or deployment');
   assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and secrets must deploy in one version');
   assert.ok(!source.includes('npx wrangler secret put '), 'individual secret puts would deploy partial intermediate versions');
   const deployAt = source.indexOf('npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json');
