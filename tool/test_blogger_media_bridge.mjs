@@ -570,7 +570,7 @@ test("Blogger OAuth supports a separate Google account safely and pins an existi
  assert.match(startRoute,/prompt:"select_account consent"/,"users can deliberately choose the Google account that owns their Blogger blog");
  const callback=worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'),worker.indexOf('const [saved,verifier]=(getCookie(r,"flixnet_oauth")'));
  assert.ok(callback.includes("identity.sub"),"the selected Google identity must be verified");
- assert.ok(!callback.includes("identity.sub!==me.google_sub"),"a first Blogger connection must not require the Testagram sign-in identity to own the blog");
+ assert.ok(callback.includes("isSameVerifiedGoogleIdentity"),"a first Blogger connection must use the same verified Google identity as Testagram sign-in");
  assert.ok(callback.includes("existingBloggerLink?.encrypted_refresh_token&&linkedGoogleSub&&linkedGoogleSub!==identity.sub"),"an existing Blogger grant must not be silently replaced by a different Google account");
  assert.ok(callback.includes('grantedScopes.includes("https://www.googleapis.com/auth/blogger")'),"the granted Blogger scope must be verified before saving");
  assert.ok(callback.includes("if(!refreshToken)"),"offline access must be available before declaring a durable connection");
@@ -586,7 +586,7 @@ test("Blogger account identity is returned to the signed-in member settings",()=
 
 test("Blogger connection settings make account ownership and next steps clear",()=>{
  const connectionUi=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
- assert.ok(connectionUi.includes("Your Testagram sign-in and Blogger account can be different Google accounts"));
+ assert.ok(connectionUi.includes("same verified Google account") && connectionUi.includes("owns your Blogger blog"),"Blogger ownership must be tied to the verified Testagram sign-in account");
  assert.ok(connectionUi.includes("Continue with Google to connect Blogger"));
  assert.ok(connectionUi.includes("Create my Blogger blog"));
  assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
@@ -622,18 +622,10 @@ test("manual Worker release applies and verifies Blogger linked identity schema"
 });
 
 
-test("Blogger account chooser UI is gated by the deployed Worker capability",()=>{
- const capabilityRoute=worker.slice(worker.indexOf('if(p==="/api/capabilities"'),worker.indexOf('if(p==="/health"',worker.indexOf('if(p==="/api/capabilities"')+1));
- assert.ok(capabilityRoute.includes("bloggerAccountSelection:true"),"Worker must advertise separate Blogger account selection only when the new OAuth flow is deployed");
- const app=ui;
- assert.ok(app.includes("bloggerAccountSelectionAvailable"),"frontend must read the server capability");
+test("Blogger connection enforces the same Google account without a cross-account chooser",()=>{
  const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
- assert.ok(settings.includes("separateGoogleAccountAvailable?"),"the connection UI must not promise a feature unsupported by the deployed Worker");
-});
-
-
-test("Blogger connection UI remains accurate before Worker account-selection rollout",()=>{
- const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
- assert.ok(settings.includes("Until the API update is released, use the same Google account you use to sign in to Testagram."));
- assert.ok(settings.includes("Use the same Google account you use to sign in to Testagram."));
+ assert.ok(settings.includes("same verified Google account"));
+ assert.ok(!settings.includes("separateGoogleAccountAvailable"));
+ assert.ok(!ui.includes("bloggerAccountSelectionAvailable"));
+ assert.ok(worker.includes("isSameVerifiedGoogleIdentity"));
 });
