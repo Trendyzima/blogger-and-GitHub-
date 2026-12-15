@@ -13,11 +13,14 @@ export function resolveTrustedVideoEmbed(value:string,muted:boolean,origin:strin
   if(host==="www.blogger.com"&&url.pathname==="/video.g"){
    const token=url.searchParams.get("token")||"";
    if(token.length<8||token.length>4096)return null;
+   // Blogger documents the native tokenized iframe and its built-in controls,
+   // but not YouTube-style autoplay/mute/playsinline URL parameters. Preserve
+   // only the signed token and optional blog origin; let Blogger own playback.
    const params=new URLSearchParams({token});
    const sourceOrigin=url.searchParams.get("origin")||"";
    if(sourceOrigin&&/^[a-z0-9.-]{1,253}$/i.test(sourceOrigin))params.set("origin",sourceOrigin);
-   params.set("autoplay","1");params.set("mute",muted?"1":"0");params.set("playsinline","1");
-   return {provider:"Blogger",url:"https://www.blogger.com/video.g?"+params.toString(),watchUrl:url.href};
+   const nativeUrl="https://www.blogger.com/video.g?"+params.toString();
+   return {provider:"Blogger",url:nativeUrl,watchUrl:nativeUrl};
   }
   if(["vimeo.com","www.vimeo.com"].includes(host)&&parts.length===1&&/^[0-9]+$/.test(parts[0])){
    const params=new URLSearchParams({autoplay:"1",muted:muted?"1":"0",playsinline:"1",controls:"1",loop:"1"});

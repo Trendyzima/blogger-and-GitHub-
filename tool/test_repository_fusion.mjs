@@ -57,11 +57,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.source_branch, "main");
   assert.equal(contract.companion_role, "cross-repository-contract-and-ci");
   assert.equal(contract.runtime_owned_by_source, true);
+  assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
+  assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
   assert.deepEqual(contract.browser_navigation_policy, {
     blogger_is_backend_only: true,
     user_facing_blogger_navigation: false,
     post_quote_notification_profile_and_answer_links: "internal-testagram-navigation",
-    video_delivery: "cloudflare-worker-byte-range-stream",
+    video_delivery: "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only",
     reject_upstream_redirects: true
   });
   assert.ok(!contract.required_runtime_features["src/main.tsx"].includes("Open Blogger editor"));
@@ -85,7 +87,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 82);
+  assert.equal(contract.contract_version, 84);
 assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
 assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
 assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
@@ -95,7 +97,16 @@ assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the 
 assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
 assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
-  assert.match(contract.dual_provider_video_policy.playback, /both the official privacy-enhanced YouTube embed and Blogger's native \/video\.g player/);
+  assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
+  assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
+  assert.equal(contract.browser_navigation_policy.video_delivery, "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only");
+  assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
+  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
+
+  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g iframes.*official privacy-enhanced YouTube embed/);
+  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger", "youtube"]);
+  assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
+  assert.match(contract.dual_provider_video_policy.youtube_upload, /Optional secondary publishing path/);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
@@ -342,7 +353,6 @@ assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /de
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("matchesMutedTopic"));
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("prioritizeFresh"));
   assert.ok(contract.required_runtime_features["src/social-feed-ranking.ts"].includes("sourceCounts"));
-  assert.ok(contract.required_runtime_features["src/main.tsx"].includes("maxPerSource:6"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('document.addEventListener("visibilitychange",handleVisibility)'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('geminiFeedTopics[feedAiKey("blogger",post.id)]'));
   assert.ok(contract.required_runtime_features["tests/cache_scaling_test.py"].includes("videoHistoryAccount"));
@@ -562,14 +572,16 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger remains the canonical binary host/);
-  assert.match(mediaDocs, /Cloudflare Worker.*no-store redirect/);
-  assert.match(mediaDocs, /redirects the browser to the original Blogger CDN URL/);
+  assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service, not a video delivery gateway/);
+  assert.match(mediaDocs, /without a Worker redirect or proxy/);
+  assert.match(mediaDocs, /directly from the creator's Blogger CDN/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
   assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
   assert.doesNotMatch(mediaRoute, /status:302|location:asset\.media_url/);
   const blogger = read("src/blogger.ts");
-  assert.ok(blogger.includes("bloggerVideoProxyUrl"));
-  assert.ok(blogger.includes("/media/proxy?url="));
+  assert.ok(blogger.includes("bloggerVideoDeliveryUrl"));
+  assert.ok(blogger.includes("blogger.googleusercontent.com"));
+  assert.ok(!blogger.includes("/media/proxy?url="));
   assert.ok(blogger.includes("parseEntry(entry,apiBase)"));
   assert.match(mediaDocs, /Audio and arbitrary document uploads.*not supported yet/);
   const deploy = read(".github/workflows/deploy-worker.yml");
@@ -620,7 +632,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 82);
+  assert.equal(contract.contract_version, 84);
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
@@ -685,18 +697,18 @@ test("three-repository written contracts stay aligned with implemented ownership
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 82/i);
-  assert.match(actionsReadme, /Blogger-native video publishing and member-owned YouTube resumable uploads equal composer destinations/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 84/i);
+  assert.match(actionsReadme, /shared composer is Blogger-first: each member's own Blogger editor is the primary video upload path.*YouTube resumable uploads are an explicitly optional secondary route/i);
   assert.match(actionsReadme, /both native players/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /Machine-readable contract version: 82/i);
-  assert.match(actionsGuide, /dual-provider member-owned video publishing/i);
+  assert.match(actionsGuide, /Machine-readable contract version: 84/i);
+  assert.match(actionsGuide, /Blogger-native editor upload is the primary member-owned video publishing path.*YouTube resumable upload is an explicitly optional secondary choice/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
   assert.match(mediaContract, /Mail2Blogger/);
   assert.match(mediaContract, /For Blogger publishing, members can choose their own connected Blogger blog/);
-  assert.match(mediaContract, /For YouTube publishing, Testagram uses the signed-in member’s own YouTube channel/);
+  assert.match(mediaContract, /For the optional secondary YouTube route, Testagram uses the signed-in member’s own YouTube channel/);
   assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });

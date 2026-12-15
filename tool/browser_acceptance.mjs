@@ -34,7 +34,7 @@ async function installFixtures(page) {
     fixtureEntry("news-recent", "Parliament breaking news report", "<p>A second public news conversation for the recent discussions rail.</p>", new Date(Date.now() - 4 * 60_000).toISOString()),
     fixtureEntry("sports-story", "Premier League match report", "<p>Match-day community commentary from the sports category.</p>", new Date(Date.now() - 5 * 60_000).toISOString()),
     fixtureEntry("entertainment-story", "Music festival entertainment update", "<p>Community posts about a music festival and entertainment news.</p>", new Date(Date.now() - 6 * 60_000).toISOString()),
-    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.youtube-nocookie.com/embed/QaVid123456\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
+    fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy Blogger-native video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.blogger.com/video.g?token=qa-testagram-video-token-0001\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
     fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/QbVid123456\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
   await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
@@ -76,6 +76,8 @@ async function installFixtures(page) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ communities: [], members: [], questions: [], posts: [], requests: [], bans: [] }) }));
   await page.route(url => url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/"), route =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Testagram video fixture</body></html>" }));
+  await page.route(url => url.hostname === "www.blogger.com" && url.pathname === "/video.g", route =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>Blogger native player acceptance fixture</body></html>" }));
 }
 
 async function exercisePageExperience(page, prefix) {
@@ -488,6 +490,9 @@ try {
   const videoBeforeScroll = await desktopVideo.locator("iframe").count();
   await desktopVideo.scrollIntoViewIfNeeded();
   await desktopVideo.locator("iframe").waitFor({ timeout: 10000 });
+  const bloggerPlayerSrc = await desktopVideo.locator("iframe").getAttribute("src");
+  assert.match(bloggerPlayerSrc || "", /^https:\/\/www\.blogger\.com\/video\.g\?token=qa-testagram-video-token-0001/, "Blogger posts must mount the canonical native player rather than converting to an external video host");
+  await desktopVideo.locator(".embedded-video-open-link").getByText("Open Blogger").waitFor({ timeout: 5000 });
   await desktop.evaluate(() => window.scrollTo(0, 0));
   await desktopVideo.locator(".video-waiting").waitFor({ timeout: 5000 });
   const videoAfterScrollAway = await desktopVideo.locator("iframe").count();
@@ -712,6 +717,9 @@ try {
   await reelFeed.waitFor({ timeout: 10000 });
   const reelCards = reelFeed.locator(".short-video-card");
   await reelCards.nth(1).waitFor({ timeout: 10000 });
+  await reelCards.nth(0).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
+  const firstReelPlayer = await reelCards.nth(0).locator(".embedded-video iframe").getAttribute("src");
+  assert.match(firstReelPlayer || "", /^https:\/\/www\.blogger\.com\/video\.g\?token=qa-testagram-video-token-0001/, "the first mobile Reel must play through its creator's Blogger-native player");
   const reelMetrics = await mobile.evaluate(() => {
     const feed=document.querySelector(".short-video-feed"),card=feed?.querySelector(".short-video-card");
     if(!feed||!card)return null;

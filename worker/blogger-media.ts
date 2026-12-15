@@ -27,6 +27,27 @@ export function parseBloggerNativeVideoEmbedUrl(rawUrl:string):URL|null {
   } catch { return null; }
 }
 
+export function extractBloggerNativeVideoEmbedUrl(markup:string,expectedOrigin?:string):URL|null {
+  if(typeof markup!=="string"||!markup||markup.length>16384)return null;
+  const decode=(value:string)=>value
+    .replace(/&amp;/gi,"&")
+    .replace(/&#0*38;/gi,"&")
+    .replace(/&#x0*26;/gi,"&")
+    .replace(/&quot;/gi,'"')
+    .replace(/&#0*39;/gi,"'");
+  const attributes=/(?:\bsrc|\bdata|\bvalue)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  for(const match of markup.matchAll(attributes)){
+    const candidate=decode(match[1]||match[2]||match[3]||"").trim();
+    const normalized=candidate.startsWith("//")?"https:"+candidate:candidate;
+    const url=parseBloggerNativeVideoEmbedUrl(normalized);
+    if(!url)continue;
+    const declaredOrigin=(url.searchParams.get("origin")||"").toLowerCase();
+    if(declaredOrigin&&expectedOrigin&&declaredOrigin!==expectedOrigin.toLowerCase())continue;
+    return url;
+  }
+  return null;
+}
+
 export async function verifyBloggerNativeVideoEmbed(
   rawUrl:string,
   fetcher:typeof fetch=fetch
