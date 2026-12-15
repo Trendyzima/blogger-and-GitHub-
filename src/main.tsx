@@ -333,7 +333,7 @@ function App(){
   fetch(API_BASE+"/api/capabilities",{credentials:"omit",cache:"no-store",headers:{accept:"application/json"}})
    .then(async response=>response.ok?response.json():null)
    .then(data=>{if(!cancelled){setNativeTextPublishingAvailable(data?.capabilities?.nativeTextPublishing===true)}})
-   .catch(()=>{if(!cancelled){setNativeTextPublishingAvailable(false);setBloggerAccountSelectionAvailable(false)}});
+   .catch(()=>{if(!cancelled){setNativeTextPublishingAvailable(false)}});
   return()=>{cancelled=true};
  },[]);
  const commentRequestRevision=React.useRef(0);const commentSubmitLock=React.useRef(false);const socialActionLocks=React.useRef(new Set<string>());const engagementMutationRevision=React.useRef(new Map<string,number>());const engagementAccountRevision=React.useRef(0);const markEngagementMutation=(postKey:string)=>{const revisions=engagementMutationRevision.current;revisions.set(postKey,(revisions.get(postKey)||0)+1)};
