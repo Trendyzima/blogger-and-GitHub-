@@ -118,8 +118,4 @@ test("profile changes synchronize across tabs and refresh from the member API wh
  assert.match(app,/previousUrls\.has\(post\.authorUrl\)/);
  assert.match(app,/previousNames\.has\(post\.handle\.replace/);
 });
-test("completed YouTube uploads clear their persisted resume token even when recovered as already succeeded",()=>{
- const uploader=readFileSync(new URL("../src/YouTubeVideoUploader.tsx",import.meta.url),"utf8");
- assert.match(uploader,/if \(status\.status === "succeeded"\) \{\s*try \{ localStorage\.removeItem\(uploadStorageKey\); localStorage\.removeItem\(uploadStorageKey \+ ":key"\); \} catch \{\}/);
- assert.match(uploader,/aria-live="polite" aria-atomic="true"/);
-});
+

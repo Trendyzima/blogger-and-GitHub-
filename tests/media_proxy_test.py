@@ -73,7 +73,7 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("Cloudflare Worker", DOCS)
         self.assertIn("byte ranges", DOCS)
         self.assertIn("directly from the creator's Blogger CDN", DOCS)
-        self.assertIn("without a Worker redirect or proxy", DOCS)
+        self.assertIn("without a Worker byte proxy", DOCS)
 
 
 if __name__ == "__main__":

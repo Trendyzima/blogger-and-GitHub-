@@ -12,7 +12,7 @@ Blogger native editor uploads that use `www.blogger.com/video.g?token=...` are n
 
 ## Player behavior
 
-- Blogger native player and YouTube embeds share the same feed-card and visibility lifecycle.
+- Direct Blogger CDN URLs use the platform-native player; tokenized Blogger video.g references use Blogger's own native player. The native video feed is Blogger-only. Optional external YouTube sources are not a storage or playback fallback.
 - Native video elements show a buffering status for `loadstart`, `waiting` and `stalled`, clear it on `canplay` / `playing`, and expose a retry action after a fatal media error.
 - Only visible cards should autoplay; inactive/off-screen videos are paused and distant sources are not eagerly loaded.
 - The player frame uses `object-fit: contain` so portrait and landscape source footage is not silently cropped. Empty frame space uses the player background.
@@ -37,7 +37,7 @@ Cloudflare Worker is a control-plane and metadata layer, not a video-byte delive
 - [ ] Scroll away pauses playback; returning to the card allows playback again.
 - [ ] Offline/origin failure displays an error and retry; recovery succeeds after connectivity returns.
 - [ ] Blogger native `video.g` token player opens inline and its own controls work.
-- [ ] YouTube and Blogger cards retain consistent feed layout and visibility behavior.
+- [ ] Direct Blogger media and tokenized Blogger player cards retain consistent feed layout and visibility behavior.
 - [ ] Private blogs and private Testagram profiles remain excluded from public discovery.
 - [ ] Creator media remains on the creator's own Blogger account.
 - [ ] Android and desktop real-device checks are recorded separately from automated/static tests.

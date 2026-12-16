@@ -5,8 +5,7 @@ import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, ty
 
 import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
-import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE } from "./youtube";
-import { createYouTubeResumableSession, inspectYouTubeUploadedVideo, sendYouTubeResumableChunk, validateYouTubeUploadMetadata, YOUTUBE_UPLOAD_CHUNK_BYTES, YOUTUBE_UPLOAD_MAX_BYTES } from "./youtube-upload";
+import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE } from "./youtube";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
@@ -30,8 +29,6 @@ type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:
 type CachedBloggerToken={value:string;expiresAt:number};
 const bloggerTokenCache=new Map<string,CachedBloggerToken>();
 const bloggerTokenRefreshes=new Map<string,Promise<string>>();
-const youtubeUploadTokenCache=new Map<string,CachedBloggerToken>();
-const youtubeUploadTokenRefreshes=new Map<string,Promise<string>>();
 const mailTokenCache=new Map<string,CachedBloggerToken>();
 const mailTokenRefreshes=new Map<string,Promise<string>>();
 const publicFeedRefreshes=new Map<string,Promise<Response>>();
@@ -286,7 +283,28 @@ async function ensureTestagramProfile(e:Env,userId:string){
  if(!profile)throw Error("Could not provision a permanent Testagram handle");
  return profile;
 }
-async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
+async function current(r:Request,e:Env){
+ const authorization=r.headers.get("Authorization")||"";
+ if(/^Bearer /i.test(authorization)){
+  const token=authorization.slice(7).trim();
+  if(token.length<40||token.length>256)return null;
+  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
+ }
+ const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");
+ if(!id||!sig||await sign(id,e)!==sig)return null;
+ return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>();
+}
+const MOBILE_REDIRECT_URI="testagram://oauth/callback";
+const MOBILE_ACCESS_TTL=900;
+const MOBILE_REFRESH_TTL=2592000;
+async function issueMobileSession(e:Env,userId:string){
+ const now=Math.floor(Date.now()/1000),sessionId="ms_"+rnd(18),accessToken=rnd(32),refreshToken=rnd(48);
+ await e.DB.batch([
+  e.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)").bind(sessionId,userId,await digest(accessToken),now+MOBILE_ACCESS_TTL,now),
+  e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
+ ]);
+ return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"};
+}
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
 const DEFAULT_COMMUNITY_PERMISSIONS:Record<"admin"|"moderator",CommunityPermission[]>={admin:[...COMMUNITY_PERMISSION_KEYS],moderator:["manage_members","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"]};
@@ -299,27 +317,6 @@ async function hasCommunityPermission(e:Env,communityId:string,userId:string,per
 }
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
 function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"1886380885620318522").trim()}
-async function youtubeUploadAccessToken(userId:string,expectedChannelId:string,e:Env){
- const connection=await e.DB.prepare("SELECT encrypted_refresh_token,channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string;channel_id:string;granted_scopes:string}>();
- if(!connection||connection.channel_id!==expectedChannelId)throw new Error("The connected YouTube channel changed. Reconnect and try again.");
- if(!String(connection.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("youtube_upload_scope_missing");
- const cacheKey=userId+":"+expectedChannelId,now=Date.now(),cached=youtubeUploadTokenCache.get(cacheKey);
- if(cached&&cached.expiresAt>now+60_000)return cached.value;
- const pending=youtubeUploadTokenRefreshes.get(cacheKey);if(pending)return pending;
- const task=(async()=>{
-  const refresh=await decrypt(connection.encrypted_refresh_token,e);
-  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)),client_secret:String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET),refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(12000)});
-  const token=await response.json() as {access_token?:string;expires_in?:number;error?:string};
-  if(!response.ok||!token.access_token)throw new Error("YouTube authorization expired. Reconnect the channel.");
-  const stillConnected=await e.DB.prepare("SELECT channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(userId).first<{channel_id:string;granted_scopes:string}>();
-  if(!stillConnected||stillConnected.channel_id!==expectedChannelId||!String(stillConnected.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))throw new Error("The YouTube connection changed during authorization. Retry.");
-  youtubeUploadTokenCache.set(cacheKey,{value:token.access_token,expiresAt:Date.now()+Math.max(60,Number(token.expires_in)||3600)*1000});
-  if(youtubeUploadTokenCache.size>2000){for(const [key,value] of youtubeUploadTokenCache){if(value.expiresAt<=Date.now()||youtubeUploadTokenCache.size>1800)youtubeUploadTokenCache.delete(key);if(youtubeUploadTokenCache.size<=1800)break}}
-  return token.access_token;
- })();
- youtubeUploadTokenRefreshes.set(cacheKey,task);
- try{return await task;}finally{youtubeUploadTokenRefreshes.delete(cacheKey);}
-}
 async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolean>{
  const row=await e.DB.prepare("SELECT u.google_sub AS testagram_google_sub,u.email AS testagram_email,u.email_verified AS testagram_email_verified,b.google_sub AS blogger_google_sub,b.google_email AS blogger_email,b.google_identity_verified_at AS blogger_identity_verified_at,oc.encrypted_refresh_token FROM users u LEFT JOIN blogger_onboarding b ON b.user_id=u.id LEFT JOIN oauth_credentials oc ON oc.user_id=u.id WHERE u.id=?").bind(userId).first<{testagram_google_sub:string;testagram_email:string;testagram_email_verified:number;blogger_google_sub:string|null;blogger_email:string|null;blogger_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
  if(!row?.encrypted_refresh_token)return true;
@@ -699,16 +696,27 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
+ if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"Testagram-authored video uploads use each creator’s connected Blogger blog. YouTube is not a media storage or playback dependency.",storage:"blogger",supported:false},410);
  if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
- if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"";if(p!=="/api/market/payments/callback"&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
- if(p==="/auth/google/start"&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
+ if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||"");if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
+ if((p==="/auth/google/start"||p==="/auth/google/mobile/start")&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api"})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
  if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
+ if(p==="/auth/google/mobile/start"&&r.method==="GET"){
+  const state=u.searchParams.get("state")||"",challenge=u.searchParams.get("code_challenge")||"",redirectUri=u.searchParams.get("redirect_uri")||"";
+  if(!/^[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(challenge)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile OAuth transaction"},400);
+  const verifier=rnd(48),googleChallenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:googleChallenge,code_challenge_method:"S256"});
+  const headers=new Headers({location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString()});
+  headers.append("set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`);
+  headers.append("set-cookie",`flixnet_mobile_oauth=${state}.${challenge}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`);
+  return new Response(null,{status:302,headers});
+ }
  if(p==="/auth/google/start"){
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
@@ -835,6 +843,22 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(id,platformBloggerBlogId(e)).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
    }else await e.DB.prepare("UPDATE blogger_onboarding SET status='discovery_error',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind("blog_list_http_"+blogResponse.status,id).run();
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
+  const mobileCookie=getCookie(r,"flixnet_mobile_oauth")||"";
+  if(mobileCookie){
+   const [mobileState,codeChallenge]=mobileCookie.split(".");
+   if(mobileState!==state||!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge||"")){
+    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
+    return json({error:"Mobile OAuth state validation failed. Start sign-in again."},400);
+   }
+   const mobileCode=rnd(32),redirectUri=MOBILE_REDIRECT_URI,now=Math.floor(Date.now()/1000);
+   await e.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(await digest(mobileCode),id,codeChallenge,redirectUri,now+90,now).run();
+   await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
+   const callback=new URL(redirectUri);callback.searchParams.set("code",mobileCode);callback.searchParams.set("state",mobileState);
+   const h=new Headers({location:callback.toString()});
+   h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
+   h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
+   return new Response(null,{status:302,headers:h});
+  }
   const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"+(existingUser?"":"&welcome=1")});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/youtube/start"&&r.method==="GET"){
@@ -842,7 +866,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim();
   if(!redirectUri||!clientId||!(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET))return json({error:"YouTube OAuth is not configured for this deployment"},503);
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
-  const q=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:"code",scope:YOUTUBE_READONLY_SCOPE+" "+YOUTUBE_UPLOAD_SCOPE,access_type:"offline",prompt:"consent select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
+  const q=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:"code",scope:YOUTUBE_READONLY_SCOPE,access_type:"offline",prompt:"consent select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
   return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"set-cookie":`flixnet_youtube_oauth=${state}.${verifier}.${me.id}; HttpOnly; Secure; SameSite=Lax; Path=/auth/youtube; Max-Age=600`}});
  }
  if(p==="/auth/youtube/callback"&&r.method==="GET"){
@@ -854,7 +878,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const redirectUri=String(e.YOUTUBE_REDIRECT_URI||"").trim(),clientId=String(e.YOUTUBE_CLIENT_ID||oauthClientId(e)).trim(),clientSecret=String(e.YOUTUBE_CLIENT_SECRET||e.BLOGGER_CLIENT_SECRET);
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
   const token=await tokenResponse.json() as {access_token?:string;refresh_token?:string;scope?:string;error?:string};
-  if(!tokenResponse.ok||!token.access_token||!token.refresh_token||!((token.scope||"").split(/\s+/).includes(YOUTUBE_READONLY_SCOPE)&&(token.scope||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE)))return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=authorization_failed","set-cookie":clear}});
+  if(!tokenResponse.ok||!token.access_token||!token.refresh_token||!(token.scope||"").split(/\s+/).includes(YOUTUBE_READONLY_SCOPE))return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=authorization_failed","set-cookie":clear}});
   const discovered=await discoverMyYouTubeVideos(token.access_token,fetch,1);
   const channelOwner=await e.DB.prepare("SELECT user_id FROM youtube_connections WHERE channel_id=? AND user_id<>?").bind(discovered.channelId,me.id).first<{user_id:string}>();
   if(channelOwner)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=channel_already_linked","set-cookie":clear}});
@@ -876,103 +900,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
   return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=connected","set-cookie":clear}});
  }
- if(p==="/api/youtube/uploads"&&r.method==="POST"){
-  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"youtube:upload:init",5,300,me.id))return json({error:"Video upload is temporarily rate limited"},429);
-  let body:any;try{const bytes=await readBoundedRequestBody(r,16*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"A valid video upload request is required"},400)}
-  const metadata=validateYouTubeUploadMetadata(body?.metadata);
-  const mimeType=String(body?.mimeType||"").toLowerCase(),totalBytes=Number(body?.totalBytes),idempotencyKey=String(r.headers.get("Idempotency-Key")||"").trim(),fileFingerprint=String(body?.fileFingerprint||"").trim().toLowerCase();
-  if(!metadata)return json({error:"Provide a title and a valid public, unlisted or private visibility setting"},400);
-  if(!["video/mp4","video/webm","video/quicktime","video/3gpp","video/3gpp2"].includes(mimeType))return json({error:"Choose an MP4, WebM or QuickTime video"},400);
-  if(!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>YOUTUBE_UPLOAD_MAX_BYTES)return json({error:"Video must be between 1 byte and 2 GB"},400);
-  if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required"},400);
-  if(!/^[a-f0-9]{64}$/.test(fileFingerprint))return json({error:"A valid video file fingerprint is required"},400);
-  const connection=await e.DB.prepare("SELECT channel_id,granted_scopes FROM youtube_connections WHERE user_id=?").bind(me.id).first<{channel_id:string;granted_scopes:string}>();
-  if(!connection)return json({error:"Connect your own YouTube channel before uploading",connectUrl:"/auth/youtube/start"},409);
-  if(!String(connection.granted_scopes||"").split(/\s+/).includes(YOUTUBE_UPLOAD_SCOPE))return json({error:"Reconnect your YouTube channel and approve video-upload permission",connectUrl:"/auth/youtube/start",code:"youtube_upload_scope_missing"},409);
-  const prior=await e.DB.prepare("SELECT id,channel_id,total_bytes,uploaded_bytes,status,video_id,title,description,mime_type,privacy_status,made_for_kids,file_fingerprint FROM youtube_upload_jobs WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<any>();
-  if(prior){
-   if(prior.channel_id!==connection.channel_id||prior.total_bytes!==totalBytes||prior.title!==metadata.title||prior.description!==metadata.description||prior.mime_type!==mimeType||prior.privacy_status!==metadata.privacyStatus||Number(prior.made_for_kids)!==(metadata.madeForKids?1:0)||prior.file_fingerprint!==fileFingerprint)return json({error:"This idempotency key belongs to a different channel, video file or upload configuration"},409);
-   return json({uploadId:prior.id,uploadedBytes:prior.uploaded_bytes,totalBytes:prior.total_bytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES,status:prior.status,videoId:prior.video_id||null,fileFingerprint:prior.file_fingerprint,channelId:prior.channel_id,mimeType:prior.mime_type,replayed:true});
-  }
-  const jobId="ytu_"+rnd(18);
-  try{
-   const token=await youtubeUploadAccessToken(me.id,connection.channel_id,e);
-   const session=await createYouTubeResumableSession({accessToken:token,channelId:connection.channel_id,metadata,mimeType,totalBytes});
-   const inserted=await e.DB.prepare("INSERT INTO youtube_upload_jobs(id,owner_id,channel_id,idempotency_key,title,description,mime_type,total_bytes,privacy_status,encrypted_session_url,status,file_fingerprint,made_for_kids) VALUES(?,?,?,?,?,?,?,?,?,?,'uploading',?,?)").bind(jobId,me.id,connection.channel_id,idempotencyKey,metadata.title,metadata.description,mimeType,totalBytes,metadata.privacyStatus,await encrypt(session,e),fileFingerprint,metadata.madeForKids?1:0).run();
-   if(Number(inserted.meta?.changes||0)!==1)return json({error:"Could not reserve the upload safely. Retry with the same idempotency key."},409);
-   return json({uploadId:jobId,uploadedBytes:0,totalBytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES,status:"uploading",fileFingerprint,channelId:connection.channel_id,mimeType},201);
-  }catch(error){
-   const message=error instanceof Error?error.message:"YouTube upload could not start";
-   return json({error:message,code:message==="youtube_upload_scope_missing"?"youtube_upload_scope_missing":"youtube_upload_start_failed"},message==="youtube_upload_scope_missing"?409:502);
-  }
- }
- if(p.startsWith("/api/youtube/uploads/")&&p.endsWith("/chunk")&&r.method==="PUT"){
-  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"youtube:upload:chunk",400,300,me.id))return json({error:"Video upload is temporarily rate limited"},429);
-  const uploadId=p.slice("/api/youtube/uploads/".length,-"/chunk".length);
-  if(!/^ytu_[A-Za-z0-9_-]{16,64}$/.test(uploadId))return json({error:"Invalid upload identifier"},400);
-  const job=await e.DB.prepare("SELECT * FROM youtube_upload_jobs WHERE id=? AND owner_id=?").bind(uploadId,me.id).first<any>();
-  if(!job)return json({error:"Video upload not found"},404);
-  if(job.status==="processing"||job.status==="succeeded")return json({uploadId,status:job.status,uploadedBytes:job.total_bytes,videoId:job.video_id},200);
-  if(job.status!=="uploading")return json({error:"This video upload is no longer resumable",status:job.status},409);
-  const range=String(r.headers.get("Content-Range")||""),declaredLength=r.headers.get("Content-Length"),match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(range)
-  if(!match||!r.body)return json({error:"A bounded video chunk and valid Content-Range are required"},400);
-  const start=Number(match[1]),end=Number(match[2]),total=Number(match[3]),length=end-start+1;
-  if(!Number.isSafeInteger(length)||length<1||length>YOUTUBE_UPLOAD_CHUNK_BYTES||(declaredLength!==null&&Number(declaredLength)!==length))return json({error:"Video chunk length does not match its byte range"},400);
-  if(start!==Number(job.uploaded_bytes)||total!==Number(job.total_bytes)||end>=total||(end+1<total&&length%(256*1024)!==0))return json({error:"Video chunk does not match the acknowledged upload offset"},409);
-  const lease=await e.DB.prepare("UPDATE youtube_upload_jobs SET lease_until=datetime('now','+5 minutes'),updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading' AND uploaded_bytes=? AND (lease_until IS NULL OR lease_until<datetime('now'))").bind(uploadId,me.id,start).run();
-  if(Number(lease.meta?.changes||0)!==1)return json({error:"Another upload chunk is being processed. Retry shortly."},409);
-  try{
-   const [session,token]=await Promise.all([decrypt(job.encrypted_session_url,e),youtubeUploadAccessToken(me.id,job.channel_id,e)]);
-   const result=await sendYouTubeResumableChunk({sessionUrl:session,accessToken:token,contentRange:range,contentLength:length,body:(()=>{const reader=r.body!.getReader();let seen=0;return new ReadableStream<Uint8Array>({async pull(controller){try{const part=await reader.read();if(part.done){if(seen!==length)throw new Error("Video chunk ended before its declared byte range was complete");controller.close();return;}seen+=part.value.byteLength;if(seen>length){await reader.cancel();throw new Error("Video chunk exceeded its declared byte range");}controller.enqueue(part.value);}catch(error){controller.error(error);}},cancel(reason){return reader.cancel(reason);}})})()});
-   if(result.complete){
-    await e.DB.prepare("UPDATE youtube_upload_jobs SET uploaded_bytes=total_bytes,video_id=?,status='processing',encrypted_session_url='',lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'").bind(result.videoId,uploadId,me.id).run();
-    return json({uploadId,status:"processing",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:result.videoId},202);
-   }
-   const changed=await e.DB.prepare("UPDATE youtube_upload_jobs SET uploaded_bytes=?,lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading' AND uploaded_bytes=?").bind(result.acknowledgedBytes,uploadId,me.id,start).run();
-   if(Number(changed.meta?.changes||0)!==1)return json({error:"Upload offset changed; check upload status before retrying"},409);
-   return json({uploadId,status:"uploading",uploadedBytes:result.acknowledgedBytes,totalBytes:job.total_bytes,chunkSize:YOUTUBE_UPLOAD_CHUNK_BYTES},200);
-  }catch(error){
-   const message=error instanceof Error?error.message:"YouTube rejected the video chunk";
-   await e.DB.prepare("UPDATE youtube_upload_jobs SET status=CASE WHEN ?=1 THEN 'expired' ELSE status END,encrypted_session_url=CASE WHEN ?=1 THEN '' ELSE encrypted_session_url END,lease_until=NULL,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(/HTTP (404|410)/.test(message)?1:0,/HTTP (404|410)/.test(message)?1:0,message.replace(/[^a-zA-Z0-9_.:-]/g,"_").slice(0,80),uploadId,me.id).run().catch(()=>{});
-   return json({error:message,uploadedBytes:job.uploaded_bytes,retryable:true},502);
-  }
- }
- if(p.startsWith("/api/youtube/uploads/")&&r.method==="GET"){
-  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const uploadId=p.slice("/api/youtube/uploads/".length);
-  if(!/^ytu_[A-Za-z0-9_-]{16,64}$/.test(uploadId))return json({error:"Invalid upload identifier"},400);
-  const job=await e.DB.prepare("SELECT * FROM youtube_upload_jobs WHERE id=? AND owner_id=?").bind(uploadId,me.id).first<any>();
-  if(!job)return json({error:"Video upload not found"},404);
-  if(job.status!=="processing")return json({uploadId,status:job.status,uploadedBytes:job.uploaded_bytes,totalBytes:job.total_bytes,videoId:job.video_id||null,error:job.last_error_code||null,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id,mimeType:job.mime_type});
-  try{
-   const token=await youtubeUploadAccessToken(me.id,job.channel_id,e);
-   const verified=await inspectYouTubeUploadedVideo({accessToken:token,videoId:job.video_id,expectedChannelId:job.channel_id});
-   if(verified.state==="failed"){
-    await e.DB.prepare("UPDATE youtube_upload_jobs SET status='failed',encrypted_session_url='',last_error_code='youtube_processing_failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='processing'").bind(uploadId,me.id).run();
-    return json({uploadId,status:"failed",videoId:job.video_id,error:"YouTube could not process this video",fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id,mimeType:job.mime_type},422);
-   }
-   if(verified.state==="processing")return json({uploadId,status:"processing",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,processing:true,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id,mimeType:job.mime_type},202);
-   if(verified.privacyStatus==="public"&&verified.embeddable){
-    const url="https://www.youtube.com/watch?v="+job.video_id;
-    await e.DB.prepare("INSERT INTO youtube_public_videos(video_id,owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,metadata_refreshed_at,is_testagram_upload) VALUES(?,?,?,?,?,?,?,?,?,'public',1,?,CURRENT_TIMESTAMP,1) ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,description=excluded.description,channel_title=excluded.channel_title,published_at=excluded.published_at,thumbnail_url=excluded.thumbnail_url,metadata_refreshed_at=CURRENT_TIMESTAMP,is_testagram_upload=1,updated_at=CURRENT_TIMESTAMP WHERE youtube_public_videos.owner_id=excluded.owner_id AND youtube_public_videos.channel_id=excluded.channel_id").bind(job.video_id,me.id,job.channel_id,url,verified.title,verified.description,verified.channelTitle,verified.publishedAt,verified.thumbnailUrl,verified.madeForKids===null?null:verified.madeForKids?1:0).run();
-   }
-   await e.DB.prepare("UPDATE youtube_upload_jobs SET status='succeeded',last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='processing'").bind(uploadId,me.id).run();
-   await invalidateBloggerPublicPostsCache(r);
-   return json({uploadId,status:"succeeded",uploadedBytes:job.total_bytes,totalBytes:job.total_bytes,videoId:job.video_id,watchUrl:"https://www.youtube.com/watch?v="+job.video_id,privacyStatus:verified.privacyStatus,listedInPublicFeed:verified.privacyStatus==="public"&&verified.embeddable,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id,mimeType:job.mime_type});
-  }catch(error){
-   const message=error instanceof Error?error.message:"YouTube verification failed";
-   return json({uploadId,status:"processing",videoId:job.video_id,error:message,retryable:true,fileFingerprint:job.file_fingerprint||"",channelId:job.channel_id,mimeType:job.mime_type},202);
-  }
- }
  if(p==="/api/youtube/status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const connection=await e.DB.prepare("SELECT channel_id,channel_title,sync_enabled,connected_at,updated_at,granted_scopes FROM youtube_connections WHERE user_id=?").bind(me.id).first<any>();
   const count=await e.DB.prepare("SELECT COUNT(*) AS total FROM youtube_public_videos WHERE owner_id=? AND excluded_at IS NULL").bind(me.id).first<{total:number}>();
   const videos=await e.DB.prepare("SELECT video_id,title,canonical_url,published_at,thumbnail_url,excluded_at FROM youtube_public_videos WHERE owner_id=? ORDER BY published_at DESC,video_id LIMIT 50").bind(me.id).all<any>();
   const sync=await e.DB.prepare("SELECT last_synced_at,last_error_code FROM youtube_sync_state WHERE user_id=?").bind(me.id).first<any>();
-  return json({connected:!!connection,uploadEnabled:!!connection&&String(connection.granted_scopes||"").trim().split(" ").filter(Boolean).includes(YOUTUBE_UPLOAD_SCOPE),connection:connection?{channel_id:connection.channel_id,channel_title:connection.channel_title,sync_enabled:connection.sync_enabled,connected_at:connection.connected_at,updated_at:connection.updated_at}:null,eligibleVideos:Number(count?.total||0),videos:videos.results||[],sync:sync||null});
+  return json({connected:!!connection,uploadEnabled:false,connection:connection?{channel_id:connection.channel_id,channel_title:connection.channel_title,sync_enabled:connection.sync_enabled,connected_at:connection.connected_at,updated_at:connection.updated_at}:null,eligibleVideos:Number(count?.total||0),videos:videos.results||[],sync:sync||null});
  }
  if(p==="/api/youtube/sync"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -1032,6 +966,56 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
+ }
+ if(p==="/api/mobile/auth/exchange"&&r.method==="POST"){
+  let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile authorization exchange"},400)}
+  const code=String(body?.code||""),verifier=String(body?.code_verifier||""),redirectUri=String(body?.redirect_uri||"");
+  if(!/^[A-Za-z0-9_-]{40,128}$/.test(code)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile authorization exchange"},400);
+  const codeHash=await digest(code),now=Math.floor(Date.now()/1000);
+  const pending=await e.DB.prepare("SELECT user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes WHERE code_hash=?").bind(codeHash).first<{user_id:string;code_challenge:string;redirect_uri:string;expires_at:number}>();
+  if(!pending||pending.expires_at<=now||pending.redirect_uri!==redirectUri)return json({error:"Mobile authorization code is invalid or expired"},401);
+  const challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  if(challenge!==pending.code_challenge)return json({error:"Mobile authorization proof failed"},401);
+  const consumed=await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE code_hash=? AND code_challenge=? AND redirect_uri=? AND expires_at>?").bind(codeHash,challenge,redirectUri,now).run();
+  if(Number(consumed.meta?.changes||0)!==1)return json({error:"Mobile authorization code has already been used"},409);
+  await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now).run();
+  return json({ok:true,data:await issueMobileSession(e,pending.user_id)});
+ }
+ if(p==="/api/mobile/auth/refresh"&&r.method==="POST"){
+  let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile refresh request"},400)}
+  const refreshToken=String(body?.refresh_token||"");
+  if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
+  const tokenHash=await digest(refreshToken),now=Math.floor(Date.now()/1000);
+  const row=await e.DB.prepare("SELECT rt.session_id,rt.expires_at,rt.consumed_at,rt.revoked_at,ms.revoked_at AS session_revoked FROM mobile_refresh_tokens rt JOIN mobile_sessions ms ON ms.session_id=rt.session_id WHERE rt.token_hash=?").bind(tokenHash).first<{session_id:string;expires_at:number;consumed_at:number|null;revoked_at:number|null;session_revoked:number|null}>();
+  if(!row)return json({error:"Mobile session is invalid. Sign in again."},401);
+  if(row.consumed_at!==null||row.revoked_at!==null){
+   await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
+   return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
+  }
+  if(row.expires_at<=now||row.session_revoked!==null)return json({error:"Mobile session expired. Sign in again."},401);
+  const claimed=await e.DB.prepare("UPDATE mobile_refresh_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING session_id").bind(now,tokenHash,now).first<{session_id:string}>();
+  if(!claimed){
+   await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
+   return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
+  }
+  const accessToken=rnd(32),nextRefresh=rnd(48);
+  await e.DB.batch([
+   e.DB.prepare("UPDATE mobile_sessions SET access_token_hash=?,access_expires_at=? WHERE session_id=? AND revoked_at IS NULL").bind(await digest(accessToken),now+MOBILE_ACCESS_TTL,row.session_id),
+   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(nextRefresh),row.session_id,now+MOBILE_REFRESH_TTL,now)
+  ]);
+  return json({ok:true,data:{access_token:accessToken,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"}});
+ }
+ if(p==="/api/mobile/auth/logout"&&r.method==="POST"){
+  const me=await current(r,e),authorization=r.headers.get("Authorization")||"";
+  if(me&&/^Bearer /i.test(authorization)){
+   const tokenHash=await digest(authorization.slice(7).trim()),row=await e.DB.prepare("SELECT session_id FROM mobile_sessions WHERE access_token_hash=? AND user_id=? AND revoked_at IS NULL").bind(tokenHash,me.id).first<{session_id:string}>();
+   if(row){const now=Math.floor(Date.now()/1000);await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id=?").bind(now,row.session_id)]);}
+  }
+  return new Response(null,{status:204});
+ }
+ if(p==="/api/mobile/auth/session"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  return json({ok:true,user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:me.avatar_url}});
  }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
@@ -1126,7 +1110,7 @@ if(p==="/api/public/videos"&&r.method==="GET"){
  // Repair stale index flags created before Blogger-native video classification was
  // applied consistently. This is bounded, uses each owner's own read grant, and
  // revalidates public blog/post identity before changing only the video metadata.
- const stale=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id AND p.blog_id=b.blog_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0 AND (instr(lower(p.content_html),'blog_video_class')>0 OR instr(lower(p.content_html),'<video')>0 OR instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'youtube.com/embed/')>0 OR instr(lower(p.content_html),'youtu.be/')>0 OR instr(lower(p.content_html),'player.vimeo.com/video/')>0) ORDER BY b.created_at DESC LIMIT 12").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+ const stale=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id AND p.blog_id=b.blog_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0 AND (instr(lower(p.content_html),'blog_video_class')>0 OR instr(lower(p.content_html),'<video')>0 OR instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR instr(lower(p.content_html),'video.g?token=')>0) ORDER BY b.created_at DESC LIMIT 12").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
  const staleRows=stale.results||[];
  for(let offset=0;offset<staleRows.length;offset+=3){
   await Promise.all(staleRows.slice(offset,offset+3).map(async row=>{
@@ -1151,13 +1135,12 @@ if(p==="/api/public/videos"&&r.method==="GET"){
  }
  const maxResults=Math.max(1,Math.min(50,Number(u.searchParams.get("maxResults")||20)||20));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- const videoMatch="p.has_video=1";
- const [rows,count]=await Promise.all([
-  e.DB.prepare("SELECT * FROM (SELECT ranked.*,CASE WHEN provider='blogger' THEN source_rank+MIN(youtube_total,CAST((source_rank-1)/4 AS INTEGER)) WHEN provider='youtube' THEN MIN(blogger_total,source_rank*4)+source_rank ELSE 999999999 END AS feed_order FROM (SELECT p.*,ROW_NUMBER() OVER(PARTITION BY provider ORDER BY published_at DESC,post_key DESC) AS source_rank,SUM(CASE WHEN provider='blogger' THEN 1 ELSE 0 END) OVER() AS blogger_total,SUM(CASE WHEN provider='youtube' THEN 1 ELSE 0 END) OVER() AS youtube_total FROM (SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'blogger' AS provider,NULL AS youtube_video_id,NULL AS youtube_channel_title FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) UNION ALL SELECT y.canonical_url AS post_key,y.title,'', '[]',y.published_at,y.metadata_refreshed_at,y.thumbnail_url,y.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'youtube' AS provider,y.video_id AS youtube_video_id,y.channel_title AS youtube_channel_title FROM youtube_public_videos y JOIN users u ON u.id=y.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND y.excluded_at IS NULL AND y.privacy_status='public' AND y.embeddable=1 AND y.metadata_refreshed_at>=datetime('now','-30 days') AND ?='true' AND (?='true' OR y.is_testagram_upload=1)) p) ranked) ordered ORDER BY feed_order LIMIT ? OFFSET ?").bind("true",e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
-  e.DB.prepare("SELECT (SELECT COUNT(*) FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))+(SELECT COUNT(*) FROM youtube_public_videos y JOIN users u ON u.id=y.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND y.excluded_at IS NULL AND y.privacy_status='public' AND y.embeddable=1 AND y.metadata_refreshed_at>=datetime('now','-30 days') AND ?='true' AND (?='true' OR y.is_testagram_upload=1)) AS total").bind("true",e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
- ]);
- const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const safeDescription=String(row.provider==="youtube"?"":row.content_html||"");const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<iframe loading="lazy" title="'+safeTitle+'" src="https://www.youtube.com/embed/'+videoId+'" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p><a href="'+String(row.post_key)+'" rel="noopener noreferrer">Watch on YouTube · '+String(row.youtube_channel_title||"Original channel").replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</a></p>':safeDescription;return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Video")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};});
- return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60","cloudflare-cdn-cache-control":"public, max-age=60","x-content-type-options":"nosniff"}});
+ 
+  const [rows,count]=await Promise.all([
+   e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'blogger' AS provider FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND (instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+   e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND (instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))").first<{total:number}>()
+  ]);
+  const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},provider:"blogger",title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};}); return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60","cloudflare-cdn-cache-control":"public, max-age=60","x-content-type-options":"nosniff"}});
 }
 if(p==="/api/public/topics"&&r.method==="GET"){
  const topicCacheKey=new Request(new URL("/__testagram_cache/public-topics/v2",r.url).toString(),{method:"GET"});
@@ -1179,6 +1162,14 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   // poisoned index row from turning this endpoint into an arbitrary URL fetcher.
   const indexed=await e.DB.prepare("SELECT p.post_key,p.content_html,cb.url AS blog_url FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 LIMIT 1").bind(postUrl.href).first<{post_key:string;content_html:string;blog_url:string}>();
   if(!indexed||!isBloggerVideoPost({content_html:indexed.content_html||""}))return json({error:"No indexed public Blogger-native video is available for this post"},404);
+   const directCandidates=discoverBloggerDraftMedia(indexed.content_html||"",[]).directVideoUrls;
+   for(const candidate of directCandidates.slice(0,5)){
+    try{
+     const verified=await verifyBloggerMediaReference(candidate,"video","auto",null);
+     if(!verified.rangeVerified)continue;
+     return new Response(JSON.stringify({videoUrl:verified.url,provider:"blogger",resolved:true,playerMode:"native",mimeType:verified.mimeType,rangeVerified:verified.rangeVerified}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
+    }catch(error){console.warn("Direct Blogger video candidate was not range-playable",error instanceof Error?error.name:"unknown")}
+   }
   let blogUrl:URL;try{blogUrl=new URL(indexed.blog_url)}catch{return json({error:"The connected Blogger source is invalid"},404)}
   if(blogUrl.protocol!=="https:"||blogUrl.origin!==postUrl.origin)return json({error:"The post does not belong to its connected Blogger source"},404);
   let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
@@ -1199,7 +1190,7 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   if(!player)return json({error:"Blogger did not expose a matching public native video player for this post"},404);
   // Blogger video.g tokens are opaque playback capabilities, not ordinary feed metadata.
   // Never cache token-bearing responses in the Worker Cache API or at the CDN edge.
-  return new Response(JSON.stringify({videoUrl:player.href,provider:"blogger",resolved:true}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
+  return new Response(JSON.stringify({videoUrl:player.href,provider:"blogger",resolved:true,playerMode:"blogger_native",mimeType:BLOGGER_NATIVE_VIDEO_MIME,rangeVerified:false}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
 }
 
 if(p==="/api/public/posts"&&r.method==="GET"){
@@ -1233,7 +1224,7 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}
   const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://testagram.site").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));
-  const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<iframe loading="lazy" title="'+safeTitle+'" src="https://www.youtube.com/embed/'+videoId+'" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p><a href="'+String(row.post_key)+'" rel="noopener noreferrer">Watch on YouTube</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
+  const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const externalWatchUrl="https://www.youtube.com/watch?v="+encodeURIComponent(videoId);const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<p><a href="'+externalWatchUrl+'" rel="noopener noreferrer">Open external video source</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
  const response=new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15","cloudflare-cdn-cache-control":"public, max-age=15","x-content-type-options":"nosniff"}});
@@ -1302,14 +1293,11 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
   }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
+  const ownedDestination=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(b.blogId,me.id,platformBloggerBlogId(e)).first();
+  if(!ownedDestination)return json({error:"The selected Blogger publishing blog is not connected to this account"},403);
   if(!generalAudienceTextAllowed([b.title,b.content,...b.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
-  const youtubeVideoIds=extractYouTubeVideoIds(b.content);
-  if(youtubeVideoIds.length>1)return json({error:"A Blogger post can attach at most one verified YouTube video"},400);
-  for(const videoId of youtubeVideoIds){
-   const verifiedVideo=await e.DB.prepare("SELECT v.video_id FROM youtube_public_videos v JOIN youtube_connections c ON c.user_id=v.owner_id AND c.channel_id=v.channel_id WHERE v.video_id=? AND v.owner_id=? AND v.privacy_status='public' AND v.embeddable=1 AND v.is_testagram_upload=1").bind(videoId,me.id).first();
-   if(!verifiedVideo)return json({error:"Only a processed, public, embeddable video uploaded to your own connected YouTube channel can be attached to a Blogger post."},422);
-  }
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(b.blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"Connect a Blogger blog you own"},403);
+   const youtubeVideoIds=extractYouTubeVideoIds(b.content);
+   if(youtubeVideoIds.length)return json({error:"Testagram video media must be hosted in your own connected Blogger blog. YouTube embeds are not accepted as Blogger media assets."},422);
   const mediaReferences=extractBloggerMediaReferences(b.content);
   if(mediaReferences.length>11)return json({error:"A post can attach at most 10 photos and one video"},400);
   if(mediaReferences.length){

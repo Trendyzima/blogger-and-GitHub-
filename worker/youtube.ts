@@ -1,12 +1,11 @@
 /**
  * YouTube Data API source adapter.
  *
- * YouTube remains the audiovisual host. This module returns API metadata and
- * canonical watch URLs only; it never downloads, proxies, caches or stores
- * audiovisual bytes or thumbnail files.
+ * YouTube is an optional read-only external metadata source. This module returns
+ * metadata and canonical external links only; it never creates an embedded player,
+ * downloads, proxies, caches or stores audiovisual bytes or thumbnail files.
  */
 export const YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
-export const YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload";
 export const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3";
 
 export type YouTubeVideo = {

@@ -24,17 +24,20 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn('bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id)', self.worker)
         self.assertIn('post.status==="DRAFT"', self.worker)
 
-    def test_public_video_feed_repairs_stale_blogger_video_index_flags(self):
-        route = self.worker.split('if(p==="/api/public/videos"&&r.method==="GET"){', 1)[1].split('if(p==="/api/public/topics"', 1)[0]
+    def test_public_video_feed_is_blogger_only_and_repairs_stale_flags(self):
+        route = self.worker.split('if(p==="/api/public/videos"&&r.method==="GET"){', 1)[1].split('if(p==="/api/public/blogger-video"', 1)[0]
         self.assertIn("WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0", route)
         self.assertIn("!isBloggerVideoPost(post)", route)
         self.assertIn("has_video=1 WHERE post_key=?", route)
         self.assertIn("'blogger' AS provider", route)
-        self.assertIn("'youtube' AS provider", route)
-        self.assertIn("ORDER BY feed_order LIMIT ? OFFSET ?", route)
+        self.assertNotIn("'youtube' AS provider", route)
+        self.assertNotIn("youtube_public_videos", route)
+        self.assertIn("ORDER BY p.published_at DESC,p.post_key DESC", route)
         self.assertIn("upper(cb.role) IN ('ADMIN','AUTHOR')", route)
         self.assertGreaterEqual(route.count("EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id"), 2)
-        self.assertIn("AND p.has_video=1 AND EXISTS(SELECT 1 FROM connected_blogs", route)
+        self.assertIn("AND p.has_video=1 AND (instr(lower(p.content_html)", route)
+        self.assertIn("blogger.googleusercontent.com", route)
+        self.assertIn("bp.blogspot.com", route)
 
     def test_private_profiles_are_excluded_from_public_post_feed(self):
         self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)

@@ -10,7 +10,7 @@
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `a821e573ae83bbbf5383cdd2ecebed6dbd83fd63` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies, Blogger-native video publishing as the primary composer path, optional member-owned YouTube resumable uploads, and both native players. Its current immutable v84 contract pin is `a821e573ae83bbbf5383cdd2ecebed6dbd83fd63`, and it must validate the same Federation protocol commit as the application runtime. It must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank contract revision `fe6b280da26078ccaf6594ab7e7b29057f75393f` and asserts its ownership boundaries, including the shared Blogger media orchestrator used by profile avatars, post composition and threaded replies, Blogger-native video publishing as the primary composer path, optional member-owned YouTube resumable uploads, and both native players. Its current immutable v84 contract pin is `a821e573ae83bbbf5383cdd2ecebed6dbd83fd63`, and it must validate the same Federation protocol commit as the application runtime. It must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -79,3 +79,8 @@ The coordinated feature branch adds X-style structured search operators to the u
 ## Saved searches (Actions Rank v72)
 
 Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and migration checks are covered by tests. The new migration is gated behind the explicit Worker release input; this PR does not apply it to production.
+
+
+## Six-repository Blogger-first integration (Actions Rank v85)
+
+Main CI pins the read-only Actions Rank v85 contract at `fabc66e905ff4d00614d1d3854ab515a0d6cac05`. The contract is version 85 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.

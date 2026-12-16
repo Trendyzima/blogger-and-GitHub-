@@ -1555,26 +1555,33 @@ CREATE TABLE IF NOT EXISTS youtube_sync_state (
 );
 
 
--- Owner-scoped YouTube resumable upload sessions. Never store video bytes in D1.
-CREATE TABLE IF NOT EXISTS youtube_upload_jobs (
-  id TEXT PRIMARY KEY,
-  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel_id TEXT NOT NULL,
-  idempotency_key TEXT NOT NULL,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  mime_type TEXT NOT NULL CHECK(mime_type IN ('video/mp4','video/webm','video/quicktime','video/3gpp','video/3gpp2')),
-  total_bytes INTEGER NOT NULL CHECK(total_bytes BETWEEN 1 AND 2147483648),
-  uploaded_bytes INTEGER NOT NULL DEFAULT 0 CHECK(uploaded_bytes BETWEEN 0 AND total_bytes),
-  privacy_status TEXT NOT NULL CHECK(privacy_status IN ('public','unlisted','private')),
-  encrypted_session_url TEXT NOT NULL,
-  video_id TEXT,
-  status TEXT NOT NULL DEFAULT 'uploading' CHECK(status IN ('uploading','processing','succeeded','failed','expired')),
-  lease_until TEXT,
-  last_error_code TEXT,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(owner_id,idempotency_key)
+-- Main-owned mobile OAuth handoff and revocable, rotating Testagram sessions.
+CREATE TABLE IF NOT EXISTS mobile_auth_codes (
+ code_hash TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ code_challenge TEXT NOT NULL,
+ redirect_uri TEXT NOT NULL CHECK(redirect_uri='testagram://oauth/callback'),
+ expires_at INTEGER NOT NULL,
+ created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_youtube_upload_jobs_owner ON youtube_upload_jobs(owner_id,created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_youtube_upload_jobs_status ON youtube_upload_jobs(status,updated_at);
+CREATE INDEX IF NOT EXISTS idx_mobile_auth_codes_expiry ON mobile_auth_codes(expires_at);
+CREATE TABLE IF NOT EXISTS mobile_sessions (
+ session_id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ access_token_hash TEXT NOT NULL UNIQUE,
+ access_expires_at INTEGER NOT NULL,
+ created_at INTEGER NOT NULL,
+ revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_mobile_sessions_user ON mobile_sessions(user_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mobile_sessions_access_expiry ON mobile_sessions(access_expires_at);
+CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
+ token_hash TEXT PRIMARY KEY,
+ session_id TEXT NOT NULL REFERENCES mobile_sessions(session_id) ON DELETE CASCADE,
+ expires_at INTEGER NOT NULL,
+ created_at INTEGER NOT NULL,
+ consumed_at INTEGER,
+ revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_mobile_refresh_session ON mobile_refresh_tokens(session_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mobile_refresh_expiry ON mobile_refresh_tokens(expires_at);

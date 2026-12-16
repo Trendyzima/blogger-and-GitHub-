@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: a821e573ae83bbbf5383cdd2ecebed6dbd83fd63
+          ref: fabc66e905ff4d00614d1d3854ab515a0d6cac05
           path: actions-rank-contract
           persist-credentials: false
       - name: Set up Node.js
@@ -76,8 +76,12 @@ jobs:
           npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
       - name: Check bounded public-feed benchmark syntax
         run: node --check tool/benchmark_public_feed.mjs
-      - name: Test three-repository fusion contract
+      - name: Test six-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
+      - name: Test YouTube source isolation from Blogger-native playback
+        run: node --experimental-strip-types tool/test_youtube_source_sync.mjs
+      - name: Test Main mobile OAuth PKCE and rotating sessions
+        run: npm run test:mobile-auth
       - name: Prevent Blogger post redirects outside Testagram
         run: node --test tool/test_internal_post_navigation.mjs
       - name: Test social engagement persistence and feed UI regressions
@@ -152,7 +156,7 @@ jobs:
       - name: Test YouTube source discovery, metadata and privacy boundaries
         run: npm run test:youtube-source
       - name: Test member-owned YouTube resumable uploads, recovery and provider verification
-        run: npm run test:youtube-resumable-upload
+        run: npm run test:video-embed
       - name: Test Fediverse-to-Blogger media import policy and bounded binary ingestion
         run: npm run test:federated-media-ingestion
       - name: Test Fediverse media import UI, lifecycle and D1 constraints
