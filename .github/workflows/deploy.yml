@@ -289,10 +289,22 @@ jobs:
       - name: Diagnose live production document delivery
         run: |
           for host in testagram.site www.testagram.site; do
-            echo "=== https://$host/ ==="
-            curl -sS --connect-timeout 10 --max-time 30 -D "artifacts/$host-headers.txt" -o "artifacts/$host-homepage.html" -w 'HTTP %{http_code}; DNS %{time_namelookup}s; connect %{time_connect}s; TLS %{time_appconnect}s; TTFB %{time_starttransfer}s; total %{time_total}s; bytes %{size_download}\n' "https://$host/" || true
+            echo "=== DNS: $host ==="
+            for resolver in 1.1.1.1 8.8.8.8; do
+              echo "resolver=$resolver"
+              for type in A AAAA CNAME; do
+                dig +time=3 +tries=1 +noall +answer @"$resolver" "$host" "$type" || true
+              done
+            done
+            echo "=== HTTPS: $host ==="
+            curl -sS -v --connect-timeout 10 --max-time 30 -D "artifacts/$host-headers.txt" -o "artifacts/$host-homepage.html" -w 'HTTP %{http_code}; remote=%{remote_ip}; DNS %{time_namelookup}s; connect %{time_connect}s; TLS %{time_appconnect}s; TTFB %{time_starttransfer}s; total %{time_total}s; bytes %{size_download}\n' "https://$host/" 2>"artifacts/$host-curl-verbose.txt" || true
+            tail -n 18 "artifacts/$host-curl-verbose.txt" || true
             head -c 500 "artifacts/$host-homepage.html" || true
             echo
+          done
+          echo "=== Direct GitHub Pages edge probes ==="
+          for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
+            curl -sS --connect-timeout 5 --max-time 12 --resolve "testagram.site:443:$ip" -o /dev/null -w "$ip HTTP=%{http_code} remote=%{remote_ip} connect=%{time_connect}s TLS=%{time_appconnect}s TTFB=%{time_starttransfer}s total=%{time_total}s\n" https://testagram.site/ || true
           done
       - name: Measure cold mobile navigation
         run: >-
