@@ -134,3 +134,76 @@
  .app-shell .profile-stat-row>div{padding-inline:3px}
  .app-shell .profile-stat-row b{font-size:15px}
 }
+
+
+/* Immersive Watch surface: portrait-first cards, edge-to-edge playback and
+   controls that remain readable over bright or dark source footage. */
+.app-shell .short-video-feed {
+  width: min(100%, 500px);
+  height: clamp(560px, calc(100dvh - 300px), 820px);
+  min-height: 560px;
+  border-radius: 18px;
+}
+.app-shell .short-video-media video,
+.app-shell .short-video-media iframe {
+  object-fit: cover;
+  object-position: center;
+}
+.app-shell .short-video-media .immersive-video-player video {
+  object-fit: cover;
+}
+.app-shell .short-video-overlay {
+  padding: 26px 15px max(28px, env(safe-area-inset-bottom));
+}
+.app-shell .short-video-actions {
+  gap: 15px;
+  padding: 0 2px 12px;
+}
+.app-shell .short-video-actions button {
+  min-width: 50px;
+  min-height: 54px;
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  background: #07101b55;
+  backdrop-filter: blur(12px);
+}
+.app-shell .short-video-actions button.action-on {
+  color: #ff5b82;
+  background: #2b101d8c;
+}
+.app-shell .short-video-copy {
+  max-width: min(76%, 390px);
+}
+.app-shell .short-video-copy p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 720px) {
+  .app-shell .video-experience-shell { gap: 8px; }
+  .app-shell .short-video-feed {
+    width: 100%;
+    height: clamp(430px, calc(100dvh - 275px), 760px);
+    min-height: 430px;
+    border-radius: 14px;
+  }
+  .app-shell .short-video-card { border-radius: 13px; }
+  .app-shell .short-video-media video,
+  .app-shell .short-video-media iframe,
+  .app-shell .short-video-media .immersive-video-player video {
+    object-fit: cover;
+  }
+  .app-shell .short-video-overlay {
+    padding: 17px 9px max(20px, env(safe-area-inset-bottom));
+  }
+  .app-shell .short-video-actions { gap: 11px; }
+  .app-shell .short-video-actions button {
+    min-width: 44px;
+    min-height: 48px;
+    border-radius: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .short-video-feed { scroll-behavior: auto; }
+}
