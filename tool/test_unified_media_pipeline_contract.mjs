@@ -30,7 +30,7 @@ test("public creator-media surfaces share the Blogger picker", () => {
 
 test("a Blogger video draft is never represented as a binary upload", () => {
   assert.ok(orchestrator.includes("Video handoff is metadata only"));
-  assert.ok(orchestrator.includes("No video bytes have been uploaded yet"));
+  assert.ok(picker.includes("No video bytes have been uploaded yet"));
   assert.ok(picker.includes("Video draft prepared · not uploaded"));
   assert.ok(worker.includes("binaryUploaded:false"));
   assert.ok(worker.includes("awaiting_blogger_editor_upload"));
