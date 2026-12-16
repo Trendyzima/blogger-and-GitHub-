@@ -40,14 +40,15 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertNotIn('"content-range"', helper)
         self.assertNotIn("upstream.body", helper)
 
-    def test_registered_video_delivery_has_no_redirect_response(self):
+    def test_registered_media_redirects_directly_to_validated_blogger_cdn(self):
         start = WORKER.index('if(p.startsWith("/media/")&&r.method==="GET")')
         end = WORKER.index('if(p==="/api/upload"', start)
         route = WORKER[start:end]
-        self.assertIn("return proxyBloggerVideo(r,asset.media_url,asset.mime_type)", route)
-        self.assertNotIn("status:302", route)
-        self.assertNotIn("location:asset.media_url", route)
-        self.assertIn('cf:{cacheTtl:0}', route)
+        self.assertIn("parseBloggerMediaUrl(asset.media_url)", route)
+        self.assertIn("status:302", route)
+        self.assertIn("location:direct.toString()", route)
+        self.assertNotIn("proxyBloggerVideo", route)
+        self.assertNotIn("new Response(upstream.body", route)
         self.assertIn('"cache-control":"no-store"', route)
 
     def test_native_blogger_player_tokens_are_never_cached(self):
