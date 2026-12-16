@@ -1,6 +1,6 @@
 # Testagram Blogger Media Bridge
 
-**Status:** Direct in-app image ingestion is implemented through Blogger's documented **Post using email (Mail2Blogger)** workflow. The shared Testagram media orchestrator now sends local images to the member's own Blogger email-to-post address through the official Gmail API, then reconciles and verifies the resulting Blogger draft before a feature can attach the media. Video ingestion remains on Blogger's native editor because Google's published Mail2Blogger guidance documents image attachments, not a supported video-ingestion contract.
+**Status:** Blogger-backed media and text publishing are both enabled. Text posts are created through the Blogger API for the creator's selected blog. Images are delivered directly through Blogger's documented **Post using email (Mail2Blogger)** workflow, then reconciled and verified before attachment. Videos are prepared as creator-owned Blogger drafts, uploaded by the creator through Blogger's native editor, then synchronized and verified before Testagram publishes the post containing the native Blogger player. This is an end-to-end Blogger media publishing workflow, but video binary transfer is editor-mediated; Testagram does not claim a direct video upload API.
 
 ## Connecting a Blogger account
 
@@ -73,6 +73,21 @@ Blogger may optimize or compress uploaded images; Testagram verifies the resulti
 - Ambiguous draft markers, multiple matching posts, invalid media signatures, untrusted URLs and unverified assets are never silently accepted.
 - D1 stores upload lifecycle, provider message IDs, ownership and media metadata only. It does not store media binaries.
 - Cloudflare remains a routing/proxy/cache layer, not the permanent media store.
+
+## Publishing capability contract
+
+The Worker capability endpoint advertises the supported combined workflow:
+
+- `nativeTextPublishing: true` — text posts can be created and published to the selected creator-owned Blogger blog.
+- `nativeMediaPublishing: true` — Blogger-hosted images and videos can be attached to creator-owned Blogger posts using the supported workflows below.
+- `bloggerImagePublishing: true` — direct in-app image delivery and provider verification.
+- `bloggerVideoPublishing: true` — native Blogger video upload through the Blogger editor, followed by Testagram synchronization and verification.
+- `bloggerVideoDirectUpload: false` — no documented public Blogger API currently supports direct video binary upload from Testagram.
+- `bloggerVideoEditorHandoff: true` — Testagram prepares the exact owner-scoped draft and opens it in Blogger's native editor for video insertion.
+- `combinedTextAndMediaPublishing: true` — text, images and a verified native Blogger video can be combined in a single Blogger post.
+- `mediaStorage: "creator-owned-blogger"` — the creator's Blogger blog remains the canonical media host.
+
+A capability being available does not mean every transfer is fully automatic. The UI must distinguish image transfer from the editor-mediated video step and must never treat a local preview or prepared video draft as an uploaded asset.
 
 ## Current operational limits
 
