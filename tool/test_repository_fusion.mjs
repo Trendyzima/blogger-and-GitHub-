@@ -27,7 +27,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
 });
 
-test("YouTube source integration remains external and policy-bounded", () => {
+test("YouTube source synchronization remains metadata-only and is not a player dependency", () => {
   const adapter = read("worker/youtube.ts");
   const migration = read("worker/migrations/20261213_youtube_source_sync.sql");
   const docs = read("docs/YOUTUBE_SOURCE_SYNC.md");
@@ -39,8 +39,9 @@ test("YouTube source integration remains external and policy-bounded", () => {
   const feed = read("src/blogger.ts");
   assert.match(feed, /loadTestagramPostsPage/);
   assert.match(feed, /\/api\/public\/posts/);
-  assert.match(feed, /youtube-nocookie\.com/);
+  assert.doesNotMatch(feed, /youtube-nocookie\.com/);
   assert.match(feed, /parseFeedEntries/);
+  assert.doesNotMatch(feed, /provider.*youtube/);
 
   assert.doesNotMatch(adapter, /googlevideo\.com|videoplayback|\.mp4/);
   assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
