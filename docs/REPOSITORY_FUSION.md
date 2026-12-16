@@ -1,4 +1,4 @@
-# Testagram three-repository fusion contract
+# Testagram six-repository fusion contract
 
 ## Single production authority
 
@@ -79,3 +79,8 @@ The coordinated feature branch adds X-style structured search operators to the u
 ## Saved searches (Actions Rank v72)
 
 Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and migration checks are covered by tests. The new migration is gated behind the explicit Worker release input; this PR does not apply it to production.
+
+
+## Owner-approved six-repository fusion (2026-12)
+
+The current integration scope is six repositories, not the older three-repository scope described in historical paragraphs above. See [SIX_REPOSITORY_INTEGRATION.md](SIX_REPOSITORY_INTEGRATION.md). Main remains the only production runtime and API authority. Blogger remains the canonical binary host for public member-owned images and videos. Flutter is a client, API is contract-only, Actions Rank is CI-only, Federation is protocol-only, and CDN is compatibility tooling only. No separate Backend, Data Centre, object store, CDN byte service, VPS or second identity authority is required by this approved architecture. Private attachments remain fail-closed and are not published to Blogger.
