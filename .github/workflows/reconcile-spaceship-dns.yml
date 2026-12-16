@@ -139,8 +139,8 @@ jobs:
             echo "- Apex AAAA: 2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153"
             echo "- www CNAME: trendyzima.github.io"
             echo
-            echo "### Cloudflare API child-zone delegation"
-            for ns in "${NAMESERVERS[@]}"; do echo "- NS api.flixnet -> $ns"; done
+            echo "### Cloudflare API partial-zone CNAME"
+            echo "- CNAME api.flixnet -> $API_CNAME_TARGET"
             echo
             if [[ "$APPLY_CHANGES" == "true" ]]; then
               echo "**Apply requested:** only the listed conflicting host records will be removed and the target records written."
@@ -159,8 +159,7 @@ jobs:
             echo "Removed $DELETE_COUNT conflicting records only from @, www and api.flixnet."
           fi
 
-          ITEMS=$(jq -nc \
-            --argjson ns "$(printf '%s\n' "${NAMESERVERS[@]}" | jq -R . | jq -s .)" '
+          ITEMS=$(jq -nc --arg api_cname "$API_CNAME_TARGET" '
             [
               {type:"A",name:"@",address:"185.199.108.153",ttl:3600},
               {type:"A",name:"@",address:"185.199.109.153",ttl:3600},
@@ -170,21 +169,20 @@ jobs:
               {type:"AAAA",name:"@",address:"2606:50c0:8001::153",ttl:3600},
               {type:"AAAA",name:"@",address:"2606:50c0:8002::153",ttl:3600},
               {type:"AAAA",name:"@",address:"2606:50c0:8003::153",ttl:3600},
-              {type:"CNAME",name:"www",cname:"trendyzima.github.io",ttl:3600}
-            ] + ($ns | map({type:"NS",name:"api.flixnet",nameserver:.,ttl:3600}))
+              {type:"CNAME",name:"www",cname:"trendyzima.github.io",ttl:3600},
+              {type:"CNAME",name:"api.flixnet",cname:$api_cname,ttl:3600}
+            ]
           ')
           BODY=$(jq -nc --argjson items "$ITEMS" '{force:false,items:$items}')
           curl -fsS --max-time 30 -X PUT "$SPACE_API/dns/records/testagram.site" "${SPACE_AUTH[@]}" --data "$BODY" >/dev/null
-          echo "Spaceship accepted the Testagram web records and API child-zone delegation."
+          echo "Spaceship accepted the GitHub Pages records and Cloudflare partial-zone API CNAME."
 
-          VERIFY=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=500&skip=0" "${SPACE_AUTH[@]}")
+          VERIFY=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=100&skip=0" "${SPACE_AUTH[@]}")
           jq -e '[.items[] | select(.type=="A" and .name=="@" and (.address=="185.199.108.153" or .address=="185.199.109.153" or .address=="185.199.110.153" or .address=="185.199.111.153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex A-record read-back failed."; exit 1; }
           jq -e '[.items[] | select(.type=="AAAA" and .name=="@" and (.address=="2606:50c0:8000::153" or .address=="2606:50c0:8001::153" or .address=="2606:50c0:8002::153" or .address=="2606:50c0:8003::153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex AAAA-record read-back failed."; exit 1; }
           jq -e '[.items[] | select(.type=="CNAME" and .name=="www" and .cname=="trendyzima.github.io")] | length == 1' <<<"$VERIFY" >/dev/null || { echo "Spaceship www CNAME read-back failed."; exit 1; }
-          for ns in "${NAMESERVERS[@]}"; do
-            jq -e --arg ns "$ns" '.items[]? | select(.type=="NS" and .name=="api.flixnet" and .nameserver==$ns)' <<<"$VERIFY" >/dev/null || { echo "Spaceship API NS read-back failed for $ns."; exit 1; }
-          done
-          echo "Spaceship read-back verified all target website and API delegation records. Existing MX/TXT/CAA/SRV records were not changed."
+          jq -e --arg cname "$API_CNAME_TARGET" '.items[]? | select(.type=="CNAME" and .name=="api.flixnet" and .cname==$cname)' <<<"$VERIFY" >/dev/null || { echo "Spaceship API partial-zone CNAME read-back failed."; exit 1; }
+          echo "Spaceship read-back verified all target website records and the API partial-zone CNAME. Existing MX/TXT/CAA/SRV records were not changed."
       - name: Verify public DNS propagation
         if: ${{ inputs.apply_changes }}
         shell: bash
@@ -194,7 +192,7 @@ jobs:
             A=$(dig +short A testagram.site @1.1.1.1 | sort -u)
             AAAA=$(dig +short AAAA testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sort -u)
             WWW=$(dig +short CNAME www.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-            NS=$(dig +short NS api.flixnet.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+            API_CNAME=$(dig +short CNAME api.flixnet.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
             if grep -qx "185.199.108.153" <<<"$A" &&
                grep -qx "185.199.109.153" <<<"$A" &&
                grep -qx "185.199.110.153" <<<"$A" &&
@@ -204,7 +202,7 @@ jobs:
                grep -qx "2606:50c0:8002::153" <<<"$AAAA" &&
                grep -qx "2606:50c0:8003::153" <<<"$AAAA" &&
                [[ "$WWW" == "trendyzima.github.io" ]] &&
-               (( $(grep -c 'ns.cloudflare.com' <<<"$NS" || true) >= 2 )); then
+               [[ "$API_CNAME" == "api.flixnet.testagram.site.cdn.cloudflare.net" ]]; then
               echo "Public DNS propagation verified through Cloudflare 1.1.1.1."
               exit 0
             fi
