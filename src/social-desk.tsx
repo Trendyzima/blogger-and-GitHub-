@@ -148,7 +148,8 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
 }) {
   const bloggerPost = entry.source === "blogger" ? entry.post : null;
   const author = entry.post.author || "Testagram member";
-  const authorImage = bloggerPost?.authorImage || (entry.source === "federation" ? entry.post.avatarUrl : undefined);
+  const authorImage = bloggerPost?.authorImage;
+  const federatedPost = entry.source === "federation" ? entry.post : null;
   const image = bloggerPost?.images?.[0] || bloggerPost?.image;
   const description = bloggerPost ? excerpt(bloggerPost.html, 260) : excerpt(entry.post.title, 180);
   const key = bloggerPost?.url || "";
@@ -188,9 +189,9 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
           <button type="button" className={repost?.reposted ? "is-active" : ""} onClick={() => onRepost(bloggerPost)} aria-label={repost?.reposted ? "Undo repost" : "Repost"} aria-pressed={!!repost?.reposted}><span aria-hidden="true">↻</span><b>{Number(repost?.count || 0).toLocaleString()}</b><small>Repost</small></button>
           <button type="button" onClick={() => onShare(bloggerPost)} aria-label="Share post"><span aria-hidden="true">↗</span><small>Share</small></button>
         </> : <>
-          <span><b>{Number(entry.post.likes || 0).toLocaleString()}</b><small>Likes</small></span>
-          <span><b>{Number(entry.post.replies || 0).toLocaleString()}</b><small>Replies</small></span>
-          <span><b>{Number(entry.post.reposts || 0).toLocaleString()}</b><small>Boosts</small></span>
+          <span><b>{Number(federatedPost?.likes || 0).toLocaleString()}</b><small>Likes</small></span>
+          <span><b>{Number(federatedPost?.replies || 0).toLocaleString()}</b><small>Replies</small></span>
+          <span><b>{Number(federatedPost?.reposts || 0).toLocaleString()}</b><small>Boosts</small></span>
           <button type="button" onClick={() => onOpenFederated(entry.post.url)}><span aria-hidden="true">↗</span><small>Open</small></button>
         </>}
       </footer>
