@@ -72,3 +72,61 @@ test("Social Desk is lazy-loaded and excluded from the single-column post render
   assert.match(app, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\)/, "Social Desk must use the unified Blogger and Fediverse feed mixer");
   assert.match(app, /page!=="home"&&page!=="desk"/, "Social Desk must use the same home feed ranking path");
 });
+
+
+test("Social Desk presents Blogger-backed publishing as native Testagram social content", () => {
+  assert.ok(component.includes('"On Testagram"'));
+  assert.ok(component.includes('Your unified social timeline'));
+  assert.ok(component.includes('Your saved conversations'));
+  assert.ok(!component.includes('"Blogger" : "Fediverse"'));
+});
+
+test("Social Desk uses creator identity and responsive social-media cards", () => {
+  assert.ok(component.includes("social-desk-entry-avatar"));
+  assert.ok(component.includes("bloggerPost?.images?.[0]"));
+  assert.ok(css.includes(".social-desk-entry-avatar"));
+  assert.ok(css.includes("aspect-ratio:16/10"));
+  assert.ok(css.includes(".social-desk-column-body{max-height:unset;min-height:0;overflow:visible"));
+});
+
+
+test("Social Desk cards expose the canonical post engagement loop", () => {
+  for (const token of ["onLike", "onReply", "onRepost", "onShare", "reactionState", "repostState", "commentCounts", "aria-pressed", "onOpenCreator"]) {
+    assert.ok(component.includes(token), "Missing social action wiring: " + token);
+  }
+  assert.ok(app.includes("onLike={toggleLike}"));
+  assert.ok(app.includes("onReply={openComments}"));
+  assert.ok(app.includes("onRepost={toggleRepost}"));
+  assert.ok(app.includes("onShare={share}"));
+  assert.ok(app.includes("onOpenCreator={openProfile}"));
+});
+
+test("Social Desk provides recent community highlights and creator discovery", () => {
+  assert.ok(component.includes("Community highlights"));
+  assert.ok(component.includes("creatorHighlights"));
+  assert.ok(component.includes("creatorSuggestions"));
+  assert.ok(component.includes("onCreatePost"));
+  assert.ok(css.includes(".social-desk-stories"));
+  assert.ok(css.includes(".social-desk-creators"));
+});
+
+test("Social Desk uses native Blogger playback only for verified direct Blogger video URLs", () => {
+  assert.ok(component.includes("blogger.googleusercontent.com"));
+  assert.ok(component.includes("bp.blogspot.com"));
+  assert.ok(component.includes("playsInline"));
+  assert.ok(component.includes("Open native video player"));
+  assert.ok(!component.includes("youtube.com/embed"));
+  assert.ok(!component.includes("youtube-nocookie.com"));
+});
+
+test("Social Desk does not automatically load remote Fediverse avatars or attachments", () => {
+  assert.ok(component.includes("const authorImage = bloggerPost?.authorImage"));
+  assert.ok(component.includes("Open conversation to view"));
+  assert.ok(!component.includes("entry.post.avatarUrl"));
+});
+
+test("Social Desk engagement controls remain connected to Main's existing APIs", () => {
+  assert.ok(app.includes('API_BASE+"/api/reactions"'));
+  assert.ok(app.includes('API_BASE+"/api/reposts"'));
+  assert.ok(app.includes('API_BASE+"/api/comments?postKey="'));
+});
