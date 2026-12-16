@@ -64,3 +64,26 @@ test("composer offers native text publishing when no Blogger destination is conn
  assert.ok(composer.includes("Published directly to Testagram"));
  assert.ok(composer.includes("hasValidDraftBlog"));
 });
+
+test("publishing capabilities advertise working text and Blogger media paths without claiming direct video upload",()=>{
+ assert.ok(worker.includes("nativeTextPublishing:true"));
+ assert.ok(worker.includes("nativeMediaPublishing:true"));
+ assert.ok(worker.includes("bloggerImagePublishing:true"));
+ assert.ok(worker.includes("bloggerVideoPublishing:true"));
+ assert.ok(worker.includes("bloggerVideoDirectUpload:false"));
+ assert.ok(worker.includes("bloggerVideoEditorHandoff:true"));
+ assert.ok(worker.includes("combinedTextAndMediaPublishing:true"));
+ assert.ok(worker.includes('mediaStorage:"creator-owned-blogger"'));
+});
+
+test("Blogger composer supports verified images and editor-mediated native videos alongside post text",()=>{
+ const orchestrator=read("src/media-upload-orchestrator.ts");
+ const picker=read("src/BloggerMediaPicker.tsx");
+ assert.ok(composer.includes("prepareBloggerMediaUpload({apiBase:API_BASE,blogId:draftBlogId,file:item.file"));
+ assert.ok(composer.includes("draftBody.split(/\\r?\\n/)"));
+ assert.ok(composer.includes("uniqueImageUrls.map(url=>"));
+ assert.ok(composer.includes("videoHtml"));
+ assert.ok(picker.includes('result.deliveryMode==="blogger_editor"'));
+ assert.ok(picker.includes("Use Blogger's Insert video control"));
+ assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
+});
