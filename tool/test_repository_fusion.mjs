@@ -566,6 +566,8 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.doesNotMatch(publish, /youtube\.com|youtu\.be/);
   assert.match(main, /Your registered Blogger media/);
   assert.match(main, /duration_seconds/);
+  const bloggerParser = read("src/blogger.ts");
+  assert.doesNotMatch(bloggerParser, /youtube-nocookie|youtube\\.com\\/embed|vimeo\\.com\\/video/);
   const videoEmbed = read("src/video-embed.ts");
   assert.match(videoEmbed, /provider:"Blogger"/);
   assert.doesNotMatch(videoEmbed, /youtube-nocookie|youtube\.com\/embed|vimeo\.com\/video/);
