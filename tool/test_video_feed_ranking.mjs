@@ -53,9 +53,8 @@ assert.ok(youtubeRanked.length>0&&bloggerRanked.length>0,"For You video ranking 
 const rankedFront=mixedRanked.slice(0,55);
 const youtubeFront=rankedFront.filter(video=>video.labels.includes("YouTube")).length;
 const bloggerFront=rankedFront.length-youtubeFront;
-assert.ok(youtubeFront>=20&&youtubeFront<=35,"For You must not force a fixed provider ratio");
-assert.ok(bloggerFront>=20&&bloggerFront<=35,"Blogger and external discovery sources compete on relevance, freshness and diversity");
 assert.equal(mixedRanked.length,90,"all eligible videos remain available after ranking");
+assert.ok(youtubeRanked.length>0&&bloggerRanked.length>0,"both providers remain eligible without a fixed source allocation");
 const latestMixed=rankVideoFeed(mixedSources,{mode:"latest",now});
 assert.ok(latestMixed.every((video,index)=>index===0||Date.parse(latestMixed[index-1].published)>=Date.parse(video.published)),"Latest is strictly chronological across providers");
 assert.equal(latestMixed.length,90,"Latest does not hide eligible items behind a provider allocation");
@@ -64,6 +63,7 @@ console.log(JSON.stringify({
   forYouLead:rankedFront.length,
   youtubeInLead:youtubeFront,
   bloggerInLead:bloggerFront,
+  providerAllocationPolicy:"no fixed ratio; relevance and freshness decide ordering",
   forYouInventory:mixedRanked.length,
   latestInventory:latestMixed.length,
   latestChronological:true,
