@@ -200,7 +200,8 @@ test("public media follows Blogger native upload while Testagram local binary up
  assert.ok(worker.includes('},501)'));
  assert.ok(main.includes("BloggerMediaPicker"));
  assert.ok(main.includes("Testagram post video"));
- assert.ok(main.includes("Verified Blogger media selected. It is ready to attach to this post."));
+ assert.ok(main.includes("Verified Blogger photo selected for this post."));
+ assert.ok(main.includes("Verified Blogger-native video selected for this post."));
  assert.ok(main.includes("Synchronize selected draft"));
  assert.match(main,/href=\{"https:\/\/draft\.blogger\.com\/blog\/posts\/"[\s\S]{0,180}target="_blank"/);
  assert.doesNotMatch(main,/href="https:\/\/www\.blogger\.com\/mediamanager" target="_blank"/,"media management must remain inside Testagram’s verified Blogger media orchestration");
