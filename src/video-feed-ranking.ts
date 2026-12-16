@@ -65,7 +65,8 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
   const following = new Set((preferences.followedAuthors || []).map(value => value.trim().toLocaleLowerCase()));
   const followedItems = items.filter(item => preferences.mode !== "following" || following.has((item.authorUrl || "").trim().toLocaleLowerCase()));
   const eligible = deduplicateYouTubeVideos(followedItems);
-  if (preferences.mode === "latest") {
+  if (preferences.mode === "latest" || preferences.mode === "following") {
+    // Both timeline modes are chronological; only For You applies relevance scoring.
     return [...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0));
   }
   const ranked = rankSocialFeed(eligible.map(item => ({
