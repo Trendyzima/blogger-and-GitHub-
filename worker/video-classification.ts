@@ -1,6 +1,6 @@
 /** Classify only media whose binary/player is owned by Blogger. */
-const VIDEO_HTML_PATTERN=/<(?:object|iframe|embed|div)\\b[^>]*class\\s*=\\s*["'][^"']*\\b(?:BLOG_video_class|b-hbp-video)\\b/i;
-const VIDEO_EXT=/\\.(?:mp4|m4v|webm|ogv|ogg)(?:$|[?#])/i;
+const VIDEO_HTML_PATTERN=/<(?:object|iframe|embed|div)\b[^>]*class\s*=\s*["'][^"']*\b(?:BLOG_video_class|b-hbp-video)\b/i;
+const VIDEO_EXT=/\.(?:mp4|m4v|webm|ogv|ogg)(?:$|[?#])/i;
 const VIDEO_MIME_TYPES=new Set(["video/mp4","video/webm","video/ogg","video/quicktime"]);
 
 function isBloggerMediaUrl(value:unknown):boolean{
@@ -15,7 +15,7 @@ function isBloggerMediaUrl(value:unknown):boolean{
 }
 function hasBloggerVideoUrl(value:unknown):boolean{
  if(typeof value!=="string")return false;
- const candidates=value.match(/https:\/\/[^"'\\s<>]+/gi)||[];
+ const candidates=value.match(/https:\/\/[^"'\s<>]+/gi)||[];
  return candidates.some(candidate=>{try{const url=new URL(candidate);return isBloggerMediaUrl(url.href)&&VIDEO_EXT.test(url.pathname)}catch{return false}});
 }
 function isSupportedVideoEmbed(value:string):boolean{
@@ -27,7 +27,7 @@ function isSupportedVideoEmbed(value:string):boolean{
  }catch{return false}
 }
 function hasSupportedVideoEmbed(html:string):boolean{
- const patterns=[/<iframe\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/gi,/<a\\b[^>]*\\bhref\\s*=\\s*["']([^"']+)["']/gi];
+ const patterns=[/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi,/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi];
  for(const pattern of patterns){let match:RegExpExecArray|null;while((match=pattern.exec(html)))if(isSupportedVideoEmbed(match[1]))return true;}
  return false;
 }
