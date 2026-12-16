@@ -82,7 +82,7 @@ test("Blogger publishing and account media tools load only when their UI is open
 test("Blogger binary upload orchestration is split out of the initial JavaScript bundle", () => {
   assert.match(main, /import type \{ BloggerMediaAsset, BloggerMediaUploadProgress \} from "\.\/media-upload-orchestrator"/);
   assert.doesNotMatch(main, /import \{ prepareBloggerMediaUpload, verifyBloggerMediaUpload/);
-  assert.match(main, /await import\("\.\/media-upload-orchestrator"\)/);
+  assert.ok((main.match(/await import\("\.\/media-upload-orchestrator"\)/g) || []).length >= 2, "both publish and direct image upload actions must load the helper on demand");
 });
 
 test("primary feed rendering does not wait for the secondary video inventory request", () => {
