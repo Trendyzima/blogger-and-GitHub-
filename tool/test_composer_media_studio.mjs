@@ -68,7 +68,7 @@ test("Blogger-native video upload is the only Testagram-authored video destinati
  assert.ok(app.includes('purpose="Testagram post photos" mediaType="image"'));
  assert.ok(app.includes('purpose="Testagram post video" mediaType="video"'));
  assert.ok(app.includes("YouTube is not used for Testagram-authored video storage or native playback."));
- assert.ok(app.includes('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>'));
+ assert.ok(!app.includes("compose-youtube-secondary"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
  assert.ok(picker.includes("href={pending.editUrl}"));
