@@ -217,6 +217,69 @@ function postBloggerImageForm(url:string,form:FormData,onProgress?:PrepareBlogge
 async function readJson(response: Response): Promise<ApiPayload> {
   return response.json().catch(() => ({})) as Promise<ApiPayload>;
 }
+
+async function prepareBloggerEditorImageUpload(
+  options: PrepareBloggerMediaOptions,
+  base: string,
+  file: File,
+): Promise<PreparedBloggerMediaUpload> {
+  const mediaType = "image" as const;
+  const key = getBloggerMediaIdempotencyKey(file, options.blogId, options.altText || "");
+  const response = await fetch(base + "/api/media/upload-session", {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      blogId: options.blogId,
+      idempotencyKey: key,
+      mediaType,
+      mimeType: file.type,
+      filename: file.name,
+      bytes: file.size,
+      altText: options.altText || "",
+    }),
+  });
+  const data = await readJson(response);
+  if (!response.ok) throw new Error(data.error || "Blogger image editor session could not be prepared.");
+  if (!data.uploadId || !data.dashboardUrl) {
+    throw new Error(data.error || "Blogger did not return a recoverable image draft. Check Blogger drafts before retrying.");
+  }
+  let postId = /^\d{5,30}$/.test(String(data.postId || "")) ? String(data.postId) : "";
+  for (let attempt = 0; !postId && attempt < 5; attempt++) {
+    options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger is confirming your image draft without creating a duplicate…" });
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, Math.min(1500 * attempt, 5000)));
+    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key), {
+      credentials: "include", cache: "no-store",
+    });
+    const status = await readJson(statusResponse);
+    if (!statusResponse.ok && statusResponse.status !== 404) {
+      throw new Error(status.error || "Blogger image draft status could not be reconciled.");
+    }
+    if (status.uploadStatus === "failed") {
+      throw new Error(status.error || "Blogger rejected the image draft. Check the selected blog and retry.");
+    }
+    if (/^\d{5,30}$/.test(String(status.postId || ""))) postId = String(status.postId);
+  }
+  if (!postId) {
+    throw new Error("Blogger has not exposed the exact image draft ID yet. Your session is retained; open Blogger drafts and retry after it appears.");
+  }
+  options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger image draft confirmed. Finish inserting the photo in Blogger's editor." });
+  return {
+    key,
+    uploadId: data.uploadId,
+    blogId: options.blogId,
+    postId,
+    filename: file.name,
+    mediaType,
+    editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(postId),
+    dashboardUrl: data.dashboardUrl,
+    deliveryMode: "blogger_editor",
+    file,
+    fileMetadata: { name: file.name, size: file.size, lastModified: file.lastModified, type: file.type },
+    altText: options.altText || "",
+  };
+}
+
 /**
  * Sends images directly to Blogger through its documented Mail2Blogger
  * email-post feature. Videos remain on the native Blogger-editor route because
@@ -229,6 +292,13 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   const base = options.apiBase.replace(/\/+$/, "");
 
   if (mediaType === "image") {
+    const directMailTypes = new Set(["image/jpeg", "image/png", "image/gif"]);
+    const directEligible = directMailTypes.has(options.file.type.toLowerCase()) &&
+      options.file.size <= DIRECT_BLOGGER_IMAGE_LIMIT;
+    if (!directEligible) {
+      options.onProgress?.({ phase: "preparing", message: "Preparing this photo in your own Blogger editor…" });
+      return prepareBloggerEditorImageUpload(options, base, options.file);
+    }
     const uploadFile = await normalizeBloggerImageFile(options.file, options.altText || "");
     let key = getBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
     const form = new FormData();
@@ -236,16 +306,20 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     form.set("idempotencyKey", key);
     form.set("altText", options.altText || "");
     form.set("file", uploadFile, uploadFile.name);
-    let response = await postBloggerImageForm(base + "/api/media/upload",form,options.onProgress);
+    let response = await postBloggerImageForm(base + "/api/media/upload", form, options.onProgress);
     let data = response.data;
     if (response.status === 409 && data.retryable === true) {
       key = rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
       form.set("idempotencyKey", key);
-      response = await postBloggerImageForm(base + "/api/media/upload",form,options.onProgress);
+      response = await postBloggerImageForm(base + "/api/media/upload", form, options.onProgress);
       data = response.data;
     }
     if (!response.ok) {
-      if ((data as any).retryable === true) rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
+      if ([412, 415, 503].includes(response.status)) {
+        options.onProgress?.({ phase: "preparing", message: "The email-post route is unavailable. Continuing in your own Blogger editor…" });
+        return prepareBloggerEditorImageUpload(options, base, uploadFile);
+      }
+      if (data.retryable === true) rotateBloggerMediaIdempotencyKey(uploadFile, options.blogId, options.altText || "");
       throw new Error(data.error || "Direct Blogger image upload could not be started.");
     }
     if (!data.uploadId) throw new Error("Blogger did not return an upload receipt. Check upload status before retrying.");
@@ -253,7 +327,9 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     return {
       key, uploadId: data.uploadId, blogId: options.blogId, postId: "",
       filename: uploadFile.name, mediaType, editUrl: "", dashboardUrl: "",
-      deliveryMode: "mail2blogger", file: uploadFile, fileMetadata:{name:uploadFile.name,size:uploadFile.size,lastModified:uploadFile.lastModified,type:uploadFile.type}, altText: options.altText || "",
+      deliveryMode: "mail2blogger", file: uploadFile,
+      fileMetadata: { name: uploadFile.name, size: uploadFile.size, lastModified: uploadFile.lastModified, type: uploadFile.type },
+      altText: options.altText || "",
     };
   }
 
