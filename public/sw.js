@@ -1,7 +1,7 @@
 const SHELL_CACHE = "testagram-shell-v3";
 const STATIC_CACHE = "testagram-static-v1";
 const MAX_STATIC_ENTRIES = 100;
-const HASHED_ASSET = /-[A-Za-z0-9_-]{8,}\\.(?:js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|avif)$/i;
+const HASHED_ASSET = /-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|avif)$/i;
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -45,7 +45,7 @@ async function cacheStaticAsset(request) {
   const response = await fetch(request);
   if (response.ok && response.type === "basic") {
     const directives = response.headers.get("cache-control") || "";
-    if (!/\\b(?:private|no-store)\\b/i.test(directives)) {
+    if (!/\b(?:private|no-store)\b/i.test(directives)) {
       await cache.put(request, response.clone());
       await trimStaticCache(cache);
     }
