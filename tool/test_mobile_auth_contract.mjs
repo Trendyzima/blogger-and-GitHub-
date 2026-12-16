@@ -52,3 +52,5 @@ test("production deploy requires the D1 migration to be explicitly applied and v
   assert.match(schema, /CREATE TABLE IF NOT EXISTS mobile_auth_codes/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS mobile_sessions/);
 });
+
+assert.match(worker, /bearerRequest=\/\^Bearer \/i.test\(r.headers.get\("Authorization"\)\|\|""\)/);
