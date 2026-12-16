@@ -169,18 +169,15 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: contain","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("video composer makes the creator's Blogger editor the primary upload path and YouTube optional",()=>{
+test("video composer publishes new media through the member-owned Blogger editor only",()=>{
  assert.ok(main.includes("Blogger is the primary video destination."));
- assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
- assert.ok(main.includes("BloggerMediaPicker"),"Blogger video draft preparation must be available in the primary media picker");
+ assert.ok(main.includes("New Testagram video publishing uses Blogger only."));
  assert.ok(main.includes("BloggerMediaPicker"));
  assert.ok(main.includes("Your Blogger video library"));
- const optionalYoutube=main.indexOf('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>');
- const youtubeUploader=main.indexOf("<YouTubeVideoUploader",optionalYoutube);
- const youtubeClose=main.indexOf("</details>",youtubeUploader);
- assert.ok(optionalYoutube>=0&&youtubeUploader>optionalYoutube&&youtubeClose>youtubeUploader,"YouTube upload must be an explicitly optional secondary action");
- assert.ok(main.includes("use the Blogger video uploader below"),"unuploaded local video previews must direct creators to the Blogger editor workflow");
- assert.ok(main.includes("setLocalMedia(current=>{const retained=current.filter(item=>!item.file.type.startsWith(\"video/\"))"),"verified Blogger selection must clear the stale local preview so publishing is not blocked");
+ assert.ok(!main.includes("<YouTubeVideoUploader"));
+ assert.ok(!main.includes("Use YouTube instead (optional)"));
+ assert.ok(main.includes("use the Blogger video picker below"));
+ assert.ok(worker.includes("blogger_only_media"));
 });
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
