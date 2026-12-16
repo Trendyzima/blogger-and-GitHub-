@@ -144,3 +144,9 @@ test("Social Desk refreshes notifications independently while visible", () => {
   assert.ok(app.includes("onRefreshNotifications={refreshNotifications}"));
   assert.ok(component.includes("LIVE · 30s updates"));
 });
+
+test("Social Desk's 30-second notification poll replaces the global 60-second poll while active", () => {
+  assert.ok(app.includes('if(page!=="desk")void refreshNotifications()'));
+  assert.ok(app.includes('const timer=page==="desk"?undefined:window.setInterval'));
+  assert.ok(app.includes('[accountUser?.id,refreshNotifications,page]'));
+});
