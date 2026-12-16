@@ -386,11 +386,11 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
     "api/public/posts?maxResults=",
     "loadTestagramPostsPage",
     "api/public/videos?maxResults=",
-    "youtube-nocookie.com",
+    "bloggerVideoDeliveryUrl",
     "parseFeedEntries"
   ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("https://www.youtube.com/embed/"));
-  assert.ok(read("worker/index.ts").includes("https://www.youtube.com/embed/"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("blogger.googleusercontent.com"));
+  assert.ok(read("worker/index.ts").includes("blogger.googleusercontent.com"));
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
