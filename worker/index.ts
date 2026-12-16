@@ -1347,6 +1347,36 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    if(await rateLimited(r,e,"blogger:publish-reconcile:"+b.blogId,6,60,me.id))return json({error:"Publishing reconciliation is temporarily rate limited. Retry the same post shortly.",publishStatus:"unknown"},429);
    let reconcileToken:string;
    try{reconcileToken=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization is required to reconcile this post.",publishStatus:"unknown"},502)}
+   if(b.sourceMediaAssetId){
+    let source:any;
+    try{source=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,reconcileToken,false)}
+    catch(error){return json({error:error instanceof Error?error.message:"The original Blogger media draft is not yet available for reconciliation.",publishStatus:"unknown"},409)}
+    const sourceLabels=Array.isArray(source.post.labels)?source.post.labels:[];
+    if(!sourceLabels.includes(publishMarker)){
+     await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='unknown'").bind(Math.floor(Date.now()/1000),idempotencyKey,me.id).run();
+     return json({error:"Blogger confirms the original media draft is still intact, but the final text-and-media update was not applied. Retry this same post and key.",publishStatus:"failed"},409);
+    }
+    let recovered=source.post;
+    if(b.draft&&!isUnpublishedBloggerDraft(recovered))return json({error:"The Blogger draft was published outside Testagram while this save was being reconciled.",publishStatus:"unknown"},409);
+    if(!b.draft&&isUnpublishedBloggerDraft(recovered)){
+     let publishResponse:Response;
+     try{const publishUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(source.postId)+"/publish",me.id);publishResponse=await fetch(publishUrl.href,{method:"POST",headers:{authorization:"Bearer "+reconcileToken,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"error"})}
+     catch{return json({error:"The canonical Blogger draft contains the final text and media, but Blogger has not confirmed publication yet. Retry this same request to complete publication.",publishStatus:"unknown"},409)}
+     let publishedText="";try{publishedText=await publishResponse.text()}catch{}
+     if(!publishResponse.ok||publishedText.length>1024*1024)return json({error:"The canonical Blogger post is updated, but publication is not yet confirmed. Retry this same request to reconcile it.",publishStatus:"unknown",upstreamStatus:publishResponse.status},409);
+     try{recovered=JSON.parse(publishedText)}catch{return json({error:"Blogger's publish response could not be read. Retry this same request to reconcile it.",publishStatus:"unknown"},409)}
+    }
+    if(!b.draft&&!recovered.url)return json({error:"Blogger has not yet returned the public URL for the canonical media post.",publishStatus:"unknown"},409);
+    const recoveredBody={id:String(recovered.id),url:recovered.url||null,title:recovered.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",reconciled:true};
+    const recoveredStatements=[];
+    if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title));
+    if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title,String(recovered.content||b.content),JSON.stringify(b.labels),String(recovered.published||new Date().toISOString()),String(recovered.updated||recovered.published||new Date().toISOString()),isBloggerVideoPost(recovered)?1:0));
+    recoveredStatements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='unknown'").bind(String(recovered.id),recovered.url||null,JSON.stringify(recoveredBody),Math.floor(Date.now()/1000),idempotencyKey,me.id));
+    try{await e.DB.batch(recoveredStatements)}catch(error){console.error("Canonical Blogger media post reconciliation persistence failed",error instanceof Error?error.name:"unknown");return json({error:"Blogger confirmed the canonical post, but Testagram could not persist the publishing receipt. Retry the same key.",publishStatus:"unknown"},503)}
+    const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after canonical media reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Blogger media post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
+    await Promise.all(invalidations);
+    return json(recoveredBody,200);
+   }
    const lookup=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id);
    lookup.searchParams.set("status",b.draft?"draft":"live");
    lookup.searchParams.set("labels",publishMarker);
