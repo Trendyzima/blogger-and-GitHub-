@@ -68,20 +68,26 @@ jobs:
           COUNT=$(jq '.items | length' <<<"$RECORDS")
           [[ "$COUNT" -eq "$TOTAL" ]] || { echo "Spaceship DNS inventory incomplete ($COUNT of $TOTAL). Refusing to modify an incomplete zone."; exit 1; }
 
-          # The child zone must already exist in the expected Cloudflare account.
-          ZONES=$(curl -fsS --max-time 30 "$CF_API/zones?name=api.flixnet.testagram.site" "${CF_AUTH[@]}")
-          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare zone lookup failed."; exit 1; }
-          ZONE_ID=$(jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .id' <<<"$ZONES" | head -n1)
-          ZONE_ACCOUNT=$(jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .account.id' <<<"$ZONES" | head -n1)
-          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "Cloudflare child zone api.flixnet.testagram.site is missing or belongs to another account. Run Provision Testagram API DNS child zone first."; exit 1; }
+          # The existing parent zone must be active in Cloudflare partial/CNAME mode.
+          ZONES=$(curl -fsS --max-time 30 "$CF_API/zones?name=testagram.site" "${CF_AUTH[@]}")
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare parent-zone lookup failed."; exit 1; }
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
+          ZONE_ACCOUNT=$(jq -r '.result[]? | select(.name=="testagram.site") | .account.id' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "Cloudflare parent zone testagram.site is missing or belongs to another account."; exit 1; }
           ZONE=$(curl -fsS --max-time 30 "$CF_API/zones/$ZONE_ID" "${CF_AUTH[@]}")
-          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Could not read the Cloudflare API child zone."; exit 1; }
-          mapfile -t NAMESERVERS < <(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sort -u)
-          (( ${#NAMESERVERS[@]} >= 2 )) || { echo "Cloudflare child zone has fewer than two nameservers."; exit 1; }
-          for ns in "${NAMESERVERS[@]}"; do
-            [[ "$ns" == *.ns.cloudflare.com ]] || { echo "Unexpected Cloudflare nameserver: $ns"; exit 1; }
-          done
+          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Could not read the Cloudflare parent zone."; exit 1; }
+          ZONE_STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
+          ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
+          [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "partial" ]] || { echo "Spaceship DNS automation requires an active Cloudflare partial/CNAME zone. Found status=$ZONE_STATUS type=$ZONE_TYPE. Full-zone DNS must be managed at Cloudflare after a complete nameserver migration; no Spaceship records were changed."; exit 1; }
 
+          # The Worker custom domain must already exist and be enabled before the external CNAME is written.
+          WORKER_DOMAINS=$(curl -fsS --max-time 30 -G "${CF_AUTH[@]}" \
+            --data-urlencode "hostname=api.flixnet.testagram.site" \
+            --data-urlencode "zone_id=$ZONE_ID" \
+            "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success == true' <<<"$WORKER_DOMAINS" >/dev/null || { echo "Cloudflare Worker custom-domain inventory failed."; exit 1; }
+          jq -e --arg hostname "api.flixnet.testagram.site" --arg zone "$ZONE_ID" '[.result[]? | select(.hostname == $hostname and .service == "flixnet-api" and .zone_id == $zone and .zone_name == "testagram.site" and .enabled == true)] | length == 1' <<<"$WORKER_DOMAINS" >/dev/null || { echo "Deploy flixnet-api and verify its enabled custom domain before adding the external Spaceship CNAME."; exit 1; }
+          API_CNAME_TARGET="api.flixnet.testagram.site.cdn.cloudflare.net"
           # Remove only conflicting web-host records and pre-existing host records
           # at the API delegation owner. MX/TXT/CAA/SRV/other hosts are untouched.
           DELETE=$(jq -c '
