@@ -14,7 +14,15 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertNotRegex(worker_workflow, r"(?m)^  push:")
         self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", pages_workflow)
         self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.reconcile_dns == true", pages_workflow)
+        dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-spaceship-dns.yml").read_text(encoding="utf-8")
+        self.assertNotIn("inputs.reconcile_dns", pages_workflow)
+        self.assertIn("api.flixnet.testagram.site", worker_workflow)
+        self.assertIn("api.flixnet.testagram.site", dns_workflow)
+        self.assertIn("default: false", dns_workflow)
+        self.assertIn("SPACESHIP_API_KEY", dns_workflow)
+        self.assertIn("SPACESHIP_API_SECRET", dns_workflow)
+        self.assertIn("CLOUDFLARE_API_ZONE_ID", worker_workflow)
+        self.assertIn("Verify Cloudflare child zone is active and authoritative before Worker release", worker_workflow)
 
     def test_code_only_release_preflights_every_existing_runtime_secret_before_worker_deployment(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
