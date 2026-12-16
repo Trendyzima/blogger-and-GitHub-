@@ -8,7 +8,7 @@ function isBloggerMediaUrl(value:unknown):boolean{
   if(host==="www.blogger.com")return url.pathname==="/video.g"&&Boolean(url.searchParams.get("token"));
   const bloggerCdn=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");
   if(!bloggerCdn)return false;
-  return /\.(?:mp4|m4v|webm|ogv)$/i.test(url.pathname)||url.pathname.toLowerCase().includes("/video/");
+  return /\.(?:mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname)||url.pathname.toLowerCase().includes("/video/");
  }catch{return false}
 }
 
