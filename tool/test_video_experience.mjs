@@ -134,13 +134,11 @@ test("video discovery never substitutes the legacy single Blogger account for th
  assert.ok(loader.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base)"),"older Worker fallback must use the all-member shared public-post index");
  assert.ok(loader.includes("return {posts,total:shared.total"),"fallback pagination total must remain the shared index total, not only the current page's video count");
 });
-test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
- assert.ok(videoEmbed.includes('"youtube-nocookie.com"')&&videoEmbed.includes('"www.youtube-nocookie.com"'));
- assert.ok(videoEmbed.includes('"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
- assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
- assert.ok(blogger.includes('entry.provider==="youtube"?"youtube"')&&blogger.includes('entry.provider==="blogger"?"blogger"'));
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
+test("Blogger native player is the only supported embed provider",()=>{
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=BloggerSignedToken123456",true,"https://testagram.site")?.provider,"Blogger");
+ for(const url of ["https://youtu.be/AbCdEfGh_12","https://www.youtube.com/embed/AbCdEfGh_12","https://vimeo.com/123456789"]) assert.equal(resolveTrustedVideoEmbed(url,true,"https://testagram.site"),null,url);
+ assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
+ assert.ok(main.includes("<video ref={ref}"));
 });
 
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
@@ -350,61 +348,29 @@ test("embedded video URLs are canonicalized, query parameters are allowlisted, a
  assert.ok(main.includes('aria-label={"Open "+trustedEmbed.provider+" video in a new tab"}'));
  assert.ok(main.includes('const trustedEmbed=resolveTrustedVideoEmbed(src,muted,window.location.origin),embedded=!!trustedEmbed'));
 });
-test("trusted provider URL resolver accepts canonical public video URLs and rejects malformed or lookalike hosts",()=>{
- const origin="https://testagram.site",id="AbCdEfGh_12";
- for(const source of ["https://youtu.be/"+id,"https://www.youtube.com/watch?v="+id,"https://youtube.com/embed/"+id,"https://m.youtube.com/shorts/"+id,"https://youtube-nocookie.com/live/"+id]){
-  const resolved=resolveTrustedVideoEmbed(source,true,origin);
-  assert.equal(resolved?.provider,"YouTube",source);
-  const embed=new URL(resolved.url);
-  assert.equal(embed.hostname,"www.youtube-nocookie.com");
-  assert.equal(embed.pathname,"/embed/"+id);
-  assert.equal(embed.searchParams.get("origin"),origin);
-  assert.equal(embed.searchParams.get("mute"),"1");
-  assert.equal(embed.searchParams.get("playlist"),id);
- }
- const tracking=resolveTrustedVideoEmbed("https://youtu.be/"+id+"?si=tracking&evil=1",false,origin);
- assert.ok(tracking);
- assert.equal(new URL(tracking.url).searchParams.has("evil"),false);
- assert.equal(new URL(tracking.url).searchParams.has("si"),false);
- for(const source of ["http://youtu.be/"+id,"https://youtube.com.evil.example/embed/"+id,"https://youtube.com/channel/"+id,"https://youtube.com/embed/not-an-id","https://user@youtube.com/embed/"+id,"https://youtube.com:8443/embed/"+id]){
-  assert.equal(resolveTrustedVideoEmbed(source,true,origin),null,source);
- }
-});
-test("Blogger native player tokens and Vimeo numeric IDs are validated without forwarding arbitrary query strings",()=>{
+test("the player rejects YouTube and other third-party embeds and accepts Blogger tokens only",()=>{
  const token="BloggerSignedToken123456";
  const blogger=resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token="+token+"&origin=creator.blogspot.com&tracking=secret",true,"https://testagram.site");
  assert.equal(blogger?.provider,"Blogger");
- const bloggerUrl=new URL(blogger.url);
- assert.equal(bloggerUrl.searchParams.get("token"),token);
- assert.equal(bloggerUrl.searchParams.get("origin"),"creator.blogspot.com");
- assert.equal(bloggerUrl.searchParams.has("tracking"),false);
- assert.equal(bloggerUrl.searchParams.has("autoplay"),false);
- assert.equal(bloggerUrl.searchParams.has("mute"),false);
- assert.equal(bloggerUrl.searchParams.has("playsinline"),false);
- assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://testagram.site"),null);
- const vimeo=resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site");
- assert.equal(vimeo?.provider,"Vimeo");
- assert.equal(new URL(vimeo.url).pathname,"/video/123456789");
- assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/not-a-number",true,"https://testagram.site"),null);
+ const parsed=new URL(blogger.url);
+ assert.equal(parsed.searchParams.get("token"),token);
+ assert.equal(parsed.searchParams.get("tracking"),null);
+ for(const source of ["https://youtu.be/AbCdEfGh_12","https://www.youtube.com/watch?v=AbCdEfGh_12","https://vimeo.com/123456789","http://www.blogger.com/video.g?token="+token,"https://blogger.com/video.g?token="+token]) assert.equal(resolveTrustedVideoEmbed(source,true,"https://testagram.site"),null,source);
 });
-test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
- assert.ok(blogger.includes('querySelectorAll("iframe[src],embed[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
- assert.ok(videoEmbed.includes('const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"]'),"the shared player must accept only canonical YouTube embed hosts");
- assert.ok(videoEmbed.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
- assert.ok(!videoEmbed.includes('host.endsWith("youtube.com")'),"untrusted subdomains must not be promoted to embedded media providers");
- assert.ok(videoEmbed.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
- assert.ok(videoEmbed.includes('enablejsapi:"1",origin})')&&main.includes('resolveTrustedVideoEmbed(src,muted,window.location.origin)')&&main.includes('data?.event==="onStateChange"')&&main.includes("event.source!==frame.contentWindow")&&main.includes('playbackRef.current?.()'),"YouTube playback history must be driven by the official iframe player state, with origin and frame-source validation");
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
- assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
- assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes("const entryId=text(entry.id,safeLink(entry,\"alternate\"))")&&blogger.includes('entry.provider==="youtube"')&&blogger.includes("youtube")&&blogger.includes("watch"),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
- assert.ok(worker.includes("https://www.youtube.com/embed/")&&!worker.includes("googlevideo.com/videoplayback"),"playback must use the official YouTube embed, never a scraped media stream");
+test("public video discovery and player delivery are Blogger-only",()=>{
+ assert.ok(worker.includes('provider:"blogger"'));
+ assert.ok(worker.includes("FROM blogger_public_posts p JOIN users u"));
+ assert.ok(!worker.includes("'youtube' AS provider"));
+ assert.ok(!worker.includes("https://www.youtube.com/embed/"));
+ assert.ok(blogger.includes('host.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
+ assert.ok(main.includes("<video ref={ref}"));
+ assert.ok(main.includes("src={trustedEmbed.url}"));
 });
 
- 
-test("Reels cards visibly identify the original Blogger or YouTube provider without splitting the unified feed",()=>{
+test("Reels cards identify Blogger media without requiring a third-party video provider",()=>{
  assert.ok(main.includes('className="short-video-provider" data-provider={p.provider||"blogger"}'));
- assert.ok(main.includes('p.provider==="youtube"?"YouTube":p.provider==="blogger"?"Blogger":"Testagram"'));
+ assert.ok(main.includes('p.provider==="blogger"?"Blogger":"Testagram"'));
  assert.ok(css.includes(".short-video-provider")&&css.includes("text-transform: uppercase"));
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"provider attribution must not replace the shared player");
 });
