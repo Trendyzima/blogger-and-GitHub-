@@ -72,3 +72,19 @@ test("Social Desk is lazy-loaded and excluded from the single-column post render
   assert.match(app, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\)/, "Social Desk must use the unified Blogger and Fediverse feed mixer");
   assert.match(app, /page!=="home"&&page!=="desk"/, "Social Desk must use the same home feed ranking path");
 });
+
+
+test("Social Desk presents Blogger-backed publishing as native Testagram social content", () => {
+  assert.ok(component.includes('"On Testagram"'));
+  assert.ok(component.includes('Your unified social timeline'));
+  assert.ok(component.includes('Your saved conversations'));
+  assert.ok(!component.includes('"Blogger" : "Fediverse"'));
+});
+
+test("Social Desk uses creator identity and responsive social-media cards", () => {
+  assert.ok(component.includes("social-desk-entry-avatar"));
+  assert.ok(component.includes("entry.post.images?.[0]"));
+  assert.ok(css.includes(".social-desk-entry-avatar"));
+  assert.ok(css.includes("aspect-ratio:16/10"));
+  assert.ok(css.includes(".social-desk-column-body{max-height:unset;min-height:0;overflow:visible"));
+});
