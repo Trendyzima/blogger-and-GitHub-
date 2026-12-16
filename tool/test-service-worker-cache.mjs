@@ -34,9 +34,9 @@ test("navigation remains network-first with an offline shell fallback", () => {
   assert.match(worker, /await caches\.match\("\/"\)/);
 });
 
-test("API, authenticated mutations and third-party media are not intercepted for caching", () => {
+test("API, authenticated mutations and third-party media are outside the cache scope", () => {
   assert.match(worker, /if \(request\.method !== "GET"\) return/);
   assert.match(worker, /if \(url\.origin !== self\.location\.origin\) return/);
   assert.match(worker, /url\.pathname\.startsWith\("\/assets\/"\)/);
-  assert.doesNotMatch(worker, /cache\.put\(request, response\.clone\(\)\).*POST/s);
+  assert.match(worker, /if \(request\.mode !== "navigate"\) return/);
 });
