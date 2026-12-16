@@ -272,3 +272,49 @@ jobs:
             fi
           done
           echo "GitHub Pages certificate is approved, HTTPS is enforced, and both production hostnames passed TLS-verified HTTPS requests."
+
+  performance-audit:
+    name: Measure cold and warm mobile performance
+    if: always() && needs.build.result == 'success' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && needs.verify-https.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [build, verify-https]
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare Lighthouse output and persistent Chrome profile
+        run: mkdir -p artifacts "$RUNNER_TEMP/testagram-lighthouse-profile"
+      - name: Measure cold mobile navigation
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-cold.json
+          --quiet
+      - name: Allow service worker installation to finish
+        run: sleep 5
+      - name: Measure warm mobile navigation with retained browser cache
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --disable-storage-reset
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-warm.json
+          --quiet
+      - name: Summarize cold versus warm measurements
+        run: node tool/summarize-lighthouse.mjs artifacts/mobile-cold.json artifacts/mobile-warm.json
+      - name: Upload mobile performance reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: testagram-mobile-performance-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/mobile-*.json
+          if-no-files-found: error
+          retention-days: 30
