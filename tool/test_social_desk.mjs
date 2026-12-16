@@ -83,7 +83,7 @@ test("Social Desk presents Blogger-backed publishing as native Testagram social 
 
 test("Social Desk uses creator identity and responsive social-media cards", () => {
   assert.ok(component.includes("social-desk-entry-avatar"));
-  assert.ok(component.includes("entry.post.images?.[0]"));
+  assert.ok(component.includes("bloggerPost?.images?.[0]"));
   assert.ok(css.includes(".social-desk-entry-avatar"));
   assert.ok(css.includes("aspect-ratio:16/10"));
   assert.ok(css.includes(".social-desk-column-body{max-height:unset;min-height:0;overflow:visible"));
