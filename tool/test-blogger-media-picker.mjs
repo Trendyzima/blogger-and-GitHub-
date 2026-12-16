@@ -69,7 +69,8 @@ test("Community discussions use the shared picker and protect private communitie
 });
 test("Profile cover and post composer share the same verified Blogger picker",()=>{
  assert.match(main,/purpose="Profile cover image"/);
- assert.match(main,/purpose=\{draftType==="video"\?"Testagram post video":"Testagram post photo"\}/);
+ assert.match(main,/purpose="Testagram post photos" mediaType="image"/);
+ assert.match(main,/purpose="Testagram post video" mediaType="video"/);
  assert.match(main,/Only verified Blogger assets can be published/);
 });
 
