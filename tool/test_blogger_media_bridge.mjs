@@ -554,10 +554,10 @@ test("composer locks media selection and modal dismissal while a publish transac
 });
 
 test("composer sends device videos through the Blogger editor and preserves exact draft recovery",()=>{
- assert.match(ui,/deliveryMode:prepared\\.deliveryMode/);
- assert.match(ui,/postId:prepared\\.postId/);
- assert.match(ui,/editUrl:prepared\\.editUrl/);
- assert.match(ui,/filename:item\\.file\\.name/);
+ assert.match(ui,/deliveryMode:prepared\.deliveryMode/);
+ assert.match(ui,/postId:prepared\.postId/);
+ assert.match(ui,/editUrl:prepared\.editUrl/);
+ assert.match(ui,/filename:item\.file\\.name/);
  assert.ok(ui.includes("BloggerMediaPicker"),"device video bytes must use the shared Blogger media picker");
  assert.ok(ui.includes('purpose="Testagram post video" mediaType="video"'),"video selection must enter the same Blogger editor handoff");
  assert.ok(!ui.includes("YouTubeVideoUploader"),"Testagram video upload must not depend on YouTube");
