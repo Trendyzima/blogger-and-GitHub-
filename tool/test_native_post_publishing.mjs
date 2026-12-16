@@ -80,6 +80,8 @@ test("combined Blogger publishing updates the exact verified media draft instead
  assert.ok(worker.includes("INSERT INTO blogger_media_sources"));
  assert.ok(worker.includes("mediaReferences.some(reference=>reference.url===sourceMediaDraft.mediaUrl)"));
  assert.ok(composer.includes("sourceMediaAssetId:canonicalMediaAssetId"));
+ assert.ok(composer.includes('capabilitiesData?.capabilities?.combinedTextAndMediaPublishing!==true'));
+ assert.ok(composer.includes("keep this composer open and retry after the service update"));
  assert.ok(composer.includes("draftCanonicalMediaAssetId&&mediaItems.some(item=>item.assetId===draftCanonicalMediaAssetId)"));
 });
 
