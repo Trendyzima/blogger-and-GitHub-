@@ -61,7 +61,8 @@
     "test:media-upload-orchestrator": "node --experimental-strip-types tool/test_media_upload_orchestrator.mjs && node --experimental-strip-types --test tool/test_blogger_media_streaming.mjs",
     "test:mail2blogger": "node --experimental-strip-types --test tool/test_blogger_mail2blogger.mjs",
     "db:migrate-blogger-mail2blogger": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql && (wrangler d1 execute flixnet-social --remote --command=\"SELECT ingestion_method FROM media_upload_jobs LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql)",
-    "test:composer-media-studio": "node --experimental-strip-types --test tool/test_composer_media_studio.mjs && npm run test:youtube-resumable-upload",
+    "test:composer-media-studio": "node --experimental-strip-types --test tool/test_composer_media_studio.mjs",
+    "test:video-embed": "node --experimental-strip-types --test tool/test_video_embed.mjs",
     "test:private-message-media-security": "node --test tool/test_private_message_media_security.mjs",
     "test:blogger-media-picker": "node --experimental-strip-types --test tool/test-blogger-media-picker.mjs",
     "test:federated-media-ingestion": "node --experimental-strip-types --test tool/test_federated_media_ingestion.mjs",
@@ -84,7 +85,6 @@
     "test:social-desk-sync": "node tool/test_social_desk_sync.mjs",
     "test:blogger-access": "node --experimental-strip-types --test tool/test_blogger_access_roles.mjs tool/test_blogger_google_identity_binding.mjs tool/test_google_identity_jwks.mjs",
     "test:cloudflare-free-tier": "node --experimental-strip-types --test tool/test_cloudflare_free_tier_budget.mjs",
-    "test:youtube-resumable-upload": "node --experimental-strip-types --test tool/test_youtube_resumable_upload.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/26b2374ccf66b022278a901ee5903c8245cb1e07.tar.gz",
