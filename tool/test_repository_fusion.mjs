@@ -391,7 +391,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
     "parseFeedEntries"
   ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
   assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Open external video source"));
-  assert.doesNotMatch(read("worker/index.ts"), /youtube\\.com\\/embed|youtube-nocookie/);
+  assert.doesNotMatch(read("worker/index.ts"), /youtube\.com\/embed|youtube-nocookie/);
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
