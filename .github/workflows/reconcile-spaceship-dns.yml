@@ -1,0 +1,172 @@
+name: Reconcile Testagram DNS at Spaceship
+
+# This changes only the web host records and the API child-zone delegation.
+# All MX, TXT, CAA, SRV and unrelated records are preserved.
+# Default is audit-only. DNS writes require an explicit workflow_dispatch approval.
+on:
+  workflow_dispatch:
+    inputs:
+      apply_changes:
+        description: "Apply the reviewed GitHub Pages records and Cloudflare API child-zone NS delegation"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: testagram-spaceship-dns
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read current Spaceship and Cloudflare DNS state
+        id: plan
+        shell: bash
+        env:
+          SPACESHIP_API_KEY: ${{ secrets.SPACESHIP_API_KEY }}
+          SPACESHIP_API_SECRET: ${{ secrets.SPACESHIP_API_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APPLY_CHANGES: ${{ inputs.apply_changes }}
+        run: |
+          set -euo pipefail
+          for key in SPACESHIP_API_KEY SPACESHIP_API_SECRET CLOUDFLARE_API_TOKEN; do
+            test -n "${!key:-}" || { echo "$key is missing from repository Actions secrets."; exit 1; }
+          done
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          echo "::add-mask::$SPACESHIP_API_KEY"
+          echo "::add-mask::$SPACESHIP_API_SECRET"
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+
+          SPACE_API="https://spaceship.dev/api/v1"
+          SPACE_AUTH=(-H "X-API-Key: $SPACESHIP_API_KEY" -H "X-API-Secret: $SPACESHIP_API_SECRET" -H "Content-Type: application/json")
+          CF_API="https://api.cloudflare.com/client/v4"
+          CF_AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+
+          # Read the complete DNS record inventory before planning any mutation.
+          RECORDS=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=500&skip=0" "${SPACE_AUTH[@]}")
+          jq -e '.items | type == "array"' <<<"$RECORDS" >/dev/null || { echo "Spaceship returned an unexpected DNS record inventory. No changes made."; exit 1; }
+          TOTAL=$(jq -r '.total // (.items | length)' <<<"$RECORDS")
+          COUNT=$(jq -r '.items | length' <<<"$RECORDS")
+          [[ "$TOTAL" -le "$COUNT" ]] || { echo "Spaceship returned a paginated/incomplete DNS inventory ($COUNT of $TOTAL). Refusing to modify an incomplete zone."; exit 1; }
+
+          # The child zone must already exist in the expected Cloudflare account.
+          ZONES=$(curl -fsS --max-time 30 "$CF_API/zones?name=api.flixnet.testagram.site" "${CF_AUTH[@]}")
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare zone lookup failed."; exit 1; }
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .id' <<<"$ZONES" | head -n1)
+          ZONE_ACCOUNT=$(jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .account.id' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "Cloudflare child zone api.flixnet.testagram.site is missing or belongs to another account. Run Provision Testagram API DNS child zone first."; exit 1; }
+          ZONE=$(curl -fsS --max-time 30 "$CF_API/zones/$ZONE_ID" "${CF_AUTH[@]}")
+          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Could not read the Cloudflare API child zone."; exit 1; }
+          mapfile -t NAMESERVERS < <(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sort -u)
+          (( ${#NAMESERVERS[@]} >= 2 )) || { echo "Cloudflare child zone has fewer than two nameservers."; exit 1; }
+          for ns in "${NAMESERVERS[@]}"; do
+            [[ "$ns" == *.ns.cloudflare.com ]] || { echo "Unexpected Cloudflare nameserver: $ns"; exit 1; }
+          done
+
+          # Remove only conflicting web-host records and pre-existing host records
+          # at the API delegation owner. MX/TXT/CAA/SRV/other hosts are untouched.
+          DELETE=$(jq -c '
+            [.items[]
+             | select(
+                 ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA"))
+                 or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+                 or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+               )
+             | select((.address // "") != "")
+             | {type, name, address}]
+          ' <<<"$RECORDS")
+          DELETE_COUNT=$(jq 'length' <<<"$DELETE")
+          # Any conflicting record that cannot be represented for safe deletion blocks the plan.
+          CONFLICT_COUNT=$(jq '[.items[] | select(
+            ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA"))
+            or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+          )] | length' <<<"$RECORDS")
+          [[ "$DELETE_COUNT" -eq "$CONFLICT_COUNT" ]] || { echo "At least one conflicting host record lacks an address field; refusing unsafe DNS cleanup."; exit 1; }
+
+          {
+            echo "## Testagram DNS reconciliation plan"
+            echo
+            echo "- Authoritative DNS provider: Spaceship (unchanged)"
+            echo "- Complete DNS inventory: $COUNT of $TOTAL records"
+            echo "- Conflicting A/AAAA/CNAME records to replace: $DELETE_COUNT"
+            echo "- Unrelated mail, verification and service records: preserved"
+            echo
+            echo "### GitHub Pages records"
+            echo "- Apex A: 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153"
+            echo "- Apex AAAA: 2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153"
+            echo "- www CNAME: trendyzima.github.io"
+            echo
+            echo "### Cloudflare API child-zone delegation"
+            for ns in "${NAMESERVERS[@]}"; do echo "- NS api.flixnet -> $ns"; done
+            echo
+            if [[ "$APPLY_CHANGES" == "true" ]]; then
+              echo "**Apply requested:** only the listed conflicting host records will be removed and the target records written."
+            else
+              echo "**Audit only:** no DNS changes were made. Re-run with apply_changes=true after reviewing this plan."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$APPLY_CHANGES" != "true" ]]; then
+            echo "DNS audit completed. No records were changed."
+            exit 0
+          fi
+
+          if (( DELETE_COUNT > 0 )); then
+            DELETE_RESPONSE=$(curl -fsS --max-time 30 -X DELETE "$SPACE_API/dns/records/testagram.site" "${SPACE_AUTH[@]}" --data "$DELETE")
+            echo "Removed $DELETE_COUNT conflicting records only from @, www and api.flixnet."
+          fi
+
+          ITEMS=$(jq -nc --args \
+            --argjson ns "$(printf '%s\n' "${NAMESERVERS[@]}" | jq -R . | jq -s .)" '
+            [
+              {type:"A",name:"@",address:"185.199.108.153",ttl:3600},
+              {type:"A",name:"@",address:"185.199.109.153",ttl:3600},
+              {type:"A",name:"@",address:"185.199.110.153",ttl:3600},
+              {type:"A",name:"@",address:"185.199.111.153",ttl:3600},
+              {type:"AAAA",name:"@",address:"2606:50c0:8000::153",ttl:3600},
+              {type:"AAAA",name:"@",address:"2606:50c0:8001::153",ttl:3600},
+              {type:"AAAA",name:"@",address:"2606:50c0:8002::153",ttl:3600},
+              {type:"AAAA",name:"@",address:"2606:50c0:8003::153",ttl:3600},
+              {type:"CNAME",name:"www",address:"trendyzima.github.io",ttl:3600}
+            ] + ($ns | map({type:"NS",name:"api.flixnet",address:.,ttl:3600}))
+          ')
+          BODY=$(jq -nc --argjson items "$ITEMS" '{force:false,items:$items}')
+          curl -fsS --max-time 30 -X PUT "$SPACE_API/dns/records/testagram.site" "${SPACE_AUTH[@]}" --data "$BODY" >/dev/null
+          echo "Spaceship accepted the Testagram web records and API child-zone delegation."
+
+          VERIFY=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=500&skip=0" "${SPACE_AUTH[@]}")
+          jq -e '[.items[] | select(.type=="A" and .name=="@" and (.address=="185.199.108.153" or .address=="185.199.109.153" or .address=="185.199.110.153" or .address=="185.199.111.153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex A-record read-back failed."; exit 1; }
+          jq -e '[.items[] | select(.type=="AAAA" and .name=="@" and (.address=="2606:50c0:8000::153" or .address=="2606:50c0:8001::153" or .address=="2606:50c0:8002::153" or .address=="2606:50c0:8003::153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex AAAA-record read-back failed."; exit 1; }
+          jq -e '[.items[] | select(.type=="CNAME" and .name=="www" and .address=="trendyzima.github.io")] | length == 1' <<<"$VERIFY" >/dev/null || { echo "Spaceship www CNAME read-back failed."; exit 1; }
+          for ns in "${NAMESERVERS[@]}"; do
+            jq -e --arg ns "$ns" '.items[]? | select(.type=="NS" and .name=="api.flixnet" and .address==$ns)' <<<"$VERIFY" >/dev/null || { echo "Spaceship API NS read-back failed for $ns."; exit 1; }
+          done
+          echo "Spaceship read-back verified all target website and API delegation records. Existing MX/TXT/CAA/SRV records were not changed."
+      - name: Verify public DNS propagation
+        if: ${{ inputs.apply_changes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 20); do
+            A=$(dig +short A testagram.site @1.1.1.1 | sort -u)
+            WWW=$(dig +short CNAME www.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+            NS=$(dig +short NS api.flixnet.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+            if grep -qx "185.199.108.153" <<<"$A" &&
+               grep -qx "185.199.109.153" <<<"$A" &&
+               grep -qx "185.199.110.153" <<<"$A" &&
+               grep -qx "185.199.111.153" <<<"$A" &&
+               [[ "$WWW" == "trendyzima.github.io" ]] &&
+               (( $(grep -c 'ns.cloudflare.com' <<<"$NS" || true) >= 2 )); then
+              echo "Public DNS propagation verified through Cloudflare 1.1.1.1."
+              exit 0
+            fi
+            echo "Waiting for DNS propagation (attempt $attempt/20)..."
+            sleep 30
+          done
+          echo "DNS records were written and read back from Spaceship, but public DNS propagation has not completed within ten minutes."
+          exit 1
