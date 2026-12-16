@@ -1430,6 +1430,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(b.sourceMediaAssetId){
    try{sourceMediaDraft=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,token,true)}
    catch(error){await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey,me.id).run();return json({error:error instanceof Error?error.message:"The selected Blogger media draft could not be verified.",publishStatus:"failed"},422)}
+   if(!mediaReferences.some(reference=>reference.url===sourceMediaDraft.mediaUrl)){await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey,me.id).run();return json({error:"The canonical Blogger media draft must be included in the final post content.",publishStatus:"failed"},422)}
   }
   let posted:Response;
   try{
