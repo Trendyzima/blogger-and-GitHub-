@@ -263,7 +263,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["BloggerMediaPicker","purpose={draftType===\"video\"?\"Testagram post video\":\"Testagram post photo\"}","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize selected scheduled post","Verified Blogger media selected. It is ready to attach to this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
+  for (const required of ["BloggerMediaPicker","purpose=\"Testagram post video\"","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize selected scheduled post","Verified Blogger-native video selected for this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
