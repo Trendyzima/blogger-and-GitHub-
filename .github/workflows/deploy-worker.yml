@@ -767,8 +767,22 @@ jobs:
           API="https://api.flixnet.testagram.site"
           STATUS=$(curl -sS --max-time 20 -o /tmp/testagram-capabilities.json -w '%{http_code}' "$API/api/capabilities")
           [[ "$STATUS" == "200" ]] || { echo "Publishing capabilities expected HTTP 200; received $STATUS"; exit 1; }
-          jq -e '.service == "testagram-api" and .capabilities.nativeTextPublishing == true and .capabilities.nativeMediaPublishing == false' /tmp/testagram-capabilities.json >/dev/null || { echo "Production Worker does not advertise the reviewed native-text-only publishing contract."; cat /tmp/testagram-capabilities.json; exit 1; }
-          echo "Production Worker advertises native text publishing; native media remains disabled until its ingestion contract is deployed."
+          jq -e '
+            .service == "testagram-api" and
+            .capabilities.nativeTextPublishing == true and
+            .capabilities.nativeMediaPublishing == true and
+            .capabilities.bloggerImagePublishing == true and
+            .capabilities.bloggerVideoPublishing == true and
+            .capabilities.bloggerVideoDirectUpload == false and
+            .capabilities.bloggerVideoEditorHandoff == true and
+            .capabilities.combinedTextAndMediaPublishing == true and
+            .capabilities.mediaStorage == "creator-owned-blogger"
+          ' /tmp/testagram-capabilities.json >/dev/null || {
+            echo "Production Worker must expose the complete creator-owned Blogger native-media publishing contract.";
+            cat /tmp/testagram-capabilities.json;
+            exit 1;
+          }
+          echo "Production Worker confirms text + Blogger images + Blogger-native editor video handoff + combined publishing; direct video-byte upload remains intentionally unsupported."
       - name: Verify Worker health and OAuth start redirect
         if: ${{ !inputs.audit_only }}
         shell: bash

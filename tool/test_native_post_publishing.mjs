@@ -8,6 +8,7 @@ const worker=read("worker/index.ts");
 const schema=read("worker/schema.sql");
 const composer=read("src/main.tsx");
 const federation=read("worker/federation.ts");
+const deployWorkflow=read(".github/workflows/deploy-worker.yml");
 
 test("native text posts validate without a Blogger blog ID",()=>{
  const result=validateNativePostInput({provider:"testagram",title:"Hello Testagram",content:"<p>A native post.</p>",labels:["community"]});
@@ -94,6 +95,21 @@ test("publishing capabilities advertise working text and Blogger media paths wit
  assert.ok(worker.includes("bloggerVideoEditorHandoff:true"));
  assert.ok(worker.includes("combinedTextAndMediaPublishing:true"));
  assert.ok(worker.includes('mediaStorage:"creator-owned-blogger"'));
+});
+
+test("production Worker release gate requires the complete creator-owned Blogger media contract",()=>{
+ for(const token of [
+  ".capabilities.nativeTextPublishing == true",
+  ".capabilities.nativeMediaPublishing == true",
+  ".capabilities.bloggerImagePublishing == true",
+  ".capabilities.bloggerVideoPublishing == true",
+  ".capabilities.bloggerVideoDirectUpload == false",
+  ".capabilities.bloggerVideoEditorHandoff == true",
+  ".capabilities.combinedTextAndMediaPublishing == true",
+  '.capabilities.mediaStorage == "creator-owned-blogger"'
+ ]) assert.ok(deployWorkflow.includes(token),token);
+ assert.ok(!deployWorkflow.includes(".capabilities.nativeMediaPublishing == false"));
+ assert.ok(!deployWorkflow.includes("native-text-only publishing contract"));
 });
 
 test("Blogger composer supports verified images and editor-mediated native videos alongside post text",()=>{
