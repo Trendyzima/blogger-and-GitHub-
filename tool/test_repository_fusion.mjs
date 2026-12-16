@@ -566,6 +566,17 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.doesNotMatch(publish, /youtube\.com|youtu\.be/);
   assert.match(main, /Your registered Blogger media/);
   assert.match(main, /duration_seconds/);
+  const videoEmbed = read("src/video-embed.ts");
+  assert.match(videoEmbed, /provider:"Blogger"/);
+  assert.doesNotMatch(videoEmbed, /youtube-nocookie|youtube\.com\/embed|vimeo\.com\/video/);
+  const videoPlayer = read("src/main.tsx");
+  assert.doesNotMatch(videoPlayer, /youtube-nocookie|youtube\.com\/embed|vimeo\.com\/video/);
+  assert.ok(read("tool/test_video_embed.mjs").includes("YouTube and Vimeo URLs are never converted into player embeds"));
+  const workerVideo = read("worker/index.ts");
+  assert.match(workerVideo, /uploadEnabled:false/);
+  assert.match(workerVideo, /Open external video source/);
+  assert.doesNotMatch(workerVideo, /https:\/\/www\.youtube\.com\/embed/);
+  assert.match(workerVideo, /p==="\/api\/youtube\/uploads"\|\|p\.startsWith\("\/api\/youtube\/uploads\/"\)/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger remains the canonical binary host/);
   assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service; it validates Blogger media origins and issues bounded redirects, but never stores or relays video bytes/);
