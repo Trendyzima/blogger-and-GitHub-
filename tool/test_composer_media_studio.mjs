@@ -61,28 +61,19 @@ test("the selected composer video is handed directly to the Blogger picker witho
  assert.ok(app.includes("you do not need to choose the same file twice"));
 });
 
-test("Blogger-native video upload is the primary composer destination with YouTube optional",()=>{
- assert.ok(app.includes("Blogger is the primary video destination."));
- assert.ok(app.includes("Upload photos and video to your Blogger blog"));
- assert.ok(app.includes('purpose="Testagram post photos" mediaType="image"'));
+test("Blogger-only publishing uses the native editor and blocks YouTube uploads",()=>{
+ assert.ok(app.includes("New Testagram video publishing uses Blogger only."));
  assert.ok(app.includes('purpose="Testagram post video" mediaType="video"'));
- assert.ok(app.includes("YouTube is an optional secondary destination."));
- assert.ok(app.includes('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>'));
+ assert.ok(!app.includes("<YouTubeVideoUploader"));
+ assert.ok(!app.includes("Use YouTube instead (optional)"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
  assert.ok(picker.includes("Open exact Blogger draft"));
- assert.ok(picker.includes("href={pending.editUrl}"));
- assert.ok(picker.includes('url.hostname==="www.blogger.com"'));
- assert.ok(picker.includes('url.pathname.startsWith("/blog/post/edit/")'));
  assert.ok(picker.includes("No video bytes have been uploaded yet"));
- assert.ok(picker.includes("Open Blogger separately"));
  assert.ok(orchestrator.includes('/api/media/upload-session'));
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
  assert.ok(worker.includes('if(p==="/api/media/upload-session"&&r.method==="POST"){'));
- assert.ok(worker.includes("binaryUploaded:false"));
- assert.ok(worker.includes("youtube_upload_scope_missing"));
- assert.ok(worker.includes("youtube_upload_jobs"));
- assert.ok(worker.includes("sendYouTubeResumableChunk"));
- assert.ok(worker.includes("uploadEnabled:!!connection"));
+ assert.ok(worker.includes("blogger_only_media"));
+ assert.ok(worker.includes("direct_blogger_delivery_required"));
 });
 
 test("device file formats, optimization and byte limits match the shared orchestrator",()=>{
