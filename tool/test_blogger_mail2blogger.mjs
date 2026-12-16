@@ -137,3 +137,27 @@ test("all local image surfaces share the direct Blogger orchestrator", () => {
   assert.match(picker, /verifyBloggerMediaUpload/);
   assert.match(picker, /Upload image to Blogger/);
 });
+
+
+test("scheduled reconciliation covers every member Mail2Blogger job, not only Federation imports", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const start = worker.indexOf("async function reconcileMail2BloggerUploads");
+  const end = worker.indexOf("async function notifyUser", start);
+  const helper = worker.slice(start, end);
+  assert.match(helper, /SELECT \* FROM media_upload_jobs/);
+  assert.match(helper, /ingestion_method='mail2blogger'/);
+  assert.match(helper, /status IN \('unknown','verifying'\)/);
+  assert.doesNotMatch(helper, /federated_media_import_jobs/);
+  assert.match(worker, /reconcileMail2BloggerUploads\(e\)/);
+  assert.match(worker, /Background member Mail2Blogger reconciliation/);
+});
+
+test("Mail2Blogger reconciliation follows multiple Blogger pages with a bounded scan", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const start = worker.indexOf("async function reconcileMail2BloggerUploadJob");
+  const end = worker.indexOf("function bloggerCommentText", start);
+  const helper = worker.slice(start, end);
+  assert.match(helper, /for\(let page=0;page<10;page\+\+\)/);
+  assert.match(helper, /nextPageToken/);
+  assert.match(helper, /if\(!pageToken\)break/);
+});

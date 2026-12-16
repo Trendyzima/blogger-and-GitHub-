@@ -83,6 +83,8 @@ jobs:
           npm run test:federated-media-ingestion
           npm run test:federated-media-import-ui
           npm run test:blogger-media-bridge
+          npm run test:mail2blogger
+          npm run test:blogger-access
 
       - name: YouTube source synchronization and playback lane
         if: inputs.service == 'youtube-sources'
