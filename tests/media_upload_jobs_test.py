@@ -220,7 +220,8 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("Synchronize selected published post", ui)
         self.assertIn("/api/media/blogger-drafts?blogId=", ui)
         self.assertIn("/api/media/draft-sync", orchestrator)
-        self.assertIn("Verified Blogger media selected. It is ready to attach to this post.", ui)
+        self.assertIn("Verified Blogger photo selected for this post.", ui)
+        self.assertIn("Verified Blogger-native video selected for this post.", ui)
 
     def test_worker_uses_only_bounded_gmail_mail2blogger_for_image_bytes(self):
         worker = (ROOT / "worker" / "index.ts").read_text(encoding="utf-8")
