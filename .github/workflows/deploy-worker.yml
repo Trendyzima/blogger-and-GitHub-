@@ -365,7 +365,8 @@ jobs:
         run: |
           set -euo pipefail
           AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sort -u)
-          printf 'Authoritative nameservers for testagram.site:\\n%s\\n' "$AUTHORITATIVE_NS"
+          echo "Authoritative nameservers for testagram.site:"
+          printf '%s\n' "$AUTHORITATIVE_NS"
           if ! grep -qi 'cloudflare.com' <<<"$AUTHORITATIVE_NS"; then
             echo "Worker release blocked: wrangler.toml requires the Cloudflare custom domain api.flixnet.testagram.site, but testagram.site is delegated to a non-Cloudflare DNS provider. No D1 migrations, Worker deployment or DNS changes were made."
             echo "Delegate the zone to Cloudflare only after copying and verifying all existing DNS records, or switch to a verified workers.dev endpoint and update the frontend API URL and OAuth redirect URIs."
