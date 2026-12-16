@@ -65,6 +65,21 @@ test("composer offers native text publishing when no Blogger destination is conn
  assert.ok(composer.includes("hasValidDraftBlog"));
 });
 
+test("Blogger media finalization accepts only a well-formed verified source asset reference",()=>{
+ const valid={blogId:"123456789012345",title:"A media post",content:"<p>Caption</p>",labels:[],sourceMediaAssetId:"med_abcdefghijkl"};
+ assert.equal(validateBloggerPostInput(valid).ok,true);
+ assert.equal(validateBloggerPostInput({...valid,sourceMediaAssetId:"not-an-asset"}).ok,false);
+});
+
+test("combined Blogger publishing updates the exact verified media draft instead of creating a second post",()=>{
+ assert.ok(worker.includes("resolveCanonicalBloggerMediaDraft"));
+ assert.ok(worker.includes("method:\"PATCH\""));
+ assert.ok(worker.includes("/publish"));
+ assert.ok(worker.includes("sourceMediaAssetId"));
+ assert.ok(composer.includes("sourceMediaAssetId:canonicalMediaAsset.assetId"));
+ assert.ok(composer.includes("mediaItems.find(item=>item.mediaType===\"video\")||mediaItems[0]"));
+});
+
 test("publishing capabilities advertise working text and Blogger media paths without claiming direct video upload",()=>{
  assert.ok(worker.includes("nativeTextPublishing:true"));
  assert.ok(worker.includes("nativeMediaPublishing:true"));
