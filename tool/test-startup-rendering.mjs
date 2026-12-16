@@ -85,6 +85,15 @@ test("Blogger binary upload orchestration is split out of the initial JavaScript
   assert.match(main, /await import\("\.\/media-upload-orchestrator"\)/);
 });
 
+test("primary feed rendering does not wait for the secondary video inventory request", () => {
+  const refreshStart = main.indexOf("const refresh=React.useCallback");
+  const refreshEnd = main.indexOf("const loadMoreFeed=React.useCallback", refreshStart);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "primary feed refresh callback must exist");
+  const refresh = main.slice(refreshStart, refreshEnd);
+  assert.doesNotMatch(refresh, /loadBloggerVideoFeedBatch/);
+  assert.match(main, /void loadBloggerVideoFeedBatch\(50,1,API_BASE\)/);
+});
+
 test("failed lazy imports show a recoverable local error instead of replacing the app", () => {
   assert.match(main, /class DeferredSectionBoundary extends React\.Component/);
   assert.match(main, /static getDerivedStateFromError/);
