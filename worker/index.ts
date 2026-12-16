@@ -1207,7 +1207,7 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   if(!player)return json({error:"Blogger did not expose a matching public native video player for this post"},404);
   // Blogger video.g tokens are opaque playback capabilities, not ordinary feed metadata.
   // Never cache token-bearing responses in the Worker Cache API or at the CDN edge.
-  return new Response(JSON.stringify({videoUrl:player.href,provider:"blogger",resolved:true,playerMode:"blogger_native",mimeType:BLOGGER_NATIVE_VIDEO_MIME}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
+  return new Response(JSON.stringify({videoUrl:player.href,provider:"blogger",resolved:true,playerMode:"blogger_native",mimeType:BLOGGER_NATIVE_VIDEO_MIME,rangeVerified:false}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
 }
 
 if(p==="/api/public/posts"&&r.method==="GET"){
