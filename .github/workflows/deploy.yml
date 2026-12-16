@@ -286,6 +286,14 @@ jobs:
           node-version: 22
       - name: Prepare Lighthouse output and persistent Chrome profile
         run: mkdir -p artifacts "$RUNNER_TEMP/testagram-lighthouse-profile"
+      - name: Diagnose live production document delivery
+        run: |
+          for host in testagram.site www.testagram.site; do
+            echo "=== https://$host/ ==="
+            curl -sS --connect-timeout 10 --max-time 30 -D "artifacts/$host-headers.txt" -o "artifacts/$host-homepage.html" -w 'HTTP %{http_code}; DNS %{time_namelookup}s; connect %{time_connect}s; TLS %{time_appconnect}s; TTFB %{time_starttransfer}s; total %{time_total}s; bytes %{size_download}\n' "https://$host/" || true
+            head -c 500 "artifacts/$host-homepage.html" || true
+            echo
+          done
       - name: Measure cold mobile navigation
         run: >-
           npx --yes lighthouse@13.5.0 https://testagram.site/
