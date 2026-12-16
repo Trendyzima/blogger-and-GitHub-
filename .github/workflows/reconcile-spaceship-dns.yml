@@ -76,8 +76,11 @@ jobs:
                  or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
                  or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
                )
-             | select((.address // "") != "")
-             | {type, name, address}]
+             | if .type=="CNAME" then
+                 select((.cname // "") != "") | {type, name, cname}
+               else
+                 select((.address // "") != "") | {type, name, address}
+               end]
           ' <<<"$RECORDS")
           DELETE_COUNT=$(jq 'length' <<<"$DELETE")
           # Any conflicting record that cannot be represented for safe deletion blocks the plan.
@@ -132,8 +135,8 @@ jobs:
               {type:"AAAA",name:"@",address:"2606:50c0:8001::153",ttl:3600},
               {type:"AAAA",name:"@",address:"2606:50c0:8002::153",ttl:3600},
               {type:"AAAA",name:"@",address:"2606:50c0:8003::153",ttl:3600},
-              {type:"CNAME",name:"www",address:"trendyzima.github.io",ttl:3600}
-            ] + ($ns | map({type:"NS",name:"api.flixnet",address:.,ttl:3600}))
+              {type:"CNAME",name:"www",cname:"trendyzima.github.io",ttl:3600}
+            ] + ($ns | map({type:"NS",name:"api.flixnet",nameserver:.,ttl:3600}))
           ')
           BODY=$(jq -nc --argjson items "$ITEMS" '{force:false,items:$items}')
           curl -fsS --max-time 30 -X PUT "$SPACE_API/dns/records/testagram.site" "${SPACE_AUTH[@]}" --data "$BODY" >/dev/null
@@ -142,9 +145,9 @@ jobs:
           VERIFY=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=500&skip=0" "${SPACE_AUTH[@]}")
           jq -e '[.items[] | select(.type=="A" and .name=="@" and (.address=="185.199.108.153" or .address=="185.199.109.153" or .address=="185.199.110.153" or .address=="185.199.111.153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex A-record read-back failed."; exit 1; }
           jq -e '[.items[] | select(.type=="AAAA" and .name=="@" and (.address=="2606:50c0:8000::153" or .address=="2606:50c0:8001::153" or .address=="2606:50c0:8002::153" or .address=="2606:50c0:8003::153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex AAAA-record read-back failed."; exit 1; }
-          jq -e '[.items[] | select(.type=="CNAME" and .name=="www" and .address=="trendyzima.github.io")] | length == 1' <<<"$VERIFY" >/dev/null || { echo "Spaceship www CNAME read-back failed."; exit 1; }
+          jq -e '[.items[] | select(.type=="CNAME" and .name=="www" and .cname=="trendyzima.github.io")] | length == 1' <<<"$VERIFY" >/dev/null || { echo "Spaceship www CNAME read-back failed."; exit 1; }
           for ns in "${NAMESERVERS[@]}"; do
-            jq -e --arg ns "$ns" '.items[]? | select(.type=="NS" and .name=="api.flixnet" and .address==$ns)' <<<"$VERIFY" >/dev/null || { echo "Spaceship API NS read-back failed for $ns."; exit 1; }
+            jq -e --arg ns "$ns" '.items[]? | select(.type=="NS" and .name=="api.flixnet" and .nameserver==$ns)' <<<"$VERIFY" >/dev/null || { echo "Spaceship API NS read-back failed for $ns."; exit 1; }
           done
           echo "Spaceship read-back verified all target website and API delegation records. Existing MX/TXT/CAA/SRV records were not changed."
       - name: Verify public DNS propagation
