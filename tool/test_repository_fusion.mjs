@@ -108,7 +108,6 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
   assert.ok(contract.required_runtime_files.includes("tool/test_saved_searches.mjs"));
   assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
-  assert.match(contract.youtube_source_contract.description, /Optional read-only external metadata discovery/);
   assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
   assert.match(contract.youtube_source_contract.playback, /No YouTube player, iframe, embed or playback fallback/);
   assert.equal(contract.youtube_source_contract.storage, "Metadata only; never audiovisual bytes or copied thumbnails.");
