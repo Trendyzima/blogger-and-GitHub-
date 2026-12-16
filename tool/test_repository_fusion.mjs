@@ -103,7 +103,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g/);
   assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger"]);
   assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
-  assert.match(contract.dual_provider_video_policy.youtube_upload, /disabled/);
+  assert.match(contract.dual_provider_video_policy.youtube_upload, /disabled/i);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
@@ -573,8 +573,10 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(mediaDocs, /without a Worker redirect or proxy/);
   assert.match(mediaDocs, /directly from the creator's Blogger CDN/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
-  assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
-  assert.doesNotMatch(mediaRoute, /status:302|location:asset\.media_url/);
+  assert.match(mediaRoute, /parseBloggerMediaUrl\(asset\.media_url\)/);
+  assert.match(mediaRoute, /status:302/);
+  assert.match(mediaRoute, /location:direct\.toString\(\)/);
+  assert.doesNotMatch(mediaRoute, /proxyBloggerVideo|new Response\(upstream\.body/);
   const blogger = read("src/blogger.ts");
   assert.ok(blogger.includes("bloggerVideoDeliveryUrl"));
   assert.ok(blogger.includes("blogger.googleusercontent.com"));
