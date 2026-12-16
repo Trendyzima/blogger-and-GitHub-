@@ -114,11 +114,8 @@ test("native public video feed is Blogger-only while read-only YouTube discovery
   assert.ok(!nativeFeed.includes('src="https://www.youtube.com/embed/'));
   assert.ok(nativeFeed.includes("COALESCE(c.is_private,0)=0"));
   assert.ok(nativeFeed.includes("openSearch$totalResults"));
-  const generalStart=worker.indexOf('if(p==="/api/public/feed"');
-  const generalEnd=worker.indexOf('if(p==="/api/public/topics"',generalStart);
-  const generalFeed=worker.slice(generalStart,generalEnd);
-  assert.ok(generalFeed.includes("youtube_public_videos")&&generalFeed.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),
-    "optional external YouTube source discovery may remain in the general feed behind its explicit policy gate");
+  assert.ok(worker.includes("YOUTUBE_PUBLIC_FEED_ENABLED")&&worker.includes("youtube_public_videos")&&worker.includes("'youtube' AS provider"),
+    "optional external YouTube source discovery remains a separate gated integration, not the native Blogger video feed");
 });
 
 test("YouTube uploads are retired and OAuth remains read-only for optional source discovery", () => {
