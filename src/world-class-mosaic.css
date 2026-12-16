@@ -131,7 +131,7 @@
 .app-shell .explore-studio-post-copy{padding:13px}
 .app-shell .trending-discovery{gap:17px}
 .app-shell .trending-discovery-hero{padding:clamp(19px,3vw,30px);border-radius:22px}
-.app-shell .trending-topic-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.app-shell .trending-topic-list{gap:12px}
 .app-shell .trending-topic-card,.app-shell .trending-person-card{border-radius:17px;box-shadow:var(--tg-shadow-sm)}
 .app-shell .page-experience{overflow:hidden;border:1px solid var(--tg-line);border-radius:22px;background:var(--tg-surface);box-shadow:var(--tg-shadow-sm)}
 .app-shell .page-experience-cover{border:0;border-radius:0;min-height:clamp(210px,27vw,320px);padding:clamp(18px,3vw,32px)}
@@ -172,7 +172,6 @@
 @media(max-width:1050px){
  .app-shell .explore-studio-post-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .app-shell .market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .app-shell .trending-topic-list{grid-template-columns:1fr}
 }
 @media(max-width:720px){
  .app-shell .mobile-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));}
