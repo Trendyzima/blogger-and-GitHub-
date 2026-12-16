@@ -74,12 +74,14 @@ jobs:
              | select(
                  ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
                  or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
-                 or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+                 or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="NS"))
                )
              | if .type=="CNAME" then
                  select((.cname // "") != "") | {type, name, cname}
                elif .type=="ALIAS" then
                  select((.aliasName // "") != "") | {type, name, aliasName}
+               elif .type=="NS" then
+                 select((.nameserver // "") != "") | {type, name, nameserver}
                else
                  select((.address // "") != "") | {type, name, address}
                end]
