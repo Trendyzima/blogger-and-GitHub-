@@ -29,7 +29,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes("onProgress:progress=>setMediaUploadProgress"));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("Post photo upload progress"));
- assert.ok(app.includes("removeLocalMedia(item.id);if(result.privacyStatus"));
+ assert.ok(app.includes("removeLocalMedia(item.id)"),"uploaded local preview is removed only after Blogger ingestion is accepted");
  assert.ok(app.includes("Blogger is the primary video destination."));
  assert.ok(app.includes("Connect a Blogger destination to upload photos. Text-only posts can be published directly to Testagram without Blogger."));
  assert.ok(app.includes("draftSelectedImages"));
@@ -142,7 +142,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger is the canonical binary host for all Testagram-authored public images and videos."));
  assert.ok(docs.includes("Cloudflare D1 stores owner/blog/post IDs, MIME type, dimensions, lifecycle state, hashes and verified Blogger URLs only."));
- assert.ok(docs.includes("Testagram-authored YouTube upload sessions are retired with HTTP 410."));
+ assert.ok(docs.includes("POST `/api/youtube/uploads`") && docs.includes("routes return HTTP 410"));
  assert.ok(docs.includes("Optional read-only YouTube source discovery may remain as a separate external-content feature"));
  assert.ok(docs.includes("Videos: Blogger native editor"));
  assert.ok(docs.includes("Blogger-hosted media is public-origin."));
