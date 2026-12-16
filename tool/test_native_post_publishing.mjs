@@ -83,7 +83,8 @@ test("Blogger composer supports verified images and editor-mediated native video
  assert.ok(composer.includes("draftBody.split(/\\r?\\n/)"));
  assert.ok(composer.includes("uniqueImageUrls.map(url=>"));
  assert.ok(composer.includes("videoHtml"));
- assert.ok(picker.includes('result.deliveryMode==="blogger_editor"'));
+ assert.ok(picker.includes('pending?.deliveryMode==="blogger_editor"'));
+ assert.ok(picker.includes('deliveryMode!=="blogger_editor"'));
  assert.ok(picker.includes("Use Blogger's Insert video control"));
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
 });
