@@ -48,7 +48,7 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.match(migration, /encrypted_refresh_token/);
   assert.match(docs, /The Blogger video feed remains Blogger-only/);
   assert.match(docs, /YouTube is not a Testagram-authored publishing destination/);
-  assert.match(docs, /No YouTube player, iframe, embed or playback fallback/);
+  assert.match(docs, /YouTube is not a Testagram-authored publishing destination, a media-storage provider, a video player, an embed provider or a playback fallback/);
   assert.match(docs, /Fediverse|federation/i);
   assert.match(docs, /actions-rank/);
   assert.match(docs, /30 calendar days/);
@@ -388,11 +388,10 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
     "api/public/posts?maxResults=",
     "loadTestagramPostsPage",
     "api/public/videos?maxResults=",
-    "youtube-nocookie.com",
     "parseFeedEntries"
   ]) assert.ok(contract.required_runtime_features["src/blogger.ts"].includes(required), required);
-  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("https://www.youtube.com/embed/"));
-  assert.ok(read("worker/index.ts").includes("https://www.youtube.com/embed/"));
+  assert.ok(contract.required_runtime_features["worker/index.ts"].includes("Open external video source"));
+  assert.doesNotMatch(read("worker/index.ts"), /youtube\\.com\\/embed|youtube-nocookie/);
   assert.ok(contract.required_runtime_files.includes("tool/test_video_experience.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_question_answer_discovery.mjs"));
   assert.ok(contract.required_runtime_files.includes("tool/test_community_discussion_discovery.mjs"));
