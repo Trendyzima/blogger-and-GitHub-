@@ -95,7 +95,7 @@ jobs:
              | select(
                  ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
                  or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
-                 or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="NS"))
+                 or ((.name=="api.flixnet") and ((.type=="A" or .type=="AAAA") or (.type=="CNAME" and (.cname // "") != "api.flixnet.testagram.site.cdn.cloudflare.net")))
                )
              | if .type=="CNAME" then
                  select((.cname // "") != "") | {type, name, cname}
@@ -123,6 +123,8 @@ jobs:
           [[ "$UNMANAGED_CONFLICTS" -eq 0 ]] || { echo "Conflicting records include Spaceship product-managed or unclassified records. Refusing to delete them; resolve those records manually at Spaceship."; exit 1; }
           ROOT_CNAME=$(jq '[.items[] | select((.name=="@" or .name=="testagram.site") and .type=="CNAME")] | length' <<<"$RECORDS")
           [[ "$ROOT_CNAME" -eq 0 ]] || { echo "Unexpected apex CNAME record found. Refusing automatic cleanup."; exit 1; }
+          API_NS_COUNT=$(jq '[.items[] | select(.name=="api.flixnet" and .type=="NS")] | length' <<<"$RECORDS")
+          [[ "$API_NS_COUNT" -eq 0 ]] || { echo "An NS delegation already exists at api.flixnet. This workflow expects Cloudflare partial/CNAME mode; refusing to replace an existing child-zone delegation."; exit 1; }
 
           {
             echo "## Testagram DNS reconciliation plan"
