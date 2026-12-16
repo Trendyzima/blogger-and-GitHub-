@@ -16,8 +16,10 @@
   outline:3px solid color-mix(in srgb,var(--tg-accent,#4d63e8) 55%,transparent);
   outline-offset:3px;
 }
-/* TRENDING: editorial mosaic rather than a uniform ranked list. */
-.app-shell .trending-topic-list{
+/* TRENDING: editorial mosaic rather than a uniform ranked list.
+   The lazy-loaded legacy visual stylesheet also declares a one-column list;
+   scope this contract through the page root so it wins regardless of chunk order. */
+.app-shell .trending-discovery .trending-topic-list{
   display:grid;
   grid-template-columns:repeat(12,minmax(0,1fr));
   grid-auto-flow:dense;
@@ -175,7 +177,7 @@
 }
 .app-shell .search-summary{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--tg-muted);font-size:11px}
 @media(max-width:760px){
-  .app-shell .trending-topic-list,.app-shell .hashtag-topic-grid,.app-shell .search-result-groups{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .app-shell .trending-discovery .trending-topic-list,.app-shell .hashtag-topic-grid,.app-shell .search-result-groups{grid-template-columns:repeat(6,minmax(0,1fr))}
   .app-shell .trending-topic-card,
   .app-shell .trending-topic-card:nth-child(n),
   .app-shell .hashtag-topic-card,
