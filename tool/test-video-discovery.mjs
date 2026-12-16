@@ -52,7 +52,7 @@ assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includ
 const sharedBatch=client.slice(client.indexOf("export async function loadBloggerFeedBatch"),client.indexOf("export async function loadBloggerFeed("));
 assert.ok(sharedBatch.includes("loadTestagramPostsPage(safeSize,safeStart,apiBase)")&&sharedBatch.includes("canonical public inventory")&&sharedBatch.includes("throw error")&&!sharedBatch.includes("using the public Blogger fallback"),"Home and Posts must use the shared all-creator inventory");
 const videoClient=client.slice(client.indexOf("export async function loadBloggerVideoFeedBatch"),client.indexOf("export async function loadBloggerFeedBatch"));
-assert.ok(videoClient.includes("Unified member-owned video discovery requires the Testagram API")&&videoClient.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base)")&&videoClient.includes('post.provider==="blogger"'),"Reels must use the shared all-creator index and only Blogger-hosted media");
+assert.ok(videoClient.includes("Unified member-owned video discovery requires the Testagram API")&&videoClient.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base,true)")&&videoClient.includes('post.provider==="blogger"'),"Reels must use the shared all-creator index and only Blogger-hosted media, with video resolution opt-in");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"opening Reels must sync the signed-in creator and load the dedicated Blogger feed");
 assert.ok(app.includes("videoFeedCursor")&&app.includes("Load more videos"),"Reels pagination must use an independent video-only cursor");
 
