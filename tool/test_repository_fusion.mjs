@@ -708,7 +708,7 @@ test("six-repository written contracts stay aligned with implemented ownership a
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
   assert.match(mediaContract, /Mail2Blogger/);
   assert.match(mediaContract, /Each member uploads through their own connected, writable Blogger blog/);
-  assert.match(mediaContract, /Optional read-only YouTube source discovery remains external-content metadata only/);
+  assert.match(mediaContract, /Optional read-only YouTube discovery is metadata-only external-link information/);
   assert.match(mediaContract, /POST `\/api\/youtube\/uploads`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
