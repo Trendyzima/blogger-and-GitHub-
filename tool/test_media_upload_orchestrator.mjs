@@ -45,6 +45,11 @@ assert.match(orchestrator,/\/api\/media\/draft-sync/);
 assert.match(orchestrator,/\/api\/media\/upload-status\?key=/);
 assert.match(orchestrator,/deliveryMode: "mail2blogger"/);
 assert.match(orchestrator,/deliveryMode: "blogger_editor"/);
+assert.match(orchestrator,/prepareBloggerEditorImageUpload/);
+assert.match(orchestrator,/directEligible/);
+assert.match(orchestrator,/\[412, 415, 503\]\.includes\(response\.status\)/);
+assert.match(orchestrator,/Continuing in your own Blogger editor/);
+
 // The distinct videoUploadPath assertions below enforce the metadata-only native-editor handoff.
 // Images intentionally transfer bytes to the authenticated Worker as multipart FormData.
 const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
