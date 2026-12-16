@@ -6,7 +6,7 @@
 
 Each member uploads through their own connected, writable Blogger blog. Testagram never stores creator media bytes in a shared Blogger account, Cloudflare R2, Backblaze B2, the CDN compatibility repository, or YouTube. Cloudflare D1 stores owner/blog/post IDs, MIME type, dimensions, lifecycle state, hashes and verified Blogger URLs only.
 
-The Main Worker is the sole runtime authority for authentication, connected-blog ownership, upload preparation, verification, attachment, feed discovery and revocation. Flutter and web consume the same Main API contract. API owns schemas/SDKs; Actions Rank owns cross-repository CI; Federation owns protocol primitives; CDN owns compatibility fixtures only.
+The Cloudflare Worker in the Main repository is the sole runtime authority for authentication, connected-blog ownership, upload preparation, verification, attachment, feed discovery and revocation. Flutter and web consume the same Main API contract. API owns schemas/SDKs; Actions Rank owns cross-repository CI; Federation owns protocol primitives; CDN owns compatibility fixtures only.
 
 ## Images: Mail2Blogger
 
