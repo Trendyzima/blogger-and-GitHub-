@@ -78,3 +78,47 @@
   .page-grid.is-social-desk .social-desk-entry-open>strong{font-size:14px}
   .page-grid.is-social-desk .social-desk-entry-excerpt{font-size:12px;overflow-wrap:anywhere}
 }
+
+
+/* Social-first visual language: make the Desk feel like a living network, not an article manager. */
+.social-desk-heading h2{font-size:clamp(25px,3.4vw,34px);letter-spacing:-.055em}
+.social-desk-heading .eyebrow{color:var(--accent,#2457d6);font-weight:800;letter-spacing:.12em}
+.social-desk-columns{grid-auto-columns:minmax(310px, min(36vw,390px));gap:14px}
+.social-desk-column{border-radius:18px;box-shadow:0 8px 28px rgba(15,23,42,.045)}
+.social-desk-column-header{padding:13px 13px;background:var(--surface,#fff)}
+.social-desk-column-header h3{font-size:15px;font-weight:800;letter-spacing:-.02em}
+.social-desk-column-body{gap:11px;padding:11px;background:var(--surface-soft,#f8fafc)}
+.social-desk-entry{overflow:hidden;border:1px solid var(--border,#e3e7ee);border-radius:15px;box-shadow:0 2px 8px rgba(15,23,42,.025);transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.social-desk-entry:hover{border-color:color-mix(in srgb,var(--accent,#2457d6) 35%,var(--border,#e3e7ee));box-shadow:0 8px 22px rgba(15,23,42,.075);transform:translateY(-1px)}
+.social-desk-entry-open{gap:9px;padding:13px}
+.social-desk-entry-meta{min-height:34px;gap:8px;font-size:11px}
+.social-desk-entry-avatar{flex:0 0 34px;width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--surface-soft,#f1f4f8)}
+.social-desk-entry-meta b{font-size:12px;font-weight:800}
+.social-desk-entry-meta i{padding:4px 7px;border-radius:999px;background:var(--surface-soft,#f1f4f8);font-size:9px;font-weight:700}
+.social-desk-entry-open>strong{font-size:14px;line-height:1.48;letter-spacing:-.012em}
+.social-desk-entry-excerpt{font-size:12px;line-height:1.65}
+.social-desk-entry-open>img{width:100%;max-height:280px;aspect-ratio:16/10;object-fit:cover;border-radius:11px;background:var(--surface-soft,#f1f4f8)}
+.social-desk-entry-tags{gap:7px}
+.social-desk-entry-tags small{font-size:11px;font-weight:650}
+.social-desk-notification,.social-desk-trend,.social-desk-feed{border-radius:13px;padding:12px}
+.social-desk-empty{min-height:120px;display:grid;place-content:center}
+@media(max-width:850px){
+ .social-desk-columns{grid-auto-columns:minmax(86vw,390px)}
+ .social-desk-column{border-radius:17px}
+}
+@media(max-width:720px){
+ .page-grid.is-social-desk .social-desk-heading h2{font-size:25px}
+ .page-grid.is-social-desk .social-desk-heading p{font-size:13px}
+ .page-grid.is-social-desk .social-desk-toolbar{border-radius:14px}
+ .page-grid.is-social-desk .social-desk-column{border-radius:17px}
+ .page-grid.is-social-desk .social-desk-column-header{padding:13px}
+ .page-grid.is-social-desk .social-desk-column-body{max-height:unset;min-height:0;overflow:visible;padding:10px;background:transparent}
+ .page-grid.is-social-desk .social-desk-entry-open{padding:13px}
+ .page-grid.is-social-desk .social-desk-entry-open>img{max-height:360px;aspect-ratio:16/10}
+ .page-grid.is-social-desk .social-desk-entry-meta{gap:7px}
+ .page-grid.is-social-desk .social-desk-entry-meta time{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .social-desk-entry{transition:none}
+ .social-desk-entry:hover{transform:none}
+}
