@@ -43,13 +43,22 @@ const mixedSources = [
 const mixedRanked=rankVideoFeed(mixedSources,{mode:"for-you",now});
 const youtubeRanked=mixedRanked.filter(video=>video.labels.includes("YouTube"));
 const bloggerRanked=mixedRanked.filter(video=>!video.labels.includes("YouTube"));
-assert.ok(youtubeRanked.length>0&&bloggerRanked.length>0,"For You video ranking retains both YouTube and Blogger sources");
+assert.ok(youtubeRanked.length>0&&bloggerRanked.length>0,"For You video ranking retains every eligible provider");
 const rankedFront=mixedRanked.slice(0,55);
-assert.equal(rankedFront.filter(video=>video.labels.includes("YouTube")).length,11,"YouTube remains a secondary lane at one item per four Blogger videos while Blogger inventory is available");
-assert.equal(rankedFront.filter(video=>!video.labels.includes("YouTube")).length,44,"Blogger dominates the first 55 cards with a four-to-one source allocation");
+const youtubeFront=rankedFront.filter(video=>video.labels.includes("YouTube")).length;
+const bloggerFront=rankedFront.length-youtubeFront;
+assert.ok(youtubeFront>=20&&youtubeFront<=35,"For You must not force a fixed provider ratio");
+assert.ok(bloggerFront>=20&&bloggerFront<=35,"Blogger and external discovery sources compete on relevance, freshness and diversity");
+assert.equal(mixedRanked.length,90,"all eligible videos remain available after ranking");
 const latestMixed=rankVideoFeed(mixedSources,{mode:"latest",now});
-const latestFront=latestMixed.slice(0,55);
-assert.equal(latestFront.filter(video=>video.labels.includes("YouTube")).length,11,"Latest also retains the Blogger-first four-to-one mix while Blogger inventory is available");
-assert.equal(latestFront.filter(video=>!video.labels.includes("YouTube")).length,44,"Latest keeps Blogger dominant without dropping chronological ordering inside each provider lane");
-assert.equal(youtubeRanked.length,45,"all YouTube inventory remains available after Blogger inventory is exhausted");
-assert.equal(bloggerRanked.length,45,"all Blogger inventory remains available after the first page");
+assert.ok(latestMixed.every((video,index)=>index===0||Date.parse(latestMixed[index-1].published)>=Date.parse(video.published)),"Latest is strictly chronological across providers");
+assert.equal(latestMixed.length,90,"Latest does not hide eligible items behind a provider allocation");
+console.log(JSON.stringify({
+  benchmark:"provider-neutral video discovery",
+  forYouLead:rankedFront.length,
+  youtubeInLead:youtubeFront,
+  bloggerInLead:bloggerFront,
+  forYouInventory:mixedRanked.length,
+  latestInventory:latestMixed.length,
+  latestChronological:true,
+},null,2));
