@@ -83,7 +83,8 @@
     "test:social-desk-sync": "node tool/test_social_desk_sync.mjs",
     "test:blogger-access": "node --experimental-strip-types --test tool/test_blogger_access_roles.mjs tool/test_blogger_google_identity_binding.mjs tool/test_google_identity_jwks.mjs",
     "test:cloudflare-free-tier": "node --experimental-strip-types --test tool/test_cloudflare_free_tier_budget.mjs",
-    "test:youtube-resumable-upload": "node --experimental-strip-types --test tool/test_youtube_resumable_upload.mjs"
+    "test:youtube-resumable-upload": "node --experimental-strip-types --test tool/test_youtube_resumable_upload.mjs",
+    "test:unified-media-pipeline": "node --experimental-strip-types --test tool/test_unified_media_pipeline_contract.mjs && npm run test:composer-media-studio && npm run test:blogger-media-bridge && npm run test:media-upload-orchestrator"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/26b2374ccf66b022278a901ee5903c8245cb1e07.tar.gz",
