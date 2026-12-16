@@ -118,8 +118,9 @@ test("profile changes synchronize across tabs and refresh from the member API wh
  assert.match(app,/previousUrls\.has\(post\.authorUrl\)/);
  assert.match(app,/previousNames\.has\(post\.handle\.replace/);
 });
-test("completed YouTube uploads clear their persisted resume token even when recovered as already succeeded",()=>{
- const uploader=readFileSync(new URL("../src/YouTubeVideoUploader.tsx",import.meta.url),"utf8");
- assert.match(uploader,/if \(status\.status === "succeeded"\) \{\s*try \{ localStorage\.removeItem\(uploadStorageKey\); localStorage\.removeItem\(uploadStorageKey \+ ":key"\); \} catch \{\}/);
- assert.match(uploader,/aria-live="polite" aria-atomic="true"/);
+test("profile media remains Blogger-owned and does not import a YouTube uploader",()=>{
+ const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
+ assert.match(worker,/api\/youtube\/uploads/);
+ assert.match(worker,/supported:false\},410/);
+ assert.doesNotMatch(worker,/YOUTUBE_UPLOAD_SCOPE|youtubeUploadAccessToken/);
 });
