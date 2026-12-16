@@ -208,5 +208,5 @@ test("YouTube discovery remains metadata-only and cannot enter Blogger-native vi
   assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token")'));
   assert.ok(blogger.includes("direct||native?url.href:undefined"));
   assert.equal(blogger.includes("youtube-nocookie.com") || blogger.includes("youtube.com/embed") || blogger.includes("vimeo.com/video"), false);
-  assert.doesNotMatch(blogger, /\\/api\\/public\\/videos/);
+  assert.equal(blogger.includes("/api/public/videos"), false);
 });
