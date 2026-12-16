@@ -1,81 +1,119 @@
-# Flixnet Cloudflare API setup
+# Testagram Cloudflare Worker production operations
 
-This backend is scaffolded but is NOT live until the Cloudflare resources and secrets below are configured.
+This document describes the **current production configuration** in `wrangler.toml` and `.github/workflows/deploy-worker.yml`. Do not follow older `workers.dev`, GitHub Pages subpath, or secret-name instructions from previous setup notes.
 
-## 1. Create Cloudflare resources
+## Production topology
 
-Install Node.js 22, then from the repository root run:
+- Worker script: `flixnet-api`
+- Entry point: `worker/index.ts`
+- Worker custom domain: `api.flixnet.testagram.site`
+- Frontend origins: `https://testagram.site` and `https://www.testagram.site` (the latter canonically redirects to the apex)
+- D1 binding: `DB`
+- Existing D1 database name: `flixnet-social`
+- Worker Cron: exactly one `*/5 * * * *` trigger
+- Google Blogger OAuth callback: `https://api.flixnet.testagram.site/auth/google/callback`
 
-```bash
-npm install
-npx wrangler login
-npx wrangler d1 create flixnet-social
-```
+The committed `wrangler.toml` intentionally contains `REPLACE-WITH-D1-DATABASE-ID`. The deployment workflow resolves the **existing** `flixnet-social` database from the Cloudflare account that owns the active `testagram.site` zone and substitutes its real UUID in the checked-out deployment workspace. It refuses to create a replacement database if the existing database cannot be found. Do not commit a live database UUID or create a second production database to work around a failed lookup.
 
-Copy the D1 database ID returned by Wrangler into `wrangler.toml` at `database_id`. Then initialize the schema:
+## GitHub Actions repository secrets
 
-```bash
-npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
-```
+Configure these in the authoritative repository's Actions secrets:
 
-## 2. Configure Google OAuth
+| Secret | Purpose |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API access for zone inspection, Worker deployment, secret inventory and D1 checks |
+| `CLOUDFLARE_ACCOUNT_ID` | Must match the account that owns the active `testagram.site` zone |
+| `BLOGGER_CLIENT_ID` | Google OAuth Web application client ID |
+| `BLOGGER_CLIENT_SECRET` | Matching Google OAuth client secret |
+| `BLOGGER_BLOG_ID` | Canonical **platform** Blogger blog ID used for platform-owned editorial operations; it is not a member's publishing destination |
+| `GEMINI_API_KEY` | Optional AI features that are enabled in the Worker |
+| `TESTAGRAM_VAPID_PUBLIC_KEY` | Web Push public key |
+| `TESTAGRAM_VAPID_PRIVATE_KEY` | Matching Web Push private key |
 
-Use a Google OAuth 2.0 **Web application** client. Add this exact authorized redirect URI after the Worker URL is known:
+The Cloudflare API token needs access to the `testagram.site` zone (Zone Read), Worker Scripts Edit, and D1 Edit in the same account. The workflow validates that the supplied account ID matches the zone's owning account. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
 
-`https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/auth/google/callback`
+## Cloudflare Worker secrets
 
-The OAuth consent screen must include OpenID, email, profile and Blogger API access. The client must be configured for the intended user population and published/verified as Google requires.
+The Worker uses these secret names:
 
-Set the Worker variables/secrets:
+- `APP_CRYPTO_SECRET` — required, stable encryption/signing root. Preserve the existing value. Do not derive it from the Google OAuth client secret and do not rotate it as part of routine code deployment.
+- `BLOGGER_CLIENT_ID` and `BLOGGER_CLIENT_SECRET` — Google OAuth Web client pair.
+- `GEMINI_API_KEY`
+- `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`
 
-```bash
-npx wrangler secret put GOOGLE_CLIENT_ID
-npx wrangler secret put GOOGLE_CLIENT_SECRET
-npx wrangler secret put SESSION_SIGNING_KEY
-npx wrangler secret put TOKEN_ENCRYPTION_KEY
-```
+Optional secrets include `TESTAGRAM_MODERATOR_EMAILS` and the paired `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`. If one YouTube client secret exists, the other must exist too.
 
-Generate 32-byte keys locally; do not commit them:
+The deployment workflow checks secret **names only** with `wrangler secret list`; it never reads or prints secret values. With `sync_worker_secrets=false`, it preserves the existing Worker secret values and refuses a code-only deployment if required secret names are missing. Set `sync_worker_secrets=true` only when deliberately synchronizing the reviewed Blogger/Gemini/VAPID values from GitHub Actions secrets. The workflow separately requires the existing `APP_CRYPTO_SECRET` and will not replace it during that synchronization.
 
-```bash
-openssl rand -base64 32
-```
+## Non-secret Worker variables
 
-Use a different random value for each secret. TOKEN_ENCRYPTION_KEY must be base64 for exactly 32 bytes. SESSION_SIGNING_KEY should be a separate high-entropy random value.
+The current `wrangler.toml` is the source of truth:
 
-Set `GOOGLE_REDIRECT_URI` in wrangler.toml to the exact callback URL. Set APP_ORIGIN and APP_BASE_PATH to the deployed frontend origin and path. For the current GitHub Pages site they are configured as `https://trendyzima.github.io` and `/blogger-and-GitHub-/`.
+- `APP_ORIGIN=https://testagram.site`
+- `APP_BASE_PATH=/`
+- `FEDERATION_ORIGIN=https://api.flixnet.testagram.site`
+- `GOOGLE_REDIRECT_URI=https://api.flixnet.testagram.site/auth/google/callback`
+- `YOUTUBE_REDIRECT_URI=https://api.flixnet.testagram.site/auth/youtube/callback`
+- `SESSION_TTL_SECONDS=604800`
+- `GEMINI_MODEL=gemini-flash-latest`
 
-## 3. Deploy and connect frontend
+The deployment workflow supplies the normalized platform `BLOGGER_BLOG_ID` at deploy time. Creator blog IDs are discovered per authenticated Google account and stored as member-owned connected blogs; never set one global member blog ID.
 
-```bash
-npx wrangler deploy
-```
+## Safe deployment procedure
 
-Copy the Worker URL and set `VITE_FLIXNET_API_URL` in the GitHub Pages build environment. Add it as a GitHub Actions repository variable named `VITE_FLIXNET_API_URL`, then update the Pages workflow build step to pass it as an environment variable. The frontend must be rebuilt after this variable is set.
+The Worker release workflow is intentionally **manual**. A frontend merge or GitHub Pages deployment does not deploy the Worker or mutate production D1.
 
-For automated Worker deployment, add GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Worker Scripts edit and D1 edit permissions for the target account.
+Open Actions → **Deploy Testagram API** → Run workflow on `main`.
 
-## Current API scope
+1. **Read-only preflight:** set `audit_only=true`, leave `apply_d1_migrations=false` and `sync_worker_secrets=false`. This validates the Cloudflare credentials, Google OAuth client, existing D1 database, required Worker secret names and live Worker route inventory. It stops before D1 mutation or Worker deployment.
+2. **Code-only release:** after a successful preflight, set `audit_only=false`, `apply_d1_migrations=false`, `sync_worker_secrets=false`. This preserves existing Worker secrets and D1 data.
+3. **Schema release:** set `apply_d1_migrations=true` only when the migration set in the workflow has been reviewed and the existing production data/ownership audit is expected to pass.
+4. **Credential synchronization:** set `sync_worker_secrets=true` only when the matching GitHub Actions Blogger/Gemini/VAPID secrets are intentionally being synchronized. Never use this option to rotate `APP_CRYPTO_SECRET`.
 
-- Google OAuth Authorization Code + PKCE; server-side ID-token audience check.
-- Blogger API authorization and discovery of blogs available to the signed-in Google user.
-- Server-side encrypted Blogger refresh-token storage (AES-GCM).
-- HttpOnly signed session cookie and D1-backed session expiry.
-- Publish posts only to a blog discovered for the signed-in user.
-- Blogger-first media registry: Blogger stores the original image; D1 stores metadata and ownership; the Worker can cache public Blogger-hosted images at the edge.
-- Direct binary uploads to Cloudflare are disabled. Upload images through Blogger Media Manager (`https://www.blogger.com/mediamanager`) or the Blogger editor, then register the resulting `blogger.googleusercontent.com` / `bp.blogspot.com` URL in Flixnet.
-- Follow and abuse-report write endpoints.
-- D1 tables for reactions, notifications and moderation reports.
+The workflow performs pre-deployment release tests, D1 schema/ownership checks, secret-name checks, deploys the Worker, then verifies the live D1 binding, Cron, OAuth client ID fingerprint, redirect URI, PKCE cookie, Google authorization endpoint, callback rejection of an intentionally invalid code, public/protected API boundaries and production capability contract. Audit-only mode is read-only.
 
-## Important limitations before public launch
+## Creator-owned Blogger identity and publishing
 
-- GitHub Pages and a Worker on a separate workers.dev domain can encounter browser third-party-cookie restrictions. For reliable production sessions, put the Worker behind a same-site custom API domain (for example api.your-domain) and configure APP_ORIGIN/CORS accordingly.
-- The current worker has no public admin moderation dashboard, rate limiting, malware scanning, video transcoding, signed private-media delivery, account deletion flow, or abuse escalation process. Do not advertise those as complete.
-- Email verification status is sourced from Google's verified email claim; this is not an independent Flixnet email-verification flow.
-- Blogger's API quotas, per-blog permissions and content policies still apply.
-- OAuth scopes must be reviewed and the Google OAuth consent screen verified for public worldwide use before production.
+Every creator owns and publishes through their **own** Blogger blog.
 
+- Testagram sign-in verifies Google's signed ID token, audience, issuer, expiry, immutable `sub`, and verified email.
+- Blogger OAuth is bound to the same Google `sub` and normalized verified email. A mismatch invalidates the Blogger connection and revokes connected-blog roles.
+- Blog discovery uses Blogger `users/self/blogs` and retains only blogs where the account has `ADMIN` or `AUTHOR` rights. The platform editorial blog is excluded from member destinations.
+- Publishing, upload jobs, media assets, post-owner mirrors and storage destinations are owner/blog scoped. D1 tenant-isolation migrations reject cross-member blog, asset and post ownership.
+- Unified feeds retain the original Blogger post and creator ownership. Never copy creator content into a single central Testagram Blogger account.
 
-## Blogger-first media storage
+## Current Blogger media contract — important limitation
 
-Blogger is the authoritative file store. The Blogger API v3 `posts.insert` method accepts a Posts resource and content HTML; its documented request does not provide a native binary-media upload operation. Flixnet therefore does not copy uploaded bytes into R2. Members upload through Blogger Media Manager or the Blogger editor, then register the Blogger-hosted image URL. Cloudflare D1 stores only the asset metadata and ownership record. The Worker media route fetches the original Blogger URL and uses Cloudflare edge cache for delivery; it does not persist another media copy. Video uploads should use Blogger native video posting and are discovered from Blogger feed embeds.
+Blogger remains the canonical media store. The Blogger API v3 `posts.insert` endpoint does not provide a general binary-media upload operation.
+
+The current production capability endpoint reports:
+
+- `nativeTextPublishing: true`
+- `nativeMediaPublishing: false`
+
+Do not advertise native media publishing as a completed one-click Testagram upload until this capability is deliberately implemented and changed after acceptance testing.
+
+Current media workflows:
+
+- **Images:** the in-app image route supports JPEG, PNG and GIF up to 3 MB through the member's configured Blogger Mail2Blogger address. It requires Gmail send authorization, Blogger's “save emails as draft posts” setting, the matching verified Google account, and a connected member-owned blog. The Worker verifies the bytes and later reconciles the marked Blogger draft before registering the Blogger-hosted asset.
+- **Videos:** Testagram creates an owner-scoped, idempotent Blogger draft with a unique marker. The creator must open that draft in Blogger's native editor, use Blogger's Insert video control, save the draft, and return to Testagram for synchronization and verification. The app must not claim it directly streamed video bytes to Blogger.
+- **Playback:** native Blogger `video.g` iframe references are discovered from Blogger post HTML. A successful iframe HTML response proves only that the player document is reachable; it does not prove actual playback, seeking, fullscreen, sound, or recovery. Those require browser-level playback acceptance against a real creator-owned post.
+
+Original media bytes remain in Blogger. D1 stores ownership and metadata, not a second copy of the creator's media. Do not silently substitute YouTube or a central Testagram media store for Blogger video ownership.
+
+## Live verification and monitoring
+
+The Worker health endpoint is `https://api.flixnet.testagram.site/health`. It validates the runtime crypto primitives and returns the Worker service identity. The unauthenticated `/api/me` and public discovery endpoints also exercise D1-backed reads.
+
+The production availability workflow monitors:
+
+- `https://testagram.site`
+- `https://www.testagram.site` and its canonical redirect
+- `https://api.flixnet.testagram.site/health`
+- the public Blogger feed endpoint
+
+The scheduled checks validate HTTPS/TLS through strict `curl` certificate verification, HTTP responses and the expected service/feed contracts. These are availability checks, not a substitute for authenticated creator publishing tests or browser-level video playback tests.
+
+## Google consent and public launch
+
+The OAuth Web application must register the exact production callback URI above. The Blogger connection requests OpenID, email, profile and Blogger API access. Gmail Mail2Blogger authorization is a separate user grant for `gmail.send`. Review Google's current consent-screen verification and publishing requirements before opening access to a wider public population. Blogger quotas and per-blog permissions continue to apply.
