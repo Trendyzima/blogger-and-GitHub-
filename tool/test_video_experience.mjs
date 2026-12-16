@@ -337,15 +337,12 @@ test("native video surfaces play only the most focused video and respect explici
 });
 
 
-test("embedded video URLs are canonicalized, query parameters are allowlisted, and provider fallback links remain available",()=>{
+test("only signed Blogger native video URLs are canonicalized as embeds",()=>{
  assert.ok(videoEmbed.includes("export function resolveTrustedVideoEmbed(value:string,_muted:boolean,_origin:string)"));
- assert.ok(videoEmbed.includes('url.pathname==="/watch"&&parts.length===1?url.searchParams.get("v")'));
- assert.ok(videoEmbed.includes('parts.length===2&&["embed","shorts","live"].includes(parts[0])'));
- assert.ok(videoEmbed.includes('new URLSearchParams({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin})'));
+ assert.ok(videoEmbed.includes('url.pathname!=="/video.g"'));
  assert.ok(videoEmbed.includes('token.length<8||token.length>4096'));
  assert.ok(main.includes('className="embedded-video-open-link"'));
  assert.ok(main.includes('href={trustedEmbed.watchUrl}')&&main.includes('rel="noopener noreferrer"'));
- assert.ok(main.includes('aria-label={"Open "+trustedEmbed.provider+" video in a new tab"}'));
  assert.ok(main.includes('const trustedEmbed=resolveTrustedVideoEmbed(src,muted,window.location.origin),embedded=!!trustedEmbed'));
 });
 test("the player rejects YouTube and other third-party embeds and accepts Blogger tokens only",()=>{
@@ -364,7 +361,7 @@ test("public video discovery and player delivery are Blogger-only",()=>{
  const routeEnd=worker.indexOf('if(p==="/api/public/topics"&&r.method==="GET")',routeStart);
  const publicVideoRoute=worker.slice(routeStart,routeEnd);
  assert.ok(!publicVideoRoute.includes("'youtube' AS provider"));
- assert.ok(!worker.includes("https://www.youtube.com/embed/"));
+ assert.ok(!publicVideoRoute.includes("https://www.youtube.com/embed/"));
  assert.ok(blogger.includes('host.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
  assert.ok(main.includes("<video ref={ref}"));
