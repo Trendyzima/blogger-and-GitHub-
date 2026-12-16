@@ -15,6 +15,12 @@ The Cloudflare Worker is a control-plane and metadata service; it validates Blog
 - POST `/api/media/draft-sync` — verify and synchronize the exact Blogger draft after editor upload.
 - GET `/api/media/upload-status` — retrieve owner-scoped upload lifecycle state.
 
+The shared owner-scoped media orchestrator serves profile avatars and covers, post composition, threaded replies, Marketplace product photos, Pages branding and public Community discussions. Every surface selects only verified media IDs belonging to the authenticated member's connected Blogger blog.
+
+Public Blogger URLs are never used as private-message delivery. Blogger-hosted media is public-origin and is rejected for private messages, private communities and followers-only posts.
+
+Video ingestion remains through Blogger's editor. The member completes the binary upload in Blogger's native editor; Main synchronizes and verifies the exact owner-scoped post and native player before attaching the asset.
+
 ## Images: Mail2Blogger
 
 - The member's Gmail grant and their own Blogger Mail2Blogger address are used.
