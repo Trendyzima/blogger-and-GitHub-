@@ -113,7 +113,7 @@ assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /de
   assert.ok(contract.required_runtime_files.includes("tool/test_saved_searches.mjs"));
   assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
   assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
-  assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
+  assert.equal(contract.youtube_source_contract.playback, "Not a Testagram playback provider; source links are metadata only and never a native-player fallback.");
   assert.equal(contract.youtube_source_contract.storage, "metadata and encrypted OAuth refresh token only; never audiovisual bytes or copied thumbnails");
   assert.equal(contract.youtube_source_contract.concurrency_control.lease_seconds, 300);
   assert.equal(contract.youtube_source_contract.concurrency_control.manual_and_scheduled_runs_share_a_single_owner_lease, true);
