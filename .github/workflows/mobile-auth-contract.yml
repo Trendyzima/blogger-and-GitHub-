@@ -1,0 +1,46 @@
+name: Main mobile OAuth contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker/index.ts"
+      - "worker/schema.sql"
+      - "worker/migrations/**"
+      - "tool/test_mobile_auth_contract.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/mobile-auth-contract.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/index.ts"
+      - "worker/schema.sql"
+      - "worker/migrations/**"
+      - "tool/test_mobile_auth_contract.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/mobile-auth-contract.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-mobile-auth-contract-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate mobile OAuth and session security contract
+        run: npm run test:mobile-auth
+      - name: Type-check Main Worker
+        run: npm run typecheck
