@@ -69,8 +69,9 @@ test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker c
   const verifyAt = source.indexOf('Verify all required Worker runtime secrets after atomic deployment');
   assert.ok(deployAt >= 0 && verifyAt > deployAt, 'required runtime secret names must be verified after deployment, not before');
   assert.ok(source.includes('APP_CRYPTO_SECRET'), 'the existing encryption root must remain independently required');
-  assert.ok(source.includes('GEMINI_API_KEY?:string'), 'Gemini is optional in the Worker runtime contract');
-  assert.ok(source.includes('VAPID_PUBLIC_KEY?:string') && source.includes('VAPID_PRIVATE_KEY?:string'), 'VAPID push keys are optional in the Worker runtime contract');
+  const worker = read('worker/index.ts');
+  assert.ok(worker.includes('GEMINI_API_KEY?:string'), 'Gemini is optional in the Worker runtime contract');
+  assert.ok(worker.includes('VAPID_PUBLIC_KEY?:string') && worker.includes('VAPID_PRIVATE_KEY?:string'), 'VAPID push keys are optional in the Worker runtime contract');
 });
 
 test('Wrangler supplies the documented default VAPID subject without adding another required repository Secret', () => {
