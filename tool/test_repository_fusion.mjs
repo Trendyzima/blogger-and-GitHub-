@@ -50,7 +50,7 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.match(docs, /YouTube is not a Testagram-authored publishing destination/);
   assert.match(docs, /YouTube is not a Testagram-authored publishing destination, a media-storage provider, a video player, an embed provider or a playback fallback/);
   assert.match(docs, /Fediverse|federation/i);
-  assert.match(docs, /actions-rank/);
+  assert.match(docs, /Actions Rank/);
   assert.match(docs, /30 calendar days/);
 });
 
