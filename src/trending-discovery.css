@@ -71,3 +71,27 @@
 
 
 
+
+/* Readable ranking/discovery typography: 14px body, 12px metadata, 13px controls. */
+.trending-discovery{font-size:14px}
+.trending-eyebrow{font-size:11px}
+.trending-discovery-hero p{font-size:14px;line-height:1.6}
+.trending-hero-stats small{font-size:12px}
+.trending-period button,.trending-tabs button{font-size:13px}
+.trending-filter-row>span,.trending-filter-row button{font-size:12px}
+.trending-explainer b{font-size:14px}
+.trending-explainer span{font-size:13px;line-height:1.55}
+.trending-rank{font-size:13px}
+.trending-topic-main>small,.trending-topic-main>span{font-size:12px}
+.trending-topic-main>b{font-size:17px}
+.trending-topic-momentum{font-size:14px}
+.trending-topic-momentum small{font-size:12px}
+.trending-topic-actions>span{font-size:12px}
+.trending-topic-actions button,.trending-person-card>button,.trending-person-card>a{font-size:13px}
+.trending-section-heading b{font-size:16px}
+.trending-section-heading span,.trending-section-heading>small{font-size:12px}
+.trending-person-avatar{font-size:15px}
+.trending-person-copy b{font-size:14px}
+.trending-person-copy small,.trending-person-source{font-size:12px}
+.trending-empty,.trending-error{font-size:13px}
+.trending-discovery-footer{font-size:12px}
