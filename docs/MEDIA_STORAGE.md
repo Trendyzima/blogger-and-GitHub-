@@ -6,7 +6,14 @@
 
 Each member uploads through their own connected, writable Blogger blog. Testagram never stores creator media bytes in a shared Blogger account, Cloudflare R2, Backblaze B2, the CDN compatibility repository, or YouTube. Cloudflare D1 stores owner/blog/post IDs, MIME type, dimensions, lifecycle state, hashes and verified Blogger URLs only.
 
-The Cloudflare Worker in the Main repository is the sole runtime authority for authentication, connected-blog ownership, upload preparation, verification, attachment, feed discovery and revocation. Flutter and web consume the same Main API contract. API owns schemas/SDKs; Actions Rank owns cross-repository CI; Federation owns protocol primitives; CDN owns compatibility fixtures only.
+The Cloudflare Worker is a control-plane and metadata service; it validates Blogger media origins and issues bounded redirects, but never stores or relays video bytes. It is the sole runtime authority for authentication, connected-blog ownership, upload preparation, verification, attachment, feed discovery and revocation. Flutter and web consume the same Main API contract. API owns schemas/SDKs; Actions Rank owns cross-repository CI; Federation owns protocol primitives; CDN owns compatibility fixtures only.
+
+## Shared publishing and media routes
+
+- `POST /api/media/upload` — bounded image ingestion through the member's own Mail2Blogger route.
+- `POST /api/media/upload-session` — create or reconcile the member-owned Blogger editor draft for native video.
+- `POST /api/media/draft-sync` — verify and synchronize the exact Blogger draft after editor upload.
+- `GET /api/media/upload-status` — retrieve owner-scoped upload lifecycle state.
 
 ## Images: Mail2Blogger
 
@@ -30,7 +37,7 @@ The legacy `POST /api/youtube/uploads`, `PUT /api/youtube/uploads/{uploadId}/chu
 
 ## Native playback
 
-- Verified direct Blogger CDN URLs are served browser-to-Blogger with byte-range support. The browser and native player request byte ranges directly from Blogger for seeking and recovery, directly from the creator's Blogger CDN. Web uses HTML5 \`<video>\`; Android uses Flutter \`video_player\` backed by ExoPlayer.
+- Verified direct Blogger CDN URLs are served browser-to-Blogger with byte-range support. Main validates the destination and returns a no-store redirect; the browser and native player request byte ranges directly from Blogger for seeking and recovery. Web uses HTML5 \`<video>\`; Android uses Flutter \`video_player\` backed by ExoPlayer.
 - Main returns \`playerMode=native\` only after the direct Blogger URL passes MIME/signature and byte-range verification.
 - A tokenized \`https://www.blogger.com/video.g?token=...\` URL is an opaque Blogger-owned player capability, not an MP4 URL. Preserve it exactly and use Blogger's native player in a constrained trusted embed surface when no direct range-playable Blogger URL is available.
 - Never scrape the iframe to invent a direct URL. Never relay video bytes through the Worker/CDN or silently substitute a YouTube player.
@@ -38,7 +45,7 @@ The legacy `POST /api/youtube/uploads`, `PUT /api/youtube/uploads/{uploadId}/chu
 
 ## Delivery and security
 
-- The Worker validates ownership and returns bounded redirects/references; video bytes and Range requests go directly to Blogger's CDN. No video byte proxy or permanent CDN origin is part of this architecture; media is delivered directly from Blogger without a Worker redirect or proxy.
+- The Worker validates ownership and Blogger CDN origin, then returns a bounded no-store redirect. Video bytes and Range requests go directly to Blogger's CDN; the Worker and CDN compatibility repository never relay or store video bytes.
 - Upload retries are owner/blog/fingerprint scoped. An ambiguous Gmail or Blogger response is reconciled before sending another email or creating another draft.
 - Disconnect, lost blog role, deletion and visibility changes invalidate Testagram references and disposable delivery caches.
 - Blogger-hosted media is public-origin. It cannot be represented as private media for encrypted DMs, private communities or followers-only posts. Such attachments fail closed.
