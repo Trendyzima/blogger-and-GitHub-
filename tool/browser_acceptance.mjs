@@ -713,6 +713,7 @@ try {
   await mobile.evaluate(() => { location.hash = "#/videos"; window.scrollTo(0, 0); });
   const reelFeed = mobile.locator(".short-video-feed");
   await reelFeed.waitFor({ timeout: 10000 });
+  await mobile.getByRole("tab", { name: "For you" }).click();
   const reelCards = reelFeed.locator(".short-video-card");
   await reelCards.nth(1).waitFor({ timeout: 10000 });
   await reelCards.nth(0).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
