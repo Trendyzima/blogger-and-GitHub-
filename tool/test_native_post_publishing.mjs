@@ -76,8 +76,8 @@ test("combined Blogger publishing updates the exact verified media draft instead
  assert.ok(worker.includes("method:\"PATCH\""));
  assert.ok(worker.includes("/publish"));
  assert.ok(worker.includes("sourceMediaAssetId"));
- assert.ok(composer.includes("sourceMediaAssetId:canonicalMediaAsset.assetId"));
- assert.ok(composer.includes("mediaItems.find(item=>item.mediaType===\"video\")||mediaItems[0]"));
+ assert.ok(composer.includes("sourceMediaAssetId:canonicalMediaAssetId"));
+ assert.ok(composer.includes("draftCanonicalMediaAssetId&&mediaItems.some(item=>item.assetId===draftCanonicalMediaAssetId)"));
 });
 
 test("publishing capabilities advertise working text and Blogger media paths without claiming direct video upload",()=>{
