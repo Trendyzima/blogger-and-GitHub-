@@ -1,0 +1,78 @@
+name: Testagram Production Availability
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testagram-production-availability
+  cancel-in-progress: false
+
+jobs:
+  production-smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check apex domain and TLS
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=$(curl --fail --silent --show-error --location --max-time 25 \
+            --output /tmp/testagram-apex.html \
+            --write-out '%{http_code} %{time_total}' https://testagram.site)
+          status=${result%% *}
+          test "$status" = "200"
+          grep -qi 'Testagram' /tmp/testagram-apex.html
+          echo "testagram.site: HTTP $status; TLS verified by curl; total ${result#* }s"
+
+      - name: Check www canonical redirect and TLS
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=$(curl --fail --silent --show-error --location --max-time 25 \
+            --output /dev/null \
+            --write-out '%{http_code} %{url_effective} %{time_total}' https://www.testagram.site)
+          status=$(awk '{print $1}' <<<"$result")
+          final_url=$(awk '{print $2}' <<<"$result")
+          test "$status" = "200"
+          case "$final_url" in
+            https://testagram.site|https://testagram.site/) ;;
+            *) echo "Unexpected www canonical destination: $final_url"; exit 1 ;;
+          esac
+          echo "www.testagram.site: HTTP $status; canonical destination $final_url; TLS verified by curl"
+
+      - name: Check Cloudflare Worker health and TLS
+        shell: bash
+        run: |
+          set -euo pipefail
+          body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 25 https://api.flixnet.testagram.site/health)
+          jq -e '.ok == true and .service == "flixnet-api"' <<<"$body" >/dev/null
+          echo "api.flixnet.testagram.site: Worker health contract passed; TLS verified by curl"
+
+      - name: Check D1-backed unauthenticated API reads
+        shell: bash
+        run: |
+          set -euo pipefail
+          me=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 20 https://api.flixnet.testagram.site/api/me)
+          jq -e '.user == null' <<<"$me" >/dev/null
+          pages=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 20 https://api.flixnet.testagram.site/api/pages)
+          jq -e '.pages | type == "array"' <<<"$pages" >/dev/null
+          echo "Unauthenticated /api/me and public /api/pages D1-backed reads passed."
+
+      - name: Check public Blogger feed discovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 30 \
+            'https://api.flixnet.testagram.site/api/public/feed?maxResults=1&startIndex=1')
+          jq -e '.feed.id and .feed.title' <<<"$body" >/dev/null
+          echo "Public Blogger feed endpoint returned a valid Blogger feed document."
