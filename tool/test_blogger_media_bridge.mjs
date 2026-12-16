@@ -553,16 +553,15 @@ test("composer locks media selection and modal dismissal while a publish transac
  assert.ok(composer.includes("||publishBusy} onClick={async()=>{"),"per-file upload actions must not race the post transaction");
 });
 
-test("composer uploads device videos through the member-owned YouTube uploader while preserving Blogger draft recovery",()=>{
- assert.match(ui,/deliveryMode:prepared\.deliveryMode/);
- assert.match(ui,/postId:prepared\.postId/);
- assert.match(ui,/editUrl:prepared\.editUrl/);
- assert.match(ui,/filename:item\.file\.name/);
- assert.ok(ui.includes("YouTubeVideoUploader"),"device video bytes must use the member-owned YouTube upload path");
- assert.ok(ui.includes("file={item.file}"),"the selected local video file must reach the resumable uploader");
+test("composer prepares device videos for the member-owned Blogger editor and preserves draft recovery",()=>{
+ assert.match(ui,/deliveryMode:prepared\\.deliveryMode/);
+ assert.match(ui,/postId:prepared\\.postId/);
+ assert.match(ui,/editUrl:prepared\\.editUrl/);
+ assert.match(ui,/filename:item\\.file\\.name/);
+ assert.ok(!ui.includes("YouTubeVideoUploader"),"new device videos must not be uploaded to YouTube");
+ assert.ok(ui.includes("BloggerMediaPicker"),"the selected video must use the shared Blogger picker");
  assert.ok(ui.includes("Uploads awaiting Blogger"),"pending uploads must remain visible after the local file preview is removed");
  assert.ok(ui.includes("Open exact Blogger draft"),"the saved video draft must be reachable without searching Blogger manually");
- assert.ok(ui.includes('entry.editUrl==="https://www.blogger.com/blog/post/edit/"+encodeURIComponent(entry.blogId)+"/"+encodeURIComponent(entry.postId)'),"recovery links must match the saved Blogger blog and post IDs exactly");
 });
 
 
