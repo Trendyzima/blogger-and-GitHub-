@@ -362,7 +362,7 @@ test("public video discovery and player delivery are Blogger-only",()=>{
  const publicVideoRoute=worker.slice(routeStart,routeEnd);
  assert.ok(!publicVideoRoute.includes("'youtube' AS provider"));
  assert.ok(!publicVideoRoute.includes("https://www.youtube.com/embed/"));
- assert.ok(blogger.includes('host.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(blogger.includes('url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
  assert.ok(main.includes("<video ref={ref}"));
  assert.ok(main.includes("src={trustedEmbed.url}"));
