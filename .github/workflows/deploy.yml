@@ -316,6 +316,7 @@ jobs:
             curl -sS --connect-timeout 5 --max-time 12 --resolve "testagram.site:443:$ip" -o /dev/null -w "$ip HTTP=%{http_code} remote=%{remote_ip} connect=%{time_connect}s TLS=%{time_appconnect}s TTFB=%{time_starttransfer}s total=%{time_total}s\n" https://testagram.site/ || true
           done
       - name: Measure cold mobile navigation
+        if: github.event_name != 'pull_request'
         run: >-
           npx --yes lighthouse@13.5.0 https://testagram.site/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
@@ -326,8 +327,10 @@ jobs:
           --output-path=artifacts/mobile-cold.json
           --quiet
       - name: Allow service worker installation to finish
+        if: github.event_name != 'pull_request'
         run: sleep 5
       - name: Prime service-worker-controlled asset cache
+        if: github.event_name != 'pull_request'
         run: >-
           npx --yes lighthouse@13.5.0 https://testagram.site/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
@@ -339,6 +342,7 @@ jobs:
           --output-path=artifacts/mobile-prime.json
           --quiet
       - name: Measure warm mobile navigation with populated asset cache
+        if: github.event_name != 'pull_request'
         run: >-
           npx --yes lighthouse@13.5.0 https://testagram.site/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
@@ -350,8 +354,10 @@ jobs:
           --output-path=artifacts/mobile-warm.json
           --quiet
       - name: Summarize cold, priming and warm measurements
+        if: github.event_name != 'pull_request'
         run: node tool/summarize-lighthouse.mjs artifacts/mobile-cold.json artifacts/mobile-prime.json artifacts/mobile-warm.json
       - name: Upload mobile performance reports
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: testagram-mobile-performance-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
