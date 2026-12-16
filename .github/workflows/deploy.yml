@@ -45,6 +45,8 @@ jobs:
         run: npm run test:deep-links
       - name: Validate X.com-first Home timeline hierarchy
         run: npm run test:x-home-timeline
+      - name: Test safe service-worker registration and immutable asset caching
+        run: npm run test:service-worker-cache
       - name: Test responsive startup shell and isolated lazy page boundaries
         run: npm run test:startup-rendering
       - name: Typecheck and build
