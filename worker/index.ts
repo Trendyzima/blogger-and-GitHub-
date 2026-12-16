@@ -490,7 +490,7 @@ async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:stri
  const source=await e.DB.prepare("SELECT j.provider_post_id,j.provider_marker,j.media_kind,j.status,a.media_url FROM media_upload_jobs j JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE j.owner_id=? AND j.blog_id=? AND j.media_asset_id=? AND j.status='verified' AND a.storage_provider='blogger'").bind(userId,blogId,assetId).first<any>();
  if(!source||!/^\d{5,30}$/.test(String(source.provider_post_id||""))||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(String(source.provider_marker||""))||!["image","video"].includes(String(source.media_kind||"")))throw Error("Choose a verified media asset uploaded to this exact connected Blogger blog.");
  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(source.provider_post_id)),userId);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBody","true");url.searchParams.set("fetchImages","true");
- const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+ const upstream=await fetchBloggerApiForUser(url,userId,e,token),response=upstream.response;token=upstream.token;
  if(!response.ok)throw Error("Blogger could not confirm the exact media draft ("+response.status+").");
  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));
  const post=JSON.parse(raw);
@@ -499,7 +499,7 @@ async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:stri
  if(requireDraft&&!isUnpublishedBloggerDraft(post))throw Error("The media upload draft was published or changed outside Testagram. Re-import the Blogger post before continuing.");
  const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,String(source.media_kind) as "image"|"video");
  if(candidates.truncated||!candidates.urls.includes(String(source.media_url)))throw Error("The exact verified Blogger-hosted media is no longer present in its source draft.");
- return {post,providerMarker:String(source.provider_marker),postId:String(source.provider_post_id),mediaUrl:String(source.media_url)};
+ return {post,providerMarker:String(source.provider_marker),postId:String(source.provider_post_id),mediaUrl:String(source.media_url),token};
 }
 function bloggerMediaSourceStatements(e:Env,userId:string,blogId:string,postId:string,content:string,sourceUpdatedAt:string){
  return extractBloggerMediaReferences(content).map(reference=>e.DB.prepare("INSERT INTO blogger_media_sources(id,owner_id,blog_id,blogger_post_id,media_asset_id,source_updated_at,source_status) SELECT ?,?,?,?,a.id,?,'active' FROM media_assets a WHERE a.owner_id=? AND a.blog_id=? AND a.media_url=? AND a.storage_provider='blogger' ON CONFLICT(owner_id,blog_id,blogger_post_id,media_asset_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,source_status='active',last_seen_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind("bms_"+rnd(16),userId,blogId,postId,sourceUpdatedAt,userId,blogId,reference.url));
@@ -1353,7 +1353,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    try{reconcileToken=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization is required to reconcile this post.",publishStatus:"unknown"},502)}
    if(b.sourceMediaAssetId){
     let source:any;
-    try{source=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,reconcileToken,false)}
+    try{source=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,reconcileToken,false);reconcileToken=source.token}
     catch(error){return json({error:error instanceof Error?error.message:"The original Blogger media draft is not yet available for reconciliation.",publishStatus:"unknown"},409)}
     const sourceLabels=Array.isArray(source.post.labels)?source.post.labels:[];
     if(!sourceLabels.includes(publishMarker)){
@@ -1428,7 +1428,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let sourceMediaDraft:any=null;
   if(b.sourceMediaAssetId){
-   try{sourceMediaDraft=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,token,true)}
+   try{sourceMediaDraft=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,token,true);token=sourceMediaDraft.token}
    catch(error){await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey,me.id).run();return json({error:error instanceof Error?error.message:"The selected Blogger media draft could not be verified.",publishStatus:"failed"},422)}
    if(!mediaReferences.some(reference=>reference.url===sourceMediaDraft.mediaUrl)){await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey,me.id).run();return json({error:"The canonical Blogger media draft must be included in the final post content.",publishStatus:"failed"},422)}
   }
