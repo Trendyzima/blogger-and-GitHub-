@@ -286,7 +286,28 @@ async function ensureTestagramProfile(e:Env,userId:string){
  if(!profile)throw Error("Could not provision a permanent Testagram handle");
  return profile;
 }
-async function current(r:Request,e:Env){const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");if(!id||!sig||await sign(id,e)!==sig)return null;return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>()}
+async function current(r:Request,e:Env){
+ const authorization=r.headers.get("Authorization")||"";
+ if(/^Bearer /i.test(authorization)){
+  const token=authorization.slice(7).trim();
+  if(token.length<40||token.length>256)return null;
+  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
+ }
+ const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");
+ if(!id||!sig||await sign(id,e)!==sig)return null;
+ return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>();
+}
+const MOBILE_REDIRECT_URI="testagram://oauth/callback";
+const MOBILE_ACCESS_TTL=900;
+const MOBILE_REFRESH_TTL=2592000;
+async function issueMobileSession(e:Env,userId:string){
+ const now=Math.floor(Date.now()/1000),sessionId="ms_"+rnd(18),accessToken=rnd(32),refreshToken=rnd(48);
+ await e.DB.batch([
+  e.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)").bind(sessionId,userId,await digest(accessToken),now+MOBILE_ACCESS_TTL,now),
+  e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
+ ]);
+ return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"};
+}
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
 const DEFAULT_COMMUNITY_PERMISSIONS:Record<"admin"|"moderator",CommunityPermission[]>={admin:[...COMMUNITY_PERMISSION_KEYS],moderator:["manage_members","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"]};
@@ -703,13 +724,23 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
- if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"";if(p!=="/api/market/payments/callback"&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
- if(p==="/auth/google/start"&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
+ if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
+ if((p==="/auth/google/start"||p==="/auth/google/mobile/start")&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api"})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
  if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
+ if(p==="/auth/google/mobile/start"&&r.method==="GET"){
+  const state=u.searchParams.get("state")||"",challenge=u.searchParams.get("code_challenge")||"",redirectUri=u.searchParams.get("redirect_uri")||"";
+  if(!/^[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(challenge)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile OAuth transaction"},400);
+  const verifier=rnd(48),googleChallenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:googleChallenge,code_challenge_method:"S256"});
+  const headers=new Headers({location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString()});
+  headers.append("set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`);
+  headers.append("set-cookie",`flixnet_mobile_oauth=${state}.${challenge}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`);
+  return new Response(null,{status:302,headers});
+ }
  if(p==="/auth/google/start"){
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
@@ -836,6 +867,22 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(id,platformBloggerBlogId(e)).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
    }else await e.DB.prepare("UPDATE blogger_onboarding SET status='discovery_error',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind("blog_list_http_"+blogResponse.status,id).run();
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
+  const mobileCookie=getCookie(r,"flixnet_mobile_oauth")||"";
+  if(mobileCookie){
+   const [mobileState,codeChallenge]=mobileCookie.split(".");
+   if(mobileState!==state||!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge||"")){
+    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
+    return json({error:"Mobile OAuth state validation failed. Start sign-in again."},400);
+   }
+   const mobileCode=rnd(32),redirectUri=MOBILE_REDIRECT_URI,now=Math.floor(Date.now()/1000);
+   await e.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(await digest(mobileCode),id,codeChallenge,redirectUri,now+90,now).run();
+   await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
+   const callback=new URL(redirectUri);callback.searchParams.set("code",mobileCode);callback.searchParams.set("state",mobileState);
+   const h=new Headers({location:callback.toString()});
+   h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
+   h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
+   return new Response(null,{status:302,headers:h});
+  }
   const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"+(existingUser?"":"&welcome=1")});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/youtube/start"&&r.method==="GET"){
@@ -1033,6 +1080,56 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
+ }
+ if(p==="/api/mobile/auth/exchange"&&r.method==="POST"){
+  let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile authorization exchange"},400)}
+  const code=String(body?.code||""),verifier=String(body?.code_verifier||""),redirectUri=String(body?.redirect_uri||"");
+  if(!/^[A-Za-z0-9_-]{40,128}$/.test(code)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile authorization exchange"},400);
+  const codeHash=await digest(code),now=Math.floor(Date.now()/1000);
+  const pending=await e.DB.prepare("SELECT user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes WHERE code_hash=?").bind(codeHash).first<{user_id:string;code_challenge:string;redirect_uri:string;expires_at:number}>();
+  if(!pending||pending.expires_at<=now||pending.redirect_uri!==redirectUri)return json({error:"Mobile authorization code is invalid or expired"},401);
+  const challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  if(challenge!==pending.code_challenge)return json({error:"Mobile authorization proof failed"},401);
+  const consumed=await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE code_hash=? AND code_challenge=? AND redirect_uri=? AND expires_at>?").bind(codeHash,challenge,redirectUri,now).run();
+  if(Number(consumed.meta?.changes||0)!==1)return json({error:"Mobile authorization code has already been used"},409);
+  await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now).run();
+  return json({ok:true,data:await issueMobileSession(e,pending.user_id)});
+ }
+ if(p==="/api/mobile/auth/refresh"&&r.method==="POST"){
+  let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile refresh request"},400)}
+  const refreshToken=String(body?.refresh_token||"");
+  if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
+  const tokenHash=await digest(refreshToken),now=Math.floor(Date.now()/1000);
+  const row=await e.DB.prepare("SELECT rt.session_id,rt.expires_at,rt.consumed_at,rt.revoked_at,ms.revoked_at AS session_revoked FROM mobile_refresh_tokens rt JOIN mobile_sessions ms ON ms.session_id=rt.session_id WHERE rt.token_hash=?").bind(tokenHash).first<{session_id:string;expires_at:number;consumed_at:number|null;revoked_at:number|null;session_revoked:number|null}>();
+  if(!row)return json({error:"Mobile session is invalid. Sign in again."},401);
+  if(row.consumed_at!==null||row.revoked_at!==null){
+   await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
+   return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
+  }
+  if(row.expires_at<=now||row.session_revoked!==null)return json({error:"Mobile session expired. Sign in again."},401);
+  const claimed=await e.DB.prepare("UPDATE mobile_refresh_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING session_id").bind(now,tokenHash,now).first<{session_id:string}>();
+  if(!claimed){
+   await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
+   return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
+  }
+  const accessToken=rnd(32),nextRefresh=rnd(48);
+  await e.DB.batch([
+   e.DB.prepare("UPDATE mobile_sessions SET access_token_hash=?,access_expires_at=? WHERE session_id=? AND revoked_at IS NULL").bind(await digest(accessToken),now+MOBILE_ACCESS_TTL,row.session_id),
+   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(nextRefresh),row.session_id,now+MOBILE_REFRESH_TTL,now)
+  ]);
+  return json({ok:true,data:{access_token:accessToken,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"}});
+ }
+ if(p==="/api/mobile/auth/logout"&&r.method==="POST"){
+  const me=await current(r,e),authorization=r.headers.get("Authorization")||"";
+  if(me&&/^Bearer /i.test(authorization)){
+   const tokenHash=await digest(authorization.slice(7).trim()),row=await e.DB.prepare("SELECT session_id FROM mobile_sessions WHERE access_token_hash=? AND user_id=? AND revoked_at IS NULL").bind(tokenHash,me.id).first<{session_id:string}>();
+   if(row){const now=Math.floor(Date.now()/1000);await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id=?").bind(now,row.session_id)]);}
+  }
+  return new Response(null,{status:204});
+ }
+ if(p==="/api/mobile/auth/session"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  return json({ok:true,user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:me.avatar_url}});
  }
  if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
