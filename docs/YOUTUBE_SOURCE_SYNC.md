@@ -11,7 +11,7 @@
 2. Testagram verifies the channel using `channels.list(mine=true)`, then reads its uploads playlist and resolves video metadata with `playlistItems.list` and `videos.list`.
 3. Initial discovery is automatic and bounded/paginated. Members can exclude individual videos, pause synchronization, or disconnect at any time. Manual and scheduled sync workers coordinate through five-minute D1 leases; workers recheck the same channel and enabled state before saving, then reconcile after writes so disconnects cannot resurrect metadata or delete a newly reconnected channel's videos.
 4. A scheduled refresh detects new uploads and updates eligible metadata. No video file, audio track, thumbnail binary, captions, or stream URL is downloaded, copied, proxied or stored by Testagram.
-5. Playback uses the official YouTube embedded player and canonical YouTube URL. Preserve YouTube title, thumbnail, attribution, playback controls, advertising and related-video behavior. Do not gate playback or manipulate view counts.
+5. Playback uses the metadata-only external source and canonical YouTube URL. Preserve YouTube title, thumbnail, attribution, playback controls, advertising and related-video behavior. Do not gate playback or manipulate view counts.
 6. Only public, embeddable videos on the connected channel are eligible for public discovery. Unlisted/private videos are not imported. Honor Made for Kids status and YouTube player requirements.
 7. OAuth refresh tokens are encrypted with the existing Worker token-encryption key. Disconnect revokes/deletes the stored grant and removes imported metadata. Pause preserves connection but stops background refresh.
 
