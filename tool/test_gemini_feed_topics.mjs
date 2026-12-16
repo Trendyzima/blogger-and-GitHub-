@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "../worker/feed-topic-ai.ts";
+import { feedTopicCandidateId } from "../src/feed-topic-ai.ts";
 const candidates=sanitizeFeedTopicCandidates([{id:"p1",title:" AI in Kenya ",labels:["Technology","AI","AI"],excerpt:"Public post text"},{id:"p1",title:"duplicate"},{id:"",title:"missing id"},{id:"p2",title:"x".repeat(240)}]);
 assert.equal(candidates.length,2);assert.equal(candidates[0].title,"AI in Kenya");assert.deepEqual(candidates[0].labels,["Technology","AI"]);assert.equal(candidates[1].title.length,180);
 const parsed=parseFeedTopicAnnotations(JSON.stringify({items:[{id:"p1",topics:["Artificial Intelligence","Kenya","Artificial Intelligence"]},{id:"other",topics:["Ignore"]},{id:"p2",topics:[""]}]}),["p1","p2"]);
 assert.deepEqual(parsed,[{id:"p1",topics:["Artificial Intelligence","Kenya"]}],"only requested IDs and bounded non-empty topics are accepted");
 assert.deepEqual(parseFeedTopicAnnotations("not json",["p1"]),[]);
+const candidateId = feedTopicCandidateId("blogger", "post-1", "AI in Kenya", ["Technology", "AI"], "Public post excerpt");
+assert.equal(candidateId, feedTopicCandidateId("blogger", "post-1", "AI in Kenya", ["AI", "Technology"], "Public post excerpt"), "topic cache identity is stable across label ordering");
+assert.notEqual(candidateId, feedTopicCandidateId("blogger", "post-1", "AI in Kenya updated", ["Technology", "AI"], "Public post excerpt"), "edited titles invalidate stale client annotations");
+assert.notEqual(candidateId, feedTopicCandidateId("blogger", "post-1", "AI in Kenya", ["Technology", "AI"], "Updated excerpt"), "edited excerpts invalidate stale client annotations");
+assert.notEqual(candidateId, feedTopicCandidateId("federation", "post-1", "AI in Kenya", ["Technology", "AI"], "Public post excerpt"), "source identity prevents cross-provider UI cache collisions");
 const key=await feedTopicCacheKey(candidates[0]);
 assert.match(key,/^[a-f0-9]{64}$/,"cache keys are stable SHA-256 content fingerprints");
 assert.equal(key,await feedTopicCacheKey({...candidates[0],labels:[...candidates[0].labels].reverse()}),"label order does not fragment shared cache entries");
