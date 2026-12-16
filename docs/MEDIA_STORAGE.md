@@ -33,7 +33,7 @@ Blogger API v3 does not document a supported binary video-upload operation throu
 4. Main synchronizes the same post ID, verifies its owner/blog/marker, discovers the actual Blogger player or direct Blogger CDN media and registers one media asset.
 5. The verified asset is selected in the composer. Publishing updates the same Blogger draft with the final caption and media; it must not create a duplicate caption-only post.
 
-The legacy POST `/api/youtube/uploads`, PUT `/api/youtube/uploads/{uploadId}/chunk`, and GET `/api/youtube/uploads/{uploadId}` routes return HTTP 410. The composer has no YouTube upload option, and new Blogger-authored posts reject YouTube embeds as media assets. Optional read-only YouTube source discovery remains external-content metadata only. It may remain as a separate external-content feature, but it is never a storage, publishing or playback dependency for Testagram-authored media.
+The legacy POST `/api/youtube/uploads`, PUT `/api/youtube/uploads/{uploadId}/chunk`, and GET `/api/youtube/uploads/{uploadId}` routes return HTTP 410. The composer has no YouTube upload option, and new Blogger-authored posts reject YouTube embeds as media assets. Optional read-only YouTube source discovery may remain as a separate external-content feature. It remains external-content metadata only and is never a storage, publishing or playback dependency for Testagram-authored media.
 
 Audio and arbitrary document uploads are not supported yet; they must not be silently treated as image or video assets or routed to a competing storage provider.
 
