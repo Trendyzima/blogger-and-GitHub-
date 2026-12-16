@@ -298,7 +298,18 @@ jobs:
           --quiet
       - name: Allow service worker installation to finish
         run: sleep 5
-      - name: Measure warm mobile navigation with retained browser cache
+      - name: Prime service-worker-controlled asset cache
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --disable-storage-reset
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-prime.json
+          --quiet
+      - name: Measure warm mobile navigation with populated asset cache
         run: >-
           npx --yes lighthouse@13.5.0 https://testagram.site/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
@@ -309,8 +320,8 @@ jobs:
           --output=json
           --output-path=artifacts/mobile-warm.json
           --quiet
-      - name: Summarize cold versus warm measurements
-        run: node tool/summarize-lighthouse.mjs artifacts/mobile-cold.json artifacts/mobile-warm.json
+      - name: Summarize cold, priming and warm measurements
+        run: node tool/summarize-lighthouse.mjs artifacts/mobile-cold.json artifacts/mobile-prime.json artifacts/mobile-warm.json
       - name: Upload mobile performance reports
         uses: actions/upload-artifact@v4
         with:
