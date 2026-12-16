@@ -83,7 +83,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext)
  // Repair legacy, unindexed publications after the response has been returned.
  // Never make the public timeline wait on member OAuth refreshes or Blogger API.
  const task=(async()=>{
-  const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+  const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 4").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
   const pending=missing.results||[];
   for(let offset=0;offset<pending.length;offset+=4){
    await Promise.all(pending.slice(offset,offset+4).map(async row=>{
@@ -117,7 +117,7 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
   // the shared video index. Each creator's own OAuth grant is used only to read
   // their already-published Blogger content; private blogs and private profiles
   // are never copied into the public index.
-  const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 20").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+  const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 4").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
   const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>();
   for(let offset=0;offset<pending.length;offset+=4){
    await Promise.all(pending.slice(offset,offset+4).map(async row=>{
@@ -143,7 +143,7 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
   // Repair stale index flags created before Blogger-native video classification was
   // applied consistently. This is bounded, uses each owner's own read grant, and
   // revalidates public blog/post identity before changing only the video metadata.
-  const stale=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id AND p.blog_id=b.blog_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0 AND (instr(lower(p.content_html),'blog_video_class')>0 OR instr(lower(p.content_html),'<video')>0 OR instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR instr(lower(p.content_html),'video.g?token=')>0) ORDER BY b.created_at DESC LIMIT 12").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
+  const stale=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id AND p.blog_id=b.blog_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0 AND (instr(lower(p.content_html),'blog_video_class')>0 OR instr(lower(p.content_html),'<video')>0 OR instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR instr(lower(p.content_html),'video.g?token=')>0) ORDER BY b.created_at DESC LIMIT 3").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
   const staleRows=stale.results||[];
   for(let offset=0;offset<staleRows.length;offset+=3){
    await Promise.all(staleRows.slice(offset,offset+3).map(async row=>{
