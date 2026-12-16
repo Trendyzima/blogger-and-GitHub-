@@ -57,7 +57,7 @@ const videoUploadStart=orchestrator.indexOf('const createSession = () => fetch(b
 assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
 const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
 assert.match(imageUploadPath,/form\.set\("file",\s*uploadFile,\s*uploadFile\.name\)/);
-assert.match(imageUploadPath,/postBloggerImageForm\(base \+ "\/api\/media\/upload",\\s*form,\\s*options\.onProgress\)/);
+assert.match(imageUploadPath,/postBloggerImageForm\(base \+ "\/api\/media\/upload",\s*form,\s*options\.onProgress\)/);
 assert.match(orchestrator,/xhr\.upload\.onprogress/);
 assert.match(orchestrator,/xhr\.send\(form\)/);
 assert.doesNotMatch(orchestrator,/xhr\.send\(file/);
