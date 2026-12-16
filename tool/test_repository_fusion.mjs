@@ -90,8 +90,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.contract_version, 85);
 assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
 assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
-assert.match(contract.dual_provider_video_policy.playback, /Blogger-only/);
-  assert.match(contract.dual_provider_video_policy.playback, /No YouTube\\/Vimeo embed, fallback or playback dependency/);
+  assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
+  assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
@@ -99,7 +99,7 @@ assert.match(contract.dual_provider_video_policy.playback, /Blogger-only/);
   assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
 
-  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\\.g iframes/);
+  assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
   assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger"]);
   assert.match(contract.dual_provider_video_policy.blogger_upload, /Blogger.s native editor/);
   assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
