@@ -130,3 +130,13 @@ test("Social Desk engagement controls remain connected to Main's existing APIs",
   assert.ok(app.includes('API_BASE+"/api/reposts"'));
   assert.ok(app.includes('API_BASE+"/api/comments?postKey="'));
 });
+
+
+test("Social Desk refreshes notifications independently while visible", () => {
+  assert.ok(component.includes("onRefreshNotifications"));
+  assert.ok(component.includes("window.setInterval(refresh, 30000)"));
+  assert.ok(component.includes('document.visibilityState !== "visible"'));
+  assert.ok(component.includes('document.addEventListener("visibilitychange", refresh)'));
+  assert.ok(app.includes("onRefreshNotifications={refreshNotifications}"));
+  assert.ok(component.includes("LIVE · 30s updates"));
+});
