@@ -227,3 +227,6 @@
 .social-desk-native-video-link>small{font-size:12px}
 .social-desk-entry-actions>button,.social-desk-entry-actions>span{font-size:13px}
 .social-desk-entry-actions>button>b,.social-desk-entry-actions>span>b,.social-desk-entry-actions small{font-size:12px}
+
+.social-desk-column[data-column-kind="notifications"] .social-desk-column-header small{color:var(--accent,#2457d6);font-weight:850;letter-spacing:.07em}
+.social-desk-column[data-column-kind="notifications"] .social-desk-column-header small::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.12)}
