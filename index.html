@@ -82,5 +82,15 @@
       @media(prefers-reduced-motion:no-preference){.boot-media{background-size:200% 100%;animation:boot-shimmer 1.8s ease-in-out infinite}@keyframes boot-shimmer{to{background-position:-200% 0}}}
     </style>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Register after the first render so service-worker startup never delays the UI.
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          const register = () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+          if ("requestIdleCallback" in window) window.requestIdleCallback(register, { timeout: 2000 });
+          else window.setTimeout(register, 1200);
+        }, { once: true });
+      }
+    </script>
   </body>
 </html>
