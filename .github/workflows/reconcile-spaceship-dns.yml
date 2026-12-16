@@ -91,7 +91,7 @@ jobs:
           CONFLICT_COUNT=$(jq '[.items[] | select(
             ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
             or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
-            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="NS"))
           )] | length' <<<"$RECORDS")
           [[ "$DELETE_COUNT" -eq "$CONFLICT_COUNT" ]] || { echo "At least one conflicting host record lacks its type-specific target field; refusing unsafe DNS cleanup."; exit 1; }
           UNMANAGED_CONFLICTS=$(jq '[.items[] | select(
@@ -108,7 +108,7 @@ jobs:
             echo
             echo "- Authoritative DNS provider: Spaceship (unchanged)"
             echo "- Complete DNS inventory: $COUNT of $TOTAL records"
-            echo "- Conflicting A/AAAA/CNAME records to replace: $DELETE_COUNT"
+            echo "- Conflicting records to replace at the three managed hostnames: $DELETE_COUNT"
             echo "- Unrelated mail, verification and service records: preserved"
             echo
             echo "### GitHub Pages records"
@@ -169,12 +169,17 @@ jobs:
           set -euo pipefail
           for attempt in $(seq 1 20); do
             A=$(dig +short A testagram.site @1.1.1.1 | sort -u)
+            AAAA=$(dig +short AAAA testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sort -u)
             WWW=$(dig +short CNAME www.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
             NS=$(dig +short NS api.flixnet.testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
             if grep -qx "185.199.108.153" <<<"$A" &&
                grep -qx "185.199.109.153" <<<"$A" &&
                grep -qx "185.199.110.153" <<<"$A" &&
                grep -qx "185.199.111.153" <<<"$A" &&
+               grep -qx "2606:50c0:8000::153" <<<"$AAAA" &&
+               grep -qx "2606:50c0:8001::153" <<<"$AAAA" &&
+               grep -qx "2606:50c0:8002::153" <<<"$AAAA" &&
+               grep -qx "2606:50c0:8003::153" <<<"$AAAA" &&
                [[ "$WWW" == "trendyzima.github.io" ]] &&
                (( $(grep -c 'ns.cloudflare.com' <<<"$NS" || true) >= 2 )); then
               echo "Public DNS propagation verified through Cloudflare 1.1.1.1."
