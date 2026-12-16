@@ -149,7 +149,12 @@ jobs:
           # public DNS continues to be served by another provider.
           AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sort -u)
           printf 'Authoritative nameservers for testagram.site:\n%s\n' "$AUTHORITATIVE_NS"
-          if ! grep -Eiq '\.cloudflare\.com\.?
+          if ! grep -qi 'cloudflare.com' <<<"$AUTHORITATIVE_NS"; then
+            echo "DNS step blocked: testagram.site is not delegated to Cloudflare. No Cloudflare DNS records were changed; reconcile DNS at the provider named by the authoritative NS records."
+            exit 1
+          fi
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
             local response
             response=$(curl -sS "$@") || { echo "Cloudflare API transport failed."; return 1; }
