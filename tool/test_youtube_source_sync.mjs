@@ -101,29 +101,31 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
   ]) assert.ok(worker.includes(token), "Worker missing " + token);
 });
 
-test("existing public video endpoint adds YouTube without changing the response envelope", () => {
-  assert.ok(worker.includes("youtube_public_videos y"));
-  assert.ok(worker.includes("'youtube' AS provider"));
-  assert.ok(worker.includes("https://www.youtube.com/embed/"));
-  assert.ok(worker.includes("Watch on YouTube"));
-  assert.ok(worker.includes("y.privacy_status='public'"));
-  assert.ok(worker.includes("y.embeddable=1"));
-  assert.ok(worker.includes("COALESCE(c.is_private,0)=0"));
-  assert.ok(worker.includes("y.excluded_at IS NULL"));
-  assert.ok(worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'));
-  assert.ok(worker.includes("(?='true' OR y.is_testagram_upload=1)"));
-  assert.ok(worker.includes("openSearch$totalResults"));
-  assert.doesNotMatch(worker, /youtube\.com\/get_video|googlevideo\.com\/videoplayback/);
+test("native public video feed is Blogger-only while read-only YouTube discovery remains separate", () => {
+  const start=worker.indexOf('if(p==="/api/public/videos"&&r.method==="GET"){');
+  const end=worker.indexOf('if(p==="/api/public/blogger-video"',start);
+  const nativeFeed=worker.slice(start,end);
+  assert.ok(nativeFeed.includes("FROM blogger_public_posts"));
+  assert.ok(nativeFeed.includes("'blogger' AS provider"));
+  assert.ok(nativeFeed.includes("blogger.googleusercontent.com"));
+  assert.ok(nativeFeed.includes("bp.blogspot.com"));
+  assert.ok(!nativeFeed.includes("youtube_public_videos"));
+  assert.ok(!nativeFeed.includes("'youtube' AS provider"));
+  assert.ok(!nativeFeed.includes('src="https://www.youtube.com/embed/'));
+  assert.ok(nativeFeed.includes("COALESCE(c.is_private,0)=0"));
+  assert.ok(nativeFeed.includes("openSearch$totalResults"));
+  assert.ok(worker.includes("YOUTUBE_PUBLIC_FEED_ENABLED")&&worker.includes("youtube_public_videos")&&worker.includes("'youtube' AS provider"),
+    "optional external YouTube source discovery remains a separate gated integration, not the native Blogger video feed");
 });
 
-test("both existing public post and video endpoints serialize YouTube into their established feed envelopes", () => {
-  assert.ok(worker.includes("'youtube' AS provider"));
-  assert.ok(worker.includes("youtube_public_videos"));
-  assert.ok(worker.includes("openSearch$totalResults"));
-  assert.ok(worker.includes("https://www.youtube.com/embed/"));
-  assert.ok(worker.includes("Watch on YouTube"));
-  assert.ok(worker.includes("y.metadata_refreshed_at>=datetime('now','-30 days')"));
-  assert.ok(worker.includes("metadata_refreshed_at>=datetime('now','-30 days')"));
+test("YouTube uploads are retired and OAuth remains read-only for optional source discovery", () => {
+  assert.ok(worker.includes('p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/")'));
+  assert.ok(worker.includes('storage:"blogger",supported:false},410'));
+  const start=worker.indexOf('if(p==="/auth/youtube/start"');
+  const end=worker.indexOf('if(p==="/auth/youtube/callback"',start);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("scope:YOUTUBE_READONLY_SCOPE"));
+  assert.ok(!route.includes("YOUTUBE_UPLOAD_SCOPE"));
 });
 
 test("one YouTube channel cannot be claimed by two Testagram accounts, including concurrent OAuth callbacks", () => {

@@ -87,34 +87,30 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 84);
-assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
-assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
-assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
-assert.match(contract.youtube_upload_contract.recovery.session_security, /encrypted at rest/);
-assert.match(contract.youtube_upload_contract.provider_acceptance.public_feed, /public visibility and embeddable=true/);
-assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the same member's connected Blogger blog");
-assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
-assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
-  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+  assert.equal(contract.contract_version, 85);
+assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
+assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
+  assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
+  assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
+  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
   assert.equal(contract.browser_navigation_policy.video_delivery, "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only");
   assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
 
-  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g iframes.*official privacy-enhanced YouTube embed/);
-  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger", "youtube"]);
-  assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
-  assert.match(contract.dual_provider_video_policy.youtube_upload, /Optional secondary publishing path/);
+  assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
+  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger"]);
+  assert.match(contract.dual_provider_video_policy.blogger_upload, /Blogger.s native editor/);
+  assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
   assert.ok(contract.required_runtime_files.includes("tool/test_saved_searches.mjs"));
   assert.equal(contract.youtube_source_contract.provider, "YouTube Data API v3");
   assert.equal(contract.youtube_source_contract.authorization_scope, "https://www.googleapis.com/auth/youtube.readonly");
-  assert.equal(contract.youtube_source_contract.playback, "official YouTube embedded player and canonical watch URL");
-  assert.equal(contract.youtube_source_contract.storage, "metadata and encrypted OAuth refresh token only; never audiovisual bytes or copied thumbnails");
+  assert.match(contract.youtube_source_contract.playback, /No YouTube player, iframe, embed or playback fallback/);
+  assert.equal(contract.youtube_source_contract.storage, "Metadata only; never audiovisual bytes or copied thumbnails.");
   assert.equal(contract.youtube_source_contract.concurrency_control.lease_seconds, 300);
   assert.equal(contract.youtube_source_contract.concurrency_control.manual_and_scheduled_runs_share_a_single_owner_lease, true);
   assert.equal(contract.youtube_source_contract.concurrency_control.post_fetch_rechecks_channel_and_sync_enabled, true);
@@ -267,7 +263,7 @@ assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /de
     'async function reconcileMediaUploadJob(',
     'if(p==="/api/media/upload-session"&&r.method==="POST"){'
   ]) assert.ok(mediaFeatures.includes(required), required);
-  for (const required of ["BloggerMediaPicker","purpose={draftType===\"video\"?\"Testagram post video\":\"Testagram post photo\"}","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize selected scheduled post","Verified Blogger media selected. It is ready to attach to this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
+  for (const required of ["BloggerMediaPicker","purpose=\"Testagram post video\"","purpose=\"Threaded reply attachment\"","purpose=\"Threaded reply video\"","Synchronize selected scheduled post","Verified Blogger-native video selected for this post.","setMediaAssets(current=>[{id:asset.id,blog_id:asset.blog_id,media_url:asset.media_url"]) {
     assert.ok(contract.required_runtime_features["src/main.tsx"].includes(required), required);
   }
   assert.ok(contract.required_runtime_files.includes("src/media-upload-orchestrator.ts"));
@@ -570,10 +566,21 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.doesNotMatch(publish, /youtube\.com|youtu\.be/);
   assert.match(main, /Your registered Blogger media/);
   assert.match(main, /duration_seconds/);
+  const videoEmbed = read("src/video-embed.ts");
+  assert.match(videoEmbed, /provider:"Blogger"/);
+  assert.doesNotMatch(videoEmbed, /youtube-nocookie|youtube\.com\/embed|vimeo\.com\/video/);
+  const videoPlayer = read("src/main.tsx");
+  assert.doesNotMatch(videoPlayer, /youtube-nocookie|youtube\.com\/embed|vimeo\.com\/video/);
+  assert.ok(read("tool/test_video_embed.mjs").includes("YouTube and Vimeo URLs are never converted into player embeds"));
+  const workerVideo = read("worker/index.ts");
+  assert.match(workerVideo, /uploadEnabled:false/);
+  assert.match(workerVideo, /Open external video source/);
+  assert.doesNotMatch(workerVideo, /https:\/\/www\.youtube\.com\/embed/);
+  assert.match(workerVideo, /p==="\/api\/youtube\/uploads"\|\|p\.startsWith\("\/api\/youtube\/uploads\/"\)/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger remains the canonical binary host/);
-  assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service, not a video delivery gateway/);
-  assert.match(mediaDocs, /without a Worker redirect or proxy/);
+  assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service; it validates Blogger media origins and issues bounded redirects, but never stores or relays video bytes/);
+  assert.match(mediaDocs, /without a Worker byte proxy/);
   assert.match(mediaDocs, /directly from the creator's Blogger CDN/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
   assert.match(mediaRoute, /return proxyBloggerVideo\(r,asset\.media_url,asset\.mime_type\)/);
@@ -632,8 +639,8 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 84);
-  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+  assert.equal(contract.contract_version, 85);
+  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
@@ -688,28 +695,28 @@ test("communities enforce private access and provide owner governance and Quora-
 });
 
 
-test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+test("six-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
   assert.match(mainReadme, /Blogger's editor/i);
-  assert.match(mainReadme, /D1 stores encrypted provider credentials\/session capabilities/i);
+  assert.match(mainReadme, /D1 stores owner-scoped media metadata only/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 84/i);
-  assert.match(actionsReadme, /shared composer is Blogger-first: each member's own Blogger editor is the primary video upload path.*YouTube resumable uploads are an explicitly optional secondary route/i);
-  assert.match(actionsReadme, /both native players/i);
+  assert.match(actionsReadme, /machine-readable integration contract is version 85/i);
+  assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
+  assert.match(actionsReadme, /both Blogger-native playback modes/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /Machine-readable contract version: 84/i);
-  assert.match(actionsGuide, /Blogger-native editor upload is the primary member-owned video publishing path.*YouTube resumable upload is an explicitly optional secondary choice/i);
+  assert.match(actionsGuide, /Machine-readable contract version: 85/i);
+  assert.match(actionsGuide, /only Testagram-authored video destination is each member's own Blogger blog/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
   assert.match(mediaContract, /Mail2Blogger/);
-  assert.match(mediaContract, /For Blogger publishing, members can choose their own connected Blogger blog/);
-  assert.match(mediaContract, /For the optional secondary YouTube route, Testagram uses the signed-in member’s own YouTube channel/);
-  assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
+  assert.match(mediaContract, /Each member uploads through their own connected, writable Blogger blog/);
+  assert.match(mediaContract, /Optional read-only YouTube discovery is metadata-only external-link information/);
+  assert.match(mediaContract, /POST `\/api\/youtube\/uploads`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
 

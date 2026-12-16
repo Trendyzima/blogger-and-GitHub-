@@ -35,7 +35,7 @@ async function installFixtures(page) {
     fixtureEntry("sports-story", "Premier League match report", "<p>Match-day community commentary from the sports category.</p>", new Date(Date.now() - 5 * 60_000).toISOString()),
     fixtureEntry("entertainment-story", "Music festival entertainment update", "<p>Community posts about a music festival and entertainment news.</p>", new Date(Date.now() - 6 * 60_000).toISOString()),
     fixtureEntry("video-scroll", "Video scroll fixture", "<p>Lazy Blogger-native video playback should activate only when this card enters the viewport.</p><iframe src=\"https://www.blogger.com/video.g?token=qa-testagram-video-token-0001\"></iframe>", new Date(Date.now() - 9 * 60_000).toISOString()),
-    fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.youtube-nocookie.com/embed/QbVid123456\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
+    fixtureEntry("video-scroll-second", "Second Reel fixture", "<p>A second deterministic Reel validates one-active-player scrolling and snap sizing.</p><iframe src=\"https://www.blogger.com/video.g?token=qa-testagram-video-token-0002\"></iframe>", new Date(Date.now() - 10 * 60_000).toISOString()),
   ];
   await page.route("**/api/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   const pageFixture = { id: "qa-page-community", owner_id: "qa-owner", name: "TestagramNews", slug: "testagram-news", description: "Trending 🤒", category: "Community", avatar_url: null, cover_url: null, followers: 2, owner_name: "Africana", can_post: 0 };
@@ -733,6 +733,8 @@ try {
   assert.match(reelMetrics.snap,/y\s+mandatory/, "Reels should enforce vertical snap scrolling");
   await reelCards.nth(1).scrollIntoViewIfNeeded();
   await reelCards.nth(1).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
+  const secondReelPlayer = await reelCards.nth(1).locator(".embedded-video iframe").getAttribute("src");
+  assert.ok((secondReelPlayer || "").startsWith("https://www.blogger.com/video.g?token=qa-testagram-video-token-0002"), "every Testagram-authored Reel must use Blogger-native playback without a YouTube player dependency");
   await reelCards.nth(0).locator(".embedded-video .video-waiting").waitFor({ timeout: 5000 });
   assert.equal(await reelCards.nth(0).locator(".embedded-video iframe").count(),0,"Previous provider player should unmount when the next Reel becomes active");
   assert.equal(await reelCards.nth(1).locator(".embedded-video iframe").count(),1,"Only the active Reel provider player should remain mounted");

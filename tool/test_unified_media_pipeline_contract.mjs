@@ -67,10 +67,12 @@ test("media policy documents all current public surfaces and provider limits", (
     "Private community media",
     "Direct-message attachments",
     "Federated public imports",
-    "Optional YouTube video",
+    "YouTube video upload/playback",
     "Audio and arbitrary documents",
   ]) assert.ok(policy.includes(phrase), phrase);
   assert.ok(policy.includes("Blogger is the canonical binary host"));
   assert.ok(policy.includes("B2/R2"));
+  assert.ok(policy.includes("Uploads, embeds and playback fallbacks are disabled"));
+  assert.ok(policy.includes("optional external metadata is read-only"));
   assert.ok(policy.includes("D1 stores owner"));
 });
