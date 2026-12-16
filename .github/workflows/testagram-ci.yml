@@ -78,6 +78,8 @@ jobs:
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test six-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
+      - name: Test YouTube source isolation from Blogger-native playback
+        run: node --experimental-strip-types tool/test_youtube_source_sync.mjs
       - name: Test Main mobile OAuth PKCE and rotating sessions
         run: npm run test:mobile-auth
       - name: Prevent Blogger post redirects outside Testagram
