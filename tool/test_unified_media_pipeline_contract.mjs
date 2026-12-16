@@ -70,7 +70,7 @@ test("media policy documents all current public surfaces and provider limits", (
     "Optional YouTube video",
     "Audio and arbitrary documents",
   ]) assert.ok(policy.includes(phrase), phrase);
-  assert.ok(policy.includes("Blogger remains the canonical binary host"));
+  assert.ok(policy.includes("Blogger is the canonical binary host"));
   assert.ok(policy.includes("B2/R2"));
   assert.ok(policy.includes("D1 stores owner"));
 });
