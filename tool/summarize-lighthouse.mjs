@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
-const [coldPath, warmPath] = process.argv.slice(2);
-if (!coldPath || !warmPath) {
-  throw new Error("Usage: node tool/summarize-lighthouse.mjs <cold-report.json> <warm-report.json>");
+const [coldPath, primePath, warmPath] = process.argv.slice(2);
+if (!coldPath || !primePath || !warmPath) {
+  throw new Error("Usage: node tool/summarize-lighthouse.mjs <cold-report.json> <prime-report.json> <warm-report.json>");
 }
 
 function readReport(path) {
@@ -29,11 +29,22 @@ function readReport(path) {
 }
 
 const cold = readReport(coldPath);
+const prime = readReport(primePath);
 const warm = readReport(warmPath);
-const comparison = {
-  largestContentfulPaintMs: cold.largestContentfulPaintMs !== null && warm.largestContentfulPaintMs !== null
-    ? Math.round((warm.largestContentfulPaintMs - cold.largestContentfulPaintMs) * 100) / 100
-    : null,
-  transferredBytes: warm.transferredBytes - cold.transferredBytes
-};
-console.log(JSON.stringify({ mode: "simulated mobile", cold, warm, warmMinusCold: comparison }, null, 2));
+const delta = (before, after) => before !== null && after !== null
+  ? Math.round((after - before) * 100) / 100
+  : null;
+console.log(JSON.stringify({
+  mode: "simulated mobile",
+  cold,
+  prime,
+  warm,
+  warmMinusCold: {
+    largestContentfulPaintMs: delta(cold.largestContentfulPaintMs, warm.largestContentfulPaintMs),
+    transferredBytes: warm.transferredBytes - cold.transferredBytes
+  },
+  warmMinusPrime: {
+    largestContentfulPaintMs: delta(prime.largestContentfulPaintMs, warm.largestContentfulPaintMs),
+    transferredBytes: warm.transferredBytes - prime.transferredBytes
+  }
+}, null, 2));
