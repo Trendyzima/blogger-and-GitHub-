@@ -134,7 +134,7 @@ test("video discovery never substitutes the legacy single Blogger account for th
  assert.ok(loader.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base)"),"older Worker fallback must use the all-member shared public-post index");
  assert.ok(loader.includes("return {posts,total:shared.total"),"fallback pagination total must remain the shared index total, not only the current page's video count");
 });
-test("YouTube and Blogger are both first-class player providers in the same feed renderer",()=>{
+test("general feed can render optional external YouTube imports while Blogger remains canonical media",()=>{
  assert.ok(videoEmbed.includes('"youtube-nocookie.com"')&&videoEmbed.includes('"www.youtube-nocookie.com"'));
  assert.ok(videoEmbed.includes('"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)'));
  assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
@@ -402,12 +402,20 @@ test("Blogger-native Reels are independent of YouTube while optional external im
  assert.ok(videoEmbed.includes('autoplay:"1",mute:muted?"1":"0",playsinline:"1"'),"YouTube embeds must request muted inline autoplay while visible");
  assert.ok(videoEmbed.includes('enablejsapi:"1",origin})')&&main.includes('resolveTrustedVideoEmbed(src,muted,window.location.origin)')&&main.includes('data?.event==="onStateChange"')&&main.includes("event.source!==frame.contentWindow")&&main.includes('playbackRef.current?.()'),"YouTube playback history must be driven by the official iframe player state, with origin and frame-source validation");
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"Reels and ordinary feed cards must share the same provider-neutral player");
- assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"connected YouTube uploads must enter the existing public video envelope only behind the reviewed policy gate");
+ assert.ok(worker.includes("'youtube' AS provider")&&worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'),"optional external YouTube source discovery may enter the general feed only behind the reviewed policy gate");
  assert.ok(worker.includes('provider:String(row.provider||"blogger")')&&blogger.includes("const entryId=text(entry.id,safeLink(entry,\"alternate\"))")&&blogger.includes('entry.provider==="youtube"')&&blogger.includes("youtube")&&blogger.includes("watch"),"provider identity must survive Worker serialization and Blogger feed parsing for source-aware deduplication");
  assert.ok(worker.includes("https://www.youtube.com/embed/")&&!worker.includes("googlevideo.com/videoplayback"),"playback must use the official YouTube embed, never a scraped media stream");
 });
 
  
+test("Blogger-native video feed excludes YouTube as a storage or playback dependency",()=>{
+  const nativeStart=worker.indexOf('if(p==="/api/public/videos"&&r.method==="GET"){');
+  const nativeEnd=worker.indexOf('if(p==="/api/public/blogger-video"',nativeStart);
+  const nativeFeed=worker.slice(nativeStart,nativeEnd);
+  assert.ok(nativeFeed.includes("FROM blogger_public_posts"));
+  assert.ok(!nativeFeed.includes("youtube_public_videos"));
+  assert.ok(!nativeFeed.includes("'youtube' AS provider"));
+});
 test("Blogger Reels cards identify the canonical Blogger media origin",()=>{
   assert.ok(main.includes('className="short-video-provider" data-provider={p.provider||"blogger"}'));
   assert.ok(main.includes('p.provider==="blogger"?"Blogger":"Testagram"'));
