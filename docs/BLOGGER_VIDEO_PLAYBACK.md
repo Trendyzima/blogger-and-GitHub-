@@ -12,11 +12,12 @@ Blogger native editor uploads that use `www.blogger.com/video.g?token=...` are n
 
 ## Player behavior
 
-- Blogger native player and YouTube embeds share the same feed-card and visibility lifecycle.
+- Direct Blogger-hosted MP4/WebM/Ogg files use Testagram's own native HTML5 video player. YouTube and Vimeo are not player providers, upload destinations, feed dependencies, or fallback hosts.
+- Blogger's signed `video.g` URLs remain in Blogger's own native player because Blogger does not expose a supported direct-file URL for those opaque tokens. Testagram never converts them into YouTube embeds.
 - Native video elements show a buffering status for `loadstart`, `waiting` and `stalled`, clear it on `canplay` / `playing`, and expose a retry action after a fatal media error.
 - Only visible cards should autoplay; inactive/off-screen videos are paused and distant sources are not eagerly loaded.
 - The player frame uses `object-fit: contain` so portrait and landscape source footage is not silently cropped. Empty frame space uses the player background.
-- Provider iframe controls remain provider-owned. Cross-origin iframe controls cannot be reliably manipulated by Testagram's page JavaScript; do not promise custom seek/volume controls for Blogger's native iframe unless Blogger exposes a supported player API.
+- Blogger iframe controls remain Blogger-owned. Cross-origin iframe controls cannot be reliably manipulated by Testagram's page JavaScript; do not promise custom seek/volume controls for Blogger's native iframe unless Blogger exposes a supported player API.
 
 ## Virtual CDN responsibilities
 
@@ -37,7 +38,7 @@ Cloudflare Worker is a control-plane and metadata layer, not a video-byte delive
 - [ ] Scroll away pauses playback; returning to the card allows playback again.
 - [ ] Offline/origin failure displays an error and retry; recovery succeeds after connectivity returns.
 - [ ] Blogger native `video.g` token player opens inline and its own controls work.
-- [ ] YouTube and Blogger cards retain consistent feed layout and visibility behavior.
+- [ ] The public video feed contains only verified member-owned Blogger videos; external YouTube/Vimeo embeds are not promoted into playback.
 - [ ] Private blogs and private Testagram profiles remain excluded from public discovery.
 - [ ] Creator media remains on the creator's own Blogger account.
 - [ ] Android and desktop real-device checks are recorded separately from automated/static tests.
