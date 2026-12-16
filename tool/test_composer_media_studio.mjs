@@ -19,7 +19,8 @@ test("connected Blogger IDs are normalized before composer readiness is evaluate
 
 test("composer uses the shared picker and attaches only verified Blogger assets",()=>{
  assert.ok(app.includes("BloggerMediaPicker"));
- assert.ok(app.includes('purpose={draftType==="video"?"Testagram post video":"Testagram post photo"}'));
+ assert.ok(app.includes('purpose="Testagram post photos" mediaType="image"'));
+ assert.ok(app.includes('purpose="Testagram post video" mediaType="video"'));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
  assert.ok(app.includes('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>'));
