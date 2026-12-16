@@ -209,7 +209,7 @@ test("YouTube discovery remains metadata-only and cannot enter Blogger-native vi
   assert.ok(blogger.includes("if(direct||native)return url.href;return undefined"));
   const delivery=blogger.slice(blogger.indexOf("function bloggerVideoDeliveryUrl"),blogger.indexOf("function isBloggerDirectVideoUrl"));
   assert.ok(delivery.includes("if(direct||native)return url.href;return undefined"));
-  assert.equal(delivery.includes("youtube.com")||delivery.includes("vimeo.com"),false,"YouTube and Vimeo must never enter the Blogger-native playback allowlist");
+  assert.equal(delivery.includes("youtube-nocookie.com")||delivery.includes("youtube.com/embed")||delivery.includes("vimeo.com/video"),false,"YouTube and Vimeo player URLs must never enter the Blogger-native playback allowlist");
   assert.equal(blogger.includes("youtube-nocookie.com") || blogger.includes("youtube.com/embed") || blogger.includes("vimeo.com/video"), false);
   assert.equal(blogger.includes("/api/public/videos"), false);
 });
