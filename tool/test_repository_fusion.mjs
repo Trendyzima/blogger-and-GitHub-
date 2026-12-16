@@ -708,7 +708,7 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
   assert.match(mediaContract, /Mail2Blogger/);
   assert.match(mediaContract, /For Blogger publishing, members can choose their own connected Blogger blog/);
-  assert.match(mediaContract, /For the optional secondary YouTube route, Testagram uses the signed-in member’s own YouTube channel/);
+  assert.match(mediaContract, /Optional read-only YouTube source discovery remains external-content metadata only/);\n  assert.match(mediaContract, /POST `\\/api\\/youtube\\/uploads`.*HTTP 410/);
   assert.match(mediaContract, /POST `\/api\/media`.*HTTP 410/);
   assert.match(read("docs/FEDERATION_RUNTIME.md"), /Public WebFinger route ownership gate/);
 });
