@@ -24,6 +24,14 @@ test("critical CSS has no third-party font @import blocking first paint", () => 
   assert.match(stylesheet, /font-family:[^;]*system-ui/);
 });
 
+test("the shared discovery mosaic grid has no competing global column overrides", () => {
+  const shared = readFileSync(new URL("../src/unified-discovery-mosaic.css", import.meta.url), "utf8");
+  const polish = readFileSync(new URL("../src/world-class-mosaic.css", import.meta.url), "utf8");
+  assert.match(shared, /\.app-shell \.trending-topic-list\s*\{[^}]*grid-template-columns:repeat\(12,minmax\(0,1fr\)\)/s);
+  assert.match(shared, /@media\(max-width:760px\)[\s\S]*?\.app-shell \.trending-topic-list[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+  assert.doesNotMatch(polish, /\.app-shell \.trending-topic-list\s*\{[^}]*grid-template-columns/);
+});
+
 test("React mounts App without an application-wide Suspense gate", () => {
   assert.match(main, /createRoot\(rootElement\)\.render\(<React\.StrictMode><App\/><\/React\.StrictMode>\)/);
   assert.doesNotMatch(main.slice(main.lastIndexOf("const rootElement=")), /<React\.Suspense/);
