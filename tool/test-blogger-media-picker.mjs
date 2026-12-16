@@ -27,7 +27,9 @@ test("images auto-verify while videos retain the supported Blogger editor handof
  assert.ok(picker.includes("void verify(pending)"));
  assert.ok(picker.includes("Image sent through Blogger's official email-post feature"));
  assert.ok(picker.includes("Open Blogger separately"));
- assert.ok(picker.includes("No video bytes have been uploaded yet"));
+ assert.ok(picker.includes("No media bytes have been uploaded yet"));
+ assert.ok(picker.includes("Insert {pending.mediaType} control"));
+ assert.ok(picker.includes("pending.mediaType === \"image\" ? \"Image\" : \"Video\""));
  assert.ok(worker.includes("buildMail2BloggerMimeMessage"));
  assert.ok(worker.includes("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media"));
  assert.ok(worker.includes("Direct Blogger URL registration is disabled"));
