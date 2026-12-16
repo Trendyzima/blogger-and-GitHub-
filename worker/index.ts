@@ -163,9 +163,9 @@ async function reconcileMediaUploadJobs(e:Env,purgeTerminal:boolean){
  if(purgeTerminal)await e.DB.prepare("DELETE FROM media_upload_jobs WHERE status IN ('verified','failed') AND updated_at<datetime('now','-90 days')").run();
 }
 
-/** Background reconciliation for Fediverse-originated Mail2Blogger uploads.
- * These jobs have no browser polling /api/media/upload-status, so the cron
- * worker must perform the same exact Blogger draft discovery and verification.
+/** Background reconciliation for every member Mail2Blogger upload.
+ * Browser polling is a convenience, not a durability requirement: the scheduled
+ * worker performs the same owner-scoped Blogger draft discovery and verification.
  */
 async function reconcileMail2BloggerUploads(e:Env){
  const rows=await e.DB.prepare(`SELECT * FROM media_upload_jobs
