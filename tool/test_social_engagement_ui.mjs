@@ -244,7 +244,9 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  const picker=mediaPicker;
  assert.ok(main.includes("Threaded reply attachment"));
  assert.ok(picker.includes("Prepare Blogger video draft"));
- assert.ok(picker.includes("No video bytes have been uploaded yet"));
+ assert.ok(picker.includes("No media bytes have been uploaded yet"));
+ assert.ok(picker.includes("Blogger\'s Insert"));
+ assert.ok(picker.includes("pending.mediaType"));
  // For video attachments, the file selected here is not transferred to Blogger; Select the same file in Blogger's native editor.
  assert.ok(picker.includes("Open Blogger separately"));
 });

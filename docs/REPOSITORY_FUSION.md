@@ -65,6 +65,14 @@ The federation package remains pinned at `7020bc4e1185d978b1ad7419e9f64d0c0b9745
 The authoritative runtime uses one shared client orchestrator for profile avatars, post composition and threaded replies. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private or encrypted media is never pushed through public Blogger storage or federation.
 
 
+
+## Unified Blogger publishing and vertical Watch experience
+
+Testagram's composer sends each member's photos and videos to the selected Blogger blog that the member owns or has writable access to. Supported small JPEG/PNG/GIF photos use the member-authorized Mail2Blogger attachment path; if that optional email route is not configured, the composer can hand the same image to the Blogger editor. Larger/modern image formats and videos use a uniquely marked, owner-scoped Blogger draft and Blogger's native Insert image/Insert video editor. Main reconciles the exact draft, verifies the Blogger-hosted media and only then allows publication. Blogger remains the canonical binary store; Testagram does not proxy authored video bytes to a competing object store.
+
+The web Watch surface and Flutter Watch tab use a vertical, snap-to-item, active-video-first presentation. Playback is paused when an item or app is inactive; the feed preloads only nearby content and continues pagination as the member swipes. The web feed retains its For You, Following and Latest controls, creator/topic discovery, reactions, replies, reposts, saves, sharing and watch history. Native direct playback is used only for verified Blogger media; Blogger's native player is used for its tokenized embeds. YouTube is never a Testagram-authored upload or playback fallback.
+
+
 ## Blogger media upload acceptance boundary
 
 Supported JPEG/PNG/GIF images now use the documented Gmail API Mail2Blogger path: the Worker sends a bounded MIME attachment to the member's encrypted Blogger email-to-post address, then reconciles the unique Blogger draft marker and verifies the resulting Blogger-hosted image before registration. Gmail acceptance alone is not upload success. Video remains a metadata-only Blogger draft followed by the member's native Blogger editor upload. Real Google-account/Blogger acceptance and production OAuth configuration remain release prerequisites. Private media must never use public Blogger storage.

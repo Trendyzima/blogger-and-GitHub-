@@ -231,6 +231,9 @@
   .app-shell .short-video-media iframe {
     width: 100%;
     height: 100%;
+    object-fit: contain;
+  }
+  .app-shell .short-video-media video[data-orientation="portrait"] {
     object-fit: cover;
   }
   .app-shell .video-feed-modebar {

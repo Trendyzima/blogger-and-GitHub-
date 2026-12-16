@@ -74,7 +74,7 @@ test("Blogger-native video upload is the only Testagram-authored video destinati
  assert.ok(picker.includes("href={pending.editUrl}"));
  assert.ok(picker.includes('url.hostname==="www.blogger.com"'));
  assert.ok(picker.includes('url.pathname.startsWith("/blog/post/edit/")'));
- assert.ok(picker.includes("No video bytes have been uploaded yet"));
+ assert.ok(picker.includes("No media bytes have been uploaded yet"));
  assert.ok(picker.includes("Open Blogger separately"));
  assert.ok(orchestrator.includes('/api/media/upload-session'));
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));

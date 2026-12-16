@@ -529,15 +529,16 @@ test("upload job reconciliation refuses ambiguous media and verifies native vide
   assert.ok(helper.includes("verifyBloggerNativeVideoEmbed(nativeVideoUrl.href)"));
 });
 
-test("draft-sync only verifies a pending upload job against its unique exact Blogger media URL", () => {
+test("draft-sync reconciles a guided carousel session from a verified asset of its declared media kind", () => {
   const start=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){');
   const end=worker.indexOf('if(p==="/api/media/batch"&&r.method==="POST"){',start+1);
   assert.ok(start>=0&&end>start);
   const route=worker.slice(start,end);
   assert.ok(route.includes("discoverBloggerUploadCandidates(String(post.content||\"\")"));
-  assert.ok(route.includes("candidates.urls.length===1"));
-  assert.ok(route.includes("item.media_url===candidateUrl"));
-  assert.ok(route.includes("provider_media_ambiguous"));
+  assert.ok(route.includes("candidates.urls.find(url=>sourceAssets.some"));
+  assert.ok(route.includes("item.media_url===url&&item.mime_type.startsWith(mediaKind+\"/\")"));
+  assert.ok(route.includes("at least one verified asset of its declared media kind"));
+  assert.ok(!route.includes("provider_media_ambiguous"));
 });
 
 test("composer locks media selection and modal dismissal while a publish transaction is running",()=>{

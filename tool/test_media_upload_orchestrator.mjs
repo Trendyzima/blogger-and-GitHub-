@@ -45,6 +45,11 @@ assert.match(orchestrator,/\/api\/media\/draft-sync/);
 assert.match(orchestrator,/\/api\/media\/upload-status\?key=/);
 assert.match(orchestrator,/deliveryMode: "mail2blogger"/);
 assert.match(orchestrator,/deliveryMode: "blogger_editor"/);
+assert.match(orchestrator,/prepareBloggerEditorImageUpload/);
+assert.match(orchestrator,/directEligible/);
+assert.match(orchestrator,/\[412, 415, 503\]\.includes\(response\.status\)/);
+assert.match(orchestrator,/Continuing in your own Blogger editor/);
+
 // The distinct videoUploadPath assertions below enforce the metadata-only native-editor handoff.
 // Images intentionally transfer bytes to the authenticated Worker as multipart FormData.
 const imageUploadStart=orchestrator.indexOf('if (mediaType === "image") {');
@@ -52,7 +57,7 @@ const videoUploadStart=orchestrator.indexOf('const createSession = () => fetch(b
 assert.ok(imageUploadStart>=0&&videoUploadStart>imageUploadStart,"image and video upload paths must remain distinct");
 const imageUploadPath=orchestrator.slice(imageUploadStart,videoUploadStart);
 assert.match(imageUploadPath,/form\.set\("file",\s*uploadFile,\s*uploadFile\.name\)/);
-assert.match(imageUploadPath,/postBloggerImageForm\(base \+ "\/api\/media\/upload",form,options\.onProgress\)/);
+assert.match(imageUploadPath,/postBloggerImageForm\(base \+ "\/api\/media\/upload",\s*form,\s*options\.onProgress\)/);
 assert.match(orchestrator,/xhr\.upload\.onprogress/);
 assert.match(orchestrator,/xhr\.send\(form\)/);
 assert.doesNotMatch(orchestrator,/xhr\.send\(file/);

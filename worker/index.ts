@@ -3653,9 +3653,15 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   for(const job of pendingUploadJobs.results||[]){
    const mediaKind=job.media_kind==="image"?"image":"video";
    const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,mediaKind);
-   const candidateUrl=!candidates.truncated&&candidates.urls.length===1?candidates.urls[0]:"";
+   // One guided draft session may intentionally contain a photo carousel and
+   // a video. The session is complete when this exact owner-scoped draft has
+   // at least one verified asset of its declared media kind; every media URL
+   // in the post has already passed provider verification above.
+   const candidateUrl=!candidates.truncated
+    ?candidates.urls.find(url=>sourceAssets.some(item=>item.media_url===url&&item.mime_type.startsWith(mediaKind+"/")))||""
+    :"";
    const asset=candidateUrl?sourceAssets.find(item=>item.media_url===candidateUrl&&item.mime_type.startsWith(mediaKind+"/")):undefined;
-   const errorCode=asset?null:candidates.truncated?"provider_media_discovery_truncated":candidates.urls.length>1?"provider_media_ambiguous":"awaiting_blogger_editor_upload";
+   const errorCode=asset?null:candidates.truncated?"provider_media_discovery_truncated":"awaiting_blogger_editor_upload";
    uploadJobStatements.push(e.DB.prepare("UPDATE media_upload_jobs SET provider_post_id=?,status=?,media_asset_id=COALESCE(?,media_asset_id),error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status IN ('unknown','uploading','verifying')").bind(postId,asset?"verified":"unknown",asset?.id||null,errorCode,job.id,me.id));
   }
   if(uploadJobStatements.length)await e.DB.batch(uploadJobStatements);
