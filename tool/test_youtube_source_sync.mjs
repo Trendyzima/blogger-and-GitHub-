@@ -195,11 +195,11 @@ test("YouTube OAuth outcomes are visible to the member in the existing account p
   ]) assert.ok(app.includes(token), "Account panel is missing YouTube outcome handling: " + token);
 });
 
-test("existing unified Blogger/Testagram feed parser renders source-linked YouTube videos without a new renderer", () => {
+test("unified feed parser accepts Blogger native players without promoting YouTube/Vimeo embeds", () => {
   assert.ok(blogger.includes("/api/public/posts"));
   assert.ok(blogger.includes("loadTestagramPostsPage"));
   assert.ok(blogger.includes("/api/public/videos"));
-  assert.ok(blogger.includes('media.querySelectorAll("iframe[src],embed[src],a[href]")')&&blogger.includes('youtubeHost=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"].includes(host)')&&blogger.includes('vimeoHost=["vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)')&&blogger.includes('["embed","shorts","live"].includes(parts[0])'));
-  assert.ok(blogger.includes("youtube-nocookie.com"));
+  assert.ok(blogger.includes('media.querySelectorAll("iframe[src],embed[src]")')&&blogger.includes('url.hostname.toLowerCase()==="www.blogger.com"')&&blogger.includes('url.pathname==="/video.g"'));
+  assert.ok(!blogger.includes("youtube-nocookie.com"));
   assert.ok(blogger.includes("parseFeedEntries"));
 });
