@@ -275,7 +275,7 @@ jobs:
 
   performance-audit:
     name: Measure cold and warm mobile performance
-    if: always() && needs.build.result == 'success' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && needs.verify-https.result == 'success'))
+    if: always() && needs.build.result == 'success' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && needs['verify-https'].result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: [build, verify-https]
