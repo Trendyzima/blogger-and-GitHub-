@@ -121,7 +121,7 @@ jobs:
             echo "Removed $DELETE_COUNT conflicting records only from @, www and api.flixnet."
           fi
 
-          ITEMS=$(jq -nc --args \
+          ITEMS=$(jq -nc \
             --argjson ns "$(printf '%s\n' "${NAMESERVERS[@]}" | jq -R . | jq -s .)" '
             [
               {type:"A",name:"@",address:"185.199.108.153",ttl:3600},
