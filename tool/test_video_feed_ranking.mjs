@@ -13,6 +13,12 @@ assert.equal(forYou[0].authorUrl,"https://x.test/a","followed creators receive a
 assert.ok(forYou.findIndex(v=>v.authorUrl==="https://x.test/b")<4,"creator diversity prevents one page dominating");
 const following=rankVideoFeed(videos,{mode:"following",followedAuthors:["https://x.test/b"],now});
 assert.deepEqual(following.map(v=>v.id),["b1"],"Following is scoped to followed creators");
+const followedChronology = rankVideoFeed([
+ {id:"followed-old",url:"https://x.test/old",title:"Older followed creator",labels:["Technology"],published:ago(48),author:"A",authorUrl:"https://x.test/a"},
+ {id:"followed-new",url:"https://x.test/new",title:"Newer followed creator",labels:["Travel"],published:ago(1),author:"B",authorUrl:"https://x.test/b"},
+ {id:"not-followed-newest",url:"https://x.test/not-followed",title:"Newest unrelated creator",labels:["Culture"],published:ago(0.1),author:"C",authorUrl:"https://x.test/c"}
+],{mode:"following",followedAuthors:["https://x.test/a","https://x.test/b"],now});
+assert.deepEqual(followedChronology.map(video=>video.id),["followed-new","followed-old"],"Following is newest-first across followed creators and excludes everyone else");
 const latest=rankVideoFeed(videos,{mode:"latest",now});
 assert.equal(latest[0].id,"c1","Latest remains chronological");
 assert.deepEqual(rankVideoFeed([],{mode:"for-you",now}),[]);
