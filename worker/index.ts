@@ -2799,15 +2799,17 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
     const annotationMap=new Map(annotations.map(item=>[item.id,item.topics]));
     await Promise.all(misses.map(async item=>{const topics=annotationMap.get(item.candidate.id)||[];topicMap.set(item.candidate.id,topics);await e.DB.prepare("INSERT INTO feed_topic_annotations(cache_key,topics_json,expires_at,updated_at) VALUES(?,?,datetime('now','+7 days'),CURRENT_TIMESTAMP) ON CONFLICT(cache_key) DO UPDATE SET topics_json=excluded.topics_json,expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP").bind(item.cacheKey,JSON.stringify(topics)).run()}));
     // Only aggregate, non-member-specific AI signals leave Main. Live per-account ranking stays in the Worker.
-    if(e.ACTIONS_RANK_DISPATCH_TOKEN&&!await rateLimited(r,e,"actions-rank-ai-dispatch",1,600,"global")){
+    if(e.ACTIONS_RANK_DISPATCH_TOKEN){
      try{
-      await dispatchActionsRankSignal(e.ACTIONS_RANK_DISPATCH_TOKEN,{
-       signalId:"gemini-topics-"+Math.floor(Date.now()/600000),
-       occurredAt:new Date().toISOString(),
-       candidateCount:misses.length,
-       annotatedCount:annotationMap.size,
-       model:result.model,
-      });
+      if(!await rateLimited(r,e,"actions-rank-ai-dispatch",1,600,"global")){
+       await dispatchActionsRankSignal(e.ACTIONS_RANK_DISPATCH_TOKEN,{
+        signalId:"gemini-topics-"+Math.floor(Date.now()/600000),
+        occurredAt:new Date().toISOString(),
+        candidateCount:misses.length,
+        annotatedCount:annotationMap.size,
+        model:result.model,
+       });
+      }
      }catch(error){console.warn("Actions Rank signal dispatch unavailable",error instanceof Error?error.name:"unknown")}
     }
    }catch(error){const message=error instanceof Error?error.message:"Gemini feed understanding failed";console.error("Testagram Gemini feed topics failed",message.slice(0,100));return json({error:"Gemini feed understanding is temporarily unavailable"},502)}
