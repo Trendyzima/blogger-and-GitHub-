@@ -572,7 +572,7 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(main, /duration_seconds/);
   const mediaDocs = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaDocs, /Blogger remains the canonical binary host/);
-  assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service, not a video delivery gateway/);
+  assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service; it validates Blogger media origins and issues bounded redirects, but never stores or relays video bytes/);
   assert.match(mediaDocs, /without a Worker redirect or proxy/);
   assert.match(mediaDocs, /directly from the creator's Blogger CDN/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
