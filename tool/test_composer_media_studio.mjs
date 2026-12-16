@@ -142,7 +142,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger is the canonical binary host for all Testagram-authored public images and videos."));
  assert.ok(docs.includes("Cloudflare D1 stores owner/blog/post IDs, MIME type, dimensions, lifecycle state, hashes and verified Blogger URLs only."));
- assert.ok(docs.includes("`POST /api/youtube/uploads`") && docs.includes("routes return HTTP 410"));
+ assert.ok(docs.includes("POST `/api/youtube/uploads`") && docs.includes("routes return HTTP 410"));
  assert.ok(docs.includes("Optional read-only YouTube source discovery may remain as a separate external-content feature"));
  assert.ok(docs.includes("Videos: Blogger native editor"));
  assert.ok(docs.includes("Blogger-hosted media is public-origin."));
