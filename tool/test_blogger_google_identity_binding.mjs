@@ -71,7 +71,7 @@ test("settings never advertises cross-account Blogger connections", () => {
   assert.match(settings, /same verified Google account/);
   assert.doesNotMatch(settings, /can be different Google accounts/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
-  assert.match(app, /Use the same verified Google account shown in Testagram Settings/);
+  assert.match(app, /Use the same verified Google account and email for Testagram sign-in and Blogger/);
   assert.match(mailSettings, /same verified Google account and email used for your Testagram sign-in and connected Blogger blog/);
   assert.match(worker, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
   assert.doesNotMatch(worker, /tokeninfo\?id_token=/);
