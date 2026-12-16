@@ -29,7 +29,7 @@ test("public creator-media surfaces share the Blogger picker", () => {
 });
 
 test("a Blogger video draft is never represented as a binary upload", () => {
-  assert.ok(orchestrator.includes("binaryUploaded"));
+  assert.ok(orchestrator.includes("Video handoff is metadata only"));
   assert.ok(orchestrator.includes("No video bytes have been uploaded yet"));
   assert.ok(picker.includes("Video draft prepared · not uploaded"));
   assert.ok(worker.includes("binaryUploaded:false"));
@@ -43,13 +43,13 @@ test("public publishing attaches only verified, creator-owned Blogger assets", (
   assert.ok(worker.includes("connected_blogs WHERE blog_id=? AND user_id=?"));
   assert.ok(worker.includes("resolveCanonicalBloggerMediaDraft"));
   assert.ok(worker.includes("sourceMediaAssetId"));
-  assert.ok(worker.includes("Blogger confirms the canonical post"));
+  assert.ok(worker.includes("Blogger confirmed the canonical post"));
 });
 
 test("private and public media destinations remain isolated", () => {
   assert.ok(worker.includes("Public Blogger media cannot be attached to private community discussions"));
   assert.ok(dm.includes("Direct messages"));
-  assert.ok(privateDm.includes("private-message"));
+  assert.ok(privateDm.includes("direct-message"));
   assert.ok(policy.includes("Direct-message attachments | Private Testagram media service only"));
   assert.ok(policy.includes("Identity evidence | Dedicated private identity-evidence storage"));
   assert.ok(policy.includes("must never be used as private-message"));
