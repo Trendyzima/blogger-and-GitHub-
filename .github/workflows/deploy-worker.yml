@@ -225,15 +225,28 @@ jobs:
           }
           echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
           if [[ "$SYNC_WORKER_SECRETS" != "true" ]]; then
-            for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
               jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null || {
-                echo "Required existing Worker secret $name is missing. Refusing a code-only deployment; no secret will be created, overwritten or rotated."
+                echo "Required Blogger runtime secret $name is missing. Refusing a code-only deployment; no secret will be created, overwritten or rotated."
                 exit 1
               }
             done
-            echo "All required existing Worker secret names are present. Code-only deployment will preserve their values."
+            echo "Required Blogger OAuth secrets and APP_CRYPTO_SECRET are present."
+            if jq -e 'any(.[]; .name == "GEMINI_API_KEY")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              echo "Optional Gemini AI secret is present."
+            else
+              echo "Optional Gemini AI is not configured; Blogger publishing remains available."
+            fi
+            HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets.json)
+            HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets.json)
+            if [[ "$HAS_VAPID_PUBLIC" != "$HAS_VAPID_PRIVATE" ]]; then
+              echo "VAPID push secrets are incomplete; configure both keys or neither before deployment."
+              exit 1
+            fi
+            echo "Optional VAPID push configuration is internally consistent."
+            echo "Code-only deployment will preserve all existing Cloudflare Worker secret values."
           else
-            echo "Explicit secret synchronization was requested; the approved secret set will be validated and staged before deployment."
+            echo "Explicit secret synchronization was requested; mandatory Blogger credentials and any supplied optional AI/push credentials will be validated and staged."
           fi
       - name: Validate and stage approved Worker secrets for one atomic release
         if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
@@ -247,31 +260,41 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY; do
+          for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             value="${!name}"
             test -n "$value" || { echo "Required repository secret $name is empty or unavailable."; exit 1; }
           done
-          node --experimental-strip-types --input-type=module <<'NODE'
+          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            echo "VAPID push is optional, but its public and private keys must be supplied together."
+            exit 1
+          fi
+          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]]; then
+            node --experimental-strip-types --input-type=module <<'NODE'
           import { validateVapidKeyPair } from "./worker/webpush.ts";
           await validateVapidKeyPair(
             process.env.TESTAGRAM_VAPID_PUBLIC_KEY,
             process.env.TESTAGRAM_VAPID_PRIVATE_KEY,
             "mailto:admin@testagram.site",
           );
-          console.log("VAPID public/private key pair and P-256 signing capability verified.");
+          console.log("Optional VAPID public/private key pair and P-256 signing capability verified.");
           NODE
+          else
+            echo "Optional VAPID push keys are not configured; push notifications remain disabled."
+          fi
           node --input-type=module <<'NODE'
           import { writeFileSync } from "node:fs";
           const secrets = {
             BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
             BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
-            GEMINI_API_KEY: process.env.GEMINI_API_KEY.trim(),
-            VAPID_PUBLIC_KEY: process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim(),
-            VAPID_PRIVATE_KEY: process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim(),
           };
+          if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
+          if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
+            secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
+            secrets.VAPID_PRIVATE_KEY = process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim();
+          }
           writeFileSync("/tmp/testagram-worker-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
+          console.log("Validated and staged mandatory Blogger OAuth credentials plus configured optional secrets; secret values were not printed.");
           NODE
-          echo "Validated and staged five Worker credentials for the single code-and-secrets deployment. Secret values were not printed."
       - name: Audit existing optional Worker secret pairs without changing them
         shell: bash
         run: |
@@ -721,13 +744,16 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler secret list > /tmp/flixnet-worker-secrets-after-deploy.json
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null || {
-              echo "Required Worker secret $name is missing after the atomic deployment."
+              echo "Required Worker secret $name is missing after deployment."
               exit 1
             }
           done
-          echo "All required Worker runtime secret names are present after deployment; secret values were not retrieved."
+          HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
+          HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
+          [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || { echo "VAPID public/private secret pair is incomplete after deployment."; exit 1; }
+          echo "Mandatory Blogger OAuth and APP_CRYPTO_SECRET runtime credentials are present. Gemini and VAPID are optional capabilities; values were not retrieved."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ !inputs.audit_only }}
         shell: bash

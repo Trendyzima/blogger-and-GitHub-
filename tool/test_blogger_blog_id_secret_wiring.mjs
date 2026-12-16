@@ -48,29 +48,30 @@ test('Cloudflare release validates the supplied account ID against the Testagram
   assert.ok(source.includes('[[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]]'));
 });
 
-test('all five Worker runtime credentials are staged from approved GitHub Secrets and deployed atomically with code', () => {
+test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker credentials', () => {
   const source = read('.github/workflows/deploy-worker.yml');
   assert.ok(source.includes('if: ${{ !inputs.audit_only }}'), 'audit-only mode must not mutate Worker secrets');
-  const mappings = [
-    ['BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_ID'],
-    ['BLOGGER_CLIENT_SECRET', 'BLOGGER_CLIENT_SECRET'],
-    ['GEMINI_API_KEY', 'GEMINI_API_KEY'],
-    ['TESTAGRAM_VAPID_PUBLIC_KEY', 'VAPID_PUBLIC_KEY'],
-    ['TESTAGRAM_VAPID_PRIVATE_KEY', 'VAPID_PRIVATE_KEY'],
-  ];
-  for (const [githubName, workerName] of mappings) {
-    assert.ok(source.includes(githubName + ': ${{ secrets.' + githubName + ' }}'), githubName + ' must be read from GitHub Secrets');
-    assert.ok(source.includes(workerName + ': process.env.' + githubName), githubName + ' must map to Worker binding ' + workerName);
+  for (const name of ['BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_SECRET']) {
+    assert.ok(source.includes(name + ': ${{ secrets.' + name + ' }}'), name + ' must be read from GitHub Secrets');
+    assert.ok(source.includes(name + ': process.env.' + name), name + ' must map to the mandatory Worker binding');
   }
-  assert.ok(source.includes('validateVapidKeyPair'), 'VAPID key pair must be cryptographically validated before deployment');
+  assert.ok(source.includes('GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}'), 'Gemini can be supplied when configured');
+  assert.ok(source.includes('if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY'), 'Gemini must only be staged when configured');
+  assert.ok(source.includes('TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}'), 'optional VAPID public key can be supplied');
+  assert.ok(source.includes('TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}'), 'optional VAPID private key can be supplied');
+  assert.ok(source.includes('if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim())'), 'VAPID keys must only be staged as a complete optional pair');
+  assert.ok(source.includes('validateVapidKeyPair'), 'a configured VAPID key pair must be cryptographically validated');
   assert.ok(source.includes('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped'), 'invalid Google OAuth credentials must block release');
   assert.ok(source.indexOf('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped') < source.indexOf('Validate and stage approved Worker secrets'), 'OAuth client validation must happen before staging or deployment');
-  assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and secrets must deploy in one version');
+  assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and configured secrets must deploy in one version');
   assert.ok(!source.includes('npx wrangler secret put '), 'individual secret puts would deploy partial intermediate versions');
   const deployAt = source.indexOf('npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json');
   const verifyAt = source.indexOf('Verify all required Worker runtime secrets after atomic deployment');
   assert.ok(deployAt >= 0 && verifyAt > deployAt, 'required runtime secret names must be verified after deployment, not before');
   assert.ok(source.includes('APP_CRYPTO_SECRET'), 'the existing encryption root must remain independently required');
+  const worker = read('worker/index.ts');
+  assert.ok(worker.includes('GEMINI_API_KEY?:string'), 'Gemini is optional in the Worker runtime contract');
+  assert.ok(worker.includes('VAPID_PUBLIC_KEY?:string') && worker.includes('VAPID_PRIVATE_KEY?:string'), 'VAPID push keys are optional in the Worker runtime contract');
 });
 
 test('Wrangler supplies the documented default VAPID subject without adding another required repository Secret', () => {

@@ -11,6 +11,12 @@ test("Worker deployment preserves existing Cloudflare secrets by default", () =>
   assert.match(workflow, /Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved/);
   assert.match(workflow, /Preflight existing Worker secrets without changing them/);
   assert.match(workflow, /APP_CRYPTO_SECRET/);
+  assert.match(workflow, /for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do/);
+  assert.doesNotMatch(workflow, /for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do/);
+  assert.match(workflow, /Optional Gemini AI is not configured; Blogger publishing remains available/);
+  assert.match(workflow, /VAPID push secrets are incomplete/);
+  assert.match(workflow, /Optional VAPID push configuration is internally consistent/);
+
 });
 
 test("D1 migrations remain separately opt-in and audit-only cannot migrate", () => {
