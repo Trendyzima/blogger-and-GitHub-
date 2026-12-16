@@ -89,7 +89,7 @@
     "test:actions-rank-dispatch": "node --experimental-strip-types --test tool/test_actions_rank_dispatch.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/26b2374ccf66b022278a901ee5903c8245cb1e07.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/7020bc4e1185d978b1ad7419e9f64d0c0b974585.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
