@@ -185,18 +185,23 @@ jobs:
           CLIENT_ID_SHA256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | awk '{print $1}')
           echo "client_id_sha256=$CLIENT_ID_SHA256" >> "$GITHUB_OUTPUT"
           echo "oauth_client_valid=true" >> "$GITHUB_OUTPUT"
-          ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=api.flixnet.testagram.site" || true)
-          echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare API-zone lookup rejected the existing token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
-          API_ZONE_ID=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .id' | head -n1)
-          ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .account.id' | head -n1)
-          [[ "$API_ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare child zone api.flixnet.testagram.site is not provisioned. Run the Provision Testagram API DNS child zone workflow and delegate its assigned nameservers at Spaceship."; exit 1; }
-          [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the Cloudflare account ID from api.flixnet.testagram.site."; exit 1; }
+          ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=testagram.site" || true)
+          echo "$ZONES" | jq -e '.success==true' >/dev/null || { echo "Cloudflare parent-zone lookup rejected the existing token:"; echo "$ZONES" | jq -c '.errors // .'; exit 1; }
+          ZONE_ID=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .id' | head -n1)
+          ZONE_TYPE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .type' | head -n1)
+          ZONE_STATUS=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .status' | head -n1)
+          ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .account.id' | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare parent zone testagram.site is not present in the configured account."; exit 1; }
+          [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the Cloudflare account ID from testagram.site."; exit 1; }
+          [[ "$ZONE_TYPE" == "full" || "$ZONE_TYPE" == "partial" ]] || { echo "Unsupported Cloudflare parent-zone type: $ZONE_TYPE."; exit 1; }
+          [[ "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone testagram.site is not active (status=$ZONE_STATUS)."; exit 1; }
           CLOUDFLARE_ACCOUNT_ID_SECRET=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
-          [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret does not match the account owning api.flixnet.testagram.site."; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret does not match the account owning testagram.site."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_FROM_ZONE" >> "$GITHUB_ENV"
-          echo "CLOUDFLARE_API_ZONE_ID=$API_ZONE_ID" >> "$GITHUB_ENV"
-          echo "Resolved the Cloudflare account and child zone from api.flixnet.testagram.site."
+          echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_ZONE_TYPE=$ZONE_TYPE" >> "$GITHUB_ENV"
+          echo "Resolved active Cloudflare parent zone testagram.site (type=$ZONE_TYPE)."
       - name: Provision Testagram D1 metadata database
         shell: bash
         run: |
@@ -329,7 +334,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::warning::Cloudflare token unavailable; skipping optional route inventory."; exit 0; }
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           API="https://api.cloudflare.com/client/v4"
-          if ! ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones?name=api.flixnet.testagram.site"); then
+          if ! ZONES=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones?name=testagram.site"); then
             echo "::warning::Cloudflare zone inventory request failed; continuing without the optional route audit."
             exit 0
           fi
@@ -338,7 +343,7 @@ jobs:
             jq -c '.errors // .messages // .' <<<"$ZONES" 2>/dev/null || echo "Cloudflare returned a non-JSON response."
             exit 0
           fi
-          ZONE_ID=$(jq -r '.result[]? | select(.name=="api.flixnet.testagram.site") | .id' <<<"$ZONES" | head -n1)
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
           if ! [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
             echo "::warning::Could not resolve the Testagram zone for route inspection; continuing with the reviewed Wrangler configuration."
             exit 0
@@ -362,7 +367,7 @@ jobs:
           ROUTE_AUDIT_COMPLETE: ${{ steps.route_audit.outputs.route_audit_complete }}
         run: |
           test "$ROUTE_AUDIT_COMPLETE" = "true" || { echo "Audit-only mode requires a successful Cloudflare route inventory."; exit 1; }
-      - name: Verify Cloudflare child zone is active and authoritative before Worker release
+      - name: Verify Cloudflare parent zone mode before Worker release
         if: ${{ !inputs.audit_only }}
         shell: bash
         env:
@@ -373,24 +378,27 @@ jobs:
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           ZONE=$(curl -fsS --max-time 30 \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_API_ZONE_ID")
-          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Cloudflare API child-zone lookup failed."; exit 1; }
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID")
+          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Cloudflare parent-zone lookup failed."; exit 1; }
           ZONE_NAME=$(jq -r '.result.name // empty' <<<"$ZONE")
           ZONE_STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
-          [[ "$ZONE_NAME" == "api.flixnet.testagram.site" ]] || { echo "Cloudflare returned the wrong child zone."; exit 1; }
-          [[ "$ZONE_STATUS" == "active" ]] || { echo "API child zone is not active yet (status=$ZONE_STATUS). Complete Spaceship NS delegation before deploying the Worker."; exit 1; }
-          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-          AUTHORITATIVE_NS=$(dig +short NS api.flixnet.testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-          echo "Cloudflare-assigned API child-zone nameservers:"
-          printf '%s\n' "$EXPECTED_NS"
-          echo "Publicly delegated API child-zone nameservers:"
-          printf '%s\n' "$AUTHORITATIVE_NS"
-          [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "API child-zone nameserver delegation is missing."; exit 1; }
-          diff -u <(printf '%s\n' "$EXPECTED_NS") <(printf '%s\n' "$AUTHORITATIVE_NS") || {
-            echo "Public DNS delegation does not exactly match the Cloudflare child-zone nameservers."
+          ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
+          [[ "$ZONE_NAME" == "testagram.site" && "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone is not active for testagram.site (name=$ZONE_NAME status=$ZONE_STATUS)."; exit 1; }
+          if [[ "$ZONE_TYPE" == "partial" ]]; then
+            echo "Cloudflare partial/CNAME zone is active. Keep Spaceship authoritative; after the Worker custom domain is attached, delegate only api.flixnet with CNAME api.flixnet.testagram.site.cdn.cloudflare.net."
+          elif [[ "$ZONE_TYPE" == "full" ]]; then
+            EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+            AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+            echo "Cloudflare full-zone nameservers:"
+            printf '%s\n' "$EXPECTED_NS"
+            echo "Public parent-zone nameservers:"
+            printf '%s\n' "$AUTHORITATIVE_NS"
+            [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "Parent-zone nameserver data is missing."; exit 1; }
+            diff -u <(printf '%s\n' "$EXPECTED_NS") <(printf '%s\n' "$AUTHORITATIVE_NS") || { echo "Full Cloudflare zone is not authoritative publicly. Do not deploy the Worker until the full DNS migration is complete."; exit 1; }
+          else
+            echo "Unsupported Cloudflare DNS zone type: $ZONE_TYPE. Only active full or partial zones are supported."
             exit 1
-          }
-          echo "Cloudflare child zone is active and its exact assigned nameservers are authoritative publicly."
+          fi
       - name: Upgrade D1 for recursive social comment replies
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
