@@ -46,12 +46,27 @@ jobs:
           CF_API="https://api.cloudflare.com/client/v4"
           CF_AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
 
-          # Read the complete DNS record inventory before planning any mutation.
-          RECORDS=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=500&skip=0" "${SPACE_AUTH[@]}")
-          jq -e '.items | type == "array"' <<<"$RECORDS" >/dev/null || { echo "Spaceship returned an unexpected DNS record inventory. No changes made."; exit 1; }
-          TOTAL=$(jq -r '.total // (.items | length)' <<<"$RECORDS")
-          COUNT=$(jq -r '.items | length' <<<"$RECORDS")
-          [[ "$TOTAL" -le "$COUNT" ]] || { echo "Spaceship returned a paginated/incomplete DNS inventory ($COUNT of $TOTAL). Refusing to modify an incomplete zone."; exit 1; }
+          # Read the complete DNS record inventory in bounded 100-record pages.
+          ALL_ITEMS='[]'
+          TOTAL=-1
+          SKIP=0
+          while :; do
+            PAGE=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=100&skip=$SKIP" "${SPACE_AUTH[@]}")
+            jq -e '.items | type == "array"' <<<"$PAGE" >/dev/null || { echo "Spaceship returned an unexpected DNS record page. No changes made."; exit 1; }
+            PAGE_TOTAL=$(jq -r '.total' <<<"$PAGE")
+            [[ "$PAGE_TOTAL" =~ ^[0-9]+$ ]] || { echo "Spaceship returned an invalid DNS inventory total."; exit 1; }
+            if (( TOTAL < 0 )); then TOTAL=$PAGE_TOTAL; fi
+            [[ "$PAGE_TOTAL" -eq "$TOTAL" ]] || { echo "Spaceship DNS inventory changed while paging. Refusing to mutate an inconsistent snapshot."; exit 1; }
+            PAGE_ITEMS=$(jq -c '.items' <<<"$PAGE")
+            PAGE_COUNT=$(jq 'length' <<<"$PAGE_ITEMS")
+            ALL_ITEMS=$(jq -nc --argjson current "$ALL_ITEMS" --argjson next "$PAGE_ITEMS" '$current + $next')
+            SKIP=$((SKIP + PAGE_COUNT))
+            (( SKIP >= TOTAL )) && break
+            (( PAGE_COUNT > 0 )) || { echo "Spaceship returned an empty page before the advertised record total. No changes made."; exit 1; }
+          done
+          RECORDS=$(jq -nc --argjson items "$ALL_ITEMS" --argjson total "$TOTAL" '{items:$items,total:$total}')
+          COUNT=$(jq '.items | length' <<<"$RECORDS")
+          [[ "$COUNT" -eq "$TOTAL" ]] || { echo "Spaceship DNS inventory incomplete ($COUNT of $TOTAL). Refusing to modify an incomplete zone."; exit 1; }
 
           # The child zone must already exist in the expected Cloudflare account.
           ZONES=$(curl -fsS --max-time 30 "$CF_API/zones?name=api.flixnet.testagram.site" "${CF_AUTH[@]}")
