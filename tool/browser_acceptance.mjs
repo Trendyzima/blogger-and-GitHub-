@@ -734,7 +734,7 @@ try {
   await reelCards.nth(1).scrollIntoViewIfNeeded();
   await reelCards.nth(1).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
   const secondReelPlayer = await reelCards.nth(1).locator(".embedded-video iframe").getAttribute("src");
-  assert.match(secondReelPlayer || "", /^https:\/\/www\\.blogger\\.com\/video\\.g\\?token=qa-testagram-video-token-0002/, "every Testagram-authored Reel must use Blogger-native playback without a YouTube player dependency");
+  assert.ok((secondReelPlayer || "").startsWith("https://www.blogger.com/video.g?token=qa-testagram-video-token-0002"), "every Testagram-authored Reel must use Blogger-native playback without a YouTube player dependency");
   await reelCards.nth(0).locator(".embedded-video .video-waiting").waitFor({ timeout: 5000 });
   assert.equal(await reelCards.nth(0).locator(".embedded-video iframe").count(),0,"Previous provider player should unmount when the next Reel becomes active");
   assert.equal(await reelCards.nth(1).locator(".embedded-video iframe").count(),1,"Only the active Reel provider player should remain mounted");
