@@ -135,3 +135,12 @@ test("Social Desk engagement controls remain connected to Main's existing APIs",
 assert.match(css, /\.social-desk-entry-excerpt\s*\{font-size:14px;line-height:1\.6\}/);
 assert.match(css, /\.social-desk-column-header h3\s*\{font-size:17px\}/);
 assert.match(css, /\.social-desk-entry-actions>button,\.social-desk-entry-actions>span\s*\{font-size:13px\}/);
+
+test("Social Desk refreshes notifications independently while visible", () => {
+  assert.ok(component.includes("onRefreshNotifications"));
+  assert.ok(component.includes("window.setInterval(refresh, 30000)"));
+  assert.ok(component.includes('document.visibilityState !== "visible"'));
+  assert.ok(component.includes('document.addEventListener("visibilitychange", refresh)'));
+  assert.ok(app.includes("onRefreshNotifications={refreshNotifications}"));
+  assert.ok(component.includes("LIVE · 30s updates"));
+});
