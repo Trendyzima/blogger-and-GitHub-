@@ -1183,6 +1183,7 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
    for(const candidate of directCandidates.slice(0,5)){
     try{
      const verified=await verifyBloggerMediaReference(candidate,"video","auto",null);
+     if(!verified.rangeVerified)continue;
      return new Response(JSON.stringify({videoUrl:verified.url,provider:"blogger",resolved:true,playerMode:"native",mimeType:verified.mimeType,rangeVerified:verified.rangeVerified}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
     }catch(error){console.warn("Direct Blogger video candidate was not range-playable",error instanceof Error?error.name:"unknown")}
    }
