@@ -79,7 +79,7 @@ const publicPostsBackfills=new Map<string,Promise<void>>();
 function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|undefined){
  const key=new URL(request.url).origin;
  const existing=publicPostsBackfills.get(key);
- if(existing){ctx.waitUntil(existing);return}
+ if(existing){if(ctx)ctx.waitUntil(existing);else void existing;return}
  // Keep legacy per-member OAuth and Blogger reads outside the feed response path.
  const task=(async()=>{
   // Backfill recent posts created before this feed index existed. Each member's own
