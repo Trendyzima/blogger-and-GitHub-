@@ -37,7 +37,7 @@ The legacy `POST /api/youtube/uploads`, `PUT /api/youtube/uploads/{uploadId}/chu
 
 ## Native playback
 
-- Verified direct Blogger CDN URLs are served browser-to-Blogger with byte-range support. Main validates the destination and returns a no-store redirect; the browser and native player request byte ranges directly from Blogger for seeking and recovery. Web uses HTML5 \`<video>\`; Android uses Flutter \`video_player\` backed by ExoPlayer.
+- Verified direct Blogger CDN URLs are served browser-to-Blogger with byte-range support. Main validates the destination and returns a no-store redirect; the browser and native player request byte ranges directly from Blogger for seeking and recovery, directly from the creator's Blogger CDN. Web uses HTML5 \`<video>\`; Android uses Flutter \`video_player\` backed by ExoPlayer.
 - Main returns \`playerMode=native\` only after the direct Blogger URL passes MIME/signature and byte-range verification.
 - A tokenized \`https://www.blogger.com/video.g?token=...\` URL is an opaque Blogger-owned player capability, not an MP4 URL. Preserve it exactly and use Blogger's native player in a constrained trusted embed surface when no direct range-playable Blogger URL is available.
 - Never scrape the iframe to invent a direct URL. Never relay video bytes through the Worker/CDN or silently substitute a YouTube player.
