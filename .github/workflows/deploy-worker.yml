@@ -464,6 +464,7 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
       - name: Verify mobile OAuth schema before Worker deployment
+        if: ${{ !inputs.audit_only }}
         run: |
           npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT access_token_hash FROM mobile_sessions LIMIT 0"
