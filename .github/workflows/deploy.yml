@@ -168,33 +168,47 @@ jobs:
           ZONES=$(request "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
           ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
           if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found; DNS was not changed."; exit 1; fi
-          DESIRED=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
+          DESIRED_A=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
+          DESIRED_AAAA=("2606:50c0:8000::153" "2606:50c0:8001::153" "2606:50c0:8002::153" "2606:50c0:8003::153")
           RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=testagram.site" "${AUTH[@]}")
           while IFS='|' read -r RID RTYPE CONTENT; do
             [[ -z "$RID" ]] && continue
             KEEP=false
             if [[ "$RTYPE" == "A" ]]; then
-              for IP in "${DESIRED[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
+              for IP in "${DESIRED_A[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
+            elif [[ "$RTYPE" == "AAAA" ]]; then
+              for IP in "${DESIRED_AAAA[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
             fi
-            if [[ "$RTYPE" == "A" && "$KEEP" != "true" ]]; then
+            if [[ ( "$RTYPE" == "A" || "$RTYPE" == "AAAA" ) && "$KEEP" != "true" ]]; then
               request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
             elif [[ "$RTYPE" == "CNAME" ]]; then
               echo "Unexpected apex CNAME found; refusing destructive DNS cleanup."
               exit 1
             fi
           done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
-          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED[@]}"; do
-            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT" >/dev/null; then
+          CURRENT_A=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_A[@]}"; do
+            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT_A" >/dev/null; then
               BODY=$(jq -nc --arg ip "$IP" '{type:"A",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
               request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
             fi
           done
-          VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED[@]}"; do
-            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY" >/dev/null || { echo "DNS verification failed for $IP"; exit 1; }
+          VERIFY_A=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_A[@]}"; do
+            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY_A" >/dev/null || { echo "DNS verification failed for A $IP"; exit 1; }
           done
-          echo "Verified apex A records for testagram.site. Existing MX/TXT/CAA records were not modified."
+          CURRENT_AAAA=$(request "$API/zones/$ZONE_ID/dns_records?type=AAAA&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_AAAA[@]}"; do
+            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT_AAAA" >/dev/null; then
+              BODY=$(jq -nc --arg ip "$IP" '{type:"AAAA",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
+              request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+            fi
+          done
+          VERIFY_AAAA=$(request "$API/zones/$ZONE_ID/dns_records?type=AAAA&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_AAAA[@]}"; do
+            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY_AAAA" >/dev/null || { echo "DNS verification failed for AAAA $IP"; exit 1; }
+          done
+          echo "Verified GitHub Pages apex A and AAAA records. Existing MX/TXT/CAA records were not modified."
           # Route www to the same GitHub Pages site as the apex; GitHub Pages
           # will canonicalize the www hostname to the configured apex domain.
           WWW_RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=www.testagram.site" "${AUTH[@]}")
