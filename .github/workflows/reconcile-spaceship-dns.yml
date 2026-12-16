@@ -72,12 +72,14 @@ jobs:
           DELETE=$(jq -c '
             [.items[]
              | select(
-                 ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA"))
-                 or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+                 ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
+                 or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
                  or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
                )
              | if .type=="CNAME" then
                  select((.cname // "") != "") | {type, name, cname}
+               elif .type=="ALIAS" then
+                 select((.aliasName // "") != "") | {type, name, aliasName}
                else
                  select((.address // "") != "") | {type, name, address}
                end]
@@ -85,11 +87,19 @@ jobs:
           DELETE_COUNT=$(jq 'length' <<<"$DELETE")
           # Any conflicting record that cannot be represented for safe deletion blocks the plan.
           CONFLICT_COUNT=$(jq '[.items[] | select(
-            ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA"))
-            or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+            ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
+            or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
             or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
           )] | length' <<<"$RECORDS")
-          [[ "$DELETE_COUNT" -eq "$CONFLICT_COUNT" ]] || { echo "At least one conflicting host record lacks an address field; refusing unsafe DNS cleanup."; exit 1; }
+          [[ "$DELETE_COUNT" -eq "$CONFLICT_COUNT" ]] || { echo "At least one conflicting host record lacks its type-specific target field; refusing unsafe DNS cleanup."; exit 1; }
+          UNMANAGED_CONFLICTS=$(jq '[.items[] | select(
+            ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
+            or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
+            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+          ) | select(.group.type != "custom")] | length' <<<"$RECORDS")
+          [[ "$UNMANAGED_CONFLICTS" -eq 0 ]] || { echo "Conflicting records include Spaceship product-managed or unclassified records. Refusing to delete them; resolve those records manually at Spaceship."; exit 1; }
+          ROOT_CNAME=$(jq '[.items[] | select((.name=="@" or .name=="testagram.site") and .type=="CNAME")] | length' <<<"$RECORDS")
+          [[ "$ROOT_CNAME" -eq 0 ]] || { echo "Unexpected apex CNAME record found. Refusing automatic cleanup."; exit 1; }
 
           {
             echo "## Testagram DNS reconciliation plan"
