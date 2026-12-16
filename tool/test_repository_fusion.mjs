@@ -700,6 +700,7 @@ test("communities enforce private access and provide owner governance and Quora-
 
 
 test("six-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+  const actionsContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
   assert.match(mainReadme, /Blogger's editor/i);
@@ -708,11 +709,11 @@ test("six-repository written contracts stay aligned with implemented ownership a
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + contract.contract_version));
+  assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + actionsContract.contract_version));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
   assert.match(actionsReadme, /both Blogger-native playback modes/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.ok(actionsGuide.includes("Machine-readable contract version: " + contract.contract_version));
+  assert.ok(actionsGuide.includes("Machine-readable contract version: " + actionsContract.contract_version));
   assert.match(actionsGuide, /only Testagram-authored video destination is each member's own Blogger blog/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
