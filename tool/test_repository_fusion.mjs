@@ -46,7 +46,8 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.doesNotMatch(adapter, /googlevideo\.com|videoplayback|\.mp4/);
   assert.doesNotMatch(migration, /BLOB|video_bytes|media_bytes/i);
   assert.match(migration, /encrypted_refresh_token/);
-  assert.match(docs, /Blogger remains the only Testagram-authored publishing and playback provider/);
+  assert.match(docs, /The Blogger video feed remains Blogger-only/);
+  assert.match(docs, /YouTube is not a Testagram-authored publishing destination/);
   assert.match(docs, /No YouTube player, iframe, embed or playback fallback/);
   assert.match(docs, /Fediverse|federation/i);
   assert.match(docs, /actions-rank/);
@@ -276,7 +277,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("npm run test:media-upload-orchestrator"));
   assert.ok(contract.required_runtime_files.includes("docs/BLOGGER_MEDIA_BRIDGE.md"));
   assert.ok(contract.required_runtime_files.includes("tool/test_blogger_media_bridge.mjs"));
-  assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
+  assert.ok(contract.required_runtime_features["docs/MEDIA_STORAGE.md"].includes("Cloudflare D1 stores owner/blog/post IDs, MIME type, dimensions, lifecycle state, hashes and verified Blogger URLs only."));
   const actionsRankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(actionsRankWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${contract.federation_commit}`));
   assert.ok(actionsRankWorkflow.includes(`expected="${contract.federation_commit}"`));
