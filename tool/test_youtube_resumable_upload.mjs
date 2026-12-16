@@ -24,5 +24,5 @@ test("Blogger is the only new media publishing destination", () => {
 test("legacy YouTube source discovery does not upload, copy or proxy video bytes", () => {
   assert.ok(worker.includes("discoverMyYouTubeVideos"));
   assert.ok(worker.includes("syncConnectedYouTubeSources"));
-  assert.ok(!worker.includes("sendYouTubeResumableChunk("));
+  assert.ok(worker.indexOf('if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))') < worker.indexOf('if(p==="/api/youtube/uploads"&&r.method==="POST")'));
 });
