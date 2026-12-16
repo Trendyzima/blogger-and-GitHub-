@@ -34,6 +34,9 @@ const orchestrator=read("../src/media-upload-orchestrator.ts");
 const picker=read("../src/BloggerMediaPicker.tsx");
 const avatar=read("../src/ProfileAvatarUpload.tsx");
 const main=read("../src/main.tsx");
+const marketplace=read("../src/marketplace.tsx");
+const libraryUploader=read("../src/BloggerMediaLibraryUploader.tsx");
+const directMessages=read("../src/direct-messages.tsx");
 assert.match(orchestrator,/prepareBloggerMediaUpload/);
 assert.match(orchestrator,/verifyBloggerMediaUpload/);
 assert.match(orchestrator,/\/api\/media\/upload"/);
@@ -96,6 +99,16 @@ assert.match(worker,/avatarMediaAssetId\?:string;coverMediaAssetId\?:string/);
 assert.match(picker,/writePending\(result,purpose,ownerId\)/);
 assert.match(picker,/readPending\(ownerId,blogId,purpose,mediaType\)/);
 assert.match(picker,/autoVerifyKey\.current/);
+assert.match(marketplace,/BloggerMediaPicker/,"Marketplace product media must use the shared Blogger picker");
+assert.match(libraryUploader,/prepareBloggerMediaUpload/,"the media library must delegate to the shared upload orchestrator");
+assert.match(main,/purpose="Community discussion photo"/,"public community media must use the shared picker");
+assert.match(main,/purpose="Community discussion video"/,"community video must use the shared picker");
+for(const forbidden of ["MessageMedia","mediaPickerOpen","selectedMediaIds","mediaAssetIds","dm-media-picker"]){
+  assert.equal(directMessages.includes(forbidden),false,"private messages must not expose an unencrypted media upload path: "+forbidden);
+}
+assert.match(worker,/Public Blogger media cannot be attached to private community discussions/);
+assert.match(worker,/Direct Blogger URL registration is disabled/);
+
 console.log("Shared Blogger image-ingestion and editor-video orchestration contract passed.");
 
 const retryFile={name:"avatar.jpg",size:100,lastModified:1,type:"image/jpeg"};
