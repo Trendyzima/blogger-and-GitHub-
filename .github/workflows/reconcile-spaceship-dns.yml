@@ -97,7 +97,7 @@ jobs:
           UNMANAGED_CONFLICTS=$(jq '[.items[] | select(
             ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
             or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
-            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME"))
+            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="NS"))
           ) | select(.group.type != "custom")] | length' <<<"$RECORDS")
           [[ "$UNMANAGED_CONFLICTS" -eq 0 ]] || { echo "Conflicting records include Spaceship product-managed or unclassified records. Refusing to delete them; resolve those records manually at Spaceship."; exit 1; }
           ROOT_CNAME=$(jq '[.items[] | select((.name=="@" or .name=="testagram.site") and .type=="CNAME")] | length' <<<"$RECORDS")
