@@ -145,8 +145,8 @@ test("general feed uses the Blogger-only player and never embeds external video 
 });
 
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
- assert.ok(videoEmbed.includes('host!== "www.blogger.com"'));
- assert.ok(videoEmbed.includes('url.pathname!== "/video.g"'));
+ assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
+ assert.ok(videoEmbed.includes('url.pathname!=="/video.g"'));
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
