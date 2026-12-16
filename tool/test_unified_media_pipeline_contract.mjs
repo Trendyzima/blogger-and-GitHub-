@@ -46,6 +46,14 @@ test("public publishing attaches only verified, creator-owned Blogger assets", (
   assert.ok(worker.includes("Blogger confirmed the canonical post"));
 });
 
+test("a single guided Blogger draft session reconciles photo carousels and mixed media", () => {
+  assert.ok(worker.includes("at least one verified asset of its declared media kind"));
+  assert.ok(worker.includes("candidates.urls.find(url=>sourceAssets.some"));
+  assert.ok(worker.includes("registeredImages,registeredVideos"));
+  assert.ok(worker.includes("mediaReferences.length>11"));
+  assert.ok(!worker.includes("candidates.urls.length===1?candidates.urls[0]"));
+});
+
 test("private and public media destinations remain isolated", () => {
   assert.ok(worker.includes("Public Blogger media cannot be attached to private community discussions"));
   assert.ok(dm.includes("Direct messages"));
