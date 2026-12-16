@@ -1,6 +1,7 @@
 import React from "react";
 import { EngagementIcon } from "./post-engagement-icons";
 import { RichText } from "./social-rich-text";
+import "./product-experience.css";
 
 type ProfileLink={label:string;url:string;position:number};
 export function ProfileLinksEditor({apiBase}:{apiBase:string}){
