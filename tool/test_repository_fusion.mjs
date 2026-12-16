@@ -93,13 +93,6 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
   assert.equal(contract.contract_version, 85);
   assert.equal(contract.media_storage_authority.canonical_binary_host, "Blogger");
-assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
-assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
-assert.match(contract.youtube_upload_contract.recovery.session_security, /encrypted at rest/);
-assert.match(contract.youtube_upload_contract.provider_acceptance.public_feed, /public visibility and embeddable=true/);
-assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the same member's connected Blogger blog");
-assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
-assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
