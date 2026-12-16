@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const blogger = readFileSync(new URL("../src/blogger.ts", import.meta.url), "utf8");
+const stylesheet = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 const feedDirectory = readFileSync(new URL("../src/feed-directory.tsx", import.meta.url), "utf8");
 const moderationCenter = readFileSync(new URL("../src/moderation-center.tsx", import.meta.url), "utf8");
 
@@ -16,6 +17,11 @@ test("initial HTML contains a responsive, accessible Testagram shell", () => {
   assert.match(index, /href="#\/hashtags"/);
   assert.match(index, /@media\(max-width:850px\)/);
   assert.match(index, /src="\/src\/main\.tsx"/);
+});
+
+test("critical CSS has no third-party font @import blocking first paint", () => {
+  assert.doesNotMatch(stylesheet, /@import\\s+url\\(["']https:\\/\\/fonts\\.googleapis\\.com/i);
+  assert.match(stylesheet, /font-family:[^;]*system-ui/);
 });
 
 test("React mounts App without an application-wide Suspense gate", () => {
