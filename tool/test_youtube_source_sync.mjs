@@ -207,6 +207,6 @@ test("external YouTube metadata remains link-only and never becomes a video play
   assert.ok(blogger.includes("/api/public/videos"));
   assert.ok(blogger.includes('media.querySelectorAll("iframe[src],embed[src],a[href]")'));
   assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token")'));
-  assert.doesNotMatch(blogger, /youtube-nocookie|youtube\\.com\\/embed|vimeo\\.com\\/video/);
+  assert.doesNotMatch(blogger, /youtube-nocookie|youtube\.com\/embed|vimeo\.com\/video/);
   assert.ok(blogger.includes("parseFeedEntries"));
 });
