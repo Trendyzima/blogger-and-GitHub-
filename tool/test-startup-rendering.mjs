@@ -69,6 +69,12 @@ test("initial shared-feed requests and optional Blogger video enrichment cannot 
   assert.match(main, /finally\{setLoading\(false\);setRefreshing\(false\)\}/);
 });
 
+test("Blogger binary upload orchestration is split out of the initial JavaScript bundle", () => {
+  assert.match(main, /import type \{ BloggerMediaAsset, BloggerMediaUploadProgress \} from "\.\/media-upload-orchestrator"/);
+  assert.doesNotMatch(main, /import \{ prepareBloggerMediaUpload, verifyBloggerMediaUpload/);
+  assert.match(main, /await import\("\.\/media-upload-orchestrator"\)/);
+});
+
 test("failed lazy imports show a recoverable local error instead of replacing the app", () => {
   assert.match(main, /class DeferredSectionBoundary extends React\.Component/);
   assert.match(main, /static getDerivedStateFromError/);
