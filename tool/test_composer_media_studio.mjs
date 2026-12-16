@@ -23,7 +23,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes('purpose="Testagram post video" mediaType="video"'));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
- assert.ok(app.includes('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>'));
+ assert.ok(!app.includes('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>'));
  assert.ok(app.includes("type BloggerMediaUploadProgress"));
  assert.ok(app.includes("onProgress:progress=>setMediaUploadProgress"));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
@@ -130,7 +130,7 @@ test("media delivery and documentation preserve Blogger as the binary host",()=>
  assert.ok(worker.includes('cf:{cacheTtl:0}'));
  assert.ok(docs.includes("Blogger remains the canonical binary host for public images and videos uploaded through each member’s own Blogger editor"));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
- assert.ok(docs.includes("YouTube is an optional secondary destination only when a member explicitly chooses it"));
+ assert.ok(docs.includes("New YouTube uploads are disabled; Blogger is the only publishing destination for new Testagram-authored media."));
  assert.ok(!docs.includes("resumable YouTube upload session"));
  assert.ok(docs.includes("For Blogger publishing, members can choose their own connected Blogger blog"));
  assert.ok(docs.includes("Private-message attachments must not use public Blogger media"));
