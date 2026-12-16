@@ -129,24 +129,17 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
             (4, 107, 0),
         )
 
-    def test_registered_blogger_video_uses_direct_origin_without_cloudflare_storage(self):
-        self.assertIn('cf:{cacheTtl:0}', self.worker)
-        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', self.worker)
-        self.assertIn('"cdn-cache-control":"no-store"', self.worker)
-        self.assertNotIn('cacheTtlByStatus:{"200-299":2592000,"400-599":0}', self.worker)
+    def test_registered_blogger_media_uses_direct_origin_without_worker_proxy(self):
         start = self.worker.index('if(p.startsWith("/media/")&&r.method==="GET")')
         end = self.worker.index('if(p==="/api/upload"', start)
         media_route = self.worker[start:end]
-        self.assertIn("return proxyBloggerVideo(r,asset.media_url,asset.mime_type)", media_route)
-        self.assertNotIn("status:302", media_route)
-        self.assertNotIn("location:asset.media_url", media_route)
-        start = self.worker.index("async function proxyBloggerVideo")
-        end = self.worker.index("async function run(", start)
-        delivery = self.worker[start:end]
-        self.assertIn("location:target.href", delivery)
-        self.assertIn('status:302', delivery)
-        self.assertNotIn("headers.set(\"Range\",range)", delivery)
-        self.assertNotIn("new Response(upstream.body", delivery)
+        self.assertIn("parseBloggerMediaUrl(asset.media_url)", media_route)
+        self.assertIn("location:direct.toString()", media_route)
+        self.assertIn("status:302", media_route)
+        self.assertNotIn("proxyBloggerVideo", media_route)
+        self.assertNotIn("new Response(upstream.body", media_route)
+        self.assertIn("if(p==="/api/media/proxy"&&r.method==="GET")", self.worker)
+        self.assertIn("direct_blogger_delivery_required", self.worker)
 
     def test_background_polling_respects_visibility_and_lower_frequency(self):
         self.assertIn('document.visibilityState==="visible")void refreshNotifications()},60000)', self.frontend)
