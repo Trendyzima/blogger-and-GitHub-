@@ -169,18 +169,21 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
  for(const token of ["scroll-snap-type: y mandatory","scroll-snap-stop: always","height: 100%","object-fit: contain","flex-direction: column","env(safe-area-inset-bottom)","overscroll-behavior-y: contain","@media (prefers-reduced-motion: reduce)"]) assert.ok(css.includes(token),token);
 });
 
-test("video composer makes the creator's Blogger editor the primary upload path and YouTube optional",()=>{
- assert.ok(main.includes("Blogger is the primary video destination."));
- assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
- assert.ok(main.includes("BloggerMediaPicker"),"Blogger video draft preparation must be available in the primary media picker");
- assert.ok(main.includes("BloggerMediaPicker"));
- assert.ok(main.includes("Your Blogger video library"));
- const optionalYoutube=main.indexOf('<details className="compose-youtube-secondary"><summary>Use YouTube instead (optional)</summary>');
- const youtubeUploader=main.indexOf("<YouTubeVideoUploader",optionalYoutube);
- const youtubeClose=main.indexOf("</details>",youtubeUploader);
- assert.ok(optionalYoutube>=0&&youtubeUploader>optionalYoutube&&youtubeClose>youtubeUploader,"YouTube upload must be an explicitly optional secondary action");
- assert.ok(main.includes("use the Blogger video uploader below"),"unuploaded local video previews must direct creators to the Blogger editor workflow");
- assert.ok(main.includes("setLocalMedia(current=>{const retained=current.filter(item=>!item.file.type.startsWith(\"video/\"))"),"verified Blogger selection must clear the stale local preview so publishing is not blocked");
+test("video composer uses Blogger-only video publishing and no YouTube upload path",()=>{
+  assert.ok(main.includes("Blogger is the primary video destination."));
+  assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
+  assert.ok(main.includes("BloggerMediaPicker"));
+  assert.ok(main.includes("Complete the Blogger video upload using the Blogger video picker below before publishing."));
+  assert.ok(!main.includes("YouTubeVideoUploader"));
+  assert.ok(!main.includes("compose-youtube-secondary"));
+  assert.ok(!main.includes("youtube-nocookie.com/embed/"));
+  assert.ok(worker.includes('p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/")'));
+  assert.ok(worker.includes("supported:false},410"));
+  assert.ok(worker.includes("YouTube embeds are not accepted as Blogger media assets"));
+  const nativeStart=worker.indexOf('if(p==="/api/public/videos"&&r.method==="GET"){');
+  const nativeEnd=worker.indexOf('if(p==="/api/public/blogger-video"',nativeStart);
+  const nativeFeed=worker.slice(nativeStart,nativeEnd);
+  assert.ok(nativeFeed.includes("FROM blogger_public_posts")&&!nativeFeed.includes("youtube_public_videos"));
 });
 test("public media follows Blogger native upload while Testagram local binary upload remains fail-closed",()=>{
  const uploadStart=worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST"){');
@@ -391,7 +394,7 @@ test("Blogger native player tokens and Vimeo numeric IDs are validated without f
  assert.equal(new URL(vimeo.url).pathname,"/video/123456789");
  assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/not-a-number",true,"https://testagram.site"),null);
 });
-test("YouTube embeds and Blogger-hosted videos use the same feed and immersive player surfaces",()=>{
+test("Blogger-native Reels are independent of YouTube while optional external imports remain separate",()=>{
  assert.ok(blogger.includes('querySelectorAll("iframe[src],embed[src],a[href]")')&&blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"')&&blogger.includes('["youtube.com","www.youtube.com","m.youtube.com"'),"Blogger posts must discover canonical YouTube links/embeds and Blogger-native video players without accepting lookalike hosts");
  assert.ok(videoEmbed.includes('const youtubeHosts=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"]'),"the shared player must accept only canonical YouTube embed hosts");
  assert.ok(videoEmbed.includes('/^[A-Za-z0-9_-]{11}$/.test(id)'),"YouTube video IDs must be validated before rewriting the player URL");
@@ -405,9 +408,9 @@ test("YouTube embeds and Blogger-hosted videos use the same feed and immersive p
 });
 
  
-test("Reels cards visibly identify the original Blogger or YouTube provider without splitting the unified feed",()=>{
- assert.ok(main.includes('className="short-video-provider" data-provider={p.provider||"blogger"}'));
- assert.ok(main.includes('p.provider==="youtube"?"YouTube":p.provider==="blogger"?"Blogger":"Testagram"'));
- assert.ok(css.includes(".short-video-provider")&&css.includes("text-transform: uppercase"));
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"provider attribution must not replace the shared player");
+test("Blogger Reels cards identify the canonical Blogger media origin",()=>{
+  assert.ok(main.includes('className="short-video-provider" data-provider={p.provider||"blogger"}'));
+  assert.ok(main.includes('p.provider==="blogger"?"Blogger":"Testagram"'));
+  assert.ok(css.includes(".short-video-provider")&&css.includes("text-transform: uppercase"));
+  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"provider attribution must not replace the shared player");
 });
