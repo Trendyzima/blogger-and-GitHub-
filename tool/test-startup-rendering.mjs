@@ -102,13 +102,20 @@ test("Blogger binary upload orchestration is split out of the initial JavaScript
   assert.ok((main.match(/await import\("\.\/media-upload-orchestrator"\)/g) || []).length >= 2, "both publish and direct image upload actions must load the helper on demand");
 });
 
-test("primary feed rendering does not wait for the secondary video inventory request", () => {
+test("primary feed finishes before secondary video inventory starts", () => {
   const refreshStart = main.indexOf("const refresh=React.useCallback");
   const refreshEnd = main.indexOf("const loadMoreFeed=React.useCallback", refreshStart);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "primary feed refresh callback must exist");
   const refresh = main.slice(refreshStart, refreshEnd);
   assert.doesNotMatch(refresh, /loadBloggerVideoFeedBatch/);
-  assert.match(main, /void loadBloggerVideoFeedBatch\(50,1,API_BASE\)/);
+  const inventoryStart = main.indexOf('React.useEffect(()=>{if(!API_BASE||!["home","posts","desk"].includes(page)||loading)return');
+  const inventoryEnd = main.indexOf("const feedSentinelRef", inventoryStart);
+  assert.ok(inventoryStart >= 0 && inventoryEnd > inventoryStart, "secondary inventory effect must be independently gated");
+  const inventory = main.slice(inventoryStart, inventoryEnd);
+  assert.match(inventory, /window\.setTimeout\(load,1200\)/);
+  assert.match(inventory, /\},\[page,feedMixWindow,loading\]\)/);
+  assert.match(inventory, /loadBloggerVideoFeedBatch\(20,1,API_BASE\)/);
+  assert.doesNotMatch(inventory, /loadBloggerVideoFeedBatch\(50,1,API_BASE\)/);
 });
 
 test("failed lazy imports show a recoverable local error instead of replacing the app", () => {
