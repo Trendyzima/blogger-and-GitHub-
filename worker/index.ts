@@ -1310,6 +1310,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
   }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
+  const ownedDestination=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(b.blogId,me.id,platformBloggerBlogId(e)).first();
+  if(!ownedDestination)return json({error:"The selected Blogger publishing blog is not connected to this account"},403);
   if(!generalAudienceTextAllowed([b.title,b.content,...b.labels].join(" ")))return json({error:"This content is not allowed on Testagram’s general-audience platform"},400);
    const youtubeVideoIds=extractYouTubeVideoIds(b.content);
    if(youtubeVideoIds.length)return json({error:"Testagram video media must be hosted in your own connected Blogger blog. YouTube embeds are not accepted as Blogger media assets."},422);
