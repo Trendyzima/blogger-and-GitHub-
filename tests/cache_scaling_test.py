@@ -138,7 +138,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("status:302", media_route)
         self.assertNotIn("proxyBloggerVideo", media_route)
         self.assertNotIn("new Response(upstream.body", media_route)
-        self.assertIn('if(p==="/api/media/proxy"&&r.method==="GET")', self.worker)
+        self.assertIn('if(p==="/media/proxy"&&r.method==="GET")', self.worker)
         self.assertIn("direct_blogger_delivery_required", self.worker)
 
     def test_background_polling_respects_visibility_and_lower_frequency(self):
