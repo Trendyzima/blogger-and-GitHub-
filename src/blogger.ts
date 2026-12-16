@@ -22,6 +22,10 @@ declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
 function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
 function bloggerVideoDeliveryUrl(value:string|undefined,_apiBase:string){if(!value)return value;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");if(url.protocol!=="https:"||!allowed||url.username||url.password||url.port)return value;return url.href}catch{return value}}
+function isBloggerDirectVideoUrl(value:string|undefined):boolean{if(!value)return false;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");return url.protocol==="https:"&&allowed&&!url.username&&!url.password&&!url.port&&!url.hash&&(/\\.(mp4|m4v|webm|ogv)$/i.test(url.pathname)||url.pathname.toLowerCase().includes("/video/"))}catch{return false}}
+function isBloggerHostedVideoUrl(value:string|undefined):boolean{return isBloggerNativeVideoUrl(value)||isBloggerDirectVideoUrl(value)}
+function hasBloggerDirectVideoMarkup(html:string):boolean{const matches=html.matchAll(/(?:src|href|data|value)\\s*=\\s*["']([^"']+)["']/gi);for(const match of matches)if(isBloggerDirectVideoUrl(match[1]))return true;return false}
+function hasBloggerVideoMarkup(html:string):boolean{return hasBloggerNativeVideoMarkup(html)||hasBloggerDirectVideoMarkup(html)}
 async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=12000):Promise<{response:Response;data:T}>{
  const controller=new AbortController();
  const timeout=window.setTimeout(()=>controller.abort(),timeoutMs);
@@ -39,14 +43,14 @@ async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<S
  if(!apiBase)return posts;
  for(let offset=0;offset<posts.length;offset+=4){
   await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
-  if(!hasBloggerNativeVideoMarkup(post.html)||isBloggerNativeVideoUrl(post.video))return;
+  if(!hasBloggerVideoMarkup(post.html)||isBloggerHostedVideoUrl(post.video))return;
   try{
-   const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
-   if(!response.ok)return;
-   if(typeof data.videoUrl==="string"){
-    try{const url=new URL(data.videoUrl);if(isBloggerNativeVideoUrl(url.href))posts[offset+index]={...post,video:url.href}}catch{}
-   }
-  }catch(error){console.warn("Blogger native video player resolution deferred",error)}
+   const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string;provider?:string;resolved?:boolean;playerMode?:string;rangeVerified?:boolean}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
+   if(!response.ok||data.provider!=="blogger"||data.resolved!==true)return;
+    if(typeof data.videoUrl==="string"){
+     try{const url=new URL(data.videoUrl);const native=data.playerMode==="native"&&data.rangeVerified===true&&isBloggerDirectVideoUrl(url.href);const providerNative=data.playerMode==="blogger_native"&&isBloggerNativeVideoUrl(url.href);if(native||providerNative)posts[offset+index]={...post,video:url.href,provider:"blogger"}}catch{}
+    }
+   }catch(error){console.warn("Blogger native video player resolution deferred",error)}
   }));
  }
  return posts;
@@ -119,7 +123,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   const seen=new Set<string>();
   const posts=shared.posts.filter(post=>{
    const key=post.url||post.id;
-   if(!post.video||!isGeneralAudiencePost(post)||seen.has(key))return false;
+   if(post.provider!=="blogger"||!isBloggerHostedVideoUrl(post.video)||!isGeneralAudiencePost(post)||seen.has(key))return false;
    seen.add(key);return true;
   });
   // The shared public-post index already represents all connected members'
@@ -128,7 +132,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   return {posts,total:shared.total,hasMore:safeStart+fallbackPageSize<=shared.total,nextStartIndex:safeStart+fallbackPageSize};
  }
  if(!response.ok)throw new Error(payload?.error?.message||"Public videos are temporarily unavailable.");
- const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>!!post.video&&isGeneralAudiencePost(post));
+ const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>post.provider==="blogger"&&isBloggerHostedVideoUrl(post.video)&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
