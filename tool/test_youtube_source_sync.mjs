@@ -101,29 +101,25 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
   ]) assert.ok(worker.includes(token), "Worker missing " + token);
 });
 
-test("existing public video endpoint adds YouTube without changing the response envelope", () => {
-  assert.ok(worker.includes("youtube_public_videos y"));
-  assert.ok(worker.includes("'youtube' AS provider"));
-  assert.ok(worker.includes("https://www.youtube.com/embed/"));
-  assert.ok(worker.includes("Watch on YouTube"));
-  assert.ok(worker.includes("y.privacy_status='public'"));
-  assert.ok(worker.includes("y.embeddable=1"));
-  assert.ok(worker.includes("COALESCE(c.is_private,0)=0"));
-  assert.ok(worker.includes("y.excluded_at IS NULL"));
-  assert.ok(worker.includes('YOUTUBE_PUBLIC_FEED_ENABLED==="true"'));
-  assert.ok(worker.includes("(?='true' OR y.is_testagram_upload=1)"));
-  assert.ok(worker.includes("openSearch$totalResults"));
-  assert.doesNotMatch(worker, /youtube\.com\/get_video|googlevideo\.com\/videoplayback/);
+test("Blogger public video feed does not depend on YouTube inventory or playback", () => {
+  const start=worker.indexOf('if(p==="/api/public/videos"&&r.method==="GET")');
+  const end=worker.indexOf('if(p==="/api/public/topics"&&r.method==="GET")',start);
+  const route=worker.slice(start,end);
+  assert.ok(route.includes("blogger_public_posts")&&route.includes("p.has_video=1"));
+  assert.ok(route.includes("openSearch$totalResults"));
+  assert.ok(!route.includes("youtube_public_videos"));
+  assert.ok(!route.includes("'youtube' AS provider"));
+  assert.ok(!route.includes("https://www.youtube.com/embed/"));
+  assert.ok(!route.includes("Watch on YouTube"));
+  assert.doesNotMatch(route,/googlevideo\.com\/videoplayback/);
 });
 
-test("both existing public post and video endpoints serialize YouTube into their established feed envelopes", () => {
-  assert.ok(worker.includes("'youtube' AS provider"));
+test("YouTube source synchronization remains isolated from Testagram's Blogger-only player feed", () => {
   assert.ok(worker.includes("youtube_public_videos"));
-  assert.ok(worker.includes("openSearch$totalResults"));
-  assert.ok(worker.includes("https://www.youtube.com/embed/"));
-  assert.ok(worker.includes("Watch on YouTube"));
-  assert.ok(worker.includes("y.metadata_refreshed_at>=datetime('now','-30 days')"));
-  assert.ok(worker.includes("metadata_refreshed_at>=datetime('now','-30 days')"));
+  assert.ok(worker.includes("YOUTUBE_PUBLIC_FEED_ENABLED"));
+  const start=worker.indexOf('if(p==="/api/public/videos"&&r.method==="GET")');
+  const end=worker.indexOf('if(p==="/api/public/topics"&&r.method==="GET")',start);
+  assert.ok(!worker.slice(start,end).includes("youtube_public_videos"));
 });
 
 test("one YouTube channel cannot be claimed by two Testagram accounts, including concurrent OAuth callbacks", () => {
