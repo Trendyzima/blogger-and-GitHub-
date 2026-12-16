@@ -362,20 +362,35 @@ jobs:
           ROUTE_AUDIT_COMPLETE: ${{ steps.route_audit.outputs.route_audit_complete }}
         run: |
           test "$ROUTE_AUDIT_COMPLETE" = "true" || { echo "Audit-only mode requires a successful Cloudflare route inventory."; exit 1; }
-      - name: Verify Cloudflare is authoritative before Worker release
+      - name: Verify Cloudflare child zone is active and authoritative before Worker release
         if: ${{ !inputs.audit_only }}
         shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          AUTHORITATIVE_NS=$(dig +short NS api.flixnet.testagram.site | tr '[:upper:]' '[:lower:]' | sort -u)
-          echo "Authoritative nameservers for api.flixnet.testagram.site:"
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token is unavailable."; exit 1; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          ZONE=$(curl -fsS --max-time 30 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_API_ZONE_ID")
+          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Cloudflare API child-zone lookup failed."; exit 1; }
+          ZONE_NAME=$(jq -r '.result.name // empty' <<<"$ZONE")
+          ZONE_STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
+          [[ "$ZONE_NAME" == "api.flixnet.testagram.site" ]] || { echo "Cloudflare returned the wrong child zone."; exit 1; }
+          [[ "$ZONE_STATUS" == "active" ]] || { echo "API child zone is not active yet (status=$ZONE_STATUS). Complete Spaceship NS delegation before deploying the Worker."; exit 1; }
+          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          AUTHORITATIVE_NS=$(dig +short NS api.flixnet.testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          echo "Cloudflare-assigned API child-zone nameservers:"
+          printf '%s\n' "$EXPECTED_NS"
+          echo "Publicly delegated API child-zone nameservers:"
           printf '%s\n' "$AUTHORITATIVE_NS"
-          if ! grep -qi 'cloudflare.com' <<<"$AUTHORITATIVE_NS"; then
-            echo "Worker release blocked: wrangler.toml requires the Cloudflare custom domain api.flixnet.testagram.site, but api.flixnet.testagram.site is not delegated to Cloudflare. No D1 migrations, Worker deployment or DNS changes were made."
-            echo "Delegate only api.flixnet.testagram.site to the Cloudflare child-zone nameservers shown by the Provision Testagram API DNS child zone workflow. Keep the parent testagram.site zone and all mail records at Spaceship."
+          [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "API child-zone nameserver delegation is missing."; exit 1; }
+          diff -u <(printf '%s\n' "$EXPECTED_NS") <(printf '%s\n' "$AUTHORITATIVE_NS") || {
+            echo "Public DNS delegation does not exactly match the Cloudflare child-zone nameservers."
             exit 1
-          fi
-          echo "Cloudflare is authoritative for the delegated API child zone."
+          }
+          echo "Cloudflare child zone is active and its exact assigned nameservers are authoritative publicly."
       - name: Upgrade D1 for recursive social comment replies
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
