@@ -1,6 +1,6 @@
 # Testagram media storage and delivery
 
-**Status:** Blogger is the canonical binary host for all Testagram-authored public images and videos. Main owns one verified media lifecycle. Live Blogger and Android acceptance is tracked separately from source/CI checks.
+**Status:** Blogger remains the canonical binary host for public images and videos uploaded through each member’s own Blogger editor. Blogger is the canonical binary host for all Testagram-authored public images and videos. Main owns one verified media lifecycle. Live Blogger and Android acceptance is tracked separately from source/CI checks.
 
 ## Canonical ownership
 
