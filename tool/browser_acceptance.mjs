@@ -715,6 +715,7 @@ try {
   await reelFeed.waitFor({ timeout: 10000 });
   await mobile.getByRole("tab", { name: "For you" }).click();
   const reelCards = reelFeed.locator(".short-video-card");
+  console.log("Reels cards after selecting For you:", await reelCards.count(), await reelCards.allTextContents());
   await reelCards.nth(1).waitFor({ timeout: 10000 });
   await reelCards.nth(0).locator(".embedded-video iframe").waitFor({ timeout: 10000 });
   const firstReelPlayer = await reelCards.nth(0).locator(".embedded-video iframe").getAttribute("src");
