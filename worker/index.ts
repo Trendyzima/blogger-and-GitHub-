@@ -876,7 +876,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
   return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=connected","set-cookie":clear}});
  }
- if(p==="/api/youtube/uploads"&&r.method==="POST"){
+ if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"New video uploads must use the member's own Blogger editor. YouTube upload is disabled for Testagram publishing.",code:"blogger_only_media",storage:"blogger"},410);
+if(p==="/api/youtube/uploads"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"youtube:upload:init",5,300,me.id))return json({error:"Video upload is temporarily rate limited"},429);
   let body:any;try{const bytes=await readBoundedRequestBody(r,16*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"A valid video upload request is required"},400)}
@@ -3690,8 +3691,17 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/media"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const blogId=u.searchParams.get("blogId");const rows=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds,created_at FROM media_assets WHERE owner_id=? AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=media_assets.owner_id AND cb.blog_id=media_assets.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) AND (? IS NULL OR blog_id=?) ORDER BY created_at DESC LIMIT 200").bind(me.id,blogId,blogId).all();return json({media:rows.results||[]})}
  if(p==="/api/media"&&r.method==="POST")return json({error:"Direct Blogger URL registration is disabled. Select a local file with Testagram's Blogger media picker, complete ingestion in Blogger, then synchronize and verify the saved post."},410);
-if(p==="/media/proxy"&&r.method==="GET"){const target=u.searchParams.get("url")||"";if(!target)return new Response("Video URL required",{status:400});return proxyBloggerVideo(r,target)}
-if(p.startsWith("/media/")&&r.method==="GET"){const id=decodeURIComponent(p.slice(7));if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))return new Response("Not found",{status:404});const asset=await e.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE id=? AND storage_provider='blogger'").bind(id).first<{media_url:string;mime_type:string}>();if(!asset)return new Response("Not found",{status:404});if(asset.mime_type===BLOGGER_NATIVE_VIDEO_MIME)return new Response("Blogger native video embeds must be rendered in an iframe",{status:415,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});if(asset.mime_type.startsWith("video/"))return proxyBloggerVideo(r,asset.media_url,asset.mime_type);const upstream=await fetch(asset.media_url,{headers:{accept:"image/avif,image/webp,image/*"},redirect:"error",cf:{cacheTtl:0}});if(!upstream.ok)return new Response("Blogger media unavailable",{status:upstream.status===404?404:502});const upstreamLength=Number(upstream.headers.get("content-length")||0);if(upstreamLength>50*1024*1024){await upstream.body?.cancel();return new Response("Blogger image exceeds the 50 MB delivery limit",{status:413})}const type=(upstream.headers.get("content-type")||asset.mime_type).split(";")[0].trim().toLowerCase();if(!["image/jpeg","image/png","image/gif","image/webp","image/avif"].includes(type))return new Response("Unsupported media type",{status:415});const imageHeaders=new Headers({"content-type":type,"cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","cdn-cache-control":"no-store","x-content-type-options":"nosniff"});return new Response(upstream.body,{status:200,headers:imageHeaders})}
+if(p==="/media/proxy"&&r.method==="GET")return json({error:"Media proxying is disabled. Use the verified Blogger CDN URL or Blogger native player directly.",code:"direct_blogger_delivery_required"},410);
+if(p.startsWith("/media/")&&r.method==="GET"){
+ const id=decodeURIComponent(p.slice(7));
+ if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))return new Response("Not found",{status:404});
+ const asset=await e.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE id=? AND storage_provider='blogger'").bind(id).first<{media_url:string;mime_type:string}>();
+ if(!asset)return new Response("Not found",{status:404});
+ if(asset.mime_type===BLOGGER_NATIVE_VIDEO_MIME)return new Response("Blogger native video embeds must be rendered in an iframe",{status:415,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+ const direct=parseBloggerMediaUrl(asset.media_url);
+ if(!direct||(!asset.mime_type.startsWith("image/")&&!asset.mime_type.startsWith("video/")))return new Response("Unsupported Blogger media reference",{status:415});
+ return new Response(null,{status:302,headers:{location:direct.toString(),"cache-control":"no-store","x-content-type-options":"nosniff"}});
+}
 if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does not document a supported binary media-upload operation for posts.insert. The candidate multipart protocol must first pass the isolated image and video probes on a dedicated non-production Blogger blog, followed by delayed durability and playback checks. Until then, upload through Blogger’s native editor and register the Blogger-hosted URL in Testagram.",storage:"blogger",supported:false,uploadMode:"native-blogger-editor",probeRequired:true},501);
 
  return json({error:"Not found"},404)
