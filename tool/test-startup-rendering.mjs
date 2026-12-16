@@ -69,6 +69,14 @@ test("initial shared-feed requests and optional Blogger video enrichment cannot 
   assert.match(main, /finally\{setLoading\(false\);setRefreshing\(false\)\}/);
 });
 
+test("Blogger publishing and account media tools load only when their UI is opened", () => {
+  for (const name of ["ProfileAvatarUpload", "BloggerMail2BloggerSettings", "BloggerConnectionSettings", "BloggerMediaPicker"]) {
+    assert.match(main, new RegExp("const " + name + "=React\\.lazy"));
+    assert.match(main, new RegExp("function Deferred" + name + "\\("));
+    assert.doesNotMatch(main, new RegExp("import \\{ " + name + " \\} from"));
+  }
+});
+
 test("Blogger binary upload orchestration is split out of the initial JavaScript bundle", () => {
   assert.match(main, /import type \{ BloggerMediaAsset, BloggerMediaUploadProgress \} from "\.\/media-upload-orchestrator"/);
   assert.doesNotMatch(main, /import \{ prepareBloggerMediaUpload, verifyBloggerMediaUpload/);
