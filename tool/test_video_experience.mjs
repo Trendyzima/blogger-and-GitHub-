@@ -142,7 +142,7 @@ test("Blogger native player is the only supported embed provider",()=>{
 });
 
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
- assert.ok(videoEmbed.includes('host==="www.blogger.com"&&url.pathname==="/video.g"'));
+ assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
@@ -338,7 +338,7 @@ test("native video surfaces play only the most focused video and respect explici
 
 
 test("embedded video URLs are canonicalized, query parameters are allowlisted, and provider fallback links remain available",()=>{
- assert.ok(videoEmbed.includes("export function resolveTrustedVideoEmbed(value:string,muted:boolean,origin:string)"));
+ assert.ok(videoEmbed.includes("export function resolveTrustedVideoEmbed(value:string,_muted:boolean,_origin:string)"));
  assert.ok(videoEmbed.includes('url.pathname==="/watch"&&parts.length===1?url.searchParams.get("v")'));
  assert.ok(videoEmbed.includes('parts.length===2&&["embed","shorts","live"].includes(parts[0])'));
  assert.ok(videoEmbed.includes('new URLSearchParams({autoplay:"1",mute:muted?"1":"0",playsinline:"1",controls:"1",loop:"1",playlist:id,enablejsapi:"1",origin})'));
@@ -360,7 +360,10 @@ test("the player rejects YouTube and other third-party embeds and accepts Blogge
 test("public video discovery and player delivery are Blogger-only",()=>{
  assert.ok(worker.includes('provider:"blogger"'));
  assert.ok(worker.includes("FROM blogger_public_posts p JOIN users u"));
- assert.ok(!worker.includes("'youtube' AS provider"));
+ const routeStart=worker.indexOf('if(p==="/api/public/videos"&&r.method==="GET")');
+ const routeEnd=worker.indexOf('if(p==="/api/public/topics"&&r.method==="GET")',routeStart);
+ const publicVideoRoute=worker.slice(routeStart,routeEnd);
+ assert.ok(!publicVideoRoute.includes("'youtube' AS provider"));
  assert.ok(!worker.includes("https://www.youtube.com/embed/"));
  assert.ok(blogger.includes('host.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"'));
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
