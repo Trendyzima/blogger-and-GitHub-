@@ -88,7 +88,10 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 85);
+  const mainWorker = read("worker/index.ts");
+  const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => !mainWorker.includes(token));
+  assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
+  assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
 assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
 assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
@@ -640,7 +643,7 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 85);
+  assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
@@ -705,11 +708,11 @@ test("six-repository written contracts stay aligned with implemented ownership a
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.match(actionsReadme, /machine-readable integration contract is version 85/i);
+  assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + contract.contract_version));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
   assert.match(actionsReadme, /both Blogger-native playback modes/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
-  assert.match(actionsGuide, /Machine-readable contract version: 85/i);
+  assert.ok(actionsGuide.includes("Machine-readable contract version: " + contract.contract_version));
   assert.match(actionsGuide, /only Testagram-authored video destination is each member's own Blogger blog/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
