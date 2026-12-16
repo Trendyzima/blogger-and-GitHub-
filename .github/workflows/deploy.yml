@@ -311,6 +311,8 @@ jobs:
         run: mkdir -p artifacts "$RUNNER_TEMP/testagram-lighthouse-profile"
       - name: Diagnose live production document delivery
         run: |
+          echo "=== Authoritative nameservers for testagram.site ==="
+          dig +short NS testagram.site || true
           for host in testagram.site www.testagram.site api.flixnet.testagram.site; do
             echo "=== DNS: $host ==="
             for resolver in 1.1.1.1 8.8.8.8; do
