@@ -24,6 +24,23 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("CLOUDFLARE_API_ZONE_ID", worker_workflow)
         self.assertIn("Verify Cloudflare child zone is active and authoritative before Worker release", worker_workflow)
 
+    def test_spaceship_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
+        dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-spaceship-dns.yml").read_text(encoding="utf-8")
+        provision_workflow = (ROOT / ".github" / "workflows" / "provision-api-dns-zone.yml").read_text(encoding="utf-8")
+        self.assertIn("default: false", dns_workflow)
+        self.assertIn('if [[ "$APPLY_CHANGES" != "true" ]]', dns_workflow)
+        self.assertIn("SPACESHIP_API_KEY", dns_workflow)
+        self.assertIn("SPACESHIP_API_SECRET", dns_workflow)
+        self.assertIn("MX/TXT/CAA/SRV", dns_workflow)
+        self.assertIn('.group.type != "custom"', dns_workflow)
+        self.assertIn('{type, name, cname}', dns_workflow)
+        self.assertIn('{type, name, nameserver}', dns_workflow)
+        self.assertIn("take=100&skip=$SKIP", dns_workflow)
+        self.assertIn("api.flixnet.testagram.site", dns_workflow)
+        self.assertIn("api.flixnet.testagram.site", provision_workflow)
+        self.assertIn("Do not change the parent domain nameservers", provision_workflow)
+        self.assertNotIn("api.flixnet.testagram.site/nameservers", provision_workflow)
+
     def test_code_only_release_preflights_every_existing_runtime_secret_before_worker_deployment(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         preflight = workflow.index("- name: Preflight existing Worker secrets without changing them")
