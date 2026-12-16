@@ -28,7 +28,7 @@
 | Direct-message attachments | Private Testagram media service only | Must use encrypted/private storage and recipient authorization; never Blogger public media |
 | Identity evidence | Dedicated private identity-evidence storage | Backend-authorized, private B2 identity-evidence lifecycle; never general media, Blogger, R2 or CDN |
 | Federated public imports | Importing member's own Blogger blog | Explicit redistribution-rights confirmation; supported images via Mail2Blogger; videos remain awaiting Blogger-native editor workflow |
-| Optional YouTube video | Creator's own connected YouTube channel | Explicit opt-in and resumable YouTube upload; secondary destination, never a substitute silently selected for Blogger |
+| YouTube video upload/playback | No Testagram YouTube destination | Uploads, embeds and playback fallbacks are disabled; optional external metadata is read-only and never becomes a Testagram-authored video asset |
 | Audio and arbitrary documents | No supported Blogger media route | Reject or retain as unsupported; do not invent a public storage destination |
 
 ## Shared public Blogger pipeline
