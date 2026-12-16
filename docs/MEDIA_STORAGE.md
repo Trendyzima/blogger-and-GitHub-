@@ -45,7 +45,7 @@ The legacy `POST /api/youtube/uploads`, `PUT /api/youtube/uploads/{uploadId}/chu
 
 ## Delivery and security
 
-- The Worker validates ownership and Blogger CDN origin, then returns a bounded no-store redirect. Video bytes and Range requests go directly to Blogger's CDN; the Worker and CDN compatibility repository never relay or store video bytes.
+- The Worker validates ownership and Blogger CDN origin, then returns a bounded no-store redirect. Video bytes and Range requests go directly to Blogger's CDN; the Worker and CDN compatibility repository never relay or store video bytes; video delivery is direct from Blogger without a Worker byte proxy.
 - Upload retries are owner/blog/fingerprint scoped. An ambiguous Gmail or Blogger response is reconciled before sending another email or creating another draft.
 - Disconnect, lost blog role, deletion and visibility changes invalidate Testagram references and disposable delivery caches.
 - Blogger-hosted media is public-origin. It cannot be represented as private media for encrypted DMs, private communities or followers-only posts. Such attachments fail closed.
