@@ -55,7 +55,6 @@ const ModerationCenter=React.lazy(()=>import("./moderation-center").then(module=
 const ProfileLinksEditor=React.lazy(()=>import("./product-experience").then(module=>({default:module.ProfileLinksEditor})));
 const SuggestedPeopleRail=React.lazy(()=>import("./product-experience").then(module=>({default:module.SuggestedPeopleRail})));
 const PostDetail=React.lazy(()=>import("./product-experience").then(module=>({default:module.PostDetail})));
-import "./product-experience.css";
 import "./community-intelligence.css";
 import "./composer-usability.css";
 import "./x-social-experience.css";
@@ -65,7 +64,6 @@ import "./content-mosaic.css";
 import "./theme-unification.css";
 import "./theme.css";
 import "./world-class-experience.css";
-import "./trending-discovery.css";
 import "./unified-discovery-mosaic.css";
 import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
