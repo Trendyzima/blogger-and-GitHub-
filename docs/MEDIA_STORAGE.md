@@ -38,7 +38,7 @@ Testagram-authored YouTube upload sessions are retired with HTTP 410. The compos
 
 ## Delivery and security
 
-- The Worker validates ownership and returns bounded redirects/references; video bytes and Range requests go directly to Blogger's CDN. No video byte proxy or permanent CDN origin is part of this architecture.
+- The Worker validates ownership and returns bounded redirects/references; video bytes and Range requests go directly to Blogger's CDN. No video byte proxy or permanent CDN origin is part of this architecture; media is delivered directly from Blogger without a Worker redirect or proxy.
 - Upload retries are owner/blog/fingerprint scoped. An ambiguous Gmail or Blogger response is reconciled before sending another email or creating another draft.
 - Disconnect, lost blog role, deletion and visibility changes invalidate Testagram references and disposable delivery caches.
 - Blogger-hosted media is public-origin. It cannot be represented as private media for encrypted DMs, private communities or followers-only posts. Such attachments fail closed.
