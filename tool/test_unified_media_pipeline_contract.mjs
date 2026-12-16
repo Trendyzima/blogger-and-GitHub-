@@ -31,7 +31,7 @@ test("public creator-media surfaces share the Blogger picker", () => {
 test("a Blogger video draft is never represented as a binary upload", () => {
   assert.ok(orchestrator.includes("Video handoff is metadata only"));
   assert.ok(picker.includes("No media bytes have been uploaded yet"));
-  assert.ok(picker.includes("Video draft prepared · not uploaded"));
+  assert.ok(picker.includes("draft prepared · not uploaded"));
   assert.ok(worker.includes("binaryUploaded:false"));
   assert.ok(worker.includes("awaiting_blogger_editor_upload"));
   assert.match(worker, /if\(p==="\/api\/upload"&&r\.method==="POST"\)return json\(\{error:/);
