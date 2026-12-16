@@ -486,6 +486,21 @@ async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:Normalize
  }
 }
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
+async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:string,assetId:string,token:string,requireDraft=true){
+ const source=await e.DB.prepare("SELECT j.provider_post_id,j.provider_marker,j.media_kind,j.status,a.media_url FROM media_upload_jobs j JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE j.owner_id=? AND j.blog_id=? AND j.media_asset_id=? AND j.status='verified' AND a.storage_provider='blogger'").bind(userId,blogId,assetId).first<any>();
+ if(!source||!/^\\d{5,30}$/.test(String(source.provider_post_id||""))||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(String(source.provider_marker||""))||!["image","video"].includes(String(source.media_kind||"")))throw Error("Choose a verified media asset uploaded to this exact connected Blogger blog.");
+ const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(source.provider_post_id)),userId);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBody","true");url.searchParams.set("fetchImages","true");
+ const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw Error("Blogger could not confirm the exact media draft ("+response.status+").");
+ const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));
+ const post=JSON.parse(raw);
+ if(!post||String(post.id||"")!==String(source.provider_post_id)||String(post.blog?.id||"")!==blogId)throw Error("The selected Blogger media draft no longer matches its original blog and post identity.");
+ if(!Array.isArray(post.labels)||!post.labels.includes(source.provider_marker))throw Error("The selected Blogger media draft lost its Testagram upload ownership marker.");
+ if(requireDraft&&!isUnpublishedBloggerDraft(post))throw Error("The media upload draft was published or changed outside Testagram. Re-import the Blogger post before continuing.");
+ const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,String(source.media_kind) as "image"|"video");
+ if(candidates.truncated||!candidates.urls.includes(String(source.media_url)))throw Error("The exact verified Blogger-hosted media is no longer present in its source draft.");
+ return {post,providerMarker:String(source.provider_marker),postId:String(source.provider_post_id),mediaUrl:String(source.media_url)};
+}
 async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any){
  if(!job.provider_marker||!job.media_kind||!job.mime_type||!job.filename||!Number(job.bytes))return {uploadStatus:"unknown",reason:"reconciliation_metadata_missing"};
  const blogId=String(job.blog_id),kind=String(job.media_kind),marker=String(job.provider_marker);
@@ -1377,9 +1392,20 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(now,idempotencyKey).run();
    return json({error:error instanceof Error?error.message:"Google authorization failed",publishStatus:"failed"},502);
   }
+  let sourceMediaDraft:any=null;
+  if(b.sourceMediaAssetId){
+   try{sourceMediaDraft=await resolveCanonicalBloggerMediaDraft(e,me.id,b.blogId,b.sourceMediaAssetId,token,true)}
+   catch(error){await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey,me.id).run();return json({error:error instanceof Error?error.message:"The selected Blogger media draft could not be verified.",publishStatus:"failed"},422)}
+  }
   let posted:Response;
   try{
-   posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000)});
+   if(sourceMediaDraft){
+    const sourceUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId),me.id);
+    posted=await fetch(sourceUrl.href,{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({id:sourceMediaDraft.postId,blog:{id:b.blogId},title:b.title,content:b.content,labels:[...b.labels,publishMarker,sourceMediaDraft.providerMarker]}),signal:AbortSignal.timeout(15000),redirect:"error"});
+    if(posted.ok&&!b.draft){await posted.body?.cancel();const publishUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId)+"/publish",me.id);posted=await fetch(publishUrl.href,{method:"POST",headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"error"})}
+   }else{
+    posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000)});
+   }
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
    return json({error:"The connection to Blogger ended before the result was confirmed. Retry only with the same Idempotency-Key; do not submit a new post.",publishStatus:"unknown"},502);
