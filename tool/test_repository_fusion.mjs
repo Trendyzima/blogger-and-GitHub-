@@ -91,7 +91,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
 assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
 assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
 assert.match(contract.dual_provider_video_policy.playback, /Blogger-only/);
-assert.doesNotMatch(contract.dual_provider_video_policy.playback, /YouTube|Vimeo/);
+  assert.match(contract.dual_provider_video_policy.playback, /No YouTube\\/Vimeo embed, fallback or playback dependency/);
   assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
@@ -688,7 +688,7 @@ test("six-repository written contracts stay aligned with implemented ownership a
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
   assert.match(mainReadme, /Blogger's editor/i);
-  assert.match(mainReadme, /D1 stores encrypted provider credentials\/session capabilities/i);
+  assert.match(mainReadme, /D1 stores owner-scoped media metadata only/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
