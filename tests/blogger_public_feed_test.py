@@ -26,9 +26,13 @@ class BloggerPublicFeedTests(unittest.TestCase):
 
     def test_public_video_feed_is_blogger_only_and_repairs_stale_flags(self):
         route = self.worker.split('if(p==="/api/public/videos"&&r.method==="GET"){', 1)[1].split('if(p==="/api/public/blogger-video"', 1)[0]
-        self.assertIn("WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0", route)
-        self.assertIn("!isBloggerVideoPost(post)", route)
-        self.assertIn("has_video=1 WHERE post_key=?", route)
+        repair = self.worker.split("function schedulePublicVideoIndexRepair", 1)[1].split("type CachedPollCounts", 1)[0]
+        self.assertIn("schedulePublicVideoIndexRepair(r,e,ctx)", route)
+        self.assertNotIn("accessToken(row.owner_id,e)", route)
+        self.assertIn("WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0", repair)
+        self.assertIn("!isBloggerVideoPost(post)", repair)
+        self.assertIn("has_video=1 WHERE post_key=?", repair)
+        self.assertIn("ctx.waitUntil(task)", repair)
         self.assertIn("'blogger' AS provider", route)
         self.assertNotIn("'youtube' AS provider", route)
         self.assertNotIn("youtube_public_videos", route)
