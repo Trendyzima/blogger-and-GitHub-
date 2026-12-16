@@ -59,6 +59,10 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.equal(contract.runtime_owned_by_source, true);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
+  assert.ok(read("src/main.tsx").includes("asset.media_url"));
+  assert.ok(!read("src/main.tsx").includes("<YouTubeVideoUploader"));
+  assert.ok(read("worker/index.ts").includes("blogger_only_media"));
+  assert.ok(read("worker/index.ts").includes("direct_blogger_delivery_required"));
   assert.deepEqual(contract.browser_navigation_policy, {
     blogger_is_backend_only: true,
     user_facing_blogger_navigation: false,
@@ -87,8 +91,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 84);
-assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
+  assert.equal(contract.contract_version, 85);
+  assert.equal(contract.media_storage_authority.canonical_binary_host, "Blogger");
 assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
 assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
 assert.match(contract.youtube_upload_contract.recovery.session_security, /encrypted at rest/);
@@ -96,17 +100,17 @@ assert.match(contract.youtube_upload_contract.provider_acceptance.public_feed, /
 assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the same member's connected Blogger blog");
 assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
 assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
-  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
   assert.equal(contract.browser_navigation_policy.video_delivery, "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only");
   assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
 
-  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g iframes.*official privacy-enhanced YouTube embed/);
-  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger", "youtube"]);
+  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g/);
+  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger"]);
   assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
-  assert.match(contract.dual_provider_video_policy.youtube_upload, /Optional secondary publishing path/);
+  assert.match(contract.dual_provider_video_policy.youtube_upload, /disabled/);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
@@ -632,8 +636,8 @@ test("community staff permissions are owner-controlled, scoped and enforced", ()
 
 test("Actions Rank cache-first contract remains pinned and enforced", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
-  assert.equal(contract.contract_version, 84);
-  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+  assert.equal(contract.contract_version, 85);
+  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.ok(contract.required_runtime_files.includes("src/social-feed-ranking.ts"));
   assert.ok(contract.required_runtime_files.includes("tests/social_discovery_personalized_feeds_test.py"));
   assert.ok(contract.required_runtime_files.includes("tests/federation_update_test.py"));
