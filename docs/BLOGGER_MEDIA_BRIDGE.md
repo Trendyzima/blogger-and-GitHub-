@@ -193,3 +193,9 @@ Encrypted media is a separate, unapproved storage capability. A successful Mail2
 
 
 **Private-message boundary:** Private-message attachments must not use public Blogger media. Direct messages remain text-only until a separately reviewed ciphertext-only delivery protocol exists.
+
+
+## Six-repository fusion assertions
+
+- Images use Blogger's documented **Post using email (Mail2Blogger)** workflow.
+- Videos are uploaded by the creator through Blogger's native editor, then synchronized and verified by Main.
