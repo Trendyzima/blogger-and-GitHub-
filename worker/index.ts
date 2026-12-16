@@ -76,7 +76,7 @@ async function invalidateBloggerPublicPostsCache(request:Request){
 }
 
 const publicPostsBackfills=new Map<string,Promise<void>>();
-function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext){
+function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|undefined){
  const key=new URL(request.url).origin;
  const existing=publicPostsBackfills.get(key);
  if(existing){ctx.waitUntil(existing);return}
@@ -104,11 +104,11 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext)
   if(publicPostsBackfills.get(key)===task)publicPostsBackfills.delete(key);
  });
  publicPostsBackfills.set(key,task);
- ctx.waitUntil(task);
+ if(ctx)ctx.waitUntil(task);else void task;
 }
 
 const publicVideoIndexRepairs=new Map<string,Promise<void>>();
-function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionContext){
+function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionContext|undefined){
  const key=new URL(request.url).origin;
  const existing=publicVideoIndexRepairs.get(key);
  if(existing){ctx.waitUntil(existing);return}
@@ -172,7 +172,7 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
   if(publicVideoIndexRepairs.get(key)===task)publicVideoIndexRepairs.delete(key);
  });
  publicVideoIndexRepairs.set(key,task);
- ctx.waitUntil(task);
+ if(ctx)ctx.waitUntil(task);else void task;
 }
 
 type CachedPollCounts={id:string;postKey:string;question:string;endsAt:number;ended:boolean;options:Array<{id:string;text:string;votes:number;position:number}>;totalVotes:number};
