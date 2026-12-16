@@ -769,6 +769,32 @@ jobs:
             echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
             npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
           fi
+      - name: Verify Worker custom domain is attached and enabled
+        if: ${{ !inputs.audit_only }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          DOMAINS=$(curl -fsS --max-time 30 -G \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode "hostname=api.flixnet.testagram.site" \
+            --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success == true' <<<"$DOMAINS" >/dev/null || { echo "Cloudflare Worker custom-domain inventory failed."; exit 1; }
+          jq -e --arg hostname "api.flixnet.testagram.site" --arg zone "$CLOUDFLARE_ZONE_ID" '
+            [.result[]? | select(
+              .hostname == $hostname and
+              .service == "flixnet-api" and
+              .zone_id == $zone and
+              .zone_name == "testagram.site" and
+              .enabled == true
+            )] | length == 1
+          ' <<<"$DOMAINS" >/dev/null || {
+            echo "The flixnet-api custom domain is not attached and enabled on api.flixnet.testagram.site in the testagram.site zone."
+            exit 1
+          }
+          echo "Cloudflare confirms api.flixnet.testagram.site is enabled and attached to flixnet-api."
       - name: Verify all required Worker runtime secrets after atomic deployment
         if: ${{ !inputs.audit_only }}
         shell: bash
