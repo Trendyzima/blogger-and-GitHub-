@@ -92,6 +92,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => !mainWorker.includes(token));
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
+  assert.equal(contract.contract_version, 86, "Main must pin the current Actions Rank v86 contract");
+  assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
+  assert.equal(contract.ranking_orchestration.dispatch_cooldown_seconds, 600);
+  assert.ok(contract.required_runtime_files.includes("worker/actions-rank.ts"));
+  assert.ok(contract.required_runtime_files.includes("tool/test_actions_rank_dispatch.mjs"));
+  assert.ok(contract.required_runtime_features["worker/actions-rank.ts"].includes('signal_type: "ai_topic_batch"'));
+  assert.ok(mainWorker.includes("dispatchActionsRankSignal"));
+  assert.ok(mainWorker.includes("ACTIONS_RANK_DISPATCH_TOKEN"));
+  assert.ok(read("docs/GEMINI_INTEGRATION.md").includes("ACTIONS_RANK_DISPATCH_TOKEN"));
 assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
 assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
