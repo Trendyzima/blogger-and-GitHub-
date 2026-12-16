@@ -63,7 +63,7 @@ self.addEventListener("fetch", event => {
   // Vite's content-hashed build assets are immutable. Cache only those exact
   // same-origin files; never cache API calls, HTML fragments, or user data.
   if (isCacheableHashedAsset(request, url)) {
-    event.respondWith(cacheStaticAsset(request).catch(() => caches.match(request)));
+    event.respondWith(cacheStaticAsset(request).catch(async () => (await caches.match(request)) || new Response("This file is temporarily unavailable. Please retry.", { status: 504, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })));
     return;
   }
 
