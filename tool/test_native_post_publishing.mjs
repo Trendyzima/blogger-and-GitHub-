@@ -76,6 +76,8 @@ test("combined Blogger publishing updates the exact verified media draft instead
  assert.ok(worker.includes("method:\"PATCH\""));
  assert.ok(worker.includes("/publish"));
  assert.ok(worker.includes("sourceMediaAssetId"));
+ assert.ok(worker.includes("bloggerMediaSourceStatements"));
+ assert.ok(worker.includes("INSERT INTO blogger_media_sources"));
  assert.ok(composer.includes("sourceMediaAssetId:canonicalMediaAssetId"));
  assert.ok(composer.includes("draftCanonicalMediaAssetId&&mediaItems.some(item=>item.assetId===draftCanonicalMediaAssetId)"));
 });
