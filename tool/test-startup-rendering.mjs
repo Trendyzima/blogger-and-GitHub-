@@ -67,6 +67,9 @@ test("initial shared-feed requests and optional Blogger video enrichment cannot 
   assert.match(blogger, /window\.setTimeout\(\(\)=>controller\.abort\(\),timeoutMs\)/);
   assert.match(blogger, /fetchJsonWithTimeout<BloggerFeed>.*12000/);
   assert.match(blogger, /fetchJsonWithTimeout<\{videoUrl\?:string;provider\?:string;resolved\?:boolean;playerMode\?:string;rangeVerified\?:boolean\}>.*12000/);
+  assert.match(blogger, /function parseFeedEntries\(entries:BloggerEntry\[\],apiBase:string,resolveVideoSources=false\)/);
+  assert.match(blogger, /if\(!apiBase\|\|!resolveVideoSources\)return posts/);
+  assert.match(blogger, /parseFeedEntries\(feed\?\.entry\|\|\[],apiBase,true\)/);
   assert.match(blogger, /Public video feed request timed out after 12 seconds/);
   assert.match(main, /finally\{setLoading\(false\);setRefreshing\(false\)\}/);
 });
