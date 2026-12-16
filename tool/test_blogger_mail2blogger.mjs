@@ -130,7 +130,8 @@ test("all local image surfaces share the direct Blogger orchestrator", () => {
   assert.match(main, /Testagram post photo/);
   assert.match(main, /purpose="Threaded reply attachment"/);
   assert.match(main, /purpose="Threaded reply video"/);
-  assert.match(main, /purpose=\{draftType===\"video\"\?\"Testagram post video\":\"Testagram post photo\"\}/);
+  assert.match(main, /purpose="Testagram post photos" mediaType="image"/);
+   assert.match(main, /purpose="Testagram post video" mediaType="video"/);
   assert.match(avatar, /BloggerMediaPicker/);
   assert.match(picker, /prepareBloggerMediaUpload/);
   assert.match(picker, /verifyBloggerMediaUpload/);
