@@ -688,7 +688,7 @@ test("communities enforce private access and provide owner governance and Quora-
 });
 
 
-test("three-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+test("six-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
   assert.match(mainReadme, /Blogger's editor/i);
@@ -698,11 +698,11 @@ test("three-repository written contracts stay aligned with implemented ownership
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
   assert.match(actionsReadme, /machine-readable integration contract is version 85/i);
-  assert.match(actionsReadme, /shared composer is Blogger-first: each member's own Blogger editor is the primary video upload path.*YouTube resumable uploads are an explicitly optional secondary route/i);
-  assert.match(actionsReadme, /both native players/i);
+  assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
+  assert.match(actionsReadme, /both Blogger-native playback modes/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
   assert.match(actionsGuide, /Machine-readable contract version: 85/i);
-  assert.match(actionsGuide, /Blogger-native editor upload is the primary member-owned video publishing path.*YouTube resumable upload is an explicitly optional secondary choice/i);
+  assert.match(actionsGuide, /only Testagram-authored video destination is each member's own Blogger blog/i);
   assert.doesNotMatch(actionsGuide, /version 44 machine-readable ownership contract|validated by contract v39/);
   const mediaContract = read("docs/MEDIA_STORAGE.md");
   assert.match(mediaContract, /POST `\/api\/media\/upload`/);
