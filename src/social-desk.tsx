@@ -132,6 +132,16 @@ function excerpt(value: string, limit = 150): string {
   return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
 }
 
+function isDirectBloggerVideo(value?: string): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const bloggerHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
+    return url.protocol === "https:" && bloggerHost && /\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname);
+  } catch { return false; }
+}
+
 function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRepost, onShare, onOpenCreator, reactionState, repostState, commentCounts, timeAgo }: {
   entry: CommunityFeedEntry;
   onOpenPost: (post: SocialPost) => void;
@@ -156,14 +166,7 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
   const reaction = key ? reactionState[key] : undefined;
   const repost = key ? repostState[key] : undefined;
   const comments = key ? commentCounts[key] : undefined;
-  const directVideo = !!bloggerPost?.video && (() => {
-    try {
-      const url = new URL(bloggerPost.video);
-      const host = url.hostname.toLowerCase();
-      const bloggerHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
-      return url.protocol === "https:" && bloggerHost && /\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname);
-    } catch { return false; }
-  })();
+  const directVideo = isDirectBloggerVideo(bloggerPost?.video);
   return <article className={"social-desk-entry " + (entry.source === "federation" ? "is-federated" : "is-blogger")} data-post-key={key || undefined}>
     <div className="social-desk-entry-content">
       <header className="social-desk-entry-meta">
@@ -176,7 +179,7 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
       <button type="button" className="social-desk-entry-open" onClick={() => bloggerPost ? onOpenPost(bloggerPost) : onOpenFederated(entry.post.url)}>
         <strong>{entry.post.title || "Untitled post"}</strong>
         {description && <span className="social-desk-entry-excerpt">{description}</span>}
-        {directVideo && bloggerPost?.video && <span className="social-desk-video-frame" onClick={event => event.stopPropagation()}><video controls playsInline preload="metadata" poster={image} src={bloggerPost.video}><track kind="captions"/></video></span>}
+        {directVideo && bloggerPost?.video && <span className="social-desk-video-frame" onClick={event => event.stopPropagation()}><video controls playsInline preload="metadata" poster={image} src={bloggerPost.video}/></span>}
         {!!image && <span className="social-desk-entry-gallery"><img src={image} alt={entry.post.title || "Post image"} loading="lazy"/>{!!bloggerPost?.images?.length && bloggerPost.images.length > 1 && <small>＋{bloggerPost.images.length - 1} more photos</small>}</span>}
         {bloggerPost?.video && !directVideo && <span className="social-desk-native-video-link"><span aria-hidden="true">▶</span><b>Open native video player</b><small>Blogger-hosted video · Testagram playback</small></span>}
         {entry.source === "federation" && !!entry.post.attachments?.length && <span className="social-desk-entry-excerpt">{entry.post.attachments.length} federated media attachment{entry.post.attachments.length===1?"":"s"} · Open conversation to view</span>}
