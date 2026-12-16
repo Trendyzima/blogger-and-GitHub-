@@ -20,7 +20,7 @@ test("initial HTML contains a responsive, accessible Testagram shell", () => {
 });
 
 test("critical CSS has no third-party font @import blocking first paint", () => {
-  assert.doesNotMatch(stylesheet, /@import\\s+url\\(["']https:\\/\\/fonts\\.googleapis\\.com/i);
+  assert.doesNotMatch(stylesheet, /@import\s+url\(["']https:\/\/fonts\.googleapis\.com/i);
   assert.match(stylesheet, /font-family:[^;]*system-ui/);
 });
 
