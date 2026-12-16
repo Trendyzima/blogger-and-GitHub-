@@ -54,3 +54,4 @@ test("production deploy requires the D1 migration to be explicitly applied and v
 });
 
 assert.match(worker, /bearerRequest=\/\^Bearer \/i.test\(r.headers.get\("Authorization"\)\|\|""\)/);
+assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
