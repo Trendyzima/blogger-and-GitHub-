@@ -30,6 +30,7 @@ type Props = {
   onOpenHashtag: (tag: string) => void;
   onOpenFeed: (feedId: string) => void;
   onRefresh: () => void;
+  onRefreshNotifications: () => Promise<void>;
   renderActors: (notification: NotificationItem) => React.ReactNode;
   onLike: (post: SocialPost) => void;
   onReply: (post: SocialPost) => void;
@@ -204,7 +205,7 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
 
 export function SocialDesk({
   accountKey, apiBase, entries, federatedPosts, notifications, trends, savedKeys, posts, feeds, communities, questions,
-  onOpenCommunity, onOpenQuestion, onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onRefresh,
+  onOpenCommunity, onOpenQuestion, onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onRefresh, onRefreshNotifications,
   renderActors, onLike, onReply, onRepost, onShare, onOpenCreator, onCreatePost, reactionState, repostState, commentCounts, timeAgo,
 }: Props) {
   const storageKey = "testagram:social-desk:v1:" + encodeURIComponent(accountKey || "anonymous");
@@ -362,6 +363,22 @@ export function SocialDesk({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [columns, onRefresh, layout.hydrated]);
 
+  React.useEffect(() => {
+    let refreshing = false;
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      refreshing = true;
+      void onRefreshNotifications().finally(() => { refreshing = false; });
+    };
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    refresh();
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [onRefreshNotifications]);
+
   const savedPosts = Array.from(new Map(savedKeys.map(key => posts.find(post => post.id === key || post.url === key)).filter((post): post is SocialPost => !!post).map(post => [post.url, post])).values());
   const recentCreatorPosts = posts.filter(post => {
     const published = Date.parse(post.published);
@@ -411,7 +428,7 @@ export function SocialDesk({
         onDrop={() => dropColumn(column.id)}
       >
         <header className="social-desk-column-header" draggable onDragStart={() => setDraggedId(column.id)} onDragEnd={() => setDraggedId("")}>
-          <div><small>Column {index + 1}</small><h3>{columnLabel(column.kind)}</h3></div>
+          <div><small>{column.kind === "notifications" ? "LIVE · 30s updates" : "Column " + (index + 1)}</small><h3>{columnLabel(column.kind)}</h3></div>
           <div className="social-desk-column-actions">
             <button type="button" aria-label="Move left" onClick={() => moveColumn(column.id, -1)} disabled={!layout.hydrated || index === 0}>←</button>
             <button type="button" aria-label="Move right" onClick={() => moveColumn(column.id, 1)} disabled={!layout.hydrated || index === columns.length - 1}>→</button>
