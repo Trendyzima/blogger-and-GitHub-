@@ -131,7 +131,7 @@ test("video discovery never substitutes the legacy single Blogger account for th
  const loader=blogger.slice(start,end);
  assert.ok(loader.includes("Unified member-owned video discovery requires the Testagram API"));
  assert.ok(!loader.includes("loadBloggerFeedPage(fallbackPageSize"),"404 fallback must not supplement the all-member index with the legacy single-account Blogger feed");
- assert.ok(loader.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base)"),"older Worker fallback must use the all-member shared public-post index");
+ assert.ok(loader.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base,true)"),"older Worker fallback must use the all-member shared public-post index and resolve its dedicated video playback URLs");
  assert.ok(loader.includes("return {posts,total:shared.total"),"fallback pagination total must remain the shared index total, not only the current page's video count");
 });
 test("general feed uses the Blogger-only player and never embeds external video providers",()=>{

@@ -38,9 +38,14 @@ async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=
   throw error;
  }finally{window.clearTimeout(timeout)}
 }
-async function parseFeedEntries(entries:BloggerEntry[],apiBase:string):Promise<SocialPost[]>{
+async function parseFeedEntries(entries:BloggerEntry[],apiBase:string,resolveVideoSources=false):Promise<SocialPost[]>{
  const posts=entries.map(entry=>parseEntry(entry,apiBase));
- if(!apiBase)return posts;
+ // Normal timelines must render from the feed response alone. Resolving every
+ // embedded video here adds one Worker request per matching post and can block
+ // the entire feed behind several sequential batches of 12-second timeouts.
+ // Opt in only for the dedicated video inventory, where resolved playback URLs
+ // are required and video discovery is already a secondary/page-scoped task.
+ if(!apiBase||!resolveVideoSources)return posts;
  for(let offset=0;offset<posts.length;offset+=4){
   await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
   if(!hasBloggerVideoMarkup(post.html)||isBloggerHostedVideoUrl(post.video))return;
@@ -96,11 +101,11 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  const textContent=[post.title,post.html.replace(/<[^>]*>/g," "),post.html].join(" ");
  return isGeneralAudienceContentAllowed(textContent);
 }
-async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string):Promise<{posts:SocialPost[];total:number}>{
+async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string,resolveVideoSources=false):Promise<{posts:SocialPost[];total:number}>{
  const {response,data:payload}=await fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
- return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
+ return {posts:await parseFeedEntries(feed?.entry||[],apiBase,resolveVideoSources),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
 export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
@@ -119,7 +124,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   // it with the canonical public Blogger feed so native video embeds are not lost
   // when older shared-index rows contain only quoted-post text.
   const fallbackPageSize=100;
-  const shared=await loadTestagramPostsPage(fallbackPageSize,safeStart,base);
+  const shared=await loadTestagramPostsPage(fallbackPageSize,safeStart,base,true);
   const seen=new Set<string>();
   const posts=shared.posts.filter(post=>{
    const key=post.url||post.id;
@@ -132,7 +137,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   return {posts,total:shared.total,hasMore:safeStart+fallbackPageSize<=shared.total,nextStartIndex:safeStart+fallbackPageSize};
  }
  if(!response.ok)throw new Error(payload?.error?.message||"Public videos are temporarily unavailable.");
- const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>post.provider==="blogger"&&isBloggerHostedVideoUrl(post.video)&&isGeneralAudiencePost(post));
+ const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase,true)).filter(post=>post.provider==="blogger"&&isBloggerHostedVideoUrl(post.video)&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{

@@ -25,7 +25,7 @@ test("composer uses the shared picker and attaches only verified Blogger assets"
  assert.ok(app.includes("uploadedLocalAssets.map(asset=>asset.media_url)"));
  assert.ok(!app.includes("YouTubeVideoUploader"));
  assert.ok(!app.includes("compose-youtube-secondary"));
- assert.ok(app.includes("type BloggerMediaUploadProgress"));
+ assert.ok(app.includes('import type { BloggerMediaAsset, BloggerMediaUploadProgress } from "./media-upload-orchestrator"'),"upload orchestration types stay type-only in the initial module");
  assert.ok(app.includes("onProgress:progress=>setMediaUploadProgress"));
  assert.ok(app.includes("verifyBloggerMediaUpload(API_BASE,prepared,progress=>setMediaUploadProgress"));
  assert.ok(app.includes("Post photo upload progress"));

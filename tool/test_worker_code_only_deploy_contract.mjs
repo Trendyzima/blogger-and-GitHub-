@@ -25,6 +25,16 @@ test("D1 migrations remain separately opt-in and audit-only cannot migrate", () 
   assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
 });
 
+test("Worker custom-domain release stops before migrations when Cloudflare is not authoritative", () => {
+  const guard = workflow.indexOf("Verify Cloudflare is authoritative before Worker release");
+  const migrations = workflow.indexOf("Upgrade D1 for recursive social comment replies");
+  const deployment = workflow.indexOf("Deploy Cloudflare Worker");
+  assert.ok(guard >= 0 && guard < migrations && guard < deployment, "DNS authority must be checked before any D1 migration or Worker deployment");
+  assert.match(workflow, /AUTHORITATIVE_NS=\$\(dig \+short NS testagram\.site/);
+  assert.match(workflow, /if ! grep -qi 'cloudflare\.com'/);
+  assert.match(workflow, /No D1 migrations, Worker deployment or DNS changes were made/);
+});
+
 test("OAuth deployment verification receives the outputs it consumes", () => {
   assert.match(workflow, /CLIENT_ID_SHA256=\$\(printf '%s' "\$BLOGGER_CLIENT_ID" \| sha256sum/);
   assert.match(workflow, /echo "client_id_sha256=\$CLIENT_ID_SHA256" >> "\$GITHUB_OUTPUT"/);

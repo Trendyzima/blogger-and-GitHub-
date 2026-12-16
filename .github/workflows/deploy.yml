@@ -45,6 +45,8 @@ jobs:
         run: npm run test:deep-links
       - name: Validate X.com-first Home timeline hierarchy
         run: npm run test:x-home-timeline
+      - name: Test safe service-worker registration and immutable asset caching
+        run: npm run test:service-worker-cache
       - name: Test responsive startup shell and isolated lazy page boundaries
         run: npm run test:startup-rendering
       - name: Typecheck and build
@@ -142,6 +144,15 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: CLOUDFLARE_API_TOKEN is empty or unavailable to this job."; exit 1; }
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          # Never write to a Cloudflare zone unless Cloudflare is actually authoritative.
+          # A non-authoritative Cloudflare zone can look correct in its dashboard while
+          # public DNS continues to be served by another provider.
+          AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sort -u)
+          printf 'Authoritative nameservers for testagram.site:\n%s\n' "$AUTHORITATIVE_NS"
+          if ! grep -qi 'cloudflare.com' <<<"$AUTHORITATIVE_NS"; then
+            echo "DNS step blocked: testagram.site is not delegated to Cloudflare. No Cloudflare DNS records were changed; reconcile DNS at the provider named by the authoritative NS records."
+            exit 1
+          fi
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
@@ -157,33 +168,47 @@ jobs:
           ZONES=$(request "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
           ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
           if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found; DNS was not changed."; exit 1; fi
-          DESIRED=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
+          DESIRED_A=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
+          DESIRED_AAAA=("2606:50c0:8000::153" "2606:50c0:8001::153" "2606:50c0:8002::153" "2606:50c0:8003::153")
           RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=testagram.site" "${AUTH[@]}")
           while IFS='|' read -r RID RTYPE CONTENT; do
             [[ -z "$RID" ]] && continue
             KEEP=false
             if [[ "$RTYPE" == "A" ]]; then
-              for IP in "${DESIRED[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
+              for IP in "${DESIRED_A[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
+            elif [[ "$RTYPE" == "AAAA" ]]; then
+              for IP in "${DESIRED_AAAA[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
             fi
-            if [[ "$RTYPE" == "A" && "$KEEP" != "true" ]]; then
+            if [[ ( "$RTYPE" == "A" || "$RTYPE" == "AAAA" ) && "$KEEP" != "true" ]]; then
               request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
             elif [[ "$RTYPE" == "CNAME" ]]; then
               echo "Unexpected apex CNAME found; refusing destructive DNS cleanup."
               exit 1
             fi
           done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
-          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED[@]}"; do
-            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT" >/dev/null; then
+          CURRENT_A=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_A[@]}"; do
+            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT_A" >/dev/null; then
               BODY=$(jq -nc --arg ip "$IP" '{type:"A",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
               request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
             fi
           done
-          VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED[@]}"; do
-            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY" >/dev/null || { echo "DNS verification failed for $IP"; exit 1; }
+          VERIFY_A=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_A[@]}"; do
+            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY_A" >/dev/null || { echo "DNS verification failed for A $IP"; exit 1; }
           done
-          echo "Verified apex A records for testagram.site. Existing MX/TXT/CAA records were not modified."
+          CURRENT_AAAA=$(request "$API/zones/$ZONE_ID/dns_records?type=AAAA&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_AAAA[@]}"; do
+            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT_AAAA" >/dev/null; then
+              BODY=$(jq -nc --arg ip "$IP" '{type:"AAAA",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
+              request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+            fi
+          done
+          VERIFY_AAAA=$(request "$API/zones/$ZONE_ID/dns_records?type=AAAA&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED_AAAA[@]}"; do
+            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY_AAAA" >/dev/null || { echo "DNS verification failed for AAAA $IP"; exit 1; }
+          done
+          echo "Verified GitHub Pages apex A and AAAA records. Existing MX/TXT/CAA records were not modified."
           # Route www to the same GitHub Pages site as the apex; GitHub Pages
           # will canonicalize the www hostname to the configured apex domain.
           WWW_RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=www.testagram.site" "${AUTH[@]}")
@@ -270,3 +295,88 @@ jobs:
             fi
           done
           echo "GitHub Pages certificate is approved, HTTPS is enforced, and both production hostnames passed TLS-verified HTTPS requests."
+
+  performance-audit:
+    name: Measure cold and warm mobile performance
+    if: always() && needs.build.result == 'success' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && needs['verify-https'].result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [build, verify-https]
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare Lighthouse output and persistent Chrome profile
+        run: mkdir -p artifacts "$RUNNER_TEMP/testagram-lighthouse-profile"
+      - name: Diagnose live production document delivery
+        run: |
+          echo "=== Authoritative nameservers for testagram.site ==="
+          dig +short NS testagram.site || true
+          for host in testagram.site www.testagram.site api.flixnet.testagram.site; do
+            echo "=== DNS: $host ==="
+            for resolver in 1.1.1.1 8.8.8.8; do
+              echo "resolver=$resolver"
+              for type in A AAAA CNAME; do
+                dig +time=3 +tries=1 +noall +answer @"$resolver" "$host" "$type" || true
+              done
+            done
+            echo "=== HTTPS: $host ==="
+            curl -sS -v --connect-timeout 10 --max-time 30 -D "artifacts/$host-headers.txt" -o "artifacts/$host-homepage.html" -w 'HTTP %{http_code}; remote=%{remote_ip}; DNS %{time_namelookup}s; connect %{time_connect}s; TLS %{time_appconnect}s; TTFB %{time_starttransfer}s; total %{time_total}s; bytes %{size_download}\n' "https://$host/" 2>"artifacts/$host-curl-verbose.txt" || true
+            tail -n 18 "artifacts/$host-curl-verbose.txt" || true
+            head -c 500 "artifacts/$host-homepage.html" || true
+            echo
+          done
+          echo "=== Direct GitHub Pages edge probes ==="
+          for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
+            curl -sS --connect-timeout 5 --max-time 12 --resolve "testagram.site:443:$ip" -o /dev/null -w "$ip HTTP=%{http_code} remote=%{remote_ip} connect=%{time_connect}s TLS=%{time_appconnect}s TTFB=%{time_starttransfer}s total=%{time_total}s\n" https://testagram.site/ || true
+          done
+      - name: Measure cold mobile navigation
+        if: github.event_name != 'pull_request'
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-cold.json
+          --quiet
+      - name: Allow service worker installation to finish
+        if: github.event_name != 'pull_request'
+        run: sleep 5
+      - name: Prime service-worker-controlled asset cache
+        if: github.event_name != 'pull_request'
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --disable-storage-reset
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-prime.json
+          --quiet
+      - name: Measure warm mobile navigation with populated asset cache
+        if: github.event_name != 'pull_request'
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --disable-storage-reset
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-warm.json
+          --quiet
+      - name: Summarize cold, priming and warm measurements
+        if: github.event_name != 'pull_request'
+        run: node tool/summarize-lighthouse.mjs artifacts/mobile-cold.json artifacts/mobile-prime.json artifacts/mobile-warm.json
+      - name: Upload mobile performance reports
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: testagram-mobile-performance-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/mobile-*.json
+          if-no-files-found: error
+          retention-days: 30
