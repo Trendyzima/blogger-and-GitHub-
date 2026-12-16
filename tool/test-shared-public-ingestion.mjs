@@ -52,7 +52,7 @@ assert.equal(packageLock.packages[""].dependencies["@testagram/federation"],pack
 assert.equal(packageLock.packages["node_modules/@testagram/federation"].resolved,packageManifest.dependencies["@testagram/federation"],"the installed Federation package must match the exact immutable source revision declared by the application");
 
 const publicPostsRoute=worker.slice(worker.indexOf('if(p==="/api/public/posts"'),worker.indexOf('if(p==="/api/public/feed"'));
-const publicBackfill=worker.slice(worker.indexOf("function schedulePublicPostsBackfill"),worker.indexOf("type CachedPollCounts"));
+const publicBackfill=worker.slice(worker.indexOf("const publicPostsBackfills=new Map"),worker.indexOf("const publicVideoIndexRepairs=new Map"));
 assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfill.includes("ctx.waitUntil(task)")&&publicBackfill.includes("accessToken(row.owner_id,e)")&&publicBackfill.includes("AbortSignal.timeout(8000)"),"legacy per-member Blogger backfill remains bounded, coalesced and scheduled as background work");
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
