@@ -212,5 +212,5 @@ test("YouTube discovery remains metadata-only and cannot enter Blogger-native vi
   assert.equal(delivery.includes("youtube-nocookie.com")||delivery.includes("youtube.com/embed")||delivery.includes("vimeo.com/video"),false,"YouTube and Vimeo player URLs must never enter the Blogger-native playback allowlist");
   assert.equal(blogger.includes("youtube-nocookie.com") || blogger.includes("youtube.com/embed") || blogger.includes("vimeo.com/video"), false);
   assert.ok(blogger.includes("/api/public/videos?maxResults="));
-  assert.ok(blogger.includes('posts=(await parseFeedEntries(feed?.entry||[],apiBase)).filter(post=>post.provider==="blogger"&&isBloggerHostedVideoUrl(post.video)'),"the dedicated video inventory must contain only verified Blogger-hosted videos");
+  assert.ok(blogger.includes('posts=(await parseFeedEntries(feed?.entry||[],apiBase,true)).filter(post=>post.provider==="blogger"&&isBloggerHostedVideoUrl(post.video)'),"the dedicated video inventory must resolve and contain only verified Blogger-hosted videos");
 });
