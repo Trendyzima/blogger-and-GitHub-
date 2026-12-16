@@ -22,6 +22,7 @@ test("the shared composer routes selected videos through the Blogger native edit
   assert.ok(composer.includes('purpose="Testagram post video"'));
   assert.ok(composer.includes('mediaType="video"'));
   assert.ok(composer.includes("BloggerMediaPicker"));
+  assert.ok(composer.includes("Complete the Blogger video upload using the Blogger video picker below before publishing."));
   assert.ok(orchestrator.includes('base + "/api/media/upload-session"'));
   assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
   assert.ok(orchestrator.includes('base + "/api/media/draft-sync"'));
