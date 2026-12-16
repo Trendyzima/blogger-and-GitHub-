@@ -4,18 +4,9 @@ const VIDEO_MIME_TYPES=new Set(["video/mp4","video/webm","video/ogg","applicatio
 
 function isSupportedVideoEmbed(value:string):boolean{
  try{
-  const raw=value.trim(),url=new URL(raw.startsWith("//")?"https:"+raw:raw);
-  if(url.protocol!=="https:"||url.username||url.password)return false;
-  const host=url.hostname.toLowerCase(),parts=url.pathname.split("/").filter(Boolean);
-  if(["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)){
-   const id=url.searchParams.get("v")||((parts[0]==="embed"||parts[0]==="shorts"||parts[0]==="live")?parts[1]:"");
-   return /^[A-Za-z0-9_-]{11}$/.test(id||"");
-  }
-  if(host==="youtu.be")return /^[A-Za-z0-9_-]{11}$/.test(parts[0]||"");
-  if(host==="www.blogger.com")return url.pathname==="/video.g"&&Boolean(url.searchParams.get("token"));
-  if(host==="player.vimeo.com")return parts[0]==="video"&&/^\d+$/.test(parts[1]||"");
-  if(host==="vimeo.com"||host==="www.vimeo.com")return /^\d+$/.test(parts[0]||"");
-  return false;
+  const url=new URL(value.trim().startsWith("//")?"https:"+value.trim():value.trim());
+  if(url.protocol!=="https:"||url.username||url.password||url.port)return false;
+  return url.hostname.toLowerCase()==="www.blogger.com"&&url.pathname==="/video.g"&&Boolean(url.searchParams.get("token"));
  }catch{return false}
 }
 function hasSupportedVideoEmbed(html:string):boolean{
