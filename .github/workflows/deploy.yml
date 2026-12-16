@@ -144,6 +144,219 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: CLOUDFLARE_API_TOKEN is empty or unavailable to this job."; exit 1; }
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          # Never write to a Cloudflare zone unless Cloudflare is actually authoritative.
+          # A non-authoritative Cloudflare zone can look correct in its dashboard while
+          # public DNS continues to be served by another provider.
+          AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sort -u)
+          printf 'Authoritative nameservers for testagram.site:\n%s\n' "$AUTHORITATIVE_NS"
+          if ! grep -Eiq '\.cloudflare\.com\.?
+          request() {
+            local response
+            response=$(curl -sS "$@") || { echo "Cloudflare API transport failed."; return 1; }
+            if [[ "$(jq -r '.success // false' <<<"$response")" != "true" ]]; then
+              echo "Cloudflare API rejected the request:"
+              jq -c '{errors, messages}' <<<"$response"
+              return 1
+            fi
+            printf '%s' "$response"
+          }
+          ZONES=$(request "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
+          if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found; DNS was not changed."; exit 1; fi
+          DESIRED=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
+          RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=testagram.site" "${AUTH[@]}")
+          while IFS='|' read -r RID RTYPE CONTENT; do
+            [[ -z "$RID" ]] && continue
+            KEEP=false
+            if [[ "$RTYPE" == "A" ]]; then
+              for IP in "${DESIRED[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
+            fi
+            if [[ "$RTYPE" == "A" && "$KEEP" != "true" ]]; then
+              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
+            elif [[ "$RTYPE" == "CNAME" ]]; then
+              echo "Unexpected apex CNAME found; refusing destructive DNS cleanup."
+              exit 1
+            fi
+          done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
+          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED[@]}"; do
+            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT" >/dev/null; then
+              BODY=$(jq -nc --arg ip "$IP" '{type:"A",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
+              request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+            fi
+          done
+          VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
+          for IP in "${DESIRED[@]}"; do
+            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY" >/dev/null || { echo "DNS verification failed for $IP"; exit 1; }
+          done
+          echo "Verified apex A records for testagram.site. Existing MX/TXT/CAA records were not modified."
+          # Route www to the same GitHub Pages site as the apex; GitHub Pages
+          # will canonicalize the www hostname to the configured apex domain.
+          WWW_RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=www.testagram.site" "${AUTH[@]}")
+          while IFS="|" read -r RID RTYPE CONTENT; do
+            [[ -z "$RID" ]] && continue
+            if [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" ]]; then
+              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
+            elif [[ "$RTYPE" == "CNAME" && "$CONTENT" != "trendyzima.github.io" && "$CONTENT" != "trendyzima.github.io." ]]; then
+              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
+            fi
+          done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$WWW_RECORDS")
+          WWW_CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=CNAME&name=www.testagram.site" "${AUTH[@]}")
+          WWW_ID=$(jq -r '.result[]? | select(.content=="trendyzima.github.io" or .content=="trendyzima.github.io.") | .id' <<<"$WWW_CURRENT" | head -n1)
+          if [[ -z "$WWW_ID" ]]; then
+            BODY=$(jq -nc '{type:"CNAME",name:"www",content:"trendyzima.github.io",ttl:1,proxied:false}')
+            request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+          else
+            BODY=$(jq -nc '{type:"CNAME",name:"www",content:"trendyzima.github.io",ttl:1,proxied:false}')
+            request -X PUT "$API/zones/$ZONE_ID/dns_records/$WWW_ID" "${AUTH[@]}" --data "$BODY" >/dev/null
+          fi
+          WWW_VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=CNAME&name=www.testagram.site" "${AUTH[@]}")
+          jq -e '.result[]? | select((.content=="trendyzima.github.io" or .content=="trendyzima.github.io.") and .proxied==false)' <<<"$WWW_VERIFY" >/dev/null || { echo "www DNS verification failed"; exit 1; }
+          echo "Verified www.testagram.site CNAME to trendyzima.github.io (DNS-only)."
+
+  verify-https:
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success' && (needs.dns.result == 'success' || needs.dns.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [deploy, dns]
+    steps:
+      - name: Verify GitHub Pages certificate and both HTTPS hostnames
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}/pages"
+          CERT_READY=false
+          for attempt in $(seq 1 30); do
+            RESPONSE=$(curl -fsS \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$API") || {
+                echo "Unable to read GitHub Pages configuration. Check Pages API access and repository Pages configuration."
+                exit 1
+              }
+            DOMAIN=$(jq -r '.cname // empty' <<<"$RESPONSE")
+            CERT_STATE=$(jq -r '.https_certificate.state // "unknown"' <<<"$RESPONSE")
+            HTTPS_ENFORCED=$(jq -r '.https_enforced // false' <<<"$RESPONSE")
+            echo "Pages domain=$DOMAIN certificate_state=$CERT_STATE https_enforced=$HTTPS_ENFORCED (attempt $attempt/30)"
+            if [[ "$DOMAIN" == "testagram.site" && "$CERT_STATE" == "approved" && "$HTTPS_ENFORCED" == "true" ]]; then
+              CERT_READY=true
+              break
+            fi
+            if [[ "$attempt" -lt 30 ]]; then sleep 30; fi
+          done
+          if [[ "$CERT_READY" != "true" ]]; then
+            echo "GitHub Pages certificate or Enforce HTTPS is not ready."
+            echo "Expected custom domain: testagram.site; certificate state: approved; https_enforced: true."
+            exit 1
+          fi
+          # GitHub may mark the apex certificate approved before every Pages
+          # edge has the refreshed certificate/SAN deployed for the www alias.
+          # Retry hostname verification rather than failing on the first edge
+          # propagation race; never bypass TLS validation.
+          for HOST in testagram.site www.testagram.site; do
+            HOST_READY=false
+            for attempt in $(seq 1 30); do
+              echo "Checking trusted HTTPS response for $HOST (attempt $attempt/30)"
+              if curl --fail --silent --show-error --location --max-time 30 \
+                --output /dev/null \
+                --write-out "$HOST final_status=%{http_code} final_url=%{url_effective} tls_verify=%{ssl_verify_result}\n" \
+                "https://$HOST/"; then
+                HOST_READY=true
+                break
+              fi
+              if [[ "$attempt" -lt 30 ]]; then sleep 30; fi
+            done
+            if [[ "$HOST_READY" != "true" ]]; then
+              echo "TLS verification did not become valid for $HOST after 30 attempts."
+              echo "Check the GitHub Pages custom-domain certificate and re-trigger provisioning by removing and re-adding testagram.site in Settings > Pages."
+              exit 1
+            fi
+          done
+          echo "GitHub Pages certificate is approved, HTTPS is enforced, and both production hostnames passed TLS-verified HTTPS requests."
+
+  performance-audit:
+    name: Measure cold and warm mobile performance
+    if: always() && needs.build.result == 'success' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && needs['verify-https'].result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [build, verify-https]
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare Lighthouse output and persistent Chrome profile
+        run: mkdir -p artifacts "$RUNNER_TEMP/testagram-lighthouse-profile"
+      - name: Diagnose live production document delivery
+        run: |
+          for host in testagram.site www.testagram.site; do
+            echo "=== DNS: $host ==="
+            for resolver in 1.1.1.1 8.8.8.8; do
+              echo "resolver=$resolver"
+              for type in A AAAA CNAME; do
+                dig +time=3 +tries=1 +noall +answer @"$resolver" "$host" "$type" || true
+              done
+            done
+            echo "=== HTTPS: $host ==="
+            curl -sS -v --connect-timeout 10 --max-time 30 -D "artifacts/$host-headers.txt" -o "artifacts/$host-homepage.html" -w 'HTTP %{http_code}; remote=%{remote_ip}; DNS %{time_namelookup}s; connect %{time_connect}s; TLS %{time_appconnect}s; TTFB %{time_starttransfer}s; total %{time_total}s; bytes %{size_download}\n' "https://$host/" 2>"artifacts/$host-curl-verbose.txt" || true
+            tail -n 18 "artifacts/$host-curl-verbose.txt" || true
+            head -c 500 "artifacts/$host-homepage.html" || true
+            echo
+          done
+          echo "=== Direct GitHub Pages edge probes ==="
+          for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
+            curl -sS --connect-timeout 5 --max-time 12 --resolve "testagram.site:443:$ip" -o /dev/null -w "$ip HTTP=%{http_code} remote=%{remote_ip} connect=%{time_connect}s TLS=%{time_appconnect}s TTFB=%{time_starttransfer}s total=%{time_total}s\n" https://testagram.site/ || true
+          done
+      - name: Measure cold mobile navigation
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-cold.json
+          --quiet
+      - name: Allow service worker installation to finish
+        run: sleep 5
+      - name: Prime service-worker-controlled asset cache
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --disable-storage-reset
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-prime.json
+          --quiet
+      - name: Measure warm mobile navigation with populated asset cache
+        run: >-
+          npx --yes lighthouse@13.5.0 https://testagram.site/
+          --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
+          --form-factor=mobile
+          --throttling-method=simulate
+          --disable-storage-reset
+          --only-categories=performance
+          --output=json
+          --output-path=artifacts/mobile-warm.json
+          --quiet
+      - name: Summarize cold, priming and warm measurements
+        run: node tool/summarize-lighthouse.mjs artifacts/mobile-cold.json artifacts/mobile-prime.json artifacts/mobile-warm.json
+      - name: Upload mobile performance reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: testagram-mobile-performance-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/mobile-*.json
+          if-no-files-found: error
+          retention-days: 30
+ <<<"$AUTHORITATIVE_NS"; then
+            echo "DNS step blocked: testagram.site is not delegated to Cloudflare. No Cloudflare DNS records were changed; reconcile DNS at the provider named by the authoritative NS records."
+            exit 1
+          fi
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
