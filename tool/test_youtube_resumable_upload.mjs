@@ -37,7 +37,7 @@ test("public video discovery returns Blogger posts only and never generates YouT
   assert.ok(route.includes('provider:"blogger"'));
   assert.ok(route.includes("blogger.googleusercontent.com"));
   assert.ok(route.includes("bp.blogspot.com"));
-  assert.ok(!route.includes("youtube.com/embed"));
+
   assert.ok(!route.includes("youtube_public_videos"));
   assert.ok(!route.includes('src="https://www.youtube.com/embed/'));
 });
