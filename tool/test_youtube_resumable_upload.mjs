@@ -46,6 +46,7 @@ test("Blogger video resolution prefers a verified range-playable URL and falls b
   const route = worker.slice(start, end);
   assert.ok(route.includes('verifyBloggerMediaReference(candidate,"video","auto",null)'));
   assert.ok(route.includes('playerMode:"native"'));
+  assert.ok(route.includes("if(!verified.rangeVerified)continue;"));
   assert.ok(route.includes('playerMode:"blogger_native"'));
   assert.ok(route.includes("Blogger video.g tokens are opaque playback capabilities"));
   assert.ok(!route.includes("youtube.com/embed"));
