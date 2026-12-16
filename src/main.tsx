@@ -69,10 +69,10 @@ import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
 import "./theme-balance.css";
 const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"";
-function DeferredProfileAvatarUpload(props:React.ComponentProps<typeof ProfileAvatarUpload>){return <React.Suspense fallback={<span role="status">Loading profile media tools…</span>}><DeferredProfileAvatarUpload {...props}/></React.Suspense>}
-function DeferredBloggerMail2BloggerSettings(props:React.ComponentProps<typeof BloggerMail2BloggerSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger settings…</span>}><DeferredBloggerMail2BloggerSettings {...props}/></React.Suspense>}
-function DeferredBloggerConnectionSettings(props:React.ComponentProps<typeof BloggerConnectionSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger connection…</span>}><DeferredBloggerConnectionSettings {...props}/></React.Suspense>}
-function DeferredBloggerMediaPicker(props:React.ComponentProps<typeof BloggerMediaPicker>){return <React.Suspense fallback={<span role="status">Loading your Blogger media library…</span>}><DeferredBloggerMediaPicker {...props}/></React.Suspense>}
+function DeferredProfileAvatarUpload(props:React.ComponentProps<typeof ProfileAvatarUpload>){return <React.Suspense fallback={<span role="status">Loading profile media tools…</span>}><ProfileAvatarUpload {...props}/></React.Suspense>}
+function DeferredBloggerMail2BloggerSettings(props:React.ComponentProps<typeof BloggerMail2BloggerSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger settings…</span>}><BloggerMail2BloggerSettings {...props}/></React.Suspense>}
+function DeferredBloggerConnectionSettings(props:React.ComponentProps<typeof BloggerConnectionSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger connection…</span>}><BloggerConnectionSettings {...props}/></React.Suspense>}
+function DeferredBloggerMediaPicker(props:React.ComponentProps<typeof BloggerMediaPicker>){return <React.Suspense fallback={<span role="status">Loading your Blogger media library…</span>}><BloggerMediaPicker {...props}/></React.Suspense>}
 
 type ProfileUpdateDetail={userId:string;profileUrl?:string;username?:string;avatarUrl?:string;customAvatarUrl?:string;previousProfileUrl?:string;previousUsername?:string};
 const PROFILE_SYNC_CHANNEL="testagram:profile-sync:v1";
