@@ -27,6 +27,8 @@
 - `src/video-embed.ts` accepts only secure, tokenized Blogger `video.g` URLs. YouTube and Vimeo URLs are never converted into embedded players.
 - The shared web and Android player supports direct Blogger media and Blogger's native player only. YouTube/Vimeo embeds and playback fallbacks are forbidden.
 
+Actions Rank holds only the versioned cross-repository contract and CI checks for this read-only source boundary; it does not own OAuth credentials, provider synchronization or a separate runtime.
+
 ## Release controls
 
 Optional metadata synchronization is disabled unless its read-only OAuth configuration and privacy controls are explicitly verified. Enabling metadata discovery never enables uploading, embedding, autoplay or player dependencies. A passing CI run is not authorization to enable the source feed or change production OAuth settings.
