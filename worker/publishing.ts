@@ -7,6 +7,7 @@ export type BloggerPostInput = {
   quoteOf?: string;
   quoteOfTitle?: string;
   quoteOfAuthor?: string;
+  sourceMediaAssetId?: string;
 };
 
 function isBloggerNativeVideoEmbedUrl(value: string): boolean {
@@ -216,5 +217,10 @@ export function validateBloggerPostInput(value: unknown): { ok: true; value: Blo
     if (typeof input.quoteOfAuthor !== "string" || !input.quoteOfAuthor.trim() || input.quoteOfAuthor.trim().length > 160) return { ok: false, error: "Quoted post author must contain 1–160 characters" };
     quoteOfAuthor = input.quoteOfAuthor.trim();
   } else if (input.quoteOfTitle !== undefined || input.quoteOfAuthor !== undefined) return { ok: false, error: "Quoted post URL is required" };
-  return { ok: true, value: { blogId, title, content, labels, draft: input.draft === true, quoteOf, quoteOfTitle, quoteOfAuthor } };
+  let sourceMediaAssetId: string | undefined;
+  if (input.sourceMediaAssetId !== undefined) {
+    if (typeof input.sourceMediaAssetId !== "string" || !/^med_[A-Za-z0-9_-]{12,80}$/.test(input.sourceMediaAssetId)) return { ok: false, error: "A verified Blogger media asset is required to finalize its existing Blogger draft" };
+    sourceMediaAssetId = input.sourceMediaAssetId;
+  }
+  return { ok: true, value: { blogId, title, content, labels, draft: input.draft === true, quoteOf, quoteOfTitle, quoteOfAuthor, sourceMediaAssetId } };
 }
