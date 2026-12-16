@@ -269,6 +269,17 @@ test("watch history is searchable, sortable, replay-aware, exportable and indivi
  for(const token of ["video-history-filters","video-history-remove","video-history-tools"]) assert.ok(css.includes(token),token);
 });
 
+test("vertical Watch fills the viewport, crops portrait clips intentionally and preserves landscape framing",()=>{
+ assert.ok(main.includes('video.dataset.orientation=video.videoHeight>video.videoWidth?"portrait":"landscape"'));
+ const creator=readFileSync("src/video-creator-experience.css","utf8");
+ const mobile=readFileSync("src/world-class-experience.css","utf8");
+ assert.ok(creator.includes('.short-video-media video[data-orientation="portrait"]')&&creator.includes("object-fit: cover"));
+ assert.ok(creator.includes('.short-video-media video[data-orientation="landscape"]')&&creator.includes("object-fit: contain"));
+ assert.ok(mobile.includes('height: calc(100dvh - 126px) !important'));
+ assert.ok(mobile.includes('.app-shell .short-video-media video[data-orientation="portrait"]'));
+ assert.ok(mobile.includes("scroll-snap-type: y mandatory"));
+});
+
 test("video discovery exposes creator-aware feed modes, topic filters, watch history and creation actions",()=>{
  for(const token of ['videoFeedMode','videoFeedMode==="following"','followedAuthors:followingProfiles','videoFeedMode==="latest"','videoTopicFilter','videoTopicOptions','role="tablist" aria-label="Video feed selection"','For you','Following','Latest','Watch history','Discover creators','Create video']) assert.ok(main.includes(token),token);
  const experience=readFileSync(new URL("../src/video-creator-experience.css",import.meta.url),"utf8");
