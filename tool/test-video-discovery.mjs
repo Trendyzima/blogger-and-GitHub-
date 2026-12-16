@@ -11,6 +11,9 @@ const feedStart=worker.indexOf('if(p==="/api/public/videos"');
 const feedEnd=worker.indexOf('if(p==="/api/public/blogger-video"',feedStart);
 assert.ok(syncStart>=0&&feedStart>syncStart&&feedEnd>feedStart,"authenticated sync and public Blogger-only video feed routes must exist");
 const sync=worker.slice(syncStart,feedStart),feed=worker.slice(feedStart,feedEnd);
+const repairStart=worker.indexOf("function schedulePublicVideoIndexRepair");
+const repairEnd=worker.indexOf("type CachedPollCounts",repairStart);
+const repair=worker.slice(repairStart,repairEnd);
 for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","live','blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(sync.includes(token),`sync contract: ${token}`);
 assert.ok(sync.includes('postsIndexed')&&sync.includes('if(hasVideo)indexed++'),"creator sync must index every public post while separately counting Blogger videos");
 assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 5')&&sync.includes('for(let page=0;page<2;page++)')&&sync.includes('pagination cursor did not advance')&&sync.includes('page_token=NULL,completed=excluded.completed'),"sync must persist pagination cursors across bounded runs");
@@ -19,9 +22,10 @@ assert.ok(feed.includes("FROM blogger_public_posts")&&feed.includes("provider:\"
 assert.ok(!feed.includes("youtube_public_videos")&&!feed.includes("'youtube' AS provider")&&!feed.includes("https://www.youtube.com/embed/"),"YouTube is not a storage, upload or playback dependency for the native video feed");
 assert.ok(feed.includes("p.has_video=1")&&feed.includes("COALESCE(c.is_private,0)=0")&&feed.includes("upper(cb.role) IN ('ADMIN','AUTHOR')"),"public video feed must preserve creator privacy and connected-blog ownership");
 assert.ok(feed.includes("video.g?token=")&&feed.includes("LIMIT ? OFFSET ?")&&feed.includes("openSearch$totalResults"),"Blogger-native videos must paginate with exact totals");
-assert.ok(feed.includes("const missing=await e.DB.prepare")&&feed.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id"),"public video discovery must backfill all connected creators, not only the current account");
-assert.ok(feed.includes("publicBlogs=new Map<string,Promise<boolean>>()")&&feed.includes("blogInfo?.isPrivate!==true"),"cross-account backfill must verify each source Blogger blog is public");
-assert.ok(feed.includes("String(post.id)!==row.blogger_post_id")&&feed.includes("String(post.url||\"\")!==row.post_key")&&feed.includes("accessToken(row.owner_id,e)"),"backfill must preserve exact post ownership and use each creator's own authorization");
+assert.ok(feed.includes("schedulePublicVideoIndexRepair(r,e,ctx)")&&!feed.includes("await accessToken(")&&!feed.includes("AbortSignal.timeout(8000)"),"the public video response must not wait for cross-account Blogger reconciliation");
+assert.ok(repair.includes("const missing=await e.DB.prepare")&&repair.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id"),"background video discovery must backfill all connected creators, not only the current account");
+assert.ok(repair.includes("publicBlogs=new Map<string,Promise<boolean>>()")&&repair.includes("blogInfo?.isPrivate!==true"),"background cross-account backfill must verify each source Blogger blog is public");
+assert.ok(repair.includes("String(post.id)!==row.blogger_post_id")&&repair.includes("String(post.url||\"\")!==row.post_key")&&repair.includes("accessToken(row.owner_id,e)")&&repair.includes("ctx.waitUntil(task)"),"background repair must preserve exact post ownership and use each creator's own authorization");
 assert.ok(!feed.includes("WHERE p.owner_id=?")&&!feed.includes("current(r,e)"),"public Blogger video feed must not require authentication or be scoped to the viewer");
 
 const bloggerVideoRouteStart=feedEnd;
