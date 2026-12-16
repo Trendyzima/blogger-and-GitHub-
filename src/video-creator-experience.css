@@ -144,13 +144,16 @@
   min-height: 560px;
   border-radius: 18px;
 }
-.app-shell .short-video-media video,
-.app-shell .short-video-media iframe {
+.app-shell .short-video-media video[data-orientation="portrait"] {
   object-fit: cover;
   object-position: center;
 }
-.app-shell .short-video-media .immersive-video-player video {
-  object-fit: cover;
+.app-shell .short-video-media video[data-orientation="landscape"] {
+  object-fit: contain;
+  object-position: center;
+}
+.app-shell .short-video-media iframe {
+  object-fit: contain;
 }
 .app-shell .short-video-overlay {
   padding: 26px 15px max(28px, env(safe-area-inset-bottom));
@@ -189,10 +192,12 @@
     border-radius: 14px;
   }
   .app-shell .short-video-card { border-radius: 13px; }
-  .app-shell .short-video-media video,
-  .app-shell .short-video-media iframe,
-  .app-shell .short-video-media .immersive-video-player video {
+  .app-shell .short-video-media video[data-orientation="portrait"] {
     object-fit: cover;
+  }
+  .app-shell .short-video-media video[data-orientation="landscape"],
+  .app-shell .short-video-media iframe {
+    object-fit: contain;
   }
   .app-shell .short-video-overlay {
     padding: 17px 9px max(20px, env(safe-area-inset-bottom));
