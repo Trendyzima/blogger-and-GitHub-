@@ -38,3 +38,8 @@ Optional metadata synchronization is disabled unless its read-only OAuth configu
 - `npm run test:video-embed` verifies that only Blogger tokenized native-player URLs are embeddable.
 - `npm run test:youtube-source` verifies read-only metadata normalization, channel ownership, public visibility, deduplication and retention boundaries.
 - Main CI verifies that the Worker has no YouTube upload scope or upload-token implementation and that all legacy upload routes return HTTP 410.
+
+
+## Cross-repository governance
+
+Actions Rank validates this optional read-only metadata contract and its ownership boundaries. It is not a runtime, publishing destination, media host or video player.
