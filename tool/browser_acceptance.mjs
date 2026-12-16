@@ -66,7 +66,7 @@ async function installFixtures(page) {
     await route.fulfill({ status: 200, contentType: "application/javascript", body: callback + "(" + JSON.stringify(payload) + ");" });
   });
   await page.route("**/api/public/videos**", route => {
-    const videoEntries = entries.filter(entry => /Video scroll fixture|Second Reel fixture/.test(entry.title.$t));
+    const videoEntries = entries.filter(entry => /Video scroll fixture|Second Reel fixture/.test(entry.title.$t)).map(entry => ({ ...entry, provider: "blogger" }));
     console.log("Serving deterministic public-video fixtures:", videoEntries.length, route.request().url());
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ feed: { entry: videoEntries, "openSearch$totalResults": { $t: String(videoEntries.length) } } }) });
   });
