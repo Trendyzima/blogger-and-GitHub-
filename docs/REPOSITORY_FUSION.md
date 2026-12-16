@@ -79,3 +79,8 @@ The coordinated feature branch adds X-style structured search operators to the u
 ## Saved searches (Actions Rank v72)
 
 Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and migration checks are covered by tests. The new migration is gated behind the explicit Worker release input; this PR does not apply it to production.
+
+
+## Six-repository Blogger-first integration (Actions Rank v85)
+
+Main CI pins the read-only Actions Rank contract at `840959ae72cb3922e6a78fd09e14129e2dc59992`. The contract is version 85 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
