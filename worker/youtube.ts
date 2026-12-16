@@ -1,12 +1,11 @@
 /**
  * YouTube Data API source adapter.
  *
- * YouTube remains the audiovisual host. This module returns API metadata and
- * canonical watch URLs only; it never downloads, proxies, caches or stores
- * audiovisual bytes or thumbnail files.
+ * YouTube is an optional read-only external metadata source. This module returns
+ * metadata and canonical external links only; it never creates an embedded player,
+ * downloads, proxies, caches or stores audiovisual bytes or thumbnail files.
  */
 export const YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
-export const YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload";
 export const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3";
 
 export type YouTubeVideo = {
@@ -42,7 +41,7 @@ export function normalizeYouTubeVideo(item: Record<string, any>): YouTubeVideo |
   const snippet = item.snippet && typeof item.snippet === "object" ? item.snippet : {};
   const details = item.contentDetails && typeof item.contentDetails === "object" ? item.contentDetails : {};
   const status = item.status && typeof item.status === "object" ? item.status : {};
-  if (!canonicalUrl || status.privacyStatus !== "public" || status.embeddable !== true) return null;
+  if (!canonicalUrl || status.privacyStatus !== "public") return null;
   const publishedAt = safeText(snippet.publishedAt, 40);
   if (!publishedAt || !Number.isFinite(Date.parse(publishedAt))) return null;
   const thumbnails = snippet.thumbnails && typeof snippet.thumbnails === "object" ? snippet.thumbnails : {};
@@ -63,7 +62,7 @@ export function normalizeYouTubeVideo(item: Record<string, any>): YouTubeVideo |
     publishedAt,
     thumbnailUrl: thumbnail ? safeText(thumbnail, 2048) : null,
     privacyStatus: "public",
-    embeddable: true,
+    embeddable: false,
     madeForKids: typeof status.madeForKids === "boolean" ? status.madeForKids : null,
   };
 }
