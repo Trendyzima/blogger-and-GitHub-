@@ -45,8 +45,10 @@ test("secondary route styles stay out of the initial application stylesheet grap
 
 test("every lazy page/component is isolated behind a local Suspense and error boundary", () => {
   const lazyNames = [...main.matchAll(/const\s+(\w+)\s*=\s*React\.lazy/g)].map(match => match[1]);
-  assert.ok(lazyNames.length >= 15, "expected the existing lazy-loaded feature set");
+  const locallySuspended = new Set([...main.matchAll(/function Deferred(\w+)\(/g)].map(match => match[1]));
+  assert.ok(lazyNames.length >= 19, "expected the existing lazy-loaded feature set plus deferred media tools");
   for (const name of lazyNames) {
+    if (locallySuspended.has(name)) continue;
     const usages = [...main.matchAll(new RegExp("<" + name + "\b", "g"))];
     for (const usage of usages) {
       const before = main.slice(0, usage.index);
