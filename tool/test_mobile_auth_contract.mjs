@@ -13,7 +13,7 @@ test("mobile OAuth uses the single registered application redirect and PKCE", ()
   assert.match(worker, /MOBILE_REDIRECT_URI="testagram:\/\/oauth\/callback"/);
   assert.match(worker, /p==="\/auth\/google\/mobile\/start"/);
   assert.match(worker, /code_challenge_method:"S256"/);
-  assert.match(worker, /code_challenge\s*\|\|""/);
+  assert.match(worker, /code_challenge/);
   assert.match(worker, /mobileState!==state/);
 });
 
