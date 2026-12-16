@@ -58,35 +58,17 @@ export type VideoFeedPreferences = {
   now?: number;
 };
 
-/** Keep Blogger as the dominant source while retaining a smaller YouTube discovery lane. */
-function prioritizeBloggerVideos<T extends VideoFeedItem>(items:T[],limit=70):T[]{
-  const blogger=items.filter(item=>videoProvider(item)==="blogger");
-  const other=items.filter(item=>videoProvider(item)!=="blogger");
-  if(!blogger.length||!other.length)return items;
-  const first:T[]=[],selected=new Set<T>();
-  let bloggerIndex=0,otherIndex=0;
-  while(first.length<Math.min(limit,items.length)&&(bloggerIndex<blogger.length||otherIndex<other.length)){
-    for(let slot=0;slot<4&&bloggerIndex<blogger.length&&first.length<limit;slot++){
-      const item=blogger[bloggerIndex++];first.push(item);selected.add(item);
-    }
-    if(otherIndex<other.length&&first.length<limit){
-      const item=other[otherIndex++];first.push(item);selected.add(item);
-    }
-  }
-  return [...first,...items.filter(item=>!selected.has(item))];
-}
-
-/** Rank the shared public video inventory while preserving a predictable Latest tab. */
+/** Rank all eligible videos with the same relevance and diversity rules.
+ * Provider identity is attribution metadata, not a ranking preference.
+ */
 export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: VideoFeedPreferences): T[] {
   const following = new Set((preferences.followedAuthors || []).map(value => value.trim().toLocaleLowerCase()));
   const followedItems = items.filter(item => preferences.mode !== "following" || following.has((item.authorUrl || "").trim().toLocaleLowerCase()));
   const eligible = deduplicateYouTubeVideos(followedItems);
   if (preferences.mode === "latest") {
-    return prioritizeBloggerVideos([...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0)));
+    return [...eligible].sort((a, b) => (Date.parse(b.published || "") || 0) - (Date.parse(a.published || "") || 0));
   }
   const ranked = rankSocialFeed(eligible.map(item => ({
-    // rankSocialFeed reads sourceKey from the rankable item itself. Keep the
-    // source label on the returned item too, so provider diversity caps apply.
     item: {
       ...item,
       sourceKey: videoProvider(item),
@@ -113,13 +95,10 @@ export function rankVideoFeed<T extends VideoFeedItem>(items: T[], preferences: 
     recentAuthorCounts: preferences.watchedAuthorCounts,
     maxPerAuthor: 2,
     maxPerTopic: 4,
-    maxPerSource: 35,
+    // No provider quota: source identity must not impose a fixed feed ratio.
     deduplicateNearDuplicates: true,
   });
-  const rankedItems = ranked.map(entry => entry.item);
-  // Blogger is the primary creator publishing surface: show four Blogger uploads
-  // for each secondary-provider item, then continue with every remaining source item.
-  return prioritizeBloggerVideos(rankedItems);
+  return ranked.map(entry => entry.item);
 }
 
 /** Rank topic chips by breadth, freshness and creator diversity, not feed arrival order. */
