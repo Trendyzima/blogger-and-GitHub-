@@ -86,7 +86,8 @@
     "test:unified-media-pipeline": "node --experimental-strip-types --test tool/test_unified_media_pipeline_contract.mjs && npm run test:composer-media-studio && npm run test:blogger-media-bridge && npm run test:media-upload-orchestrator",
     "test:mobile-auth": "node --experimental-strip-types tool/test_mobile_auth_contract.mjs",
     "test:video-embed": "node --experimental-strip-types --test tool/test_video_embed.mjs",
-    "test:actions-rank-dispatch": "node --experimental-strip-types --test tool/test_actions_rank_dispatch.mjs"
+    "test:actions-rank-dispatch": "node --experimental-strip-types --test tool/test_actions_rank_dispatch.mjs",
+    "test:service-worker-cache": "node --test tool/test-service-worker-cache.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/7020bc4e1185d978b1ad7419e9f64d0c0b974585.tar.gz",
