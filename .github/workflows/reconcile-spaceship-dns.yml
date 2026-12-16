@@ -112,7 +112,7 @@ jobs:
           CONFLICT_COUNT=$(jq '[.items[] | select(
             ((.name=="@" or .name=="testagram.site") and (.type=="A" or .type=="AAAA" or .type=="ALIAS"))
             or ((.name=="www") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="ALIAS"))
-            or ((.name=="api.flixnet") and (.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="NS"))
+            or ((.name=="api.flixnet") and ((.type=="A" or .type=="AAAA") or (.type=="CNAME" and (.cname // "") != "api.flixnet.testagram.site.cdn.cloudflare.net"))))
           )] | length' <<<"$RECORDS")
           [[ "$DELETE_COUNT" -eq "$CONFLICT_COUNT" ]] || { echo "At least one conflicting host record lacks its type-specific target field; refusing unsafe DNS cleanup."; exit 1; }
           UNMANAGED_CONFLICTS=$(jq '[.items[] | select(
@@ -177,7 +177,24 @@ jobs:
           curl -fsS --max-time 30 -X PUT "$SPACE_API/dns/records/testagram.site" "${SPACE_AUTH[@]}" --data "$BODY" >/dev/null
           echo "Spaceship accepted the GitHub Pages records and Cloudflare partial-zone API CNAME."
 
-          VERIFY=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=100&skip=0" "${SPACE_AUTH[@]}")
+          VERIFY_ITEMS='[]'
+          VERIFY_TOTAL=-1
+          VERIFY_SKIP=0
+          while :; do
+            VERIFY_PAGE=$(curl -fsS --max-time 30 "$SPACE_API/dns/records/testagram.site?take=100&skip=$VERIFY_SKIP" "${SPACE_AUTH[@]}")
+            jq -e '.items | type == "array"' <<<"$VERIFY_PAGE" >/dev/null || { echo "Spaceship DNS read-back page is invalid."; exit 1; }
+            PAGE_TOTAL=$(jq -r '.total' <<<"$VERIFY_PAGE")
+            [[ "$PAGE_TOTAL" =~ ^[0-9]+$ ]] || { echo "Spaceship DNS read-back total is invalid."; exit 1; }
+            if (( VERIFY_TOTAL < 0 )); then VERIFY_TOTAL=$PAGE_TOTAL; fi
+            [[ "$PAGE_TOTAL" -eq "$VERIFY_TOTAL" ]] || { echo "Spaceship DNS inventory changed during read-back."; exit 1; }
+            PAGE_ITEMS=$(jq -c '.items' <<<"$VERIFY_PAGE")
+            PAGE_COUNT=$(jq 'length' <<<"$PAGE_ITEMS")
+            VERIFY_ITEMS=$(jq -nc --argjson current "$VERIFY_ITEMS" --argjson next "$PAGE_ITEMS" '$current + $next')
+            VERIFY_SKIP=$((VERIFY_SKIP + PAGE_COUNT))
+            (( VERIFY_SKIP >= VERIFY_TOTAL )) && break
+            (( PAGE_COUNT > 0 )) || { echo "Spaceship DNS read-back ended before the advertised total."; exit 1; }
+          done
+          VERIFY=$(jq -nc --argjson items "$VERIFY_ITEMS" --argjson total "$VERIFY_TOTAL" '{items:$items,total:$total}')
           jq -e '[.items[] | select(.type=="A" and .name=="@" and (.address=="185.199.108.153" or .address=="185.199.109.153" or .address=="185.199.110.153" or .address=="185.199.111.153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex A-record read-back failed."; exit 1; }
           jq -e '[.items[] | select(.type=="AAAA" and .name=="@" and (.address=="2606:50c0:8000::153" or .address=="2606:50c0:8001::153" or .address=="2606:50c0:8002::153" or .address=="2606:50c0:8003::153"))] | length == 4' <<<"$VERIFY" >/dev/null || { echo "Spaceship apex AAAA-record read-back failed."; exit 1; }
           jq -e '[.items[] | select(.type=="CNAME" and .name=="www" and .cname=="trendyzima.github.io")] | length == 1' <<<"$VERIFY" >/dev/null || { echo "Spaceship www CNAME read-back failed."; exit 1; }
