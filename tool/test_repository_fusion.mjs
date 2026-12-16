@@ -99,7 +99,7 @@ assert.doesNotMatch(contract.dual_provider_video_policy.playback, /YouTube|Vimeo
   assert.ok(contract.required_runtime_files.includes("tool/test-video-discovery.mjs"));
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
 
-  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g iframes.*official privacy-enhanced YouTube embed/);
+  assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\\.g iframes/);
   assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger"]);
   assert.match(contract.dual_provider_video_policy.blogger_upload, /Blogger.s native editor/);
   assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
