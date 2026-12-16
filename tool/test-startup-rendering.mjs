@@ -30,13 +30,17 @@ test("secondary discovery destinations are split from the initial Home bundle", 
   assert.match(main, /Opening Explore…/);
   assert.match(main, /Opening your feeds…/);
   assert.match(main, /Opening Trending…/);
-  assert.ok(main.indexOf('import "./trending-discovery.css";') < main.indexOf('import "./unified-discovery-mosaic.css";'), "shared mosaic styles must retain precedence over the Trending base styles");
+  assert.doesNotMatch(main, /import "\.\/trending-discovery\.css"/);
+  const trending = readFileSync(new URL("../src/trending-discovery.tsx", import.meta.url), "utf8");
+  assert.match(trending, /import "\.\/trending-discovery\.css"/);
 });
 
 test("secondary route styles stay out of the initial application stylesheet graph", () => {
-  assert.doesNotMatch(main, /import "\.\/(?:feed-directory|moderation-center)\.css"/);
+  assert.doesNotMatch(main, /import "\.\/(?:feed-directory|moderation-center|product-experience|trending-discovery)\.css"/);
   assert.match(feedDirectory, /import "\.\/feed-directory\.css"/);
   assert.match(moderationCenter, /import "\.\/moderation-center\.css"/);
+  const productExperience = readFileSync(new URL("../src/product-experience.tsx", import.meta.url), "utf8");
+  assert.match(productExperience, /import "\.\/product-experience\.css"/);
 });
 
 test("every lazy page/component is isolated behind a local Suspense and error boundary", () => {
