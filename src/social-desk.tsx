@@ -35,11 +35,11 @@ type Props = {
 };
 
 const OPTIONS: Array<{ kind: ColumnKind; label: string; description: string }> = [
-  { kind: "home", label: "For you", description: "Your unified Blogger and Fediverse timeline" },
+  { kind: "home", label: "For you", description: "Your unified social timeline" },
   { kind: "federation", label: "Fediverse", description: "Federated public conversations" },
   { kind: "notifications", label: "Notifications", description: "Grouped account activity" },
   { kind: "trending", label: "Trending", description: "Topics gaining momentum" },
-  { kind: "saved", label: "Saved posts", description: "Your bookmarked Blogger posts" },
+  { kind: "saved", label: "Saved posts", description: "Your saved conversations" },
   { kind: "feeds", label: "Custom feeds", description: "Your followed and curated timelines" },
   { kind: "communities", label: "Communities", description: "Topic-led spaces and groups" },
   { kind: "questions", label: "Questions", description: "Knowledge and expert answers" },
@@ -130,11 +130,11 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, timeAgo }: {
   timeAgo: (value: string) => string;
 }) {
   const post = entry.post;
-  const image = entry.source === "blogger" ? entry.post.image : undefined;
+  const image = entry.source === "blogger" ? (entry.post.image || entry.post.images?.[0]) : undefined;
   const description = entry.source === "blogger" ? excerpt(entry.post.html) : excerpt(entry.post.title);
   return <article className={"social-desk-entry " + (entry.source === "federation" ? "is-federated" : "is-blogger")}>
     <button type="button" className="social-desk-entry-open" onClick={() => entry.source === "blogger" ? onOpenPost(entry.post) : onOpenFederated(entry.post.url)}>
-      <span className="social-desk-entry-meta"><b>{post.author}</b><time>{timeAgo(post.published)}</time><i>{entry.source === "blogger" ? "Blogger" : "Fediverse"}</i></span>
+      <span className="social-desk-entry-meta">{entry.source === "blogger" && entry.post.authorImage && <img className="social-desk-entry-avatar" src={entry.post.authorImage} alt="" loading="lazy"/>}<b>{post.author || "Testagram member"}</b><time>{timeAgo(post.published)}</time><i>{entry.source === "blogger" ? "On Testagram" : "Fediverse"}</i></span>
       <strong>{post.title || "Untitled post"}</strong>
       {description && <span className="social-desk-entry-excerpt">{description}</span>}
       {entry.source === "federation" && !!entry.post.attachments?.length && <span className="social-desk-entry-excerpt">{entry.post.attachments.length} federated media attachment{entry.post.attachments.length===1?"":"s"}</span>}
@@ -307,7 +307,7 @@ export function SocialDesk({
   const savedPosts = Array.from(new Map(savedKeys.map(key => posts.find(post => post.id === key || post.url === key)).filter((post): post is SocialPost => !!post).map(post => [post.url, post])).values());
   return <section className="social-desk" data-testid="social-desk" aria-label="Social Desk">
     <header className="social-desk-heading">
-      <div><span className="eyebrow">YOUR LIVE CONTROL ROOM</span><h2>Social Desk</h2><p>Keep your timelines, notifications, discovery and saved posts visible together.</p></div>
+      <div><span className="eyebrow">YOUR LIVE CONTROL ROOM</span><h2>Social Desk</h2><p>Your conversations, creators, communities and discoveries — together.</p></div>
       <div className="social-desk-heading-actions"><button type="button" onClick={onRefresh}>↻ Refresh all</button><button type="button" onClick={resetLayout} disabled={!layout.hydrated}>Reset layout</button></div>
     </header>
     <div className="social-desk-toolbar">
