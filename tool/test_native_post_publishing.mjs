@@ -121,6 +121,7 @@ test("Blogger composer supports verified images and editor-mediated native video
  assert.ok(composer.includes("videoHtml"));
  assert.ok(picker.includes('pending&&pending.deliveryMode==="blogger_editor"'));
  assert.ok(picker.includes('deliveryMode!=="blogger_editor"'));
- assert.ok(picker.includes("Use Blogger's Insert video control"));
+ assert.ok(picker.includes("Use Blogger's Insert {pending.mediaType} control"));
+ assert.ok(picker.includes("pending.mediaType"));
  assert.ok(orchestrator.includes('deliveryMode: "blogger_editor"'));
 });
