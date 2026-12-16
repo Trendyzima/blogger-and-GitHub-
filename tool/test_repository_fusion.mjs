@@ -88,15 +88,11 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
   assert.equal(contract.contract_version, 85);
-assert.equal(contract.youtube_upload_contract.owner, "Trendyzima/blogger-and-GitHub-");
-assert.equal(contract.youtube_upload_contract.transfer.chunk_bytes, 8 * 1024 * 1024);
-assert.equal(contract.youtube_upload_contract.transfer.max_file_bytes, 2 * 1024 * 1024 * 1024);
-assert.match(contract.youtube_upload_contract.recovery.session_security, /encrypted at rest/);
-assert.match(contract.youtube_upload_contract.provider_acceptance.public_feed, /public visibility and embeddable=true/);
-assert.equal(contract.youtube_upload_contract.post_attachment.destination, "the same member's connected Blogger blog");
-assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /Android device video upload/.test(value)));
-assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /desktop browser device video upload/.test(value)));
-  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger", "youtube"]);
+assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
+assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
+assert.match(contract.dual_provider_video_policy.playback, /Blogger-only/);
+assert.doesNotMatch(contract.dual_provider_video_policy.playback, /YouTube|Vimeo/);
+  assert.deepEqual(contract.dual_provider_video_policy.providers, ["blogger"]);
   assert.equal(contract.blogger_video_delivery_policy.worker_video_bytes, "never-relay");
   assert.equal(contract.blogger_video_delivery_policy.native_player_token_cache, "no-store; no Worker Cache API or CDN edge cache");
   assert.equal(contract.browser_navigation_policy.video_delivery, "blogger-native-player-and-direct-blogger-cdn-byte-ranges;no-worker-video-byte-relay;native-player-token-responses-no-store;legacy-redirect-compatibility-only");
@@ -104,9 +100,9 @@ assert.ok(contract.youtube_upload_contract.required_acceptance.some(value => /de
   assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("tool/test-video-discovery.mjs"));
 
   assert.match(contract.dual_provider_video_policy.playback, /Blogger native video\.g iframes.*official privacy-enhanced YouTube embed/);
-  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger", "youtube"]);
-  assert.match(contract.dual_provider_video_policy.blogger_upload, /Primary video publishing path/);
-  assert.match(contract.dual_provider_video_policy.youtube_upload, /Optional secondary publishing path/);
+  assert.deepEqual(contract.dual_provider_video_policy.composer_priority, ["blogger"]);
+  assert.match(contract.dual_provider_video_policy.blogger_upload, /Blogger.s native editor/);
+  assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.equal(contract.federation_commit, federationCommit);
   assert.ok(contract.required_runtime_files.includes("docs/COMPETITIVE_SOCIAL_CAPABILITIES.md"));
   assert.ok(contract.required_runtime_files.includes("worker/migrations/20261214_saved_searches.sql"));
