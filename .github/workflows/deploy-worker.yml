@@ -79,7 +79,7 @@ jobs:
           npm run test:mobile-auth
           npm run typecheck
           npm run build
-      - name: Verify member-owned YouTube OAuth release wiring
+      - name: Verify read-only external video metadata wiring
         shell: bash
         run: |
           set -euo pipefail
@@ -93,31 +93,27 @@ jobs:
           redirect = config.get("vars", {}).get("YOUTUBE_REDIRECT_URI", "")
           expected_redirect = "https://api.flixnet.testagram.site/auth/youtube/callback"
           if redirect != expected_redirect:
-              raise SystemExit("YOUTUBE_REDIRECT_URI must match the canonical Testagram YouTube callback.")
+              raise SystemExit("YOUTUBE_REDIRECT_URI must match the configured read-only metadata callback.")
 
           required_worker_tokens = (
               "YOUTUBE_REDIRECT_URI?:string",
               "YOUTUBE_CLIENT_ID?:string",
               "YOUTUBE_CLIENT_SECRET?:string",
               'p==="/auth/youtube/callback"&&r.method==="GET"',
-              'scope:YOUTUBE_READONLY_SCOPE+" "+YOUTUBE_UPLOAD_SCOPE',
               "includes(YOUTUBE_READONLY_SCOPE)",
-              "includes(YOUTUBE_UPLOAD_SCOPE)",
+              "uploadEnabled:false",
+              'p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/")',
           )
           missing = [token for token in required_worker_tokens if token not in worker]
           if missing:
-              raise SystemExit("YouTube OAuth callback/client/scope contract is incomplete: " + ", ".join(missing))
+              raise SystemExit("Read-only external metadata OAuth contract is incomplete: " + ", ".join(missing))
+          if "YOUTUBE_UPLOAD_SCOPE" in worker or "YOUTUBE_UPLOAD_SCOPE" in youtube or "youtubeUploadAccessToken" in worker:
+              raise SystemExit("YouTube upload scopes or upload-token code must not be present in the Testagram Worker.")
+          required_scope = 'YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"'
+          if required_scope not in youtube:
+              raise SystemExit("The optional read-only YouTube metadata scope declaration is missing.")
 
-          required_scopes = (
-              'YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"',
-              'YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"',
-          )
-          missing_scopes = [scope for scope in required_scopes if scope not in youtube]
-          if missing_scopes:
-              raise SystemExit("YouTube Data API OAuth scope declarations are incomplete: " + ", ".join(missing_scopes))
-
-          print("YouTube OAuth redirect, callback, client fallback and granted-scope checks are aligned.")
-          print("Google Cloud OAuth consent-screen scope prerequisite: the configured OAuth client must have YouTube Data API v3 enabled and approve youtube.readonly plus youtube.upload.")
+          print("Optional external YouTube metadata is read-only; Testagram uploads and playback remain Blogger-only.")
           PY
       - name: Validate authoritative Worker release configuration
         shell: bash
@@ -539,27 +535,6 @@ jobs:
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_youtube_source_sync.sql
       - name: Verify YouTube source metadata-only schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT video_id,owner_id,channel_id,canonical_url,privacy_status,metadata_refreshed_at FROM youtube_public_videos LIMIT 0"
-      - name: Apply member-owned YouTube resumable upload schema
-        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_youtube_resumable_uploads.sql
-      - name: Upgrade YouTube upload file identity column when needed
-        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT file_fingerprint FROM youtube_upload_jobs LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_youtube_upload_file_fingerprint.sql
-          fi
-      - name: Upgrade YouTube upload audience declaration when needed
-        if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT made_for_kids FROM youtube_upload_jobs LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_youtube_upload_made_for_kids.sql
-          fi
-      - name: Verify owner-scoped YouTube resumable upload schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT id,owner_id,channel_id,idempotency_key,total_bytes,uploaded_bytes,encrypted_session_url,file_fingerprint,made_for_kids,status FROM youtube_upload_jobs LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
@@ -630,7 +605,6 @@ jobs:
             blogger_media_sources
             media_upload_jobs
             youtube_public_videos
-            youtube_upload_jobs
             federated_media_import_jobs
             testagram_email_identities
             testagram_profiles
@@ -721,7 +695,6 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,owner_id,channel_id,idempotency_key,total_bytes,uploaded_bytes,encrypted_session_url,file_fingerprint,made_for_kids,status FROM youtube_upload_jobs LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id,action,previous_role,next_role FROM page_team_audit LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT original_post_key,original_title,original_author FROM quote_posts LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null
