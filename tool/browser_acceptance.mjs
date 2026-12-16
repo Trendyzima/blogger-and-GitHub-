@@ -228,11 +228,20 @@ async function exerciseDiscoveryMosaics(page, prefix) {
   await page.locator(".trending-discovery").waitFor({ timeout: 10000 });
   await page.locator(".trending-period button").filter({ hasText: "7 days" }).click();
   await page.locator(".trending-topic-card").first().waitFor({ timeout: 10000 });
-  const trending = await page.evaluate(() => ({
-    width: document.documentElement.scrollWidth,
-    viewport: window.innerWidth,
-    columns: getComputedStyle(document.querySelector(".trending-topic-list")).gridTemplateColumns.split(" ").length,
-  }));
+  const trending = await page.evaluate(() => {
+    const grid=document.querySelector(".trending-topic-list");
+    const style=grid?getComputedStyle(grid):null;
+    return {
+      width:document.documentElement.scrollWidth,
+      viewport:window.innerWidth,
+      columns:style?.gridTemplateColumns.split(" ").length||0,
+      template:style?.gridTemplateColumns||"missing",
+      display:style?.display||"missing",
+      insideAppShell:!!grid?.closest(".app-shell"),
+      stylesheets:[...document.styleSheets].map(sheet=>sheet.href||"inline").filter(href=>href==="inline"||href.includes("unified-discovery-mosaic")||href.includes("world-class-mosaic")||href.includes("trending-discovery")),
+    };
+  });
+  console.log(prefix+" Trending grid diagnostics "+JSON.stringify(trending));
   assert.ok(trending.width <= trending.viewport + 1, prefix + " Trending mosaic must not overflow");
   assert.equal(trending.columns, trending.viewport <= 760 ? 6 : 12, prefix + " Trending must use the shared responsive mosaic grid");
   await page.screenshot({ path: path.join(out, prefix + "-trending-mosaic.png"), fullPage: true });
