@@ -237,8 +237,14 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("pagesData.pages.some(page => Number(page.is_following) !== 0)", self.deploy)
 
     def test_gemini_semantic_topics_feed_trending_velocity_uses_source_scoped_cache_keys(self):
-        self.assertIn('geminiFeedTopics[feedAiKey("blogger",post.id)]', self.app)
-        self.assertIn('geminiFeedTopics[feedAiKey("federation",post.url)]', self.app)
+        self.assertIn('function feedAiKey(source:"blogger"|"federation",id:string,title:string,labels:string[],excerptText:string){return feedTopicCandidateId(source,id,title,labels,excerptText)}', self.app)
+        self.assertIn('geminiFeedTopics[feedAiKey(entry.source,entry.source==="blogger"?entry.post.id:entry.post.url,entry.post.title,entry.post.labels||[],entry.source==="blogger"?excerpt(entry.post.html).slice(0,240):"")]', self.app)
+        self.assertIn('id:feedAiKey("blogger",post.id,post.title,post.labels||[],excerpt(post.html).slice(0,240))', self.app)
+        self.assertIn('id:feedAiKey("federation",post.url,post.title,post.labels||[],"")', self.app)
+        topic_key = (ROOT / "src" / "feed-topic-ai.ts").read_text(encoding="utf-8")
+        self.assertIn("source,", topic_key)
+        self.assertIn("title:", topic_key)
+        self.assertIn("excerpt:", topic_key)
         self.assertIn('excludeIds:exposureSignals.recentlySeenIds', self.app)
         self.assertIn("const freshInventory = deduplicated.filter((entry) => !recentlySeen.has(entry.item.id)).length", (ROOT / "src" / "social-feed-ranking.ts").read_text(encoding="utf-8"))
         self.assertIn("const prioritizeFresh = freshInventory >= Math.min(8, deduplicated.length)", (ROOT / "src" / "social-feed-ranking.ts").read_text(encoding="utf-8"))
