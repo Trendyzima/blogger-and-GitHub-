@@ -201,11 +201,12 @@ test("YouTube OAuth outcomes are visible to the member in the existing account p
   ]) assert.ok(app.includes(token), "Account panel is missing YouTube outcome handling: " + token);
 });
 
-test("existing unified Blogger/Testagram feed parser renders source-linked YouTube videos without a new renderer", () => {
-  assert.ok(blogger.includes("/api/public/posts"));
-  assert.ok(blogger.includes("loadTestagramPostsPage"));
-  assert.ok(blogger.includes("/api/public/videos"));
-  assert.ok(blogger.includes('media.querySelectorAll("iframe[src],embed[src],a[href]")')&&blogger.includes('youtubeHost=["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com","youtu.be"].includes(host)')&&blogger.includes('vimeoHost=["vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)')&&blogger.includes('["embed","shorts","live"].includes(parts[0])'));
-  assert.ok(blogger.includes("youtube-nocookie.com"));
+test("YouTube discovery remains metadata-only and cannot enter Blogger-native video playback", () => {
+  assert.ok(blogger.includes("/api/public/feed"));
   assert.ok(blogger.includes("parseFeedEntries"));
+  assert.ok(blogger.includes("bloggerVideoDeliveryUrl"));
+  assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token")'));
+  assert.ok(blogger.includes("direct||native?url.href:undefined"));
+  assert.doesNotMatch(blogger, /youtube-nocookie\\.com|youtube\\.com\\/embed|vimeo\\.com\\/video/);
+  assert.doesNotMatch(blogger, /\\/api\\/public\\/videos/);
 });
