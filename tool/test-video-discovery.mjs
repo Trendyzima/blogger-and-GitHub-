@@ -32,24 +32,8 @@ const migration=readFileSync(new URL("../worker/migrations/20261211_indexed_publ
 assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includes('source_updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')&&migration.includes('ADD COLUMN has_video')&&migration.includes('UPDATE blogger_public_posts')&&migration.includes('idx_blogger_public_posts_video_feed'),"fresh and existing D1 databases must receive the indexed video classification");
 assert.ok(sync.includes('member_profile_controls')&&sync.includes('privacy?.is_private'),"private creators must not be indexed");
 assert.ok(feed.includes('p.has_video=1')&&!feed.includes('lower(p.content_html) LIKE')&&feed.includes('COALESCE(c.is_private,0)=0'),"public endpoint must filter the indexed video classification and preserve profile privacy");
-assert.ok(feed.includes("ROW_NUMBER() OVER(PARTITION BY provider ORDER BY published_at DESC,post_key DESC)")&&feed.includes("SUM(CASE WHEN provider='blogger' THEN 1 ELSE 0 END) OVER()")&&feed.includes("SUM(CASE WHEN provider='youtube' THEN 1 ELSE 0 END) OVER()"),"the server must rank each provider independently before paginating the combined video inventory");
-assert.ok(feed.includes("source_rank+MIN(youtube_total,CAST((source_rank-1)/4 AS INTEGER))")&&feed.includes("MIN(blogger_total,source_rank*4)+source_rank")&&feed.includes("ORDER BY feed_order LIMIT ? OFFSET ?"),"video pagination must prioritize four Blogger videos per secondary-provider item and continue without gaps or duplicates");
-const bloggerOrder=rank=>rank+Math.floor((rank-1)/4);
-const youtubeOrder=(rank,bloggerTotal)=>Math.min(bloggerTotal,rank*4)+rank;
-for(const [bloggerTotal,youtubeTotal] of [[12,3],[3,8],[5,5],[0,4],[4,0]]){
- const positions=[];
- for(let rank=1;rank<=bloggerTotal;rank++)positions.push({provider:"blogger",rank,position:bloggerOrder(rank)});
- for(let rank=1;rank<=youtubeTotal;rank++)positions.push({provider:"youtube",rank,position:youtubeOrder(rank,bloggerTotal)});
- positions.sort((a,b)=>a.position-b.position);
- assert.equal(new Set(positions.map(item=>item.position)).size,positions.length,"provider pagination must never assign duplicate positions");
- const expected=[];
- let b=0,y=0;
- while(b<bloggerTotal||y<youtubeTotal){
-  for(let slot=0;slot<4&&b<bloggerTotal;slot++)expected.push("blogger"),b++;
-  if(y<youtubeTotal)expected.push("youtube"),y++;
- }
- assert.deepEqual(positions.map(item=>item.provider),expected,"server pagination must preserve four Blogger items per secondary-provider item and drain remaining inventory");
-}
+assert.ok(feed.includes("FROM blogger_public_posts p JOIN users u")&&feed.includes("p.has_video=1")&&feed.includes("ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?"),"public video inventory must paginate verified Blogger-owned posts directly");
+assert.ok(!feed.includes("youtube_public_videos")&&!feed.includes("'youtube' AS provider")&&!feed.includes("https://www.youtube.com/embed/"),"public video discovery and playback must not depend on YouTube inventory or embeds");
 assert.ok(feed.includes('thumbnail_url')&&feed.includes('media$thumbnail'),"video cards must receive their Blogger poster metadata");
 assert.ok(feed.includes("const missing=await e.DB.prepare")&&feed.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id"),"public video discovery must backfill legacy indexed posts across every connected creator, not only the current account");
 assert.ok(feed.includes("publicBlogs=new Map<string,Promise<boolean>>()")&&feed.includes("blogInfo?.isPrivate!==true"),"cross-account backfill must verify the source Blogger blog is public before indexing");
