@@ -111,7 +111,7 @@ const publicVideoIndexRepairs=new Map<string,Promise<void>>();
 function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionContext|undefined){
  const key=new URL(request.url).origin;
  const existing=publicVideoIndexRepairs.get(key);
- if(existing){ctx.waitUntil(existing);return}
+ if(existing){if(ctx)ctx.waitUntil(existing);else void existing;return}
  // Preserve all-member ownership and privacy checks, but never hold the video feed response for provider maintenance.
  const task=(async()=>{
   // Reconcile legacy public posts owned by every connected creator before querying
