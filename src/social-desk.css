@@ -191,3 +191,39 @@
  .social-desk-entry-actions small{font-size:9px}
  .social-desk-native-video-link>small{display:none}
 }
+
+/* Social surfaces use readable defaults: 14px body, 12px metadata, 13px controls. */
+.social-desk{font-size:14px}
+.social-desk-heading p{font-size:14px;line-height:1.55}
+.social-desk-toolbar label span,.social-desk-shortcuts,.social-desk-column-count{font-size:12px}
+.social-desk-column-header small{font-size:12px}
+.social-desk-column-header h3{font-size:17px}
+.social-desk-entry-meta{font-size:12px}
+.social-desk-entry-meta b,.social-desk-entry-byline>b{font-size:13px}
+.social-desk-entry-meta i,.social-desk-entry-meta>i{font-size:11px}
+.social-desk-entry-open>strong{font-size:15px;line-height:1.5}
+.social-desk-entry-excerpt{font-size:14px;line-height:1.6}
+.social-desk-entry-tags small{font-size:12px}
+.social-desk-notification b,.social-desk-trend b,.social-desk-feed b{font-size:14px}
+.social-desk-notification small,.social-desk-trend small,.social-desk-feed small,.social-desk-notification time{font-size:12px}
+.social-desk-trend>strong,.social-desk-feed>strong{font-size:14px}
+.social-desk-empty{font-size:14px}
+.social-desk-sync-status{font-size:12px}
+.social-desk-toolbar .social-desk-sync-retry{font-size:13px}
+.social-desk-discovery-heading .eyebrow{font-size:11px}
+.social-desk-discovery-heading h3{font-size:19px}
+.social-desk-discovery-heading p{font-size:13px}
+.social-desk-discovery-heading>button{font-size:13px}
+.social-desk-story>b{font-size:12px}
+.social-desk-story>small{font-size:11px}
+.social-desk-creators-heading>b{font-size:14px}
+.social-desk-creators-heading>span{font-size:12px}
+.social-desk-creator>span{font-size:14px}
+.social-desk-creator>b{font-size:12px}
+.social-desk-creator>small{font-size:12px}
+.social-desk-entry-avatar-fallback{font-size:14px}
+.social-desk-entry-byline>time{font-size:12px}
+.social-desk-native-video-link>b{font-size:14px}
+.social-desk-native-video-link>small{font-size:12px}
+.social-desk-entry-actions>button,.social-desk-entry-actions>span{font-size:13px}
+.social-desk-entry-actions>button>b,.social-desk-entry-actions>span>b,.social-desk-entry-actions small{font-size:12px}

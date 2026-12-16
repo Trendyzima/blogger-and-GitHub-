@@ -130,3 +130,8 @@ test("Social Desk engagement controls remain connected to Main's existing APIs",
   assert.ok(app.includes('API_BASE+"/api/reposts"'));
   assert.ok(app.includes('API_BASE+"/api/comments?postKey="'));
 });
+
+// Standard text sizing must survive the final mobile override cascade.
+assert.match(css, /\.social-desk-entry-excerpt\s*\{font-size:14px;line-height:1\.6\}/);
+assert.match(css, /\.social-desk-column-header h3\s*\{font-size:17px\}/);
+assert.match(css, /\.social-desk-entry-actions>button,\.social-desk-entry-actions>span\s*\{font-size:13px\}/);

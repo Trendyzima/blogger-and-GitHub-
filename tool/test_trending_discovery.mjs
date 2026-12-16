@@ -33,3 +33,9 @@ assert.ok(app.includes("onTopicFollowChange={"), "Trending route must wire topic
 assert.ok(styles.includes("min-height:46px"), "Trend controls need comfortable touch targets");
 
 console.log("Trending discovery contract passed: time windows, trend filters, people discovery, persistent follows, public-source attribution and mobile controls.");
+
+// Ranking/discovery typography stays readable on narrow and wide screens.
+const rankingCss = readFileSync(new URL("../src/trending-discovery.css", import.meta.url), "utf8");
+assert.match(rankingCss, /\.trending-discovery\s*\{font-size:14px\}/);
+assert.match(rankingCss, /\.trending-topic-main>b\s*\{font-size:17px\}/);
+assert.match(rankingCss, /\.trending-topic-main>span\s*\{font-size:12px\}/);

@@ -49,3 +49,10 @@ If Gemini is unavailable, rate-limited or returns invalid annotations, the feed 
 Explicit “not interested” feedback and media preferences now synchronize through the authenticated `/api/feed-learning` endpoint and the account-owned `user_feed_learning` row. Reading signals are stored as per-author and per-topic timestamps, returned to ranking only while they are recent, and pruned after seven days. Reading history in browser storage is partitioned by Testagram account, so one signed-in account cannot inherit another account's exposure profile on a shared device.
 
 Only the compact author/topic signal summary is synchronized. It is not sent to Gemini. Gemini continues to receive public post metadata only, and its shared semantic cache never contains account preferences or reading history.
+
+
+## Actions Rank event bridge
+
+After a successful cache-miss Gemini public-topic annotation batch, the Main Worker can emit an aggregate-only `feed-impulse` event to `Trendyzima/actions-rank`. It sends a signal ID, timestamp, model alias, and bounded candidate/annotation counts only. It does not send post content, topic names, user IDs, reading histories, private data or engagement histories. Main globally throttles dispatch to one event per ten minutes. Actions Rank uses the event to trigger GitHub Actions ranking-quality evaluation; this work is asynchronous and never delays the live feed.
+
+Activate the optional bridge by setting `ACTIONS_RANK_DISPATCH_TOKEN` as a Cloudflare Worker secret. Use a fine-grained GitHub token restricted to the `Trendyzima/actions-rank` repository with only the repository `Contents: read and write` permission needed for `repository_dispatch`. Keep `GEMINI_API_KEY` exclusively in Main's Worker secret store. Do not add Gemini credentials to Actions Rank or GitHub Actions. If the dispatch token is absent or dispatch fails, Gemini annotation and the deterministic live ranker continue without interruption; scheduled Actions Rank evaluations continue every ten minutes.
