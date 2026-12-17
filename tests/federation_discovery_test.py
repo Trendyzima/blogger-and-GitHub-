@@ -138,7 +138,7 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         )
         self.add_post("counts-reply", actor, domain_url="https://counts.example/posts/reply",
                       in_reply_to="https://counts.example/posts/1")
-        self.db.execute("INSERT INTO federation_local_replies VALUES (?,?,?,?,?)", ("local-reply", "https://testagram.site/ap/objects/local-reply", "member-1", "https://counts.example/posts/1", "{}"))
+        self.db.execute("INSERT INTO federation_local_replies VALUES (?,?,?,?,?)", ("local-reply", "https://blueski.top/ap/objects/local-reply", "member-1", "https://counts.example/posts/1", "{}"))
         row = next(row for row in self.run_query() if row["id"] == "counts-post")
         self.assertEqual(row["likes"], 3)
         self.assertEqual(row["replies"], 2)
