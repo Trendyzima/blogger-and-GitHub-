@@ -623,8 +623,10 @@ test("public feed CORS preflight and source degradation remain resilient", () =>
   assert.match(worker, /isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
   assert.doesNotMatch(worker, /access-control-allow-origin["']\s*:\s*["']\*["']/i);
   const blogger = read("src/blogger.ts");
-  assert.match(blogger, /Promise\.allSettled\(\[firstPromise,testagramPromise\]\)/);
-  assert.match(blogger, /Neither Blogger nor the Testagram social feed is reachable/);
+  assert.match(blogger, /loadTestagramPostsPage\(pageSize,startIndex,apiBase\)/);
+  assert.match(blogger, /Testagram posts are temporarily unavailable/);
+  assert.match(blogger, /refusing to substitute a single Blogger account/);
+  assert.doesNotMatch(blogger, /api\/public\/feed\?maxResults=/);
   assert.doesNotMatch(blogger, /headers:\{accept:"application\/json","cache-control":"no-cache"\}/);
 });
 
