@@ -134,10 +134,11 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
    await Promise.all(pending.slice(offset,offset+4).map(async row=>{
     try{
      const token=await accessToken(row.owner_id,e);
-     let blogCheck=publicBlogs.get(row.blog_id);
+     const blogKey=row.owner_id+":"+row.blog_id;
+     let blogCheck=publicBlogs.get(blogKey);
      if(!blogCheck){
       blogCheck=(async()=>{const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!blogResponse.ok)return false;const blogInfo=await blogResponse.json() as any;return blogInfo?.isPrivate!==true})();
-      publicBlogs.set(row.blog_id,blogCheck);
+      publicBlogs.set(blogKey,blogCheck);
      }
      if(!(await blogCheck))return;
      const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
@@ -160,10 +161,11 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
    await Promise.all(staleRows.slice(offset,offset+3).map(async row=>{
     try{
      const token=await accessToken(row.owner_id,e);
-     let blogCheck=publicBlogs.get(row.blog_id);
+     const blogKey=row.owner_id+":"+row.blog_id;
+     let blogCheck=publicBlogs.get(blogKey);
      if(!blogCheck){
       blogCheck=(async()=>{const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!response.ok)return false;const blog=await response.json() as any;return blog?.isPrivate!==true})();
-      publicBlogs.set(row.blog_id,blogCheck);
+      publicBlogs.set(blogKey,blogCheck);
      }
      if(!(await blogCheck))return;
      const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
