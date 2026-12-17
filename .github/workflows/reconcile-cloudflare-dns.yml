@@ -159,7 +159,7 @@ jobs:
                 (($r.name=="blueski.top" or $r.name=="www.blueski.top") and ($r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME")) and
                 ([$desired[] | select(.type==$r.type and .name==$r.name and .content==$r.content)] | length == 0)
               ) |
-              {id,type,name,content,proxied}
+              {id:$r.id,type:$r.type,name:$r.name,content:$r.content,proxied:$r.proxied}
             ]')
 
           PLAN=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" --argjson stale "$STALE_RECORDS" '
