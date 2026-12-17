@@ -11,6 +11,7 @@ required = ["APP_CRYPTO_SECRET"]
 
 [vars]
 APP_ORIGIN = "https://blueski.top"
+PUBLIC_HANDLE_ORIGIN = "https://testagram.site"
 FEDERATION_ORIGIN = "https://api.blueski.top"
 APP_BASE_PATH = "/"
 GOOGLE_REDIRECT_URI = "https://api.blueski.top/auth/google/callback"
