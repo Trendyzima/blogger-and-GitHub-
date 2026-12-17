@@ -66,17 +66,17 @@ jobs:
           echo "Public authoritative nameservers (Cloudflare 1.1.1.1):"
           printf "%s\n" "$NS_CLOUDFLARE"
           echo "Public authoritative nameservers (Google 8.8.8.8):"
-          printf "%s\\n" "$NS_GOOGLE"
+          printf "%s\n" "$NS_GOOGLE"
           # Both audit and apply modes must prove that Cloudflare is publicly authoritative.
           [[ -n "$EXPECTED_NS" && -n "$NS_CLOUDFLARE" && -n "$NS_GOOGLE" ]] || {
             echo "Nameserver data is missing from Cloudflare or a public resolver; refusing to continue."
             exit 1
           }
-          diff -u <(printf "%s\\n" "$EXPECTED_NS") <(printf "%s\\n" "$NS_CLOUDFLARE") || {
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || {
             echo "Public delegation at 1.1.1.1 does not match Cloudflare assigned nameservers; no DNS changes made."
             exit 1
           }
-          diff -u <(printf "%s\\n" "$EXPECTED_NS") <(printf "%s\\n" "$NS_GOOGLE") || {
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || {
             echo "Public delegation at 8.8.8.8 does not match Cloudflare assigned nameservers; no DNS changes made."
             exit 1
           }
