@@ -116,3 +116,17 @@ If a conversation, issue, workflow, or earlier assistant response names a differ
 - Whether both hostnames currently pass public DNS, redirect, and TLS checks.
 
 These unknowns must be inspected against live configuration before a DNS or hosting change is made.
+
+
+## 9. DNS control-plane decision — Cloudflare only
+
+Cloudflare is the sole DNS management control plane for `testagram.site`. DNS records, record audits, record reconciliation, and DNS API credentials must live in Cloudflare and the authoritative repository's Cloudflare-only workflows. Do not introduce registrar DNS APIs, registrar-specific DNS credentials, registrar record-sync scripts, child-zone delegation, or a second DNS provider.
+
+The domain registrar is not the DNS control plane. It is used only for domain registration and, during the cutover, the one-time delegation of the domain to the exact nameservers assigned by the active Cloudflare **full** zone. After delegation, all record-level DNS operations take place in Cloudflare. A transfer to Cloudflare Registrar is a separate registrar change and is not required for Cloudflare-only DNS management.
+
+Production DNS acceptance requires:
+- Public authoritative NS answers match the exact nameservers returned by the Cloudflare zone API.
+- Cloudflare zone status is `active` and zone type is `full`.
+- Apex A/AAAA and `www` records route to GitHub Pages and are DNS-only.
+- Existing MX, SPF, DKIM, DMARC, Resend, R2, Worker, verification and other service records remain present and correct.
+- Both website hostnames pass public DNS, trusted HTTPS and GitHub Pages custom-domain checks.
