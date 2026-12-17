@@ -424,7 +424,7 @@ async function hasCommunityPermission(e:Env,communityId:string,userId:string,per
  return DEFAULT_COMMUNITY_PERMISSIONS[row.role as "admin"|"moderator"].includes(permission);
 }
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
-function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"1886380885620318522").trim()}
+function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"").trim()}
 async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolean>{
  const row=await e.DB.prepare("SELECT u.google_sub AS testagram_google_sub,u.email AS testagram_email,u.email_verified AS testagram_email_verified,b.google_sub AS blogger_google_sub,b.google_email AS blogger_email,b.google_identity_verified_at AS blogger_identity_verified_at,oc.encrypted_refresh_token FROM users u LEFT JOIN blogger_onboarding b ON b.user_id=u.id LEFT JOIN oauth_credentials oc ON oc.user_id=u.id WHERE u.id=?").bind(userId).first<{testagram_google_sub:string;testagram_email:string;testagram_email_verified:number;blogger_google_sub:string|null;blogger_email:string|null;blogger_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
  if(!row?.encrypted_refresh_token)return true;
@@ -1277,7 +1277,7 @@ if(p==="/api/public/posts"&&r.method==="GET"){
 if(p==="/api/public/feed"&&r.method==="GET"){
    const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||30)||30));
    const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
-   const blogId=(e.BLOGGER_BLOG_ID||"1886380885620318522").trim();
+   const blogId=(e.BLOGGER_BLOG_ID||"").trim();
    if(!/^\d{5,30}$/.test(blogId))return json({error:"The public Blogger blog ID is not configured correctly."},503);
    const blog=(e.BLOGGER_PUBLIC_BLOG_URL||"").replace(/\/+$/,"");
    const upstreamUrl=blog?new URL(blog+"/feeds/posts/default"):new URL("https://www.blogger.com/feeds/"+blogId+"/posts/default");
