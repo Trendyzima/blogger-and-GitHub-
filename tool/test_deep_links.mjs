@@ -3,7 +3,7 @@ import { buildTestagramDeepLink, isInternalTestagramDeepLink, parseTestagramHash
 import { APP_ROUTES } from "../src/app-navigation.ts";
 
 const post = buildTestagramDeepLink({ page: "post", key: "https://creator.blogspot.com/2026/12/a-post.html?x=1&y=2" });
-assert.equal(post, "https://testagram.site/#/post?key=https%3A%2F%2Fcreator.blogspot.com%2F2026%2F12%2Fa-post.html%3Fx%3D1%26y%3D2");
+assert.equal(post, "https://blueski.top/#/post?key=https%3A%2F%2Fcreator.blogspot.com%2F2026%2F12%2Fa-post.html%3Fx%3D1%26y%3D2");
 const parsedPost = parseTestagramHash(new URL(post).hash);
 assert.equal(parsedPost.page, "post");
 assert.equal(parsedPost.params.get("key"), "https://creator.blogspot.com/2026/12/a-post.html?x=1&y=2");
