@@ -16,7 +16,9 @@ class BloggerPublicFeedTests(unittest.TestCase):
         cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
 
     def test_frontend_defaults_every_blogger_and_profile_request_to_blueski_api(self):
-        self.assertIn('const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"https://api.blueski.top";', self.app)
+        self.assertIn('const API_BASE="https://api.blueski.top";', self.app)
+        self.assertNotIn("VITE_FLIXNET_API_URL", self.app)
+        self.assertNotIn("api.flixnet.testagram.site", self.app)
         self.assertIn("apiBase={API_BASE}", self.app)
 
     def test_testagram_published_posts_are_indexed_and_feed_cache_invalidated(self):
