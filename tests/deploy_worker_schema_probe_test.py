@@ -63,7 +63,10 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("185.199.108.153", dns_workflow)
         self.assertIn("2606:50c0:8000::153", dns_workflow)
         self.assertIn("proxied:false", dns_workflow)
-        self.assertNotIn("DELETE", dns_workflow)
+        self.assertIn('request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RECORD_ID"', dns_workflow)
+        self.assertIn('($r.name=="blueski.top" or $r.name=="www.blueski.top")', dns_workflow)
+        self.assertIn('$r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME"', dns_workflow)
+        self.assertNotIn("api.flixnet.testagram.site", dns_workflow)
 
     def test_cloudflare_dns_reconciliation_is_idempotent_and_verifies_readback(self):
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
@@ -74,7 +77,9 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("trendyzima.github.io", dns_workflow)
         self.assertIn("proxied:false", dns_workflow)
         self.assertIn("action:\"unproxy\"", dns_workflow)
-        self.assertIn("Unexpected or stale apex/www routing records", dns_workflow)
+        self.assertIn("STALE_RECORDS", dns_workflow)
+        self.assertIn('action:"delete_stale"', dns_workflow)
+        self.assertIn("Only stale apex/www A/AAAA/CNAME records were replaced", dns_workflow)
         self.assertIn("Post-write DNS verification failed", dns_workflow)
         self.assertIn("NS_CLOUDFLARE=$(dig +short NS blueski.top @1.1.1.1", dns_workflow)
         self.assertIn("NS_GOOGLE=$(dig +short NS blueski.top @8.8.8.8", dns_workflow)
@@ -84,7 +89,10 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("CLOUDFLARE_API_TOKEN=", dns_workflow)
         self.assertIn("ernest.ns.cloudflare.com", dns_workflow)
         self.assertIn("melody.ns.cloudflare.com", dns_workflow)
-        self.assertNotIn("DELETE", dns_workflow)
+        self.assertIn('request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RECORD_ID"', dns_workflow)
+        self.assertIn('($r.name=="blueski.top" or $r.name=="www.blueski.top")', dns_workflow)
+        self.assertIn('$r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME"', dns_workflow)
+        self.assertNotIn("api.flixnet.testagram.site", dns_workflow)
 
     def test_cloudflare_dns_reconciliation_script_passes_bash_syntax_validation(self):
         workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
