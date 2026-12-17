@@ -29,8 +29,18 @@ jobs:
           APPLY_CHANGES: ${{ inputs.apply_changes }}
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is missing."; exit 1; }
-          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "CLOUDFLARE_API_TOKEN is empty; add the repository Actions secret. Its value is never printed."
+            exit 1
+          fi
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "CLOUDFLARE_ACCOUNT_ID is empty; the secret name may exist while its stored value is blank."
+            exit 1
+          fi
+          if [[ ! "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "CLOUDFLARE_ACCOUNT_ID has invalid format (length=${#CLOUDFLARE_ACCOUNT_ID}); expected exactly 32 hexadecimal characters. Use the Cloudflare Account ID, not the Zone ID. The value is not printed."
+            exit 1
+          fi
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
