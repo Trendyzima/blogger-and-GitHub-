@@ -21,7 +21,7 @@ export function parseTestagramHash(hash: string): ParsedTestagramRoute {
 
 export function buildTestagramDeepLink(
   target: TestagramDeepLinkTarget,
-  origin = "https://testagram.site",
+  origin = "https://blueski.top",
 ): string {
   const params = new URLSearchParams();
   if (target.page === "post" && target.key) params.set("key", target.key);
@@ -37,11 +37,11 @@ export function buildTestagramDeepLink(
   return base.origin + "/#/" + target.page + (query ? "?" + query : "");
 }
 
-export function buildTestagramHash(target: TestagramDeepLinkTarget, origin = "https://testagram.site"): string {
+export function buildTestagramHash(target: TestagramDeepLinkTarget, origin = "https://blueski.top"): string {
   return new URL(buildTestagramDeepLink(target, origin)).hash;
 }
 
-export function isInternalTestagramDeepLink(value: string, origin = "https://testagram.site"): boolean {
+export function isInternalTestagramDeepLink(value: string, origin = "https://blueski.top"): boolean {
   try {
     const url = new URL(value, origin);
     const base = new URL(origin);
