@@ -69,8 +69,7 @@ import "./unified-discovery-mosaic.css";
 import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
 import "./theme-balance.css";
-// Production API is pinned to the canonical Blueski Worker. Do not allow stale build-time
-// VITE_FLIXNET_API_URL values to silently route profile/auth/Blogger traffic to retired hosts.
+// Production API is pinned to the canonical Blueski Worker; build-time host overrides are disabled.
 const API_BASE="https://api.blueski.top";
 function DeferredProfileAvatarUpload(props:React.ComponentProps<typeof ProfileAvatarUpload>){return <React.Suspense fallback={<span role="status">Loading profile media tools…</span>}><ProfileAvatarUpload {...props}/></React.Suspense>}
 function DeferredBloggerMail2BloggerSettings(props:React.ComponentProps<typeof BloggerMail2BloggerSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger settings…</span>}><BloggerMail2BloggerSettings {...props}/></React.Suspense>}
