@@ -54,6 +54,11 @@ jobs:
             exit 1
           }
           EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          REQUIRED_NS=$(printf '%s\n' ernest.ns.cloudflare.com melody.ns.cloudflare.com | sort -u)
+          diff -u <(printf '%s\n' "$REQUIRED_NS") <(printf '%s\n' "$EXPECTED_NS") || {
+            echo "The active Cloudflare zone is not assigned the approved nameservers ernest.ns.cloudflare.com and melody.ns.cloudflare.com. No DNS changes made."
+            exit 1
+          }
           NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
           NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
           echo "Cloudflare assigned nameservers:"
