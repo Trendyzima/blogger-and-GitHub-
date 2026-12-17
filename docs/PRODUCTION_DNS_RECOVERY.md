@@ -41,7 +41,7 @@ The Worker deployment workflow must reject partial zones and must verify that th
 
 ## Safety invariants
 
-- No Spaceship API, secrets, DNS reconciliation, or child-zone delegation.
+- No registrar DNS API, registrar-specific secrets, DNS reconciliation, or child-zone delegation.
 - Never remove or overwrite email, verification, DKIM, SPF, DMARC, MX, Resend, R2, or unrelated service records.
 - Never create a second D1 database or change the existing `flixnet-social` binding.
 - Never change DNS or deploy production from an ordinary main-branch merge.
