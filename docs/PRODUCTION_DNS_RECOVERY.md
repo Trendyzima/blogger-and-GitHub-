@@ -33,11 +33,12 @@ The Worker deployment workflow must reject partial zones and must verify that th
 
 1. In Cloudflare, confirm `testagram.site` is configured as a full zone and obtain its two assigned nameservers.
 2. Verify the full Cloudflare DNS inventory includes all existing MX, TXT (including DKIM/SPF/DMARC), Resend, R2, Worker, and verification records. Do not switch nameservers with an incomplete zone.
-3. At the domain registrar, replace the current nameservers with the exact pair assigned by Cloudflare. Do not change individual registrar DNS records; Cloudflare becomes the DNS control plane.
-4. Wait until public NS lookups return only the assigned Cloudflare nameservers.
-5. Verify public apex A/AAAA and `www` CNAME answers, then verify GitHub Pages custom-domain HTTPS.
-6. Run the Cloudflare DNS workflow in audit-only mode. Apply only after reviewing its plan; the provided GitHub Pages records already present in the zone should require no changes.
-7. Run the Worker workflow in audit-only mode and verify the `api.flixnet.testagram.site` custom domain, routes, D1 binding, and existing Worker state. Production deployment remains separately controlled.
+3. Check whether DNSSEC is enabled at the current registrar. If an old DNSSEC DS record is published, disable the old DNSSEC configuration before changing nameservers; a stale DS can make the domain return SERVFAIL after cutover.
+4. At the domain registrar, replace the current nameservers with the exact pair assigned by Cloudflare. Do not change individual registrar DNS records; Cloudflare becomes the DNS control plane.
+5. Wait until the Cloudflare zone is Active and public NS lookups return only the assigned Cloudflare nameservers. If DNSSEC was disabled for cutover, enable DNSSEC in Cloudflare and publish Cloudflare's new DS values at the registrar only after Cloudflare is authoritative.
+6. Verify public apex A/AAAA and `www` CNAME answers, then verify GitHub Pages custom-domain HTTPS.
+7. Run the Cloudflare DNS workflow in audit-only mode. Apply only after reviewing its plan; the provided GitHub Pages records already present in the zone should require no changes.
+8. Run the Worker workflow in audit-only mode and verify the `api.flixnet.testagram.site` custom domain, routes, D1 binding, and existing Worker state. Production deployment remains separately controlled.
 
 ## Safety invariants
 
