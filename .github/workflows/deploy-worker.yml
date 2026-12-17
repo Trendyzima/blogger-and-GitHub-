@@ -149,6 +149,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is empty or unavailable"; exit 1; }
@@ -189,6 +190,16 @@ jobs:
             exit 1
           fi
           echo "Google accepted the Blueski OAuth callback URI before production mutation."
+          # YouTube metadata OAuth may use a dedicated client. Validate its
+          # callback too, using that client when configured and the Blogger
+          # client otherwise (the Worker follows the same fallback).
+          YOUTUBE_OAUTH_CLIENT_ID="${YOUTUBE_CLIENT_ID:-$BLOGGER_CLIENT_ID}"
+          YOUTUBE_AUTH_STATUS=$(curl -sS -L --max-time 30 -o /tmp/youtube-oauth-registration-preflight.html -w '%{http_code}' -G "https://accounts.google.com/o/oauth2/v2/auth" --data-urlencode "client_id=$YOUTUBE_OAUTH_CLIENT_ID" --data-urlencode "redirect_uri=https://api.blueski.top/auth/youtube/callback" --data-urlencode "response_type=code" --data-urlencode "scope=https://www.googleapis.com/auth/youtube.readonly" --data-urlencode "state=testagram-blueski-youtube-preflight")
+          if [[ "$YOUTUBE_AUTH_STATUS" != "200" ]] || grep -Eqi 'redirect_uri_mismatch|invalid_client|deleted_client' /tmp/youtube-oauth-registration-preflight.html; then
+            echo "Google OAuth has not accepted https://api.blueski.top/auth/youtube/callback for the configured YouTube OAuth client. Add this exact URI to that client before deploying the Worker."
+            exit 1
+          fi
+          echo "Google accepted the Blueski read-only YouTube callback URI before production mutation."
           # Publish only a one-way client-ID fingerprint for the post-deploy OAuth
           # redirect comparison; never expose the client secret as a workflow output.
           CLIENT_ID_SHA256=$(printf '%s' "$BLOGGER_CLIENT_ID" | sha256sum | awk '{print $1}')
