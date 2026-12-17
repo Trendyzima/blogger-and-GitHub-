@@ -2,7 +2,7 @@
 
 ## Current release foundation
 
-The public web origin is `https://testagram.site`. The main repository is the sole source of truth for its static-site build and custom-domain deployment.
+The public web origin is `https://blueski.top`. The main repository is the sole source of truth for its static-site build and custom-domain deployment.
 
 This change provides:
 - a permissive public crawler policy with explicit private-area exclusions;
@@ -20,7 +20,7 @@ The current application router in `src/deep-links.ts` and `src/main.tsx` uses ha
 
 Therefore this foundation improves homepage and verified public-section discovery, but it does **not** claim to make every Testagram post/profile/community indexable. A complete post-level SEO release requires:
 
-1. stable clean URLs on `testagram.site` (for example `/post/{public-id}`, `/@{handle}`, `/c/{slug}`, and `/tag/{slug}`);
+1. stable clean URLs on `blueski.top` (for example `/post/{public-id}`, `/@{handle}`, `/c/{slug}`, and `/tag/{slug}`);
 2. server-rendered or safely pre-rendered public HTML with the actual public content, unique title/description, canonical URL, Open Graph metadata and structured data;
 3. correct HTTP status codes for missing, deleted, private and moderation-hidden resources;
 4. a dynamic sitemap index and paginated sitemap shards generated from the authoritative public-content data;
@@ -36,8 +36,8 @@ Technical crawlability is necessary, not a traffic guarantee. Prioritize useful 
 ## Submission and monitoring
 
 After this PR is merged and the static-site deployment is confirmed:
-- check `https://testagram.site/robots.txt` and `https://testagram.site/sitemap.xml` return HTTP 200 with the correct content types;
-- add the sitemap in Google Search Console for the verified `testagram.site` property;
+- check `https://blueski.top/robots.txt` and `https://blueski.top/sitemap.xml` return HTTP 200 with the correct content types;
+- add the sitemap in Google Search Console for the verified `blueski.top` property;
 - inspect the homepage and representative public routes with URL Inspection;
 - monitor indexed pages, crawl errors, canonical selection, impressions and clicks.
 
