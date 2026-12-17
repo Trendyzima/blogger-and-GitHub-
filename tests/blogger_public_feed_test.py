@@ -12,7 +12,12 @@ class BloggerPublicFeedTests(unittest.TestCase):
         cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         cls.frontend = (ROOT / "src/blogger.ts").read_text(encoding="utf-8")
         cls.app = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+        cls.app = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
         cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
+
+    def test_frontend_defaults_every_blogger_and_profile_request_to_blueski_api(self):
+        self.assertIn('const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"https://api.blueski.top";', self.app)
+        self.assertIn("apiBase={API_BASE}", self.app)
 
     def test_testagram_published_posts_are_indexed_and_feed_cache_invalidated(self):
         self.assertIn("INSERT INTO blogger_public_posts", self.worker)
