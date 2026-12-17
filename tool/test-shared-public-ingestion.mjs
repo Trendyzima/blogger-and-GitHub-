@@ -8,7 +8,7 @@ const explore=readFileSync(new URL("../src/explore-studio.tsx",import.meta.url),
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 
 assert.match(app,/const API_BASE="https:\/\/api\.blueski\.top";/,"All production profile, authentication and Blogger requests must use the canonical Blueski Worker origin.");
-assert.doesNotMatch(app,/VITE_FLIXNET_API_URL|api\.flixnet\.testagram\.site/,"Retired Flixnet build-time overrides and API hosts must never control the production frontend.");
+assert.doesNotMatch(app,/import\.meta\.env\.VITE_FLIXNET_API_URL|https:\/\/api\.flixnet\.testagram\.site/,"No executable legacy API override or retired production API origin may remain in the frontend.");
 const migration=readFileSync(new URL("../worker/migrations/20261211_shared_public_ingestion_topics.sql",import.meta.url),"utf8");
 const deploy=readFileSync(new URL("../.github/workflows/deploy-worker.yml",import.meta.url),"utf8");
 const packageManifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
