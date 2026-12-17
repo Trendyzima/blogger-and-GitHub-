@@ -121,7 +121,7 @@ const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.blueski.top";
   return new URL(requireHttpsUrl(value, "federation origin")).origin;
 };
-const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.APP_ORIGIN || "https://blueski.top", "application origin")).origin;
+const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.APP_ORIGIN || "https://testagram.site", "application origin")).origin;
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 
 // Undo must use the same actor identifier as the original activity. Accept the
@@ -725,7 +725,7 @@ export type LocalWebFingerTarget = { username: string; handle: string; host: str
 export function parseLocalWebFingerTarget(
   resource: string,
   federationOrigin: string,
-  publicHandleOrigin = "https://blueski.top"
+  publicHandleOrigin = "https://testagram.site"
 ): LocalWebFingerTarget | null {
   const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
   if (!match) return null;
@@ -744,7 +744,7 @@ export function parseLocalWebFingerTarget(
 export function parseLocalWebFingerResource(
   resource: string,
   federationOrigin: string,
-  publicHandleOrigin = "https://blueski.top"
+  publicHandleOrigin = "https://testagram.site"
 ): string | null {
   return parseLocalWebFingerTarget(resource, federationOrigin, publicHandleOrigin)?.username ?? null;
 }
