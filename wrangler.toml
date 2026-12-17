@@ -3,7 +3,7 @@ main = "worker/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 routes = [
-  { pattern = "api.flixnet.testagram.site", custom_domain = true },
+  { pattern = "api.blueski.top", custom_domain = true },
 ]
 
 [secrets]
@@ -11,10 +11,10 @@ required = ["APP_CRYPTO_SECRET"]
 
 [vars]
 APP_ORIGIN = "https://blueski.top"
-FEDERATION_ORIGIN = "https://api.flixnet.testagram.site"
+FEDERATION_ORIGIN = "https://api.blueski.top"
 APP_BASE_PATH = "/"
-GOOGLE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/google/callback"
-YOUTUBE_REDIRECT_URI = "https://api.flixnet.testagram.site/auth/youtube/callback"
+GOOGLE_REDIRECT_URI = "https://api.blueski.top/auth/google/callback"
+YOUTUBE_REDIRECT_URI = "https://api.blueski.top/auth/youtube/callback"
 SESSION_TTL_SECONDS = "604800"
 GEMINI_MODEL = "gemini-flash-latest"
 VAPID_SUBJECT = "mailto:admin@testagram.site"
