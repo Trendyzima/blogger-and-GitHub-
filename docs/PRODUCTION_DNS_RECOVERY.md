@@ -27,7 +27,7 @@ The GitHub Pages records for `blueski.top` are:
 - Apex AAAA: `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
 - `www` CNAME: `trendyzima.github.io`.
 
-All GitHub Pages records must be DNS-only (unproxied). The reconciliation workflow only creates missing desired records or disables proxying on exact matching records. It refuses unexpected/stale apex and `www` web-routing records, refuses duplicates, never deletes records, and leaves unrelated records untouched.
+All GitHub Pages records must be DNS-only (unproxied). The reconciliation workflow can remove stale A/AAAA/CNAME records only at the exact `blueski.top` apex and `www.blueski.top` names, then create the GitHub Pages records. This is required to retire the observed Vercel routes. It never deletes MX, TXT, CAA, NS, Worker/API subdomains, or any other unrelated records. The plan is audit-only by default and requires explicit `apply_changes=true`; it refuses duplicate desired records and verifies all nine resulting records are unique and DNS-only.
 
 ## GitHub Actions
 
@@ -42,7 +42,7 @@ The **Deploy Testagram API** workflow continues to validate the existing `testag
 3. Verify the full `blueski.top` DNS inventory includes any existing MX, TXT (including DKIM/SPF/DMARC), Resend, R2, and verification records. Do not remove unrelated records.
 4. Check DNSSEC delegation. If a stale DS record causes validation failures, resolve it through the registrar and Cloudflare's current DNSSEC instructions; do not guess DS values.
 5. Confirm public NS answers match the Cloudflare zone's assigned nameservers.
-6. Run **Reconcile Blueski DNS in Cloudflare** in audit-only mode. Review the plan; apply only after confirming the listed records and any required proxy changes.
+6. Run **Reconcile Blueski DNS in Cloudflare** in audit-only mode. Review the plan, including any exact apex/www A/AAAA/CNAME records marked for replacement; apply only after confirming those are the retired Vercel website routes.
 7. Set the GitHub Pages custom domain to `blueski.top` in repository Settings → Pages. The deployment workflow publishes `CNAME` in the Pages artifact and verifies that the Pages API reports `blueski.top`.
 8. Wait for certificate provisioning. Enforce HTTPS only after GitHub reports an approved certificate.
 9. Run the Worker workflow in audit-only mode and verify the existing `api.flixnet.testagram.site` custom domain, routes, D1 binding, and Worker state. Production Worker deployment remains separately controlled.
