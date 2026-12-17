@@ -25,6 +25,23 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("melody.ns.cloudflare.com", worker_workflow)
         self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
 
+    def test_blueski_is_the_only_pages_website_domain_and_legacy_api_is_preserved(self):
+        root = Path(__file__).resolve().parents[1]
+        cname = (root / "CNAME").read_text(encoding="utf-8").strip()
+        pages_workflow = (root / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        worker_config = (root / "wrangler.toml").read_text(encoding="utf-8")
+        cors = (root / "worker" / "cors.ts").read_text(encoding="utf-8")
+        self.assertEqual(cname, "blueski.top")
+        self.assertIn('DOMAIN" == "blueski.top"', pages_workflow)
+        self.assertIn('"https://blueski.top/"', pages_workflow)
+        self.assertIn('"https://www.blueski.top/"', pages_workflow)
+        self.assertNotIn('"https://testagram.site/"', pages_workflow)
+        self.assertIn("api.flixnet.testagram.site", pages_workflow)
+        self.assertIn('APP_ORIGIN = "https://blueski.top"', worker_config)
+        self.assertIn('api.flixnet.testagram.site', worker_config)
+        self.assertIn('candidate === "https://www.blueski.top"', cors)
+        self.assertNotIn('candidate === "https://www.testagram.site"', cors)
+
     def test_cloudflare_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
         self.assertIn("default: false", dns_workflow)
