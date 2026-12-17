@@ -6,7 +6,7 @@ This is the owner-directed six-repository integration scope. Verify exact GitHub
 
 | Exact repository | Role | Authority and boundary |
 |---|---|---|
-| [Trendyzima/blogger-and-GitHub-](https://github.com/Trendyzima/blogger-and-GitHub-) | `TESTAGRAM-MAIN` | Sole product/runtime authority: testagram.site and www.testagram.site, frontend, Cloudflare Worker/D1, member identity, social records, Blogger publishing orchestration, media ownership, feeds, moderation and production release. |
+| [Trendyzima/blogger-and-GitHub-](https://github.com/Trendyzima/blogger-and-GitHub-) | `TESTAGRAM-MAIN` | Sole product/runtime authority: blueski.top and www.blueski.top, frontend, Cloudflare Worker/D1, member identity, social records, Blogger publishing orchestration, media ownership, feeds, moderation and production release. |
 | [Trendyzima/testagram-flutter-client-](https://github.com/Trendyzima/testagram-flutter-client-) | `TESTAGRAM-FLUTTER` | Native mobile UI, navigation, device permissions, local media selection and playback. All product data and media lifecycle operations use Main's public API. No direct D1, Blogger credentials, CDN private origin or separate video backend. |
 | [Trendyzima/testagram-api](https://github.com/Trendyzima/testagram-api) | `TESTAGRAM-API-CONTRACTS` | OpenAPI, versioned schemas, Dart/TypeScript SDKs, compatibility rules, immutable source pins and cross-repository CI. Build-time control plane only; not a runtime gateway. |
 | [Trendyzima/actions-rank](https://github.com/Trendyzima/actions-rank) | `TESTAGRAM-ACTIONS-RANK` | GitHub Actions orchestration, immutable source pins and executable cross-repository regression assertions. Not a product runtime or ranking service. |
