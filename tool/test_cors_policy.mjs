@@ -7,6 +7,8 @@ const app = "https://blueski.top";
 test("allows only the configured production origins", () => {
   assert.equal(isAllowedOrigin("https://blueski.top", app), true);
   assert.equal(isAllowedOrigin("https://www.blueski.top", app), true);
+  assert.equal(isAllowedOrigin("https://testagram.site", app), false);
+  assert.equal(isAllowedOrigin("https://www.testagram.site", app), false);
   assert.equal(isAllowedOrigin("https://preview.blueski.top", app), false);
   assert.equal(isAllowedOrigin("https://blueski.top.attacker.example", app), false);
   assert.equal(isAllowedOrigin("null", app), false);
