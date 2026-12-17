@@ -28,15 +28,15 @@ test("only same-origin fingerprinted build assets use cache-first caching", () =
 });
 
 test("navigation remains network-first with an offline shell fallback", () => {
-  assert.match(worker, /request\.mode !== "navigate"/);
+  assert.match(worker, /request\.mode !== ["']navigate["']/);
   assert.match(worker, /const response = await fetch\(request\)/);
   assert.match(worker, /await cache\.put\("\/", response\.clone\(\)\)/);
   assert.match(worker, /await caches\.match\("\/"\)/);
 });
 
 test("API, authenticated mutations and third-party media are outside the cache scope", () => {
-  assert.match(worker, /if \(request\.method !== "GET"\) return/);
+  assert.match(worker, /if \(request\.method !== ["']GET["']\) return/);
   assert.match(worker, /if \(url\.origin !== self\.location\.origin\) return/);
   assert.match(worker, /url\.pathname\.startsWith\("\/assets\/"\)/);
-  assert.match(worker, /if \(request\.mode !== "navigate"\) return/);
+  assert.match(worker, /if \(request\.mode !== ["']navigate["']\) return/);
 });
