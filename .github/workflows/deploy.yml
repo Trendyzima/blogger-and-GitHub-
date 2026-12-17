@@ -45,8 +45,6 @@ jobs:
         run: npm run test:startup-rendering
       - name: Typecheck and build
         run: npm run build
-        env:
-          VITE_FLIXNET_API_URL: https://api.blueski.top
       - name: Add custom-domain file to Pages artifact
         run: cp CNAME dist/CNAME
       - name: Upload Pages artifact
