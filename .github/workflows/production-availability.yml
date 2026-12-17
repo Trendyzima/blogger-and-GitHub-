@@ -74,5 +74,5 @@ jobs:
           body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
             --max-time 30 \
             'https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1')
-          jq -e '.feed.id and .feed.title' <<<"$body" >/dev/null
+          jq -e '.feed.title and (.feed.entry | type == "array") and .feed["openSearch$totalResults"]' <<<"$body" >/dev/null
           echo "Shared creator-owned public posts endpoint returned a valid Blogger feed document."
