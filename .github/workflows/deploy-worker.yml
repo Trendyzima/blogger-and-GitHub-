@@ -125,6 +125,17 @@ jobs:
               config = tomllib.load(stream)
           if config.get("name") != "flixnet-api":
               raise SystemExit("Production Worker name must remain flixnet-api.")
+          variables = config.get("vars", {})
+          expected_variables = {
+              "APP_ORIGIN": "https://blueski.top",
+              "FEDERATION_ORIGIN": "https://api.blueski.top",
+              "PUBLIC_HANDLE_ORIGIN": "https://testagram.site",
+              "GOOGLE_REDIRECT_URI": "https://api.blueski.top/auth/google/callback",
+              "YOUTUBE_REDIRECT_URI": "https://api.blueski.top/auth/youtube/callback",
+          }
+          for name, expected in expected_variables.items():
+              if variables.get(name) != expected:
+                  raise SystemExit("Production Worker " + name + " must be " + repr(expected) + "; found " + repr(variables.get(name)) + ".")
           routes = config.get("routes", [])
           if routes != [{"pattern": "api.blueski.top", "custom_domain": True}]:
               raise SystemExit(f"Unexpected production Worker route configuration: {routes!r}")
