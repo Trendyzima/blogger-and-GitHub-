@@ -2,7 +2,7 @@
 
 ## Authoritative topology
 
-Cloudflare is the sole authoritative DNS provider for `testagram.site`. Spaceship is not part of Testagram's DNS, registrar automation, API-zone delegation, or deployment workflows.
+Cloudflare is the sole authoritative DNS provider and DNS management control plane for `testagram.site`. No registrar DNS API, registrar-specific credential, child-zone delegation, or secondary DNS provider is part of the production architecture.
 
 - `testagram.site` and `www.testagram.site`: GitHub Pages.
 - `api.flixnet.testagram.site`: the `flixnet-api` Cloudflare Worker custom domain in the same full Cloudflare zone.
