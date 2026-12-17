@@ -386,6 +386,11 @@ jobs:
           [[ "$ZONE_NAME" == "testagram.site" && "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone is not active for testagram.site (name=$ZONE_NAME status=$ZONE_STATUS)."; exit 1; }
           [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for testagram.site; partial/CNAME mode is not supported."; exit 1; }
           EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          REQUIRED_NS=$(printf '%s\n' ernest.ns.cloudflare.com melody.ns.cloudflare.com | sort -u)
+          diff -u <(printf '%s\n' "$REQUIRED_NS") <(printf '%s\n' "$EXPECTED_NS") || {
+            echo "The active Cloudflare zone is not assigned the approved nameserver pair. Worker release is blocked."
+            exit 1
+          }
           NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
           NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
           echo "Cloudflare assigned authoritative nameservers:"
