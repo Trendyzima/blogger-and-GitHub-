@@ -94,8 +94,7 @@ jobs:
             [
               $current[] as $r |
               select(
-                (($r.name=="testagram.site" and ($r.type=="A" or $r.type=="AAAA")) or
-                 ($r.name=="www.testagram.site" and $r.type=="CNAME")) and
+                (($r.name=="testagram.site" or $r.name=="www.testagram.site") and ($r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME")) and
                 ([$desired[] | select(.type==$r.type and .name==$r.name and .content==$r.content)] | length == 0)
               ) |
               {id,type,name,content,proxied}
