@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.flixnet.testagram.site");
+const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.blueski.top");
 assert.equal(apiOrigin.protocol, "https:", "live federation smoke tests require HTTPS");
 
 async function request(url, init = {}) {
@@ -74,7 +74,7 @@ async function main() {
   assert.equal(missingResource.headers.get("access-control-allow-origin"), "*");
 
   const unknownResourceUrl = new URL(webfingerBase);
-  unknownResourceUrl.searchParams.set("resource", "acct:smoke_probe_unknown@api.flixnet.testagram.site");
+  unknownResourceUrl.searchParams.set("resource", "acct:smoke_probe_unknown@api.blueski.top");
   const unknownResource = await request(unknownResourceUrl);
   await expectStatus(unknownResource, 404, "WebFinger unknown API-host account");
   assert.match(unknownResource.headers.get("content-type") || "", /application\/jrd\+json/i);
