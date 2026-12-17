@@ -25,14 +25,19 @@ test("D1 migrations remain separately opt-in and audit-only cannot migrate", () 
   assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
 });
 
-test("Worker custom-domain release stops before migrations when Cloudflare is not authoritative", () => {
-  const guard = workflow.indexOf("Verify Cloudflare is authoritative before Worker release");
+test("Worker release requires the active full Cloudflare parent zone before migrations and deployment", () => {
+  const guard = workflow.indexOf("Verify Cloudflare parent zone mode before Worker release");
   const migrations = workflow.indexOf("Upgrade D1 for recursive social comment replies");
   const deployment = workflow.indexOf("Deploy Cloudflare Worker");
-  assert.ok(guard >= 0 && guard < migrations && guard < deployment, "DNS authority must be checked before any D1 migration or Worker deployment");
-  assert.match(workflow, /AUTHORITATIVE_NS=\$\(dig \+short NS testagram\.site/);
-  assert.match(workflow, /if ! grep -qi 'cloudflare\.com'/);
-  assert.match(workflow, /No D1 migrations, Worker deployment or DNS changes were made/);
+  assert.ok(guard >= 0 && guard < migrations && guard < deployment, "Parent-zone authority must be checked before any D1 migration or Worker deployment");
+  assert.ok(workflow.includes("NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1"));
+  assert.ok(workflow.includes("NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8"));
+  assert.match(workflow, /ZONE_TYPE.*full/);
+  assert.match(workflow, /ZONE_STATUS.*active/);
+  assert.match(workflow, /diff -u/);
+  assert.match(workflow, /CLOUDFLARE_ZONE_ID/);
+  assert.ok(workflow.includes("api.flixnet.testagram.site"));
+  assert.doesNotMatch(workflow, /CLOUDFLARE_API_ZONE_ID/);
 });
 
 test("OAuth deployment verification receives the outputs it consumes", () => {

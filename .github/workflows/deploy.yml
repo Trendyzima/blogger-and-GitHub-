@@ -5,12 +5,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      reconcile_dns:
-        description: "Reconcile apex/www DNS only after reviewing the authoritative hosting target"
-        required: true
-        type: boolean
-        default: false
 permissions:
   actions: read
   contents: read
@@ -131,113 +125,11 @@ jobs:
       # repository Administration: write, which the repository GITHUB_TOKEN
       # cannot be granted through workflow-level permissions. Configure the
       # domain once in Settings > Pages; this workflow only deploys the site.
-  dns:
-    if: github.event_name == 'workflow_dispatch' && inputs.reconcile_dns == true && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    needs: deploy
-    steps:
-      - name: Point the main domain to Testagram on GitHub Pages
-        shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "DNS step blocked: CLOUDFLARE_API_TOKEN is empty or unavailable to this job."; exit 1; }
-          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
-          # Never write to a Cloudflare zone unless Cloudflare is actually authoritative.
-          # A non-authoritative Cloudflare zone can look correct in its dashboard while
-          # public DNS continues to be served by another provider.
-          AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sort -u)
-          printf 'Authoritative nameservers for testagram.site:\n%s\n' "$AUTHORITATIVE_NS"
-          if ! grep -qi 'cloudflare.com' <<<"$AUTHORITATIVE_NS"; then
-            echo "DNS step blocked: testagram.site is not delegated to Cloudflare. No Cloudflare DNS records were changed; reconcile DNS at the provider named by the authoritative NS records."
-            exit 1
-          fi
-          API="https://api.cloudflare.com/client/v4"
-          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          request() {
-            local response
-            response=$(curl -sS "$@") || { echo "Cloudflare API transport failed."; return 1; }
-            if [[ "$(jq -r '.success // false' <<<"$response")" != "true" ]]; then
-              echo "Cloudflare API rejected the request:"
-              jq -c '{errors, messages}' <<<"$response"
-              return 1
-            fi
-            printf '%s' "$response"
-          }
-          ZONES=$(request "$API/zones?name=testagram.site&status=active" "${AUTH[@]}")
-          ZONE_ID=$(jq -r '.result[]? | select(.name=="testagram.site") | .id' <<<"$ZONES" | head -n1)
-          if [[ -z "$ZONE_ID" ]]; then echo "No active testagram.site zone found; DNS was not changed."; exit 1; fi
-          DESIRED_A=("185.199.108.153" "185.199.109.153" "185.199.110.153" "185.199.111.153")
-          DESIRED_AAAA=("2606:50c0:8000::153" "2606:50c0:8001::153" "2606:50c0:8002::153" "2606:50c0:8003::153")
-          RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=testagram.site" "${AUTH[@]}")
-          while IFS='|' read -r RID RTYPE CONTENT; do
-            [[ -z "$RID" ]] && continue
-            KEEP=false
-            if [[ "$RTYPE" == "A" ]]; then
-              for IP in "${DESIRED_A[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
-            elif [[ "$RTYPE" == "AAAA" ]]; then
-              for IP in "${DESIRED_AAAA[@]}"; do [[ "$CONTENT" == "$IP" ]] && KEEP=true; done
-            fi
-            if [[ ( "$RTYPE" == "A" || "$RTYPE" == "AAAA" ) && "$KEEP" != "true" ]]; then
-              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
-            elif [[ "$RTYPE" == "CNAME" ]]; then
-              echo "Unexpected apex CNAME found; refusing destructive DNS cleanup."
-              exit 1
-            fi
-          done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$RECORDS")
-          CURRENT_A=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED_A[@]}"; do
-            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT_A" >/dev/null; then
-              BODY=$(jq -nc --arg ip "$IP" '{type:"A",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
-              request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
-            fi
-          done
-          VERIFY_A=$(request "$API/zones/$ZONE_ID/dns_records?type=A&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED_A[@]}"; do
-            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY_A" >/dev/null || { echo "DNS verification failed for A $IP"; exit 1; }
-          done
-          CURRENT_AAAA=$(request "$API/zones/$ZONE_ID/dns_records?type=AAAA&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED_AAAA[@]}"; do
-            if ! jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$CURRENT_AAAA" >/dev/null; then
-              BODY=$(jq -nc --arg ip "$IP" '{type:"AAAA",name:"testagram.site",content:$ip,ttl:1,proxied:false}')
-              request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
-            fi
-          done
-          VERIFY_AAAA=$(request "$API/zones/$ZONE_ID/dns_records?type=AAAA&name=testagram.site" "${AUTH[@]}")
-          for IP in "${DESIRED_AAAA[@]}"; do
-            jq -e --arg ip "$IP" '.result[]? | select(.content==$ip)' <<<"$VERIFY_AAAA" >/dev/null || { echo "DNS verification failed for AAAA $IP"; exit 1; }
-          done
-          echo "Verified GitHub Pages apex A and AAAA records. Existing MX/TXT/CAA records were not modified."
-          # Route www to the same GitHub Pages site as the apex; GitHub Pages
-          # will canonicalize the www hostname to the configured apex domain.
-          WWW_RECORDS=$(request "$API/zones/$ZONE_ID/dns_records?name=www.testagram.site" "${AUTH[@]}")
-          while IFS="|" read -r RID RTYPE CONTENT; do
-            [[ -z "$RID" ]] && continue
-            if [[ "$RTYPE" == "A" || "$RTYPE" == "AAAA" ]]; then
-              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
-            elif [[ "$RTYPE" == "CNAME" && "$CONTENT" != "trendyzima.github.io" && "$CONTENT" != "trendyzima.github.io." ]]; then
-              request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RID" "${AUTH[@]}" >/dev/null
-            fi
-          done < <(jq -r '.result[] | [.id,.type,.content] | join("|")' <<<"$WWW_RECORDS")
-          WWW_CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?type=CNAME&name=www.testagram.site" "${AUTH[@]}")
-          WWW_ID=$(jq -r '.result[]? | select(.content=="trendyzima.github.io" or .content=="trendyzima.github.io.") | .id' <<<"$WWW_CURRENT" | head -n1)
-          if [[ -z "$WWW_ID" ]]; then
-            BODY=$(jq -nc '{type:"CNAME",name:"www",content:"trendyzima.github.io",ttl:1,proxied:false}')
-            request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
-          else
-            BODY=$(jq -nc '{type:"CNAME",name:"www",content:"trendyzima.github.io",ttl:1,proxied:false}')
-            request -X PUT "$API/zones/$ZONE_ID/dns_records/$WWW_ID" "${AUTH[@]}" --data "$BODY" >/dev/null
-          fi
-          WWW_VERIFY=$(request "$API/zones/$ZONE_ID/dns_records?type=CNAME&name=www.testagram.site" "${AUTH[@]}")
-          jq -e '.result[]? | select((.content=="trendyzima.github.io" or .content=="trendyzima.github.io.") and .proxied==false)' <<<"$WWW_VERIFY" >/dev/null || { echo "www DNS verification failed"; exit 1; }
-          echo "Verified www.testagram.site CNAME to trendyzima.github.io (DNS-only)."
-
   verify-https:
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success' && (needs.dns.result == 'success' || needs.dns.result == 'skipped')
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [deploy, dns]
+    needs: [deploy]
     steps:
       - name: Verify GitHub Pages certificate and both HTTPS hostnames
         shell: bash

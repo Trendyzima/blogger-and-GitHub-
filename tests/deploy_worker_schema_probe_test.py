@@ -10,11 +10,67 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
     def test_production_deployment_runs_on_main_push_and_manual_release_only(self):
         worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         pages_workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", worker_workflow)
         self.assertNotRegex(worker_workflow, r"(?m)^  push:")
         self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", pages_workflow)
         self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.reconcile_dns == true", pages_workflow)
+        self.assertNotIn("inputs.reconcile_dns", pages_workflow)
+        self.assertIn("api.flixnet.testagram.site", worker_workflow)
+        self.assertIn("default: false", dns_workflow)
+        self.assertIn("CLOUDFLARE_API_TOKEN", dns_workflow)
+        self.assertIn("CLOUDFLARE_ZONE_ID", worker_workflow)
+        self.assertIn("Verify Cloudflare parent zone mode before Worker release", worker_workflow)
+        self.assertIn("ernest.ns.cloudflare.com", worker_workflow)
+        self.assertIn("melody.ns.cloudflare.com", worker_workflow)
+        self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
+
+    def test_cloudflare_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
+        dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
+        self.assertIn("default: false", dns_workflow)
+        self.assertIn('if [[ "$APPLY_CHANGES" != "true" ]]', dns_workflow)
+        self.assertIn("testagram.site", dns_workflow)
+        self.assertIn("trendyzima.github.io", dns_workflow)
+        self.assertIn("185.199.108.153", dns_workflow)
+        self.assertIn("2606:50c0:8000::153", dns_workflow)
+        self.assertIn("proxied:false", dns_workflow)
+        self.assertNotIn("DELETE", dns_workflow)
+
+    def test_cloudflare_dns_reconciliation_is_idempotent_and_verifies_readback(self):
+        dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
+        self.assertIn("default: false", dns_workflow)
+        self.assertIn('if [[ "$APPLY_CHANGES" != "true" ]]', dns_workflow)
+        self.assertIn("ZONE_TYPE", dns_workflow)
+        self.assertIn('"full"', dns_workflow)
+        self.assertIn("trendyzima.github.io", dns_workflow)
+        self.assertIn("proxied:false", dns_workflow)
+        self.assertIn("action:\"unproxy\"", dns_workflow)
+        self.assertIn("Unexpected or stale apex/www routing records", dns_workflow)
+        self.assertIn("Post-write DNS verification failed", dns_workflow)
+        self.assertIn("NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1", dns_workflow)
+        self.assertIn("NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8", dns_workflow)
+        self.assertIn("ernest.ns.cloudflare.com", dns_workflow)
+        self.assertIn("melody.ns.cloudflare.com", dns_workflow)
+        self.assertNotIn("DELETE", dns_workflow)
+
+    def test_cloudflare_dns_reconciliation_script_passes_bash_syntax_validation(self):
+        workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
+        lines = workflow.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.strip() == "- name: Audit and optionally reconcile GitHub Pages DNS records")
+        run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+        end = next((i for i in range(run + 1, len(lines)) if lines[i].startswith("      - name: ")), len(lines))
+        script = "\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\n"
+        result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dns_documentation_assigns_dns_control_plane_to_cloudflare(self):
+        setup = (ROOT / "CLOUDFLARE_SETUP.md").read_text(encoding="utf-8")
+        recovery = (ROOT / "docs" / "PRODUCTION_DNS_RECOVERY.md").read_text(encoding="utf-8")
+        source = (ROOT / "PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md").read_text(encoding="utf-8")
+        self.assertIn("DNS Edit", setup)
+        self.assertIn("Cloudflare is the sole DNS control plane", setup)
+        self.assertIn("Cloudflare is the sole authoritative DNS provider", recovery)
+        self.assertIn("Cloudflare is the sole DNS management control plane", source)
 
     def test_code_only_release_preflights_every_existing_runtime_secret_before_worker_deployment(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")

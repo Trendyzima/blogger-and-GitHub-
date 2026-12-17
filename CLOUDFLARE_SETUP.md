@@ -21,7 +21,7 @@ Configure these in the authoritative repository's Actions secrets:
 
 | Secret | Purpose |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API access for zone inspection, Worker deployment, secret inventory and D1 checks |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API access for zone inspection, DNS record management, Worker deployment, secret inventory and D1 checks |
 | `CLOUDFLARE_ACCOUNT_ID` | Must match the account that owns the active `testagram.site` zone |
 | `BLOGGER_CLIENT_ID` | Google OAuth Web application client ID |
 | `BLOGGER_CLIENT_SECRET` | Matching Google OAuth client secret |
@@ -30,7 +30,7 @@ Configure these in the authoritative repository's Actions secrets:
 | `TESTAGRAM_VAPID_PUBLIC_KEY` | Web Push public key |
 | `TESTAGRAM_VAPID_PRIVATE_KEY` | Matching Web Push private key |
 
-The Cloudflare API token needs access to the `testagram.site` zone (Zone Read), Worker Scripts Edit, and D1 Edit in the same account. The workflow validates that the supplied account ID matches the zone's owning account. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
+The Cloudflare API token must be scoped to the `testagram.site` zone and the required account resources only. Grant Zone Read and DNS Edit for `testagram.site`, plus the existing Worker Scripts Edit and D1 Edit permissions required by the Worker release workflow. Do not grant account-wide DNS access when zone-scoped access is available. The workflow validates that the supplied account ID matches the zone's owning account. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
 
 ## Cloudflare Worker secrets
 
