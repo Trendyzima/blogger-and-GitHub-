@@ -11,7 +11,7 @@ required = ["APP_CRYPTO_SECRET"]
 
 [vars]
 APP_ORIGIN = "https://blueski.top"
-PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
+PUBLIC_HANDLE_ORIGIN = "https://testagram.site"
 BLOGGER_BLOG_ID = ""
 FEDERATION_ORIGIN = "https://api.blueski.top"
 APP_BASE_PATH = "/"
