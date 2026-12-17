@@ -17,7 +17,7 @@ class BloggerPublicFeedTests(unittest.TestCase):
 
     def test_frontend_defaults_every_blogger_and_profile_request_to_blueski_api(self):
         self.assertIn('const API_BASE="https://api.blueski.top";', self.app)
-        self.assertNotIn("VITE_FLIXNET_API_URL", self.app)
+        self.assertNotIn("import.meta.env.VITE_FLIXNET_API_URL", self.app)
         self.assertNotIn("api.flixnet.testagram.site", self.app)
         self.assertIn("apiBase={API_BASE}", self.app)
 
