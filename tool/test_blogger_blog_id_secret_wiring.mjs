@@ -26,6 +26,8 @@ test('Worker deployment and the public feed do not require a single central Blog
   const worker = read('worker/index.ts');
   assert.ok(worker.includes('String(e.BLOGGER_BLOG_ID||"").trim()'), 'platform blog exclusion must be opt-in');
   assert.ok(!worker.includes('1886380885620318522'), 'the Worker must not contain a hard-coded central Blogger ID');
+  const resolver = read('scripts/resolve_blogger_blog_id.py');
+  assert.ok(!resolver.includes('1886380885620318522'), 'the Blogger ID resolver must not contain a canonical account fallback');
   const frontend = read('src/blogger.ts');
   assert.ok(frontend.includes('/api/public/posts?maxResults='), 'the frontend must load the shared backend index');
   assert.ok(!frontend.includes('script.src=BLOG_URL'), 'the frontend must not fall back to a single Blogger account');
