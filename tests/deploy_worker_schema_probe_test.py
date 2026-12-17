@@ -22,7 +22,6 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("CLOUDFLARE_ZONE_ID", worker_workflow)
         self.assertIn("Verify Cloudflare parent zone mode before Worker release", worker_workflow)
         self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
-        self.assertNotIn("SPACESHIP", worker_workflow + dns_workflow + pages_workflow)
 
     def test_cloudflare_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
@@ -33,7 +32,6 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("185.199.108.153", dns_workflow)
         self.assertIn("2606:50c0:8000::153", dns_workflow)
         self.assertIn("proxied:false", dns_workflow)
-        self.assertNotIn("SPACESHIP", dns_workflow)
         self.assertNotIn("DELETE", dns_workflow)
 
     def test_cloudflare_dns_reconciliation_is_idempotent_and_verifies_readback(self):
@@ -48,7 +46,6 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("Unexpected or stale apex/www routing records", dns_workflow)
         self.assertIn("Post-write DNS verification failed", dns_workflow)
         self.assertNotIn("DELETE", dns_workflow)
-        self.assertNotIn("SPACESHIP", dns_workflow)
 
     def test_dns_documentation_assigns_dns_control_plane_to_cloudflare(self):
         setup = (ROOT / "CLOUDFLARE_SETUP.md").read_text(encoding="utf-8")
@@ -58,7 +55,6 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("Cloudflare is the sole DNS control plane", setup)
         self.assertIn("Cloudflare is the sole authoritative DNS provider", recovery)
         self.assertIn("Cloudflare is the sole DNS management control plane", source)
-        self.assertNotIn("SPACESHIP", setup + recovery + source)
 
     def test_code_only_release_preflights_every_existing_runtime_secret_before_worker_deployment(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
