@@ -14,7 +14,7 @@ The production Testagram website is served at `https://blueski.top`, with `https
 
 The old website hostnames `testagram.site` and `www.testagram.site` are retired from frontend delivery. They must not be restored in the Pages CNAME, frontend canonical metadata, website monitoring, CORS allowlist, or website DNS reconciliation.
 
-The production backend is now served by the existing Cloudflare Worker at `https://api.blueski.top`, in the active `blueski.top` Cloudflare zone. Its Google sign-in callback is `https://api.blueski.top/auth/google/callback`; the optional read-only YouTube callback is `https://api.blueski.top/auth/youtube/callback`. The canonical ActivityPub/WebFinger identity namespace is `@handle@blueski.top`. The existing VAPID contact mailbox remains unchanged as a contact identifier; it is not a service hostname. The old `testagram.site` zone is not required for the production frontend or API.
+The production backend is being moved to the existing Cloudflare Worker at `https://api.blueski.top`, in the active `blueski.top` Cloudflare zone. Its Google sign-in callback is `https://api.blueski.top/auth/google/callback`; the optional read-only YouTube callback is `https://api.blueski.top/auth/youtube/callback`. The public ActivityPub/WebFinger handle namespace remains `@handle@testagram.site` for now because its apex discovery route is still owned by the legacy `testagram-web` Worker. Do not change that public identity until its separate route-ownership handoff is reviewed and verified. The existing VAPID contact mailbox also remains unchanged; it is not a service hostname.
 
 Do not treat `Trendyzima/testagram-flutter-client-` as the production source repository or hosting target. Do not redirect the website to a Flutter deployment.
 
@@ -26,11 +26,11 @@ The authoritative repository's root `CNAME` and Pages artifact must identify `bl
 
 ## 3. DNS and provider ownership
 
-Cloudflare is the sole DNS management control plane. The `blueski.top` zone is the website zone. Its observed public nameservers are `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`; the Cloudflare zone API must confirm those exact assignments and active full-zone status before DNS writes.
+Cloudflare is the sole DNS management control plane. The `blueski.top` zone is the website and API zone. Its observed public nameservers are `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`; the Cloudflare zone API must confirm those exact assignments and active full-zone status before DNS writes.
 
 GitHub Pages routing records for `blueski.top` are the four GitHub Pages A records, the four GitHub Pages AAAA records, and `www` CNAME to `trendyzima.github.io`. All must be DNS-only. The reconciliation workflow is audit-only by default. On explicit approval it may replace only stale A/AAAA/CNAME records at the exact Blueski apex and www hostnames; all email, verification, API, and other unrelated records are preserved.
 
-The `blueski.top` zone contains both the GitHub Pages website records and the `api.blueski.top` Worker custom domain. The website DNS reconciliation workflow is deliberately limited to the apex and `www` records; it preserves the API subdomain. Any remaining `testagram.site` zone records are legacy/unrelated records and are not part of the active production API path.
+The `blueski.top` zone contains the GitHub Pages website records and will contain the `api.blueski.top` Worker custom domain. The website DNS reconciliation workflow is deliberately limited to the apex and `www` records; it preserves the API subdomain. The `testagram.site` zone still owns the legacy public WebFinger route and any existing email/verification records; do not delete or redirect those records as part of the API cutover.
 
 ## 4. Preserve the existing product architecture
 
@@ -58,7 +58,7 @@ Do not change API hostnames, OAuth callback URLs, media ownership, backend route
 | Frontend assets | HTML, JS, CSS, icons, manifest and service worker load successfully |
 | Frontend CORS | `https://blueski.top` and `https://www.blueski.top` are accepted; retired website origins are rejected |
 | Backend health | `https://api.blueski.top/health` returns the Worker health contract |
-| OAuth | Google callback is `https://api.blueski.top/auth/google/callback` |
+| OAuth | Google callback is `https://api.blueski.top/auth/google/callback`; the public WebFinger handle remains `@handle@testagram.site` until its separately approved route handoff |
 | Mobile performance | Cold and warm Lighthouse measurements captured after release |
 
 Also verify DNS answers from independent public resolvers, GitHub Pages API custom-domain state, certificate approval, canonical redirect behavior, and the actual deployed build. A successful workflow run alone is not proof of production acceptance.
