@@ -55,7 +55,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("/api/public/posts?maxResults=", self.blogger)
         self.assertIn('credentials:"omit"', self.blogger)
         self.assertIn("pageSize=Math.min(500,targetCount)", self.blogger)
-        self.assertIn("startIndex+pageSize>total", self.blogger)
+        self.assertIn("for(let startIndex=1;startIndex<=targetCount;startIndex+=pageSize)", self.blogger)
+        self.assertIn("if(!page.posts.length||startIndex+pageSize>total)break;", self.blogger)
         self.assertIn("loadPublicPosts(500,API_BASE)", self.frontend)
 
     def test_engagement_reads_are_batched_and_indexed(self):
