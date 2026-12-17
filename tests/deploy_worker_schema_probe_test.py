@@ -59,7 +59,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         start = next(i for i, line in enumerate(lines) if line.strip() == "- name: Audit and optionally reconcile GitHub Pages DNS records")
         run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
         end = next((i for i in range(run + 1, len(lines)) if lines[i].startswith("      - name: ")), len(lines))
-        script = "\\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\\n"
+        script = "\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\n"
         result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
