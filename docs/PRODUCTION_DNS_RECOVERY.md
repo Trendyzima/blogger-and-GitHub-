@@ -2,7 +2,7 @@
 
 ## Authoritative topology
 
-Cloudflare is the sole DNS management control plane for the public website domain `blueski.top` and the existing API domain `testagram.site`. No registrar DNS API, registrar-specific credential, child-zone delegation, or secondary DNS provider is part of the production architecture.
+Cloudflare is the sole authoritative DNS provider and DNS management control plane for the public website domain `blueski.top` and the existing API domain `testagram.site`. No registrar DNS API, registrar-specific credential, child-zone delegation, or secondary DNS provider is part of the production architecture.
 
 - `blueski.top` and `www.blueski.top`: the Testagram frontend, built and deployed from GitHub Pages by `Trendyzima/blogger-and-GitHub-`.
 - `api.flixnet.testagram.site`: the existing `flixnet-api` Cloudflare Worker custom domain. It remains on the existing `testagram.site` zone to preserve API, Google OAuth callback, Blogger connection, and application integration.
