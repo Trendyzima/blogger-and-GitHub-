@@ -5,7 +5,7 @@ on:
       api_origin:
         description: "Testagram API Worker origin"
         required: false
-        default: "https://api.flixnet.testagram.site"
+        default: "https://api.blueski.top"
         type: string
 permissions:
   contents: read
