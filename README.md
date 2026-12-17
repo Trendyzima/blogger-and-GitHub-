@@ -44,7 +44,7 @@ npm run dev
 
 ## GitHub Actions and Cloudflare secret contract
 
-The following eight GitHub Actions repository Secrets are the approved Testagram release configuration. Whenever a workflow needs one of these credentials or identifiers, it must read it from `secrets.*`, never `vars.*`; unrelated feature flags may remain non-secret repository Variables:
+The following eight GitHub Actions repository Secrets are approved for the relevant release and editorial workflows. `BLOGGER_BLOG_ID` is optional and only configures a separately enabled platform editorial destination; it is not required for Worker deployment or member publishing. Whenever a workflow needs a configured credential or identifier, it must read it from `secrets.*`, never `vars.*`; unrelated feature flags may remain non-secret repository Variables:
 
 - `BLOGGER_BLOG_ID`
 - `BLOGGER_CLIENT_ID`
@@ -55,7 +55,7 @@ The following eight GitHub Actions repository Secrets are the approved Testagram
 - `TESTAGRAM_VAPID_PRIVATE_KEY`
 - `TESTAGRAM_VAPID_PUBLIC_KEY`
 
-The manual Cloudflare Worker release validates that `CLOUDFLARE_ACCOUNT_ID` matches the Cloudflare account owning the active `blueski.top` Cloudflare zone for both the Pages website and the `api.blueski.top` Worker custom domain, and uses `CLOUDFLARE_API_TOKEN` for control-plane operations. It injects `BLOGGER_BLOG_ID` as the public Worker configuration value after resolving the value supplied by the repository Secret. The static frontend build does not receive Blogger credentials or the Blogger blog ID; it obtains public feed data through the authoritative Worker API. This keeps backend publishing configuration out of the browser bundle.
+The manual Cloudflare Worker release validates that `CLOUDFLARE_ACCOUNT_ID` matches the Cloudflare account owning the active `blueski.top` Cloudflare zone for both the Pages website and the `api.blueski.top` Worker custom domain, and uses `CLOUDFLARE_API_TOKEN` for control-plane operations. It injects `BLOGGER_BLOG_ID` only when the optional repository Secret is explicitly supplied for platform editorial compatibility; otherwise the Worker uses an empty value and does not assume a central Blogger account. The frontend obtains the unified public feed through `/api/public/posts`, which indexes each member's own connected Blogger blog and Testagram-owned posts. Blogger credentials and blog IDs never enter the browser bundle.
 
 The Worker release synchronizes `BLOGGER_CLIENT_ID` and `BLOGGER_CLIENT_SECRET` to their same-named Worker secrets, `GEMINI_API_KEY` to the Gemini Worker secret, and the repository VAPID keys to Worker bindings `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. The public VAPID key is intentionally returned by the authenticated application's `/api/push/public-key` configuration endpoint for browser subscription; the private VAPID key is used only for server-side signing and is never returned. The deployment validates that the public/private P-256 key pair matches before release. The existing Worker `APP_CRYPTO_SECRET` is a separate encryption root and must remain present and unchanged; do not remove it or derive it from a newly rotated OAuth secret. `VAPID_SUBJECT` defaults to `mailto:admin@testagram.site` in `wrangler.toml`. Secret values must never be printed, committed, or exposed in logs; private credentials must never enter frontend bundles.
 
