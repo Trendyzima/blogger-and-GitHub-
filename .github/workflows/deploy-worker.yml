@@ -1006,7 +1006,7 @@ jobs:
           }
           if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
           if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
-          const publicWebfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "undefined"));
+          const publicWebfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@testagram.site"));
           const publicWebfingerData = await publicWebfinger.json();
           const publicWebfingerType = (publicWebfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
           if (publicWebfinger.status !== 404 || publicWebfingerData.error !== "Federated account not found") {
