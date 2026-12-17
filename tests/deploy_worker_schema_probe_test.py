@@ -36,6 +36,30 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertNotIn("SPACESHIP", dns_workflow)
         self.assertNotIn("DELETE", dns_workflow)
 
+    def test_cloudflare_dns_reconciliation_is_idempotent_and_verifies_readback(self):
+        dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
+        self.assertIn("default: false", dns_workflow)
+        self.assertIn('if [[ "$APPLY_CHANGES" != "true" ]]', dns_workflow)
+        self.assertIn("ZONE_TYPE", dns_workflow)
+        self.assertIn('"full"', dns_workflow)
+        self.assertIn("trendyzima.github.io", dns_workflow)
+        self.assertIn("proxied:false", dns_workflow)
+        self.assertIn("action:\"unproxy\"", dns_workflow)
+        self.assertIn("Unexpected or stale apex/www routing records", dns_workflow)
+        self.assertIn("Post-write DNS verification failed", dns_workflow)
+        self.assertNotIn("DELETE", dns_workflow)
+        self.assertNotIn("SPACESHIP", dns_workflow)
+
+    def test_dns_documentation_assigns_dns_control_plane_to_cloudflare(self):
+        setup = (ROOT / "CLOUDFLARE_SETUP.md").read_text(encoding="utf-8")
+        recovery = (ROOT / "docs" / "PRODUCTION_DNS_RECOVERY.md").read_text(encoding="utf-8")
+        source = (ROOT / "PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md").read_text(encoding="utf-8")
+        self.assertIn("DNS Edit", setup)
+        self.assertIn("Cloudflare is the sole DNS control plane", setup)
+        self.assertIn("Cloudflare is the sole authoritative DNS provider", recovery)
+        self.assertIn("Cloudflare is the sole DNS management control plane", source)
+        self.assertNotIn("SPACESHIP", setup + recovery + source)
+
     def test_code_only_release_preflights_every_existing_runtime_secret_before_worker_deployment(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         preflight = workflow.index("- name: Preflight existing Worker secrets without changing them")
