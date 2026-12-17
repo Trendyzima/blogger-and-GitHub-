@@ -203,14 +203,14 @@ jobs:
           [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare parent zone blueski.top is not present in the configured account."; exit 1; }
           [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the Cloudflare account ID from blueski.top."; exit 1; }
           [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for blueski.top; partial/CNAME mode is not supported."; exit 1; }
-          [[ "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone testagram.site is not active (status=$ZONE_STATUS)."; exit 1; }
+          [[ "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone blueski.top is not active (status=$ZONE_STATUS)."; exit 1; }
           CLOUDFLARE_ACCOUNT_ID_SECRET=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
           [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret does not match the account owning blueski.top."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_FROM_ZONE" >> "$GITHUB_ENV"
           echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
           echo "CLOUDFLARE_ZONE_TYPE=$ZONE_TYPE" >> "$GITHUB_ENV"
-          echo "Resolved active Cloudflare parent zone testagram.site (type=$ZONE_TYPE)."
+          echo "Resolved active Cloudflare parent zone blueski.top (type=$ZONE_TYPE)."
       - name: Provision Testagram D1 metadata database
         shell: bash
         run: |
