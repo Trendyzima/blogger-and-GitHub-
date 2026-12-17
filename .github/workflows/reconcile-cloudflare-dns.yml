@@ -29,8 +29,18 @@ jobs:
           APPLY_CHANGES: ${{ inputs.apply_changes }}
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is missing."; exit 1; }
-          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "CLOUDFLARE_API_TOKEN is empty; add the repository Actions secret. Its value is never printed."
+            exit 1
+          fi
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "CLOUDFLARE_ACCOUNT_ID is empty; the secret name may exist while its stored value is blank."
+            exit 1
+          fi
+          if [[ ! "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "CLOUDFLARE_ACCOUNT_ID has invalid format (length=${#CLOUDFLARE_ACCOUNT_ID}); expected exactly 32 hexadecimal characters. Use the Cloudflare Account ID, not the Zone ID. The value is not printed."
+            exit 1
+          fi
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
@@ -67,11 +77,20 @@ jobs:
           printf "%s\n" "$NS_CLOUDFLARE"
           echo "Public authoritative nameservers (Google 8.8.8.8):"
           printf "%s\n" "$NS_GOOGLE"
-          if [[ "$APPLY_CHANGES" == "true" ]]; then
-            [[ -n "$EXPECTED_NS" && -n "$NS_CLOUDFLARE" && -n "$NS_GOOGLE" ]] || { echo "Nameserver data is missing; refusing DNS writes."; exit 1; }
-            diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || { echo "Cloudflare is not authoritative at 1.1.1.1; DNS writes are blocked."; exit 1; }
-            diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || { echo "Cloudflare is not authoritative at 8.8.8.8; DNS writes are blocked."; exit 1; }
-          fi
+          # Both audit and apply modes must prove that Cloudflare is publicly authoritative.
+          [[ -n "$EXPECTED_NS" && -n "$NS_CLOUDFLARE" && -n "$NS_GOOGLE" ]] || {
+            echo "Nameserver data is missing from Cloudflare or a public resolver; refusing to continue."
+            exit 1
+          }
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || {
+            echo "Public delegation at 1.1.1.1 does not match Cloudflare assigned nameservers; no DNS changes made."
+            exit 1
+          }
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || {
+            echo "Public delegation at 8.8.8.8 does not match Cloudflare assigned nameservers; no DNS changes made."
+            exit 1
+          }
+          echo "Public delegation verified by both independent resolvers."
 
           # The apex A/AAAA records and www CNAME must be DNS-only for GitHub Pages.
           DESIRED='[
