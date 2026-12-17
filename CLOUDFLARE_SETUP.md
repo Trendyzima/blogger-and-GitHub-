@@ -6,14 +6,14 @@ This document describes the **current production configuration** in `wrangler.to
 
 - Worker script: `flixnet-api`
 - Entry point: `worker/index.ts`
-- Worker custom domain: `api.flixnet.testagram.site`
+- Worker custom domain: `api.blueski.top`
 - Frontend origins: `https://blueski.top` and `https://www.blueski.top` (the latter canonically redirects to the apex)
 - D1 binding: `DB`
 - Existing D1 database name: `flixnet-social`
 - Worker Cron: exactly one `*/5 * * * *` trigger
 - Google Blogger OAuth callback: `https://api.flixnet.testagram.site/auth/google/callback`
 
-The committed `wrangler.toml` intentionally contains `REPLACE-WITH-D1-DATABASE-ID`. The deployment workflow resolves the **existing** `flixnet-social` database from the Cloudflare account that owns the active `testagram.site` Worker/API zone and substitutes its real UUID in the checked-out deployment workspace. It refuses to create a replacement database if the existing database cannot be found. Do not commit a live database UUID or create a second production database to work around a failed lookup.
+The committed `wrangler.toml` intentionally contains `REPLACE-WITH-D1-DATABASE-ID`. The deployment workflow resolves the **existing** `flixnet-social` database from the Cloudflare account that owns the active `blueski.top` zone and substitutes its real UUID in the checked-out deployment workspace. It refuses to create a replacement database if the existing database cannot be found. Do not commit a live database UUID or create a second production database to work around a failed lookup.
 
 ## GitHub Actions repository secrets
 
@@ -22,7 +22,7 @@ Configure these in the authoritative repository's Actions secrets:
 | Secret | Purpose |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API access for zone inspection, DNS record management, Worker deployment, secret inventory and D1 checks |
-| `CLOUDFLARE_ACCOUNT_ID` | Must match the Cloudflare account that owns both the `blueski.top` Pages DNS zone and the existing `testagram.site` Worker/API zone |
+| `CLOUDFLARE_ACCOUNT_ID` | Must match the Cloudflare account that owns the active `blueski.top` zone |
 | `BLOGGER_CLIENT_ID` | Google OAuth Web application client ID |
 | `BLOGGER_CLIENT_SECRET` | Matching Google OAuth client secret |
 | `BLOGGER_BLOG_ID` | Canonical **platform** Blogger blog ID used for platform-owned editorial operations; it is not a member's publishing destination |
@@ -30,7 +30,7 @@ Configure these in the authoritative repository's Actions secrets:
 | `TESTAGRAM_VAPID_PUBLIC_KEY` | Web Push public key |
 | `TESTAGRAM_VAPID_PRIVATE_KEY` | Matching Web Push private key |
 
-The Cloudflare API token must be scoped to the two production zones and required account resources only. Grant Zone Read and DNS Edit for `blueski.top` (the public GitHub Pages site), Zone Read for `testagram.site` (the existing Worker/API custom-domain zone), plus Worker Scripts Edit and D1 Edit for the existing API release. The current DNS reconciliation workflow expects both zones to be in the account identified by `CLOUDFLARE_ACCOUNT_ID`; verify this in Cloudflare before dispatch. Do not grant account-wide DNS access when zone-scoped access is available. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
+The Cloudflare API token must be scoped to the two production zones and required account resources only. Grant Zone Read and DNS Edit for `blueski.top` (the public GitHub Pages site), Zone Read and DNS Edit for `blueski.top` (the Worker custom-domain zone), plus Worker Scripts Edit and D1 Edit for the existing API release. The current DNS reconciliation workflow expects the `blueski.top` zone to be in the account identified by `CLOUDFLARE_ACCOUNT_ID`; verify this in Cloudflare before dispatch. Do not grant account-wide DNS access when zone-scoped access is available. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
 
 ## Cloudflare Worker secrets
 
@@ -51,9 +51,9 @@ The current `wrangler.toml` is the source of truth:
 
 - `APP_ORIGIN=https://blueski.top`
 - `APP_BASE_PATH=/`
-- `FEDERATION_ORIGIN=https://api.flixnet.testagram.site`
-- `GOOGLE_REDIRECT_URI=https://api.flixnet.testagram.site/auth/google/callback`
-- `YOUTUBE_REDIRECT_URI=https://api.flixnet.testagram.site/auth/youtube/callback`
+- `FEDERATION_ORIGIN=https://api.blueski.top`
+- `GOOGLE_REDIRECT_URI=https://api.blueski.top/auth/google/callback`
+- `YOUTUBE_REDIRECT_URI=https://api.blueski.top/auth/youtube/callback`
 - `SESSION_TTL_SECONDS=604800`
 - `GEMINI_MODEL=gemini-flash-latest`
 
@@ -116,4 +116,4 @@ The scheduled checks validate HTTPS/TLS through strict `curl` certificate verifi
 
 ## Google consent and public launch
 
-The OAuth Web application must register the exact production callback URI above. The Blogger connection requests OpenID, email, profile and Blogger API access. Gmail Mail2Blogger authorization is a separate user grant for `gmail.send`. Review Google's current consent-screen verification and publishing requirements before opening access to a wider public population. Blogger quotas and per-blog permissions continue to apply.
+The OAuth Web application must register `https://api.blueski.top/auth/google/callback` as an authorized redirect URI. If the optional read-only YouTube integration uses this client, also register `https://api.blueski.top/auth/youtube/callback`. Add `blueski.top` as an authorized domain and `https://blueski.top` as an authorized JavaScript origin. The Blogger connection requests OpenID, email, profile and Blogger API access. Gmail Mail2Blogger authorization is a separate user grant for `gmail.send`. Review Google's current consent-screen verification and publishing requirements before opening access to a wider public population. Blogger quotas and per-blog permissions continue to apply.
