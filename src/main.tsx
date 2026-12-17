@@ -69,7 +69,7 @@ import "./unified-discovery-mosaic.css";
 import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
 import "./theme-balance.css";
-const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"";
+const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"https://api.blueski.top";
 function DeferredProfileAvatarUpload(props:React.ComponentProps<typeof ProfileAvatarUpload>){return <React.Suspense fallback={<span role="status">Loading profile media tools…</span>}><ProfileAvatarUpload {...props}/></React.Suspense>}
 function DeferredBloggerMail2BloggerSettings(props:React.ComponentProps<typeof BloggerMail2BloggerSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger settings…</span>}><BloggerMail2BloggerSettings {...props}/></React.Suspense>}
 function DeferredBloggerConnectionSettings(props:React.ComponentProps<typeof BloggerConnectionSettings>){return <React.Suspense fallback={<span role="status">Loading Blogger connection…</span>}><BloggerConnectionSettings {...props}/></React.Suspense>}
