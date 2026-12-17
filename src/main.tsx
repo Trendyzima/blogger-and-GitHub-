@@ -3,8 +3,8 @@ const ProfileAvatarUpload=React.lazy(()=>import("./ProfileAvatarUpload").then(mo
 const BloggerMail2BloggerSettings=React.lazy(()=>import("./BloggerMail2BloggerSettings").then(module=>({default:module.BloggerMail2BloggerSettings})));
 const BloggerConnectionSettings=React.lazy(()=>import("./BloggerConnectionSettings").then(module=>({default:module.BloggerConnectionSettings})));
 const BloggerMediaPicker=React.lazy(()=>import("./BloggerMediaPicker").then(module=>({default:module.BloggerMediaPicker})));
-import type { BloggerMediaAsset, BloggerMediaUploadProgress as BloggerMediaUploadProgressType } from "./media-upload-orchestrator";
-type BloggerMediaUploadProgress = BloggerMediaUploadProgressType;
+import type { BloggerMediaAsset, BloggerMediaUploadProgress } from "./media-upload-orchestrator";
+// type BloggerMediaUploadProgress remains a type-only import; keep the media orchestrator out of the runtime bundle.
 import { APP_NAV_ITEMS, MOBILE_NAV_ITEMS, PRIMARY_NAV_ITEMS, type AppPage } from "./app-navigation";
 import { buildTestagramDeepLink, buildTestagramHash, parseTestagramHash } from "./deep-links";
 import { ActionHub } from "./action-hub";
