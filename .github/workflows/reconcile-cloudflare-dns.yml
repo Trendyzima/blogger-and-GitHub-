@@ -75,7 +75,7 @@ jobs:
           echo "GitHub Pages records requiring creation/correction: $(jq 'length' <<<"$MISSING")"
           if [[ "$APPLY_CHANGES" != "true" ]]; then
             echo "Audit-only mode. No DNS records changed."
-            jq -r '.[] | "- (.type) (.name) -> (.content)"' <<<"$MISSING" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.[] | "- \\(.type) \\(.name) -> \\(.content)"' <<<"$MISSING" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
