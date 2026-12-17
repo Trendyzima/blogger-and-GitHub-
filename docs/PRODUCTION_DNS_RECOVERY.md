@@ -6,7 +6,7 @@ Cloudflare is the sole authoritative DNS provider and DNS management control pla
 
 - `blueski.top` and `www.blueski.top`: the Testagram frontend, built and deployed from GitHub Pages by `Trendyzima/blogger-and-GitHub-`.
 - `api.flixnet.testagram.site`: the existing `flixnet-api` Cloudflare Worker custom domain. It remains on the existing `testagram.site` zone to preserve API, Google OAuth callback, Blogger connection, and application integration.
-- `testagram.site` is no longer a website hostname. Do not route the frontend back to it.
+- `testagram.site` is no longer a website hostname. Its API, ActivityPub/WebFinger identity namespace, and existing service records remain intentionally separate from the frontend. Do not route the frontend back to it.
 - Existing `flixnet-social` D1 database remains unchanged.
 - Blogger remains each member's own publishing and media origin.
 
