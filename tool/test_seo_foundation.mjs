@@ -18,10 +18,10 @@ test("sitemap is valid XML-shaped URL set with only canonical Testagram URLs", (
   assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   assert.ok(urls.length >= 1);
-  assert.ok(urls.includes("https://testagram.site/"));
+  assert.ok(urls.includes("https://blueski.top/"));
   for (const url of urls) {
     const parsed = new URL(url);
-    assert.equal(parsed.origin, "https://testagram.site");
+    assert.equal(parsed.origin, "https://blueski.top");
     assert.equal(parsed.hash, "");
     assert.equal(parsed.username, "");
     assert.equal(parsed.password, "");
