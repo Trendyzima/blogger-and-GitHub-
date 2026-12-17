@@ -48,9 +48,9 @@ jobs:
           [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The testagram.site zone is not present in the configured Cloudflare account."; exit 1; }
           ZONE=$(request "$API/zones/$ZONE_ID" "${AUTH[@]}")
           STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
-          TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
-          [[ "$STATUS" == "active" && "$TYPE" == "full" ]] || {
-            echo "Expected an active full Cloudflare zone; found status=$STATUS type=$TYPE."
+          ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
+          [[ "$STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || {
+            echo "Expected an active full Cloudflare zone; found status=$STATUS type=$ZONE_TYPE."
             exit 1
           }
 
@@ -107,7 +107,7 @@ jobs:
             exit 1
           }
 
-          echo "Cloudflare zone: testagram.site ($STATUS, $TYPE)"
+          echo "Cloudflare zone: testagram.site ($STATUS, $ZONE_TYPE)"
           echo "DNS inventory count: $(jq '.result | length' <<<"$CURRENT")"
           echo "Planned operations:"
           jq -r '.[] | "- \(.action): \(.record.type) \(.record.name) -> \(.record.content)"' <<<"$PLAN"
@@ -140,11 +140,11 @@ jobs:
           done < <(jq -c '.[]' <<<"$PLAN")
 
           VERIFIED=$(request "$API/zones/$ZONE_ID/dns_records?page=1&per_page=500" "${AUTH[@]}")
-          jq -e --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$VERIFIED")" '
-            all($desired[] as $d;
+          jq -e -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$VERIFIED")" '
+            all($desired[]; . as $d |
               any($current[]; .type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))
             )
-          ' <<<"$VERIFIED" >/dev/null || {
+          ' >/dev/null || {
             echo "Post-write DNS verification failed."
             exit 1
           }
