@@ -11,7 +11,13 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def setUpClass(cls):
         cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         cls.frontend = (ROOT / "src/blogger.ts").read_text(encoding="utf-8")
+        cls.app = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+        cls.app = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
         cls.schema = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
+
+    def test_frontend_defaults_every_blogger_and_profile_request_to_blueski_api(self):
+        self.assertIn('const API_BASE=import.meta.env.VITE_FLIXNET_API_URL||"https://api.blueski.top";', self.app)
+        self.assertIn("apiBase={API_BASE}", self.app)
 
     def test_testagram_published_posts_are_indexed_and_feed_cache_invalidated(self):
         self.assertIn("INSERT INTO blogger_public_posts", self.worker)
@@ -22,6 +28,12 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_old_testagram_posts_are_backfilled_from_their_own_blogger_blog(self):
         self.assertIn("LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key", self.worker)
         self.assertIn('bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id)', self.worker)
+        self.assertIn("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR')", self.worker)
+        self.assertIn("blogInfo?.isPrivate!==true", self.worker)
+        self.assertGreaterEqual(self.worker.count('const blogKey=row.owner_id+":"+row.blog_id'), 3)
+        self.assertNotIn("publicBlogs.get(row.blog_id)", self.worker)
+        self.assertNotIn("publicBlogs.set(row.blog_id,blogCheck)", self.worker)
+        self.assertIn('String(post.url||"")!==row.post_key', self.worker)
         self.assertIn('post.status==="DRAFT"', self.worker)
 
     def test_public_video_feed_is_blogger_only_and_repairs_stale_flags(self):
@@ -46,10 +58,15 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_private_profiles_are_excluded_from_public_post_feed(self):
         self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)
 
-    def test_home_feed_merges_blogger_and_testagram_owned_posts(self):
-        self.assertIn("loadTestagramPostsPage", self.frontend)
-        self.assertIn("loadBloggerFeedPage(pageSize,1,apiBase)", self.frontend)
-        self.assertIn("unique.set(post.url,post)", self.frontend)
+    def test_home_and_deep_links_use_the_backend_owned_all_creator_index(self):
+        self.assertIn('"/api/public/posts?maxResults="', self.frontend)
+        self.assertIn("loadTestagramPostsPage(pageSize,startIndex,apiBase)", self.frontend)
+        self.assertIn("loadTestagramPostsPage(safeSize,safeStart,apiBase)", self.frontend)
+        self.assertIn("loadPublicPosts", self.frontend)
+        self.assertIn("refusing to substitute a single Blogger account.", self.frontend)
+        self.assertNotIn("script.src=BLOG_URL", self.frontend)
+        self.assertNotIn('"/api/public/feed?maxResults="', self.frontend)
+        self.assertIn("loadPublicPosts(500,API_BASE)", self.app)
         self.assertIn('cache:"no-store"', self.frontend)
 
     def test_public_topics_filter_explicit_labels_and_bust_old_cache_namespace(self):

@@ -52,11 +52,12 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn('"/api/media/batch"', self.frontend)
 
     def test_frontend_uses_bounded_edge_feed_pages(self):
-        self.assertIn("/api/public/feed?maxResults=", self.blogger)
+        self.assertIn("/api/public/posts?maxResults=", self.blogger)
         self.assertIn('credentials:"omit"', self.blogger)
         self.assertIn("pageSize=Math.min(500,targetCount)", self.blogger)
-        self.assertIn("Math.min(first.total,targetCount)", self.blogger)
-        self.assertIn("loadBloggerFeed(500,API_BASE)", self.frontend)
+        self.assertIn("for(let startIndex=1;startIndex<=targetCount;startIndex+=pageSize)", self.blogger)
+        self.assertIn("if(!page.posts.length||startIndex+pageSize>total)break;", self.blogger)
+        self.assertIn("loadPublicPosts(500,API_BASE)", self.frontend)
 
     def test_engagement_reads_are_batched_and_indexed(self):
         self.assertIn('p==="/api/feed/engagement"', self.worker)

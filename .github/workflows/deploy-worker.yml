@@ -791,17 +791,22 @@ jobs:
           BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
-          test -n "$BLOGGER_BLOG_ID_INPUT" || { echo "BLOGGER_BLOG_ID repository Secret is missing; refusing to fall back to the built-in legacy blog ID."; exit 1; }
-          BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
-          echo "Deploying Worker against the canonical Blogger blog ID (value masked)."
+          BLOGGER_BLOG_ID_ARGS=()
+          if [[ -n "$BLOGGER_BLOG_ID_INPUT" ]]; then
+            BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
+            BLOGGER_BLOG_ID_ARGS=(--var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID")
+            echo "Optional platform editorial Blogger destination configured (value masked)."
+          else
+            echo "No platform Blogger destination configured; connected member-owned blogs remain the publishing authority."
+          fi
           if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
             test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
             trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
             echo "Explicit Worker secret synchronization requested; applying the reviewed Blogger/Gemini/VAPID set."
-            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}"
           else
             echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
-            npx wrangler deploy --var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID"
+            npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}"
           fi
       - name: Verify Worker custom domain is attached and enabled
         if: ${{ !inputs.audit_only }}

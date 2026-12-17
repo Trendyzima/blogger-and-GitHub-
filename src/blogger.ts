@@ -1,9 +1,7 @@
 import { isGeneralAudienceContentAllowed } from "./content-safety";
 import { hasBloggerNativeVideoMarkup, isBloggerNativeVideoUrl } from "./blogger-video";
 
-export const BLOG_URL = "https://hotladiesprettynyash.blogspot.com";
-export const BLOG_HOME = BLOG_URL + "/";
-export const BLOG_ID = import.meta.env.VITE_BLOGGER_BLOG_ID || "1886380885620318522";
+const TESTAGRAM_HOME = "https://blueski.top/";
 
 type BloggerEntry = {
   provider?: string;
@@ -20,7 +18,7 @@ export type VideoCaptionTrack = { src:string; srclang:string; label:string; kind
 export type SocialPost = { provider?:"blogger"|"youtube"|"testagram"; id:string; title:string; html:string; author:string; authorUrl:string; authorImage?:string; published:string; url:string; labels:string[]; image?:string; images?:string[]; linkPreview?:{url:string;title:string;domain:string}; video?:string; captionTracks?:VideoCaptionTrack[]; commentsUrl:string };
 declare global { interface Window { [key:string]: unknown } }
 function text(value?:{ $t?:string },fallback=""){return value?.$t?.trim()||fallback;}
-function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||BLOG_HOME;}
+function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>item.rel===rel)?.href||TESTAGRAM_HOME;}
 function bloggerVideoDeliveryUrl(value:string|undefined,_apiBase:string):string|undefined{if(!value)return undefined;try{const url=new URL(value),host=url.hostname.toLowerCase(),safe=url.protocol==="https:"&&!url.username&&!url.password&&!url.port;if(!safe)return undefined;const direct=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");const native=host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token");if(direct||native)return url.href;return undefined}catch{return undefined}}
 function isBloggerDirectVideoUrl(value:string|undefined):boolean{if(!value)return false;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");return url.protocol==="https:"&&allowed&&!url.username&&!url.password&&!url.port&&!url.hash&&(/\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname)||url.pathname.toLowerCase().includes("/video/"))}catch{return false}}
 function isBloggerHostedVideoUrl(value:string|undefined):boolean{return isBloggerNativeVideoUrl(value)||isBloggerDirectVideoUrl(value)}
@@ -72,27 +70,10 @@ export function parseEntry(entry:BloggerEntry,apiBase=""):SocialPost{
  const videoNode=media.querySelector("video[src],video source[src]");const mediaVideo=(entry["media$content"]||[]).find(item=>["video/mp4","video/webm","video/ogg"].includes((item.type||"").split(";")[0].trim().toLowerCase())||/\.(mp4|webm|og[gv])(?:$|[?#])/i.test(item.url||""))?.url;const embedNode=Array.from(media.querySelectorAll("iframe[src],embed[src],a[href]")).find(node=>{try{const raw=node.getAttribute("src")||node.getAttribute("href")||"",url=new URL(raw,safeLink(entry,"alternate")),host=url.hostname.toLowerCase();return url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token")}catch{return false}});const directVideoLink=Array.from(media.querySelectorAll("a[href]")).map(node=>node.getAttribute("href")||"").find(value=>/\.(?:mp4|webm|og[gv])(?:$|[?#])/i.test(value));const directVideoUrl=(html.match(/https?:\/\/[^"'\s<>]+\.(?:mp4|webm|og[gv])(?:[?#][^"'\s<>]*)?/i)||[])[0];const rawVideoValue=videoNode?.getAttribute("src")||videoNode?.closest("video")?.getAttribute("src")||mediaVideo||embedNode?.getAttribute("src")||embedNode?.getAttribute("href")||directVideoLink||directVideoUrl||undefined;const rawVideo=rawVideoValue?.startsWith("//")?"https:"+rawVideoValue:rawVideoValue;const video=bloggerVideoDeliveryUrl(rawVideo,apiBase);
  const captionTracks:VideoCaptionTrack[]=[];const captionLanguages=new Set<string>();const canonicalCaptionLanguage=(value:string)=>{try{return (Intl.getCanonicalLocales(value)[0]||"").toLowerCase()}catch{return ""}};const isCaptionLanguage=(value:string)=>!!canonicalCaptionLanguage(value);if(videoNode&&rawVideo){for(const node of Array.from(media.querySelectorAll("video track[src]"))){if(captionTracks.length>=8)break;const kind=(node.getAttribute("kind")||"subtitles").toLowerCase();const srclang=(node.getAttribute("srclang")||"").trim();const label=(node.getAttribute("label")||srclang).trim().slice(0,48);try{const trackUrl=new URL(node.getAttribute("src")||"",safeLink(entry,"alternate"));if((kind!=="captions"&&kind!=="subtitles")||!isCaptionLanguage(srclang)||!label||captionLanguages.has(canonicalCaptionLanguage(srclang))||trackUrl.protocol!=="https:"||trackUrl.username||trackUrl.password||trackUrl.port||!trackUrl.pathname.toLowerCase().endsWith(".vtt"))continue;captionLanguages.add(canonicalCaptionLanguage(srclang));captionTracks.push({src:trackUrl.href,srclang,label,kind,default:node.hasAttribute("default")&&captionTracks.every(track=>!track.default)})}catch{continue}}}
  const entryId=text(entry.id,safeLink(entry,"alternate"));const provider=entry.provider==="youtube"?"youtube":entry.provider==="testagram"?"testagram":entry.provider==="blogger"?"blogger":/^https:\/\/(?:www\.)?youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}(?:&|$)/i.test(entryId)?"youtube":undefined;return {provider,id:entryId,title:text(entry.title,"Untitled update"),html,
- author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||BLOG_HOME,authorImage:entry.author?.[0]?.["gd$image"]?.src,
+ author:text(entry.author?.[0]?.name,"Blogger member"),authorUrl:entry.author?.[0]?.uri?.$t||TESTAGRAM_HOME,authorImage:entry.author?.[0]?.["gd$image"]?.src,
  published:text(entry.published,text(entry.updated)),url:safeLink(entry,"alternate"),
  labels:entry.category?.map(item=>item.term||"").filter(Boolean)||[],image,images:images.length?images:image?[image]:[],linkPreview,video,captionTracks:captionTracks.length?captionTracks:undefined,
  commentsUrl:safeLink(entry,"alternate")+"#comment-form"};
-}
-function loadBloggerFeedPage(maxResults:number,startIndex:number,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
- if(apiBase){return fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"" )+"/api/public/feed?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000).then(async ({response,data:payload})=>{if(!response.ok)throw new Error(payload.error?.message||"Blogger feed temporarily unavailable.");const feed=payload.feed;return {posts:await parseFeedEntries(feed?.entry||[],apiBase),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}})}
- return new Promise((resolve,reject)=>{
-  const callback="__flixnetBloggerFeed",script=document.createElement("script");
-  const cleanup=()=>{Reflect.deleteProperty(window,callback);script.remove();};
-  const timeout=window.setTimeout(()=>{cleanup();reject(new Error("Blogger feed request timed out."));},12000);
-  window[callback]=(payload:BloggerFeed)=>{
-   window.clearTimeout(timeout);cleanup();
-   if(payload.error){reject(new Error(payload.error.message||"Blogger feed unavailable."));return;}
-   const feed=payload.feed;
-   void parseFeedEntries(feed?.entry||[],apiBase).then(posts=>resolve({posts,total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)}),reject);
-  };
-  script.onerror=()=>{window.clearTimeout(timeout);cleanup();reject(new Error("Could not load the Blogger feed. Check the blog's public visibility and feed settings."));};
-  script.src=BLOG_URL+"/feeds/posts/default?alt=json-in-script&max-results="+maxResults+"&start-index="+startIndex+"&orderby=published&callback="+callback;
-  document.head.appendChild(script);
- });
 }
 // Conservative text/label gate for a general-audience feed. Visual review is still
 // required for media whose captions and labels do not describe the image itself.
@@ -142,64 +123,30 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
 }
 export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):Promise<{posts:SocialPost[];total:number;hasMore:boolean;nextStartIndex:number}>{
  const safeSize=Math.max(1,Math.min(50,Math.floor(Number(pageSize)||30))),safeStart=Math.max(1,Math.floor(Number(startIndex)||1));
- // The shared index is the canonical public inventory across connected creators.
- // Do not merge two independently paginated sources at the same offset: doing so
- // creates gaps and repeats as their totals diverge.
- if(apiBase){
-  try{
-   const shared=await loadTestagramPostsPage(safeSize,safeStart,apiBase);
-   const seen=new Set<string>();
-   const posts=shared.posts.filter(isGeneralAudiencePost).filter(post=>{
-    const key=post.url||[post.authorUrl,post.title,post.html].join("|");
-    if(seen.has(key))return false;seen.add(key);return true;
-   }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
-   return {posts,total:shared.total,hasMore:safeStart+posts.length<=shared.total,nextStartIndex:safeStart+safeSize};
-  }catch(error){
-   // Never silently replace the shared all-creator inventory with the legacy
-   // single-blog feed: that would hide other creators and make discovery appear
-   // healthy while returning an incomplete public ecosystem.
-   console.warn("Shared public feed unavailable",error);
-   throw error;
-  }
- }
- const fallback=await loadBloggerFeedPage(safeSize,safeStart,apiBase);
- const posts=fallback.posts.filter(isGeneralAudiencePost);
- return {posts,total:fallback.total,hasMore:safeStart+posts.length<=fallback.total,nextStartIndex:safeStart+safeSize};
+ if(!apiBase)throw new Error("The unified public feed requires the Testagram API; refusing to substitute a single Blogger account.");
+ const shared=await loadTestagramPostsPage(safeSize,safeStart,apiBase);
+ const seen=new Set<string>();
+ const posts=shared.posts.filter(isGeneralAudiencePost).filter(post=>{
+  const key=post.url||post.id;
+  if(seen.has(key))return false;seen.add(key);return true;
+ }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
+ return {posts,total:shared.total,hasMore:safeStart+safeSize<=shared.total,nextStartIndex:safeStart+safeSize};
 }
 
-export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
+export async function loadPublicPosts(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
  const targetCount=Math.max(1,Math.min(5000,Math.floor(Number(maxResults)||30))),pageSize=Math.min(500,targetCount);
- const firstPromise=loadBloggerFeedPage(pageSize,1,apiBase);
- const testagramPromise=apiBase?loadTestagramPostsPage(pageSize,1,apiBase):Promise.resolve({posts:[],total:0});
- const [firstResult,testagramResult]=await Promise.allSettled([firstPromise,testagramPromise]);
- if(firstResult.status==="rejected"&&testagramResult.status==="rejected"){
-  throw new Error("Neither Blogger nor the Testagram social feed is reachable. Blogger: "+String(firstResult.reason instanceof Error?firstResult.reason.message:firstResult.reason)+"; Testagram: "+String(testagramResult.reason instanceof Error?testagramResult.reason.message:testagramResult.reason));
- }
- const first=firstResult.status==="fulfilled"?firstResult.value:{posts:[],total:0};
- const testagramFirst=testagramResult.status==="fulfilled"?testagramResult.value:{posts:[],total:0};
- if(firstResult.status==="rejected")console.warn("Blogger source unavailable; continuing with Testagram-owned posts",firstResult.reason);
- if(testagramResult.status==="rejected")console.warn("Testagram-owned feed index unavailable; continuing with Blogger posts",testagramResult.reason);
- const posts=[...first.posts.filter(isGeneralAudiencePost),...testagramFirst.posts.filter(isGeneralAudiencePost)];
- for(let startIndex=pageSize+1;startIndex<=Math.min(first.total,targetCount);startIndex+=pageSize){
-  try{
-   const page=await loadBloggerFeedPage(pageSize,startIndex,apiBase);
-   if(!page.posts.length)break;
-   posts.push(...page.posts.filter(isGeneralAudiencePost));
-  }catch(error){console.warn("Blogger pagination stopped after a source error; retaining retrieved posts",error);break;}
- }
- for(let startIndex=pageSize+1;startIndex<=Math.min(testagramFirst.total,targetCount);startIndex+=pageSize){
-  try{
-   const page=await loadTestagramPostsPage(pageSize,startIndex,apiBase);
-   if(!page.posts.length)break;
-   posts.push(...page.posts.filter(isGeneralAudiencePost));
-  }catch(error){console.warn("Testagram pagination stopped after a source error; retaining retrieved posts",error);break;}
+ if(!apiBase)throw new Error("The unified public feed requires the Testagram API; refusing to substitute a single Blogger account.");
+ const posts:SocialPost[]=[];
+ let total=0;
+ for(let startIndex=1;startIndex<=targetCount;startIndex+=pageSize){
+  const page=await loadTestagramPostsPage(pageSize,startIndex,apiBase);
+  total=page.total;
+  posts.push(...page.posts.filter(isGeneralAudiencePost));
+  if(!page.posts.length||startIndex+pageSize>total)break;
  }
  const unique=new Map<string,SocialPost>();
- for(const post of posts){if(!unique.has(post.url))unique.set(post.url,post)}
+ for(const post of posts){const key=post.url||post.id;if(!unique.has(key))unique.set(key,post)}
  const sorted=[...unique.values()].sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
- // The same Blogger article can appear in both the native feed and Testagram's
- // indexed feed under different canonical URLs. Collapse exact same-author,
- // same-title and same-body copies published within 48 hours; keep the newest.
  const contentSeen=new Map<string,number>();
  const deduplicated=sorted.filter(post=>{
   const plain=(post.html||"").replace(/<\/(?:p|div|li|br|h[1-6])\s*>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().toLowerCase();
@@ -213,5 +160,6 @@ export async function loadBloggerFeed(maxResults=30,apiBase=""):Promise<{posts:S
   contentSeen.set(key,timestamp);
   return true;
  });
- return {posts:deduplicated.slice(0,targetCount),total:first.total+testagramFirst.total};
+ return {posts:deduplicated.slice(0,targetCount),total};
 }
+export const loadBloggerFeed = loadPublicPosts;

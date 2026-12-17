@@ -73,7 +73,7 @@ test("WebFinger handle domain is derived from the configured federation origin",
   const apiOrigin = "https://api.blueski.top";
   assert.equal(parseLocalWebFingerResource("acct:alice@api.blueski.top", apiOrigin), "alice", "controlled API alias remains supported");
   assert.equal(parseLocalWebFingerResource("acct:alice@API.BLUESKI.TOP", apiOrigin), "alice");
-  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), "alice", "canonical public handle is the default app-origin identity");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), "alice", "legacy public handle remains canonical until WebFinger route handoff");
   assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), "alice", "public Fediverse handle resolves through the API Worker");
   assert.deepEqual(parseLocalWebFingerTarget("acct:alice@api.blueski.top", apiOrigin), {
     username: "alice", host: "api.blueski.top", handle: "alice@api.blueski.top"
@@ -86,7 +86,7 @@ test("WebFinger handle domain is derived from the configured federation origin",
   const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
   assert.ok(federationRuntime.includes("parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env))"));
   assert.ok(federationRuntime.includes('const handle = profile.username + "@" + target.host'));
-  assert.equal(parseLocalWebFingerResource("acct:alice@www.testagram.site", apiOrigin, "https://testagram.site"), null, "www is not a second canonical handle domain");
+  assert.equal(parseLocalWebFingerResource("acct:alice@www.testagram.site", apiOrigin, "https://testagram.site"), null, "www is not a second canonical legacy handle domain");
   assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:../admin@api.blueski.top", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("not-an-acct-resource", apiOrigin), null);
@@ -102,7 +102,7 @@ test("WebFinger JRD responses expose CORS and filter requested relations", async
   assert.equal(response.headers.get("vary"), "rel");
   const links = [
     { rel: "self", type: "application/activity+json", href: "https://api.blueski.top/ap/actors/alice12345" },
-    { rel: "http://webfinger.net/rel/profile-page", type: "text/html", href: "https://testagram.site/@alice" }
+    { rel: "http://webfinger.net/rel/profile-page", type: "text/html", href: "https://blueski.top/@alice" }
   ];
   assert.deepEqual(filterWebFingerLinks(links, []), links);
   assert.deepEqual(filterWebFingerLinks(links, ["self"]), [links[0]]);
