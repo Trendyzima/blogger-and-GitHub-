@@ -17,6 +17,8 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
         self.assertNotIn("inputs.reconcile_dns", pages_workflow)
         self.assertIn("api.flixnet.testagram.site", worker_workflow)
+        self.assertIn('origin = "https://blueski.top"', worker_workflow)
+        self.assertIn('ORIGIN="https://blueski.top"', worker_workflow)
         self.assertIn("default: false", dns_workflow)
         self.assertIn("CLOUDFLARE_API_TOKEN", dns_workflow)
         self.assertIn("CLOUDFLARE_ZONE_ID", worker_workflow)
