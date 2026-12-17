@@ -43,6 +43,14 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('candidate === "https://www.blueski.top"', cors)
         self.assertNotIn('candidate === "https://www.testagram.site"', cors)
 
+    def test_production_availability_monitors_blueski_and_existing_api(self):
+        root = Path(__file__).resolve().parents[1]
+        availability = (root / ".github" / "workflows" / "production-availability.yml").read_text(encoding="utf-8")
+        self.assertIn("https://blueski.top", availability)
+        self.assertIn("https://www.blueski.top", availability)
+        self.assertNotIn("https://testagram.site", availability)
+        self.assertIn("https://api.flixnet.testagram.site/health", availability)
+
     def test_cloudflare_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
         self.assertIn("default: false", dns_workflow)
