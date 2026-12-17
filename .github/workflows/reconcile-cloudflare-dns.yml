@@ -45,7 +45,27 @@ jobs:
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
             local response http_code body
-            response=$(curl -sS --max-time 30 -w 
+            response=$(curl -sS --max-time 30 -w 'HTTPSTATUS:%{http_code}' "$@") || {
+              echo "Cloudflare API transport failed (curl exit=$?)."
+              return 1
+            }
+            http_code=${response##*HTTPSTATUS:}
+            body=${response%HTTPSTATUS:*}
+            if [[ ! "$http_code" =~ ^2[0-9][0-9]$ ]]; then
+              echo "Cloudflare API returned HTTP $http_code."
+              if jq -e . >/dev/null 2>&1 <<<"$body"; then
+                jq -c '{success,errors,messages}' <<<"$body"
+              else
+                echo "Cloudflare response was not valid JSON; body omitted."
+              fi
+              return 1
+            fi
+            jq -e '.success == true' <<<"$body" >/dev/null || {
+              jq -c '{success,errors,messages}' <<<"$body"
+              return 1
+            }
+            printf '%s' "$body"
+          }
 
           ZONES=$(request "$API/zones?name=testagram.site" "${AUTH[@]}")
           ZONE_ID=$(jq -r --arg account "$CLOUDFLARE_ACCOUNT_ID" '.result[]? | select(.name=="testagram.site" and .account.id==$account) | .id' <<<"$ZONES" | head -n1)
