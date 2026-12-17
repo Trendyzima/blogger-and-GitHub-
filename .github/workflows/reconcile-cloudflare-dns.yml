@@ -1,13 +1,13 @@
 name: Reconcile Testagram DNS in Cloudflare
 
-# Cloudflare is the sole DNS authority. This workflow never calls a registrar API,
-# changes nameservers, provisions child zones, or touches email/media/Worker records.
-# Default is audit-only. DNS writes require an explicit workflow_dispatch approval.
+# Cloudflare is the sole DNS control plane. This workflow never calls a registrar API,
+# changes nameservers, provisions child zones, or touches unrelated service records.
+# Default is audit-only; writes require explicit workflow_dispatch approval.
 on:
   workflow_dispatch:
     inputs:
       apply_changes:
-        description: "Create or correct only the nine GitHub Pages records in the Cloudflare testagram.site zone"
+        description: "Apply the reviewed GitHub Pages DNS plan in Cloudflare"
         required: true
         type: boolean
         default: false
@@ -21,7 +21,7 @@ jobs:
   reconcile:
     runs-on: ubuntu-latest
     steps:
-      - name: Audit or reconcile GitHub Pages records
+      - name: Audit and optionally reconcile GitHub Pages DNS records
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -51,11 +51,10 @@ jobs:
           TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
           [[ "$STATUS" == "active" && "$TYPE" == "full" ]] || {
             echo "Expected an active full Cloudflare zone; found status=$STATUS type=$TYPE."
-            echo "Do not use a partial/CNAME setup or a registrar-specific DNS workflow."
             exit 1
           }
 
-          # Desired GitHub Pages records. Proxied must remain false.
+          # The apex A/AAAA records and www CNAME must be DNS-only for GitHub Pages.
           DESIRED='[
             {"type":"A","name":"testagram.site","content":"185.199.108.153"},
             {"type":"A","name":"testagram.site","content":"185.199.109.153"},
@@ -65,35 +64,88 @@ jobs:
             {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8001::153"},
             {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8002::153"},
             {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8003::153"},
-            {"type":"CNAME","name":"www.testagram.site","content":"trendyzima.github.io","proxied":false}
+            {"type":"CNAME","name":"www.testagram.site","content":"trendyzima.github.io"}
           ]'
-          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?per_page=500" "${AUTH[@]}")
+          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?page=1&per_page=500" "${AUTH[@]}")
+          jq -e '.result | type == "array" and length < 500' <<<"$CURRENT" >/dev/null || {
+            echo "DNS inventory is truncated or malformed; refusing to reconcile an incomplete record set."
+            exit 1
+          }
+
+          # Refuse stale or duplicate web-routing records; never delete or guess which one is safe.
+          CONFLICTS=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
+            [
+              $current[] as $r |
+              select(
+                (($r.name=="testagram.site" and ($r.type=="A" or $r.type=="AAAA")) or
+                 ($r.name=="www.testagram.site" and $r.type=="CNAME")) and
+                ([$desired[] | select(.type==$r.type and .name==$r.name and .content==$r.content)] | length == 0)
+              ) |
+              {id,type,name,content,proxied}
+            ]')
+          [[ "$(jq 'length' <<<"$CONFLICTS")" -eq 0 ]] || {
+            echo "Unexpected or stale apex/www routing records found. Review them manually; no records were deleted."
+            jq -c '.' <<<"$CONFLICTS"
+            exit 1
+          }
+
+          PLAN=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
+            [
+              $desired[] as $d |
+              [$current[] | select(.type==$d.type and .name==$d.name and .content==$d.content)] as $matches |
+              if ($matches|length)==0 then
+                {action:"create",record:$d}
+              elif ($matches|length)>1 then
+                {action:"duplicate",record:$d}
+              elif ($matches[0].proxied // false) != false then
+                {action:"unproxy",id:$matches[0].id,record:$d}
+              else empty end
+            ]')
+          [[ "$(jq '[.[] | select(.action=="duplicate")] | length' <<<"$PLAN")" -eq 0 ]] || {
+            echo "Duplicate desired records found. No changes made."
+            jq -c '.' <<<"$PLAN"
+            exit 1
+          }
+
           echo "Cloudflare zone: testagram.site ($STATUS, $TYPE)"
-          echo "Current DNS record count: $(jq '.result | length' <<<"$CURRENT")"
-          MISSING=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
-            [$desired[] as $d | select(($current | any(.type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))) | not) | $d]')
-          echo "GitHub Pages records requiring creation/correction: $(jq 'length' <<<"$MISSING")"
+          echo "DNS inventory count: $(jq '.result | length' <<<"$CURRENT")"
+          echo "Planned operations:"
+          jq -r '.[] | "- \(.action): \(.record.type) \(.record.name) -> \(.record.content)"' <<<"$PLAN"
+
           if [[ "$APPLY_CHANGES" != "true" ]]; then
             echo "Audit-only mode. No DNS records changed."
-            jq -r '.[] | "- \\(.type) \\(.name) -> \\(.content)"' <<<"$MISSING" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.[] | "- \(.action): \(.record.type) \(.record.name) -> \(.record.content)"' <<<"$PLAN" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          # Never delete conflicting records automatically. Stop for explicit review.
-          for item in $(jq -c '.[]' <<<"$MISSING"); do
-            TYPE_NAME=$(jq -r '.type' <<<"$item")
-            HOST=$(jq -r '.name' <<<"$item")
-            CONTENT=$(jq -r '.content' <<<"$item")
-            CONFLICTS=$(jq --arg type "$TYPE_NAME" --arg host "$HOST" --arg content "$CONTENT" '
-              [.result[] | select(.name==$host and .type!=$type and (.type=="CNAME" or $type=="CNAME"))]
-            ' <<<"$CURRENT")
-            [[ "$(jq 'length' <<<"$CONFLICTS")" -eq 0 ]] || {
-              echo "Conflicting record type exists for $HOST. No records were deleted or overwritten."
-              jq -c '.' <<<"$CONFLICTS"
-              exit 1
-            }
-            BODY=$(jq -nc --arg type "$TYPE_NAME" --arg name "$HOST" --arg content "$CONTENT" '{type:$type,name:$name,content:$content,ttl:1,proxied:false}')
-            request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
-            echo "Created $TYPE_NAME $HOST -> $CONTENT"
-          done
-          echo "Requested GitHub Pages records reconciled. No unrelated DNS records were modified."
+          while IFS= read -r item; do
+            ACTION=$(jq -r '.action' <<<"$item")
+            RECORD=$(jq -c '.record' <<<"$item")
+            RTYPE=$(jq -r '.record.type' <<<"$item")
+            HOST=$(jq -r '.record.name' <<<"$item")
+            CONTENT=$(jq -r '.record.content' <<<"$item")
+            BODY=$(jq -nc --arg type "$RTYPE" --arg name "$HOST" --arg content "$CONTENT" '{type:$type,name:$name,content:$content,ttl:1,proxied:false}')
+            case "$ACTION" in
+              create)
+                request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+                echo "Created $RTYPE $HOST -> $CONTENT"
+                ;;
+              unproxy)
+                RECORD_ID=$(jq -r '.id' <<<"$item")
+                request -X PUT "$API/zones/$ZONE_ID/dns_records/$RECORD_ID" "${AUTH[@]}" --data "$BODY" >/dev/null
+                echo "Set DNS-only: $RTYPE $HOST -> $CONTENT"
+                ;;
+              *) echo "Unsupported operation $ACTION"; exit 1 ;;
+            esac
+          done < <(jq -c '.[]' <<<"$PLAN")
+
+          VERIFIED=$(request "$API/zones/$ZONE_ID/dns_records?page=1&per_page=500" "${AUTH[@]}")
+          jq -e --argjson desired "$DESIRED" '
+            all($desired[]; . as $d |
+              any(.result[]?; .type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))
+            )
+          ' <<<"$VERIFIED" >/dev/null || {
+            echo "Post-write DNS verification failed."
+            exit 1
+          }
+          echo "All nine GitHub Pages records are present and DNS-only. Unrelated records were untouched."
