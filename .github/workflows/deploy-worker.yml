@@ -129,7 +129,7 @@ jobs:
           expected_variables = {
               "APP_ORIGIN": "https://blueski.top",
               "FEDERATION_ORIGIN": "https://api.blueski.top",
-              "PUBLIC_HANDLE_ORIGIN": "https://blueski.top",
+              "PUBLIC_HANDLE_ORIGIN": "https://testagram.site",
               "GOOGLE_REDIRECT_URI": "https://api.blueski.top/auth/google/callback",
               "YOUTUBE_REDIRECT_URI": "https://api.blueski.top/auth/youtube/callback",
           }
