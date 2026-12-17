@@ -1,4 +1,4 @@
-name: Reconcile Testagram DNS in Cloudflare
+name: Reconcile Blueski DNS in Cloudflare
 
 # Cloudflare is the sole DNS control plane. This workflow never calls a registrar API,
 # changes nameservers, provisions child zones, or touches unrelated service records.
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: testagram-cloudflare-dns
+  group: blueski-cloudflare-dns
   cancel-in-progress: false
 
 jobs:
@@ -41,21 +41,55 @@ jobs:
             echo "CLOUDFLARE_ACCOUNT_ID has invalid format (length=${#CLOUDFLARE_ACCOUNT_ID}); expected exactly 32 hexadecimal characters. Use the Cloudflare Account ID, not the Zone ID. The value is not printed."
             exit 1
           fi
+          # Normalize accidental CR/LF and surrounding whitespace without logging the secret.
+          # Bash-only normalization: remove CR/LF without tr escape ambiguity.
+          CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN//$'\r'/}"
+          CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN//$'\n'/}"
+          CLOUDFLARE_API_TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "CLOUDFLARE_API_TOKEN contains only whitespace. Update the repository Actions secret."
+            exit 1
+          fi
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           request() {
-            local response
-            response=$(curl -fsS --max-time 30 "$@") || { echo "Cloudflare API request failed."; return 1; }
-            jq -e '.success == true' <<<"$response" >/dev/null || {
-              jq -c '{errors,messages}' <<<"$response"
+            local response_file http_code response
+            response_file="$(mktemp)"
+            if ! http_code=$(curl -sS --max-time 30 -o "$response_file" -w '%{http_code}' "$@"); then
+              rm -f "$response_file"
+              echo "Cloudflare API transport failed (DNS/TLS/connection/timeout); no HTTP response received."
               return 1
-            }
+            fi
+            response="$(cat "$response_file")"
+            rm -f "$response_file"
+            if [[ ! "$http_code" =~ ^2[0-9][0-9]$ ]]; then
+              echo "Cloudflare API returned HTTP $http_code."
+              if jq -e . >/dev/null 2>&1 <<<"$response"; then
+                jq -c '{success,errors,messages}' <<<"$response"
+              else
+                echo "Cloudflare returned a non-JSON error response; body omitted."
+              fi
+              return 1
+            fi
+            if ! jq -e '.success == true' >/dev/null 2>&1 <<<"$response"; then
+              echo "Cloudflare HTTP request succeeded but API response reports success=false."
+              jq -c '{success,errors,messages}' <<<"$response"
+              return 1
+            fi
             printf '%s' "$response"
           }
 
-          ZONES=$(request "$API/zones?name=testagram.site" "${AUTH[@]}")
-          ZONE_ID=$(jq -r --arg account "$CLOUDFLARE_ACCOUNT_ID" '.result[]? | select(.name=="testagram.site" and .account.id==$account) | .id' <<<"$ZONES" | head -n1)
-          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The testagram.site zone is not present in the configured Cloudflare account."; exit 1; }
+          TOKEN_STATUS=$(request "$API/user/tokens/verify" "${AUTH[@]}")
+          TOKEN_STATE=$(jq -r '.result.status // empty' <<<"$TOKEN_STATUS")
+          [[ "$TOKEN_STATE" == "active" ]] || {
+            echo "Cloudflare API token verification did not return active status."
+            exit 1
+          }
+          echo "Cloudflare API token verified as active."
+
+          ZONES=$(request "$API/zones?name=blueski.top" "${AUTH[@]}")
+          ZONE_ID=$(jq -r --arg account "$CLOUDFLARE_ACCOUNT_ID" '.result[]? | select(.name=="blueski.top" and .account.id==$account) | .id' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The blueski.top zone is not present in the configured Cloudflare account."; exit 1; }
           ZONE=$(request "$API/zones/$ZONE_ID" "${AUTH[@]}")
           STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
           ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
@@ -69,8 +103,8 @@ jobs:
             echo "The active Cloudflare zone is not assigned the approved nameservers ernest.ns.cloudflare.com and melody.ns.cloudflare.com. No DNS changes made."
             exit 1
           }
-          NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-          NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          NS_CLOUDFLARE=$(dig +short NS blueski.top @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          NS_GOOGLE=$(dig +short NS blueski.top @8.8.8.8 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
           echo "Cloudflare assigned nameservers:"
           printf '%s\n' "$EXPECTED_NS"
           echo "Public authoritative nameservers (Cloudflare 1.1.1.1):"
@@ -94,15 +128,15 @@ jobs:
 
           # The apex A/AAAA records and www CNAME must be DNS-only for GitHub Pages.
           DESIRED='[
-            {"type":"A","name":"testagram.site","content":"185.199.108.153"},
-            {"type":"A","name":"testagram.site","content":"185.199.109.153"},
-            {"type":"A","name":"testagram.site","content":"185.199.110.153"},
-            {"type":"A","name":"testagram.site","content":"185.199.111.153"},
-            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8000::153"},
-            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8001::153"},
-            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8002::153"},
-            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8003::153"},
-            {"type":"CNAME","name":"www.testagram.site","content":"trendyzima.github.io"}
+            {"type":"A","name":"blueski.top","content":"185.199.108.153"},
+            {"type":"A","name":"blueski.top","content":"185.199.109.153"},
+            {"type":"A","name":"blueski.top","content":"185.199.110.153"},
+            {"type":"A","name":"blueski.top","content":"185.199.111.153"},
+            {"type":"AAAA","name":"blueski.top","content":"2606:50c0:8000::153"},
+            {"type":"AAAA","name":"blueski.top","content":"2606:50c0:8001::153"},
+            {"type":"AAAA","name":"blueski.top","content":"2606:50c0:8002::153"},
+            {"type":"AAAA","name":"blueski.top","content":"2606:50c0:8003::153"},
+            {"type":"CNAME","name":"www.blueski.top","content":"trendyzima.github.io"}
           ]'
           CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?page=1&per_page=500" "${AUTH[@]}")
           jq -e '.result | type == "array" and length < 500' <<<"$CURRENT" >/dev/null || {
@@ -115,7 +149,7 @@ jobs:
             [
               $current[] as $r |
               select(
-                (($r.name=="testagram.site" or $r.name=="www.testagram.site") and ($r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME")) and
+                (($r.name=="blueski.top" or $r.name=="www.blueski.top") and ($r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME")) and
                 ([$desired[] | select(.type==$r.type and .name==$r.name and .content==$r.content)] | length == 0)
               ) |
               {id,type,name,content,proxied}
@@ -144,7 +178,7 @@ jobs:
             exit 1
           }
 
-          echo "Cloudflare zone: testagram.site ($STATUS, $ZONE_TYPE)"
+          echo "Cloudflare zone: blueski.top ($STATUS, $ZONE_TYPE)"
           echo "DNS inventory count: $(jq '.result | length' <<<"$CURRENT")"
           echo "Planned operations:"
           jq -r '.[] | "- \(.action): \(.record.type) \(.record.name) -> \(.record.content)"' <<<"$PLAN"
