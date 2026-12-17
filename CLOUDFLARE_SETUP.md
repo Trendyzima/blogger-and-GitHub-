@@ -52,6 +52,7 @@ The current `wrangler.toml` is the source of truth:
 - `APP_ORIGIN=https://blueski.top`
 - `APP_BASE_PATH=/`
 - `FEDERATION_ORIGIN=https://api.blueski.top`
+- `PUBLIC_HANDLE_ORIGIN=https://testagram.site` (preserves the existing public WebFinger route until its separate ownership handoff)
 - `GOOGLE_REDIRECT_URI=https://api.blueski.top/auth/google/callback`
 - `YOUTUBE_REDIRECT_URI=https://api.blueski.top/auth/youtube/callback`
 - `SESSION_TTL_SECONDS=604800`
