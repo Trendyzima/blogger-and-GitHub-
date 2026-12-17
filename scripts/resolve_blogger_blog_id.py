@@ -6,14 +6,10 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-CANONICAL_BLOG_ID = "1886380885620318522"
-KNOWN_BLOG_HOST = "hotladiesprettynyash.blogspot.com"
-
-
 def resolve_blog_id(value: str | None) -> str:
     raw = (value or "").strip()
     if not raw:
-        return CANONICAL_BLOG_ID
+        raise ValueError("BLOGGER_BLOG_ID is optional; supply an explicit numeric ID or Blogger feeds URL when configuring a platform editorial destination.")
     if re.fullmatch(r"[0-9]{5,30}", raw):
         return raw
 
@@ -26,11 +22,6 @@ def resolve_blog_id(value: str | None) -> str:
     match = re.fullmatch(r"/feeds/([0-9]{5,30})(?:/.*)?", parsed.path)
     if parsed.scheme in {"http", "https"} and host in {"blogger.com", "www.blogger.com"} and match:
         return match.group(1)
-
-    # During the Flixnet -> Testagram rebrand, accept the existing canonical
-    # Blogspot URL as an alias for the already verified numeric blog identity.
-    if parsed.scheme in {"http", "https"} and host == KNOWN_BLOG_HOST:
-        return CANONICAL_BLOG_ID
 
     raise ValueError(
         "Unrecognized BLOGGER_BLOG_ID value. Supply the numeric Blogger ID "
