@@ -37,6 +37,8 @@ test("Worker release requires the active full Cloudflare parent zone before migr
   assert.match(workflow, /diff -u/);
   assert.match(workflow, /CLOUDFLARE_ZONE_ID/);
   assert.ok(workflow.includes("api.flixnet.testagram.site"));
+  assert.ok(workflow.includes('origin = "https://blueski.top"'));
+  assert.ok(workflow.includes('ORIGIN="https://blueski.top"'));
   assert.doesNotMatch(workflow, /CLOUDFLARE_API_ZONE_ID/);
 });
 
