@@ -1,0 +1,99 @@
+name: Reconcile Testagram DNS in Cloudflare
+
+# Cloudflare is the sole DNS authority. This workflow never calls a registrar API,
+# changes nameservers, provisions child zones, or touches email/media/Worker records.
+# Default is audit-only. DNS writes require an explicit workflow_dispatch approval.
+on:
+  workflow_dispatch:
+    inputs:
+      apply_changes:
+        description: "Create or correct only the nine GitHub Pages records in the Cloudflare testagram.site zone"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: testagram-cloudflare-dns
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Audit or reconcile GitHub Pages records
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APPLY_CHANGES: ${{ inputs.apply_changes }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is missing."; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          request() {
+            local response
+            response=$(curl -fsS --max-time 30 "$@") || { echo "Cloudflare API request failed."; return 1; }
+            jq -e '.success == true' <<<"$response" >/dev/null || {
+              jq -c '{errors,messages}' <<<"$response"
+              return 1
+            }
+            printf '%s' "$response"
+          }
+
+          ZONES=$(request "$API/zones?name=testagram.site" "${AUTH[@]}")
+          ZONE_ID=$(jq -r --arg account "$CLOUDFLARE_ACCOUNT_ID" '.result[]? | select(.name=="testagram.site" and .account.id==$account) | .id' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The testagram.site zone is not present in the configured Cloudflare account."; exit 1; }
+          ZONE=$(request "$API/zones/$ZONE_ID" "${AUTH[@]}")
+          STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
+          TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
+          [[ "$STATUS" == "active" && "$TYPE" == "full" ]] || {
+            echo "Expected an active full Cloudflare zone; found status=$STATUS type=$TYPE."
+            echo "Do not use a partial/CNAME setup or a registrar-specific DNS workflow."
+            exit 1
+          }
+
+          # Desired GitHub Pages records. Proxied must remain false.
+          DESIRED='[
+            {"type":"A","name":"testagram.site","content":"185.199.108.153"},
+            {"type":"A","name":"testagram.site","content":"185.199.109.153"},
+            {"type":"A","name":"testagram.site","content":"185.199.110.153"},
+            {"type":"A","name":"testagram.site","content":"185.199.111.153"},
+            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8000::153"},
+            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8001::153"},
+            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8002::153"},
+            {"type":"AAAA","name":"testagram.site","content":"2606:50c0:8003::153"},
+            {"type":"CNAME","name":"www.testagram.site","content":"trendyzima.github.io","proxied":false}
+          ]'
+          CURRENT=$(request "$API/zones/$ZONE_ID/dns_records?per_page=500" "${AUTH[@]}")
+          echo "Cloudflare zone: testagram.site ($STATUS, $TYPE)"
+          echo "Current DNS record count: $(jq '.result | length' <<<"$CURRENT")"
+          MISSING=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
+            [$desired[] as $d | select(($current | any(.type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))) | not) | $d]')
+          echo "GitHub Pages records requiring creation/correction: $(jq 'length' <<<"$MISSING")"
+          if [[ "$APPLY_CHANGES" != "true" ]]; then
+            echo "Audit-only mode. No DNS records changed."
+            jq -r '.[] | "- (.type) (.name) -> (.content)"' <<<"$MISSING" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Never delete conflicting records automatically. Stop for explicit review.
+          for item in $(jq -c '.[]' <<<"$MISSING"); do
+            TYPE_NAME=$(jq -r '.type' <<<"$item")
+            HOST=$(jq -r '.name' <<<"$item")
+            CONTENT=$(jq -r '.content' <<<"$item")
+            CONFLICTS=$(jq --arg type "$TYPE_NAME" --arg host "$HOST" --arg content "$CONTENT" '
+              [.result[] | select(.name==$host and .type!=$type and (.type=="CNAME" or $type=="CNAME"))]
+            ' <<<"$CURRENT")
+            [[ "$(jq 'length' <<<"$CONFLICTS")" -eq 0 ]] || {
+              echo "Conflicting record type exists for $HOST. No records were deleted or overwritten."
+              jq -c '.' <<<"$CONFLICTS"
+              exit 1
+            }
+            BODY=$(jq -nc --arg type "$TYPE_NAME" --arg name "$HOST" --arg content "$CONTENT" '{type:$type,name:$name,content:$content,ttl:1,proxied:false}')
+            request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
+            echo "Created $TYPE_NAME $HOST -> $CONTENT"
+          done
+          echo "Requested GitHub Pages records reconciled. No unrelated DNS records were modified."
