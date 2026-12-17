@@ -291,7 +291,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('overscroll-behavior:contain', css)
 
     def test_feed_loading_uses_small_batches_append_cursor_and_infinite_scroll(self):
-        self.assertIn('loadBloggerFeedBatch(30,1,API_BASE)', self.app)
+        self.assertIn('loadBloggerFeedBatch(12,1,API_BASE)', self.app)
         self.assertIn('loadBloggerFeedBatch(30,feedCursor,API_BASE)', self.app)
         self.assertIn('nextStartIndex:safeStart+safeSize', (ROOT / "src" / "blogger.ts").read_text(encoding="utf-8"))
         self.assertIn('feed-infinite-sentinel', self.app)
