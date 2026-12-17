@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: testagram-production-availability
+  group: blueski-production-availability
   cancel-in-progress: false
 
 jobs:
@@ -24,11 +24,11 @@ jobs:
           set -euo pipefail
           result=$(curl --fail --silent --show-error --location --max-time 25 \
             --output /tmp/testagram-apex.html \
-            --write-out '%{http_code} %{time_total}' https://testagram.site)
+            --write-out '%{http_code} %{time_total}' https://blueski.top)
           status=${result%% *}
           test "$status" = "200"
           grep -qi 'Testagram' /tmp/testagram-apex.html
-          echo "testagram.site: HTTP $status; TLS verified by curl; total ${result#* }s"
+          echo "blueski.top: HTTP $status; TLS verified by curl; total ${result#* }s"
 
       - name: Check www canonical redirect and TLS
         shell: bash
@@ -36,15 +36,15 @@ jobs:
           set -euo pipefail
           result=$(curl --fail --silent --show-error --location --max-time 25 \
             --output /dev/null \
-            --write-out '%{http_code} %{url_effective} %{time_total}' https://www.testagram.site)
+            --write-out '%{http_code} %{url_effective} %{time_total}' https://www.blueski.top)
           status=$(awk '{print $1}' <<<"$result")
           final_url=$(awk '{print $2}' <<<"$result")
           test "$status" = "200"
           case "$final_url" in
-            https://testagram.site|https://testagram.site/) ;;
+            https://blueski.top|https://blueski.top/) ;;
             *) echo "Unexpected www canonical destination: $final_url"; exit 1 ;;
           esac
-          echo "www.testagram.site: HTTP $status; canonical destination $final_url; TLS verified by curl"
+          echo "www.blueski.top: HTTP $status; canonical destination $final_url; TLS verified by curl"
 
       - name: Check Cloudflare Worker health and TLS
         shell: bash
