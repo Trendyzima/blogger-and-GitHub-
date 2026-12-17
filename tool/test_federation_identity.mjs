@@ -72,7 +72,7 @@ test("Undo preserves the exact actor identity used by the original activity", ()
 test("WebFinger handle domain is derived from the configured federation origin", () => {
   const apiOrigin = "https://api.blueski.top";
   assert.equal(parseLocalWebFingerResource("acct:alice@api.blueski.top", apiOrigin), "alice", "controlled API alias remains supported");
-  assert.equal(parseLocalWebFingerResource("acct:alice@API.FLIXNET.TESTAGRAM.SITE", apiOrigin), "alice");
+  assert.equal(parseLocalWebFingerResource("acct:alice@API.BLUESKI.TOP", apiOrigin), "alice");
   assert.equal(parseLocalWebFingerResource("acct:alice@blueski.top", apiOrigin), "alice", "canonical public handle is the default app-origin identity");
   assert.equal(parseLocalWebFingerResource("acct:alice@blueski.top", apiOrigin, "https://blueski.top"), "alice", "public Fediverse handle resolves through the API Worker");
   assert.deepEqual(parseLocalWebFingerTarget("acct:alice@api.blueski.top", apiOrigin), {
