@@ -45,6 +45,8 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("action:\"unproxy\"", dns_workflow)
         self.assertIn("Unexpected or stale apex/www routing records", dns_workflow)
         self.assertIn("Post-write DNS verification failed", dns_workflow)
+        self.assertIn("NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1", dns_workflow)
+        self.assertIn("NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8", dns_workflow)
         self.assertNotIn("DELETE", dns_workflow)
 
     def test_dns_documentation_assigns_dns_control_plane_to_cloudflare(self):
