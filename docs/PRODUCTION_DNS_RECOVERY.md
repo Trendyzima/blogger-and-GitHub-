@@ -2,57 +2,67 @@
 
 ## Authoritative topology
 
-Cloudflare is the sole authoritative DNS provider and DNS management control plane for `testagram.site`. No registrar DNS API, registrar-specific credential, child-zone delegation, or secondary DNS provider is part of the production architecture.
+Cloudflare is the sole DNS management control plane for the public website domain `blueski.top` and the existing API domain `testagram.site`. No registrar DNS API, registrar-specific credential, child-zone delegation, or secondary DNS provider is part of the production architecture.
 
-- `testagram.site` and `www.testagram.site`: GitHub Pages.
-- `api.flixnet.testagram.site`: the `flixnet-api` Cloudflare Worker custom domain in the same full Cloudflare zone.
-- `api.testagram.site`: retain only if a separately reviewed application contract requires it; do not silently substitute it for the configured `api.flixnet.testagram.site` endpoint.
+- `blueski.top` and `www.blueski.top`: the Testagram frontend, built and deployed from GitHub Pages by `Trendyzima/blogger-and-GitHub-`.
+- `api.flixnet.testagram.site`: the existing `flixnet-api` Cloudflare Worker custom domain. It remains on the existing `testagram.site` zone to preserve API, Google OAuth callback, Blogger connection, and application integration.
+- `testagram.site` is no longer a website hostname. Do not route the frontend back to it.
 - Existing `flixnet-social` D1 database remains unchanged.
 - Blogger remains each member's own publishing and media origin.
 
 ## Required Cloudflare configuration
 
-The authoritative Cloudflare zone must be an active **full** zone, not a partial/CNAME zone. Its assigned Cloudflare nameservers must be configured at the domain registrar. This is a one-time registrar-level nameserver change; it is not performed by GitHub Actions.
+The `blueski.top` Cloudflare zone must be an active **full** zone, not a partial/CNAME zone. Its assigned Cloudflare nameservers must match the public delegation. The observed public nameservers are:
 
-Keep the existing email, DKIM, SPF, DMARC, MX, Resend, R2, and other service records intact. Before switching nameservers, verify that the Cloudflare zone contains the complete DNS inventory required by those services.
+- `ernest.ns.cloudflare.com`
+- `melody.ns.cloudflare.com`
 
-The GitHub Pages records are:
+The repository's audit workflow must confirm these are exactly the nameservers assigned to the active `blueski.top` zone before any record changes. Nameserver changes are performed only at the registrar if required; the workflow never changes delegation.
+
+Keep existing email, DKIM, SPF, DMARC, MX, Resend, R2, Worker, verification, and other service records intact in their respective zones. Before applying a DNS plan, inspect the complete zone inventory.
+
+The GitHub Pages records for `blueski.top` are:
+
 - Apex A: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
 - Apex AAAA: `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
 - `www` CNAME: `trendyzima.github.io`.
 
-All GitHub Pages records must be DNS-only (unproxied).
+All GitHub Pages records must be DNS-only (unproxied). The reconciliation workflow only creates missing desired records or disables proxying on exact matching records. It refuses unexpected/stale apex and `www` web-routing records, refuses duplicates, never deletes records, and leaves unrelated records untouched.
 
 ## GitHub Actions
 
-The **Reconcile Testagram DNS in Cloudflare** workflow is audit-only by default. It requires an explicit `apply_changes=true` dispatch to create missing GitHub Pages records. It never changes nameservers, deletes conflicting records, provisions child zones, or modifies unrelated DNS records.
+The **Reconcile Blueski DNS in Cloudflare** workflow is audit-only by default. It requires an explicit `apply_changes=true` dispatch to create missing GitHub Pages records. Its target is exclusively the `blueski.top` zone.
 
-The Worker deployment workflow must reject partial zones and must verify that the publicly authoritative nameservers match the assigned Cloudflare nameservers before any production Worker release.
+The **Deploy Testagram API** workflow continues to validate the existing `testagram.site` Worker/API zone and the `api.flixnet.testagram.site` custom domain. Do not change the API hostname as part of this website-domain migration.
 
 ## Ordered recovery
 
-1. In Cloudflare, confirm `testagram.site` is configured as a full zone and obtain its two assigned nameservers.
-2. Verify the full Cloudflare DNS inventory includes all existing MX, TXT (including DKIM/SPF/DMARC), Resend, R2, Worker, and verification records. Do not switch nameservers with an incomplete zone.
-3. Check whether DNSSEC is enabled at the current registrar. If an old DNSSEC DS record is published, disable the old DNSSEC configuration before changing nameservers; a stale DS can make the domain return SERVFAIL after cutover.
-4. At the domain registrar, replace the current nameservers with the exact pair assigned by Cloudflare. Do not change individual registrar DNS records; Cloudflare becomes the DNS control plane.
-5. Wait until the Cloudflare zone is Active and public NS lookups return only the assigned Cloudflare nameservers. If DNSSEC was disabled for cutover, enable DNSSEC in Cloudflare and publish Cloudflare's new DS values at the registrar only after Cloudflare is authoritative.
-6. Verify public apex A/AAAA and `www` CNAME answers, then verify GitHub Pages custom-domain HTTPS.
-7. Run the Cloudflare DNS workflow in audit-only mode. Apply only after reviewing its plan; the provided GitHub Pages records already present in the zone should require no changes.
-8. Run the Worker workflow in audit-only mode and verify the `api.flixnet.testagram.site` custom domain, routes, D1 binding, and existing Worker state. Production deployment remains separately controlled.
+1. In Cloudflare, confirm `blueski.top` is configured as an active full zone and that its assigned nameservers are exactly `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`.
+2. Confirm the Cloudflare account used by the DNS reconciliation workflow owns the `blueski.top` zone. The current shared Actions configuration also uses the existing `testagram.site` Worker/API zone; confirm both zones are in the configured account before dispatching workflows.
+3. Verify the full `blueski.top` DNS inventory includes any existing MX, TXT (including DKIM/SPF/DMARC), Resend, R2, and verification records. Do not remove unrelated records.
+4. Check DNSSEC delegation. If a stale DS record causes validation failures, resolve it through the registrar and Cloudflare's current DNSSEC instructions; do not guess DS values.
+5. Confirm public NS answers match the Cloudflare zone's assigned nameservers.
+6. Run **Reconcile Blueski DNS in Cloudflare** in audit-only mode. Review the plan; apply only after confirming the listed records and any required proxy changes.
+7. Set the GitHub Pages custom domain to `blueski.top` in repository Settings → Pages. The deployment workflow publishes `CNAME` in the Pages artifact and verifies that the Pages API reports `blueski.top`.
+8. Wait for certificate provisioning. Enforce HTTPS only after GitHub reports an approved certificate.
+9. Run the Worker workflow in audit-only mode and verify the existing `api.flixnet.testagram.site` custom domain, routes, D1 binding, and Worker state. Production Worker deployment remains separately controlled.
+10. Verify `https://blueski.top`, `https://www.blueski.top`, the API health endpoint, critical frontend assets, and cold/warm mobile performance after deployment.
 
 ## Safety invariants
 
-- No registrar DNS API, registrar-specific secrets, DNS reconciliation, or child-zone delegation.
-- Never remove or overwrite email, verification, DKIM, SPF, DMARC, MX, Resend, R2, or unrelated service records.
+- No registrar DNS API, registrar-specific secrets, DNS reconciliation outside Cloudflare, or child-zone delegation.
+- Never remove or overwrite email, verification, DKIM, SPF, DMARC, MX, Resend, R2, Worker, or unrelated service records.
 - Never create a second D1 database or change the existing `flixnet-social` binding.
-- Never change DNS or deploy production from an ordinary main-branch merge.
+- Keep `api.flixnet.testagram.site` and its OAuth callback unchanged during the frontend-domain migration.
 - Never declare DNS, HTTPS, Worker health, or mobile performance accepted without completed checks and public read-back evidence.
 
 ## Acceptance
 
-- Cloudflare is publicly authoritative for `testagram.site`.
-- Apex resolves to all four GitHub Pages IPv4 and four IPv6 addresses.
-- `www.testagram.site` resolves through the GitHub Pages CNAME.
-- Both website hostnames pass trusted HTTPS checks.
-- The API Worker custom domain and health checks pass.
+- Cloudflare is publicly authoritative for `blueski.top`.
+- Apex resolves to the four GitHub Pages IPv4 and four IPv6 addresses.
+- `www.blueski.top` resolves through the GitHub Pages CNAME.
+- GitHub Pages reports `blueski.top` as its custom domain.
+- Both website hostnames pass trusted HTTPS checks and canonical redirection.
+- The frontend's CORS policy and Worker `APP_ORIGIN` accept `https://blueski.top` (and the canonical `www` alias) only.
+- The existing API Worker custom domain and health checks pass.
 - Cold and warm mobile performance measurements are captured after the production release.
