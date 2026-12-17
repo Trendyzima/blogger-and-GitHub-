@@ -1,53 +1,57 @@
 # Testagram production DNS recovery
 
-## Intended topology
+## Authoritative topology
 
-Keep `testagram.site` authoritative DNS at Spaceship. Do not replace the parent domain's nameservers.
+Cloudflare is the sole authoritative DNS provider for `testagram.site`. Spaceship is not part of Testagram's DNS, registrar automation, API-zone delegation, or deployment workflows.
 
 - `testagram.site` and `www.testagram.site`: GitHub Pages.
-- `api.flixnet.testagram.site`: a separately delegated Cloudflare child zone, with the `flixnet-api` Worker as its custom-domain origin.
-- The Worker continues to use the existing `flixnet-social` D1 database.
+- `api.flixnet.testagram.site`: the `flixnet-api` Cloudflare Worker custom domain in the same full Cloudflare zone.
+- `api.testagram.site`: retain only if a separately reviewed application contract requires it; do not silently substitute it for the configured `api.flixnet.testagram.site` endpoint.
+- Existing `flixnet-social` D1 database remains unchanged.
 - Blogger remains each member's own publishing and media origin.
 
-This isolates the API's Cloudflare requirement to the API hostname and avoids migrating email, verification TXT records, and unrelated services.
+## Required Cloudflare configuration
 
-## Required GitHub Actions secrets
+The authoritative Cloudflare zone must be an active **full** zone, not a partial/CNAME zone. Its assigned Cloudflare nameservers must be configured at the domain registrar. This is a one-time registrar-level nameserver change; it is not performed by GitHub Actions.
 
-Add these repository Actions secrets in the authoritative `Trendyzima/blogger-and-GitHub-` repository:
+Keep the existing email, DKIM, SPF, DMARC, MX, Resend, R2, and other service records intact. Before switching nameservers, verify that the Cloudflare zone contains the complete DNS inventory required by those services.
 
-- `SPACESHIP_API_KEY`
-- `SPACESHIP_API_SECRET`
+The GitHub Pages records are:
+- Apex A: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
+- Apex AAAA: `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
+- `www` CNAME: `trendyzima.github.io`.
 
-The Spaceship API key needs `dnsrecords:read` and `dnsrecords:write`. Do not paste either credential into chat, commits, workflow inputs, or logs.
+All GitHub Pages records must be DNS-only (unproxied).
 
-The existing `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are reused. The Cloudflare token needs access to read/create the API child zone in the account and to manage the existing Worker/D1 deployment as already required by the Worker deployment workflow.
+## GitHub Actions
+
+The **Reconcile Testagram DNS in Cloudflare** workflow is audit-only by default. It requires an explicit `apply_changes=true` dispatch to create missing GitHub Pages records. It never changes nameservers, deletes conflicting records, provisions child zones, or modifies unrelated DNS records.
+
+The Worker deployment workflow must reject partial zones and must verify that the publicly authoritative nameservers match the assigned Cloudflare nameservers before any production Worker release.
 
 ## Ordered recovery
 
-1. Run **Provision Testagram API DNS child zone** with `create_if_missing=true`. It creates or inspects only the Cloudflare zone `api.flixnet.testagram.site`. It does not change Spaceship nameservers or records. Copy the two assigned Cloudflare nameservers from the Actions summary.
-2. Run **Reconcile Testagram DNS at Spaceship** first with `apply_changes=false`. Inspect the summary. It reads the full Spaceship DNS inventory and plans only these changes:
-   - apex GitHub Pages A and AAAA records;
-   - `www` CNAME to `trendyzima.github.io`;
-   - NS delegation for `api.flixnet.testagram.site` to the exact Cloudflare child-zone nameservers.
-3. After reviewing the audit summary, run the same workflow with `apply_changes=true`. It removes only conflicting A/AAAA/ALIAS records at the apex, conflicting A/AAAA/CNAME/ALIAS records at `www`, and conflicting A/AAAA/CNAME/NS records at `api.flixnet` before writing the exact Cloudflare delegation. It leaves MX, TXT, CAA, SRV, and unrelated host records untouched. It writes the Pages records and API child-zone NS records, then reads them back and checks public DNS propagation.
-4. Wait until `api.flixnet.testagram.site` is active in Cloudflare and public DNS returns the delegated Cloudflare nameservers.
-5. Run the Worker deployment workflow in audit-only mode. Confirm the exact child-zone route inventory. Then run a code-only production deployment with D1 migrations and secret synchronization left disabled unless a separately reviewed change requires them.
-6. The Worker deployment workflow checks health, OAuth PKCE, public feed, publishing capabilities, privacy boundaries, federation discovery, and Blogger media paths after deployment.
-7. The Pages deployment workflow independently verifies GitHub Pages' approved HTTPS certificate, enforced HTTPS, and trusted HTTPS requests to both `testagram.site` and `www.testagram.site`. Its performance audit records cold, priming, and warm mobile Lighthouse runs after HTTPS passes.
+1. In Cloudflare, confirm `testagram.site` is configured as a full zone and obtain its two assigned nameservers.
+2. Verify the full Cloudflare DNS inventory includes all existing MX, TXT (including DKIM/SPF/DMARC), Resend, R2, Worker, and verification records. Do not switch nameservers with an incomplete zone.
+3. At the domain registrar, replace the current nameservers with the exact pair assigned by Cloudflare. Do not change individual registrar DNS records; Cloudflare becomes the DNS control plane.
+4. Wait until public NS lookups return only the assigned Cloudflare nameservers.
+5. Verify public apex A/AAAA and `www` CNAME answers, then verify GitHub Pages custom-domain HTTPS.
+6. Run the Cloudflare DNS workflow in audit-only mode. Apply only after reviewing its plan; the provided GitHub Pages records already present in the zone should require no changes.
+7. Run the Worker workflow in audit-only mode and verify the `api.flixnet.testagram.site` custom domain, routes, D1 binding, and existing Worker state. Production deployment remains separately controlled.
 
 ## Safety invariants
 
-- Never change the parent `testagram.site` nameservers as part of this recovery.
-- Never replace or delete MX, TXT, CAA, SRV, DKIM, SPF, DMARC, or unrelated records.
-- Never create a second D1 database or change the existing `flixnet-social` database binding.
-- Never bypass the Worker workflow's authoritative child-zone check.
-- Never declare DNS, HTTPS, Worker health, or mobile performance accepted from a workflow being queued or in progress. Require completed successful runs and public read-back evidence.
+- No Spaceship API, secrets, DNS reconciliation, or child-zone delegation.
+- Never remove or overwrite email, verification, DKIM, SPF, DMARC, MX, Resend, R2, or unrelated service records.
+- Never create a second D1 database or change the existing `flixnet-social` binding.
+- Never change DNS or deploy production from an ordinary main-branch merge.
+- Never declare DNS, HTTPS, Worker health, or mobile performance accepted without completed checks and public read-back evidence.
 
-## Expected acceptance
+## Acceptance
 
-- Public DNS resolves the apex to all four GitHub Pages IPv4 addresses and the four documented IPv6 addresses.
-- `www.testagram.site` resolves through the Pages CNAME.
-- `api.flixnet.testagram.site` is delegated to the exact Cloudflare nameservers assigned to its child zone.
+- Cloudflare is publicly authoritative for `testagram.site`.
+- Apex resolves to all four GitHub Pages IPv4 and four IPv6 addresses.
+- `www.testagram.site` resolves through the GitHub Pages CNAME.
 - Both website hostnames pass trusted HTTPS checks.
-- API `/health`, OAuth start/callback contract, public feed and capability checks pass.
-- Cold and warm mobile performance artifacts are uploaded from the production deployment run.
+- The API Worker custom domain and health checks pass.
+- Cold and warm mobile performance measurements are captured after the production release.
