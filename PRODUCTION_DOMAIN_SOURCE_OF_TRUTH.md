@@ -28,7 +28,7 @@ The authoritative repository's root `CNAME` and Pages artifact must identify `bl
 
 Cloudflare is the sole DNS management control plane. The `blueski.top` zone is the website zone. Its observed public nameservers are `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`; the Cloudflare zone API must confirm those exact assignments and active full-zone status before DNS writes.
 
-GitHub Pages routing records for `blueski.top` are the four GitHub Pages A records, the four GitHub Pages AAAA records, and `www` CNAME to `trendyzima.github.io`. All must be DNS-only. The reconciliation workflow is audit-only by default, refuses ambiguous/conflicting web records, and never deletes records.
+GitHub Pages routing records for `blueski.top` are the four GitHub Pages A records, the four GitHub Pages AAAA records, and `www` CNAME to `trendyzima.github.io`. All must be DNS-only. The reconciliation workflow is audit-only by default. On explicit approval it may replace only stale A/AAAA/CNAME records at the exact Blueski apex and www hostnames; all email, verification, API, and other unrelated records are preserved.
 
 The existing `testagram.site` zone remains only for the API Worker custom domain `api.flixnet.testagram.site` and any already-reviewed backend/service records. Preserve its Worker, OAuth, email, verification, and other unrelated records. The current Cloudflare automation expects the website and API zones to be accessible under the configured Cloudflare account; verify account ownership before applying DNS changes.
 
