@@ -22,7 +22,7 @@ test("production search smoke test matches the Worker response contract", () => 
   assert.ok(smoke, "deployment smoke test must validate search result groups");
   const smokeKeys = [...smoke[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(smokeKeys, expectedKeys, "deployment smoke test must validate exactly the search response groups");
-  assert.match(deploy, /webfingerProbe \+ "@api\.flixnet\.testagram\.site"/);
+  assert.match(deploy, /webfingerProbe \+ "@api\.blueski\.top"/);
   assert.match(deploy, /webfingerProbe \+ "@testagram\.site"/);
   assert.match(deploy, /publicWebfingerData\.error !== "Federated account not found"/);
   assert.match(deploy, /publicWebfingerType !== "application\/jrd\+json"/);
@@ -67,7 +67,7 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
   assert.match(deploy, /audit_only:[\s\S]*?default: false/);
   assert.match(deploy, /if: \$\{\{ inputs\.audit_only \}\}/);
   assert.match(deploy, /- name: Verify callback token exchange accepts the OAuth client\n\s+if: \$\{\{ !inputs\.audit_only && steps\.config_validation\.outputs\.oauth_client_valid == 'true' \}\}/, "callback verification must preserve both safety conditions in one valid step guard");
-  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Smoke test public and protected API boundaries", "Verify public Blogger feed cache behavior"]) {
+  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Smoke test public and protected API boundaries", "Verify shared creator-owned public posts cache behavior"]) {
     const escaped = name.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
     assert.match(deploy, new RegExp("- name: " + escaped + "\n\\s+if: \\$\\{\\{ !inputs\\.audit_only \\}\\}"), name + " must be skipped in audit-only mode");
   }

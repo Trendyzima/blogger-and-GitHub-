@@ -14,7 +14,7 @@ The production Testagram website is served at `https://blueski.top`, with `https
 
 The old website hostnames `testagram.site` and `www.testagram.site` are retired from frontend delivery. They must not be restored in the Pages CNAME, frontend canonical metadata, website monitoring, CORS allowlist, or website DNS reconciliation.
 
-The existing backend is intentionally preserved at `https://api.flixnet.testagram.site`. This legacy API hostname remains attached to the existing Cloudflare Worker and existing `testagram.site` DNS zone. Its Google OAuth callback URIs remain unchanged. The existing ActivityPub/WebFinger identity namespace `@handle@testagram.site` and the VAPID contact mailbox are also preserved; moving public actor identities requires a separate federation identity migration. These backend and identity uses do not make `testagram.site` a website hostname.
+The production backend is being moved to the existing Cloudflare Worker at `https://api.blueski.top`, in the active `blueski.top` Cloudflare zone. Its Google sign-in callback is `https://api.blueski.top/auth/google/callback`; the optional read-only YouTube callback is `https://api.blueski.top/auth/youtube/callback`. The public ActivityPub/WebFinger handle namespace remains `@handle@testagram.site` for now because its apex discovery route is still owned by the legacy `testagram-web` Worker. Do not change that public identity until its separate route-ownership handoff is reviewed and verified. The existing VAPID contact mailbox also remains unchanged; it is not a service hostname.
 
 Do not treat `Trendyzima/testagram-flutter-client-` as the production source repository or hosting target. Do not redirect the website to a Flutter deployment.
 
@@ -26,11 +26,11 @@ The authoritative repository's root `CNAME` and Pages artifact must identify `bl
 
 ## 3. DNS and provider ownership
 
-Cloudflare is the sole DNS management control plane. The `blueski.top` zone is the website zone. Its observed public nameservers are `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`; the Cloudflare zone API must confirm those exact assignments and active full-zone status before DNS writes.
+Cloudflare is the sole DNS management control plane. The `blueski.top` zone is the website and API zone. Its observed public nameservers are `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`; the Cloudflare zone API must confirm those exact assignments and active full-zone status before DNS writes.
 
 GitHub Pages routing records for `blueski.top` are the four GitHub Pages A records, the four GitHub Pages AAAA records, and `www` CNAME to `trendyzima.github.io`. All must be DNS-only. The reconciliation workflow is audit-only by default. On explicit approval it may replace only stale A/AAAA/CNAME records at the exact Blueski apex and www hostnames; all email, verification, API, and other unrelated records are preserved.
 
-The existing `testagram.site` zone remains only for the API Worker custom domain `api.flixnet.testagram.site` and any already-reviewed backend/service records. Preserve its Worker, OAuth, email, verification, and other unrelated records. The current Cloudflare automation expects the website and API zones to be accessible under the configured Cloudflare account; verify account ownership before applying DNS changes.
+The `blueski.top` zone contains the GitHub Pages website records and will contain the `api.blueski.top` Worker custom domain. The website DNS reconciliation workflow is deliberately limited to the apex and `www` records; it preserves the API subdomain. The `testagram.site` zone still owns the legacy public WebFinger route and any existing email/verification records; do not delete or redirect those records as part of the API cutover.
 
 ## 4. Preserve the existing product architecture
 
@@ -41,7 +41,7 @@ A website-domain migration is not permission to replace or disconnect the applic
 - Social feeds, profiles, follows, likes, replies, reposts, bookmarks, search, messaging, Pages, communities, and Q&A.
 - Marketplace/commerce, seller and order workflows, and M-Pesa integration.
 - Notifications, creator/publishing studio, and vertical video.
-- Existing Worker custom domain `api.flixnet.testagram.site` and D1 database `flixnet-social`.
+- Existing Worker custom domain `api.blueski.top` and D1 database `flixnet-social`.
 
 Do not change API hostnames, OAuth callback URLs, media ownership, backend routes, or database bindings merely to replace the website domain.
 
@@ -57,16 +57,16 @@ Do not change API hostnames, OAuth callback URLs, media ownership, backend route
 | TLS | Valid certificate covers both website hostnames |
 | Frontend assets | HTML, JS, CSS, icons, manifest and service worker load successfully |
 | Frontend CORS | `https://blueski.top` and `https://www.blueski.top` are accepted; retired website origins are rejected |
-| Backend health | `https://api.flixnet.testagram.site/health` remains healthy |
-| OAuth | Existing callback remains `https://api.flixnet.testagram.site/auth/google/callback` |
+| Backend health | `https://api.blueski.top/health` returns the Worker health contract |
+| OAuth | Google callback is `https://api.blueski.top/auth/google/callback`; the public WebFinger handle remains `@handle@testagram.site` until its separately approved route handoff |
 | Mobile performance | Cold and warm Lighthouse measurements captured after release |
 
 Also verify DNS answers from independent public resolvers, GitHub Pages API custom-domain state, certificate approval, canonical redirect behavior, and the actual deployed build. A successful workflow run alone is not proof of production acceptance.
 
 ## 6. Google OAuth client configuration
 
-Because the frontend origin is changing, add `https://blueski.top` and, if Google sign-in is initiated from the alias before redirect, `https://www.blueski.top` to the OAuth Web application's Authorized JavaScript origins. Keep the existing redirect URI `https://api.flixnet.testagram.site/auth/google/callback` unchanged. Do not replace the callback with a frontend URL.
+Because the frontend origin is changing, add `https://blueski.top` and, if Google sign-in is initiated from the alias before redirect, `https://www.blueski.top` to the OAuth Web application's Authorized JavaScript origins. Register `https://api.blueski.top/auth/google/callback` as an authorized redirect URI. If the optional read-only YouTube integration uses this client, also register `https://api.blueski.top/auth/youtube/callback`. The consent-screen authorized domain must include `blueski.top`; never use a frontend URL as the OAuth callback.
 
 ## 7. Change-control
 
-Before future production changes, inspect the current repository and provider state again. This document establishes the website-domain decision and preserves the separate backend API hostname; it does not replace live verification of DNS, GitHub Pages settings, Cloudflare zone ownership, or TLS state.
+Before future production changes, inspect the current repository and provider state again. This document establishes the website-domain decision and preserves the separate backend API hostname; it does not replace live verification of DNS, GitHub Pages settings, Cloudflare zone ownership, Worker deployment, OAuth registration, or TLS state.

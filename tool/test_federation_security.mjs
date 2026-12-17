@@ -9,7 +9,7 @@ import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
   const body = new Uint8Array([1, 2, 3, 4]);
-  const request = new Request("https://testagram.site/inbox", { method: "POST", body });
+  const request = new Request("https://blueski.top/inbox", { method: "POST", body });
   assert.deepEqual(await readBoundedRequestBody(request, 4), body);
 });
 
@@ -54,11 +54,11 @@ test("Authorized Fetch GET signatures verify with an empty request body", async 
   const privateKeyPem = toPem(await crypto.subtle.exportKey("pkcs8", pair.privateKey), "PRIVATE KEY");
   const publicKeyPem = toPem(await crypto.subtle.exportKey("spki", pair.publicKey), "PUBLIC KEY");
   const url = "https://mastodon.social/users/authorized-fetch";
-  const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:"https://api.flixnet.testagram.site/ap/actors/member-1#main-key",privateKeyPem});
+  const signed = await signHttpRequest({url,method:"GET",bodyBytes:new Uint8Array(),keyId:"https://api.blueski.top/ap/actors/member-1#main-key",privateKeyPem});
   const request = new Request(url,{method:"GET",headers:{Host:"mastodon.social",Date:signed.date,Signature:signed.signature}});
   const verified = await verifyHttpSignature({request,bodyBytes:new Uint8Array(),publicKeyPem});
   assert.equal(verified.valid,true);
-  assert.equal(verified.actorId,"https://api.flixnet.testagram.site/ap/actors/member-1");
+  assert.equal(verified.actorId,"https://api.blueski.top/ap/actors/member-1");
 });
 
  

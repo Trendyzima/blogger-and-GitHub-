@@ -14,7 +14,7 @@ function readReport(path) {
     return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
   };
   return {
-    url: report.finalUrl || report.requestedUrl || "https://testagram.site/",
+    url: report.finalUrl || report.requestedUrl || "https://blueski.top/",
     performanceScore: Number.isFinite(report.categories?.performance?.score)
       ? Math.round(report.categories.performance.score * 100)
       : null,

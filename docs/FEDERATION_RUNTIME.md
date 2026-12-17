@@ -8,7 +8,7 @@ No VPS, independent federation service, second member database, or Cloudflare R2
 
 ## Current deployment state
 
-The authoritative `flixnet-api` Worker is deployed on `api.flixnet.testagram.site`. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
+The release configuration targets the authoritative `flixnet-api` Worker on `api.blueski.top`; the manual production cutover must complete before this is considered live. Its production deployment passed D1 schema checks, Worker health, Google OAuth-start and public/protected API smoke tests ([run](https://github.com/Trendyzima/blogger-and-GitHub-/actions/runs/47655176401)). The read-only Cloudflare inventory confirms that the public `testagram.site/.well-known/webfinger*` route is still owned by `testagram-web`; it remains fail-closed until G3 acceptance and a separate reviewed handoff. The existing `api.testagram.site/*` and media routes were not changed.
 
 ## Live interoperability probe status
 
@@ -19,7 +19,7 @@ The API Worker NodeInfo 2.0 implementation is now in main source, but the produc
 The canonical `testagram.site` WebFinger route remains behind its separate legacy Worker ownership gate. A live fetch returned a GitHub Pages 404 page, but the current Cloudflare route owner was not re-inventoried in this session. Do not add, delete or overwrite the apex/www route from this Worker until the separate read-only Cloudflare route inventory confirms its owner and the G3 protocol acceptance gate is complete.
 
 ## Stable identity and discovery
-The API-host WebFinger alias returns a JRD `subject` on the exact requested handle host (for example, `acct:alice@api.flixnet.testagram.site` remains that subject). The public `acct:alice@testagram.site` alias is accepted by the API handler for the future gated handoff, but the API Worker must not rewrite the requested host in the JRD subject. WebFinger fetches explicitly advertise `application/jrd+json`; actor, followers and outbox documents vary on `Accept`; actor inbox GETs return 405 with `Allow: POST`.
+The API-host WebFinger alias returns a JRD `subject` on the exact requested handle host (for example, `acct:alice@api.blueski.top` remains that subject). The public `acct:alice@testagram.site` alias is accepted by the API handler for the existing gated handoff, but the API Worker must not rewrite the requested host in the JRD subject. WebFinger fetches explicitly advertise `application/jrd+json`; actor, followers and outbox documents vary on `Accept`; actor inbox GETs return 405 with `Allow: POST`.
 
 NodeInfo 2.0 reports `openRegistrations: true` because Google OAuth currently permits new users to create accounts; its public aggregate counts deliberately exclude private profiles and content.
 
@@ -28,22 +28,22 @@ NodeInfo 2.0 reports `openRegistrations: true` because Google OAuth currently pe
 
 The Worker implements the WebFinger handler, but the public apex discovery route is still owned by the existing `testagram-web` Worker. That route is intentionally fail-closed until the separate federation protocol acceptance gate passes. Do not register the apex or www WebFinger route from this Worker while the legacy route exists: Cloudflare permits only one Worker owner for a route pattern.
 
-The authoritative API Worker is deployed independently on the `api.flixnet.testagram.site` custom domain. A fresh production probe confirms the deployed baseline exposes WebFinger and returns `application/jrd+json` with `Federated account not found` for a deliberately unknown API-host alias. The deployed parser returns `Unknown WebFinger resource` for the public `acct:username@testagram.site` domain. The merged source now accepts that public handle and returns the public handle while retaining the immutable API-host actor ID, but that source change is not yet deployed. This still does not replace the public `testagram.site` discovery endpoint. The public route handoff must be a separate, reviewed Cloudflare change after protocol acceptance; it must not delete or overwrite the existing route during an ordinary API deployment.
+The authoritative API Worker is deployed independently on the `api.blueski.top` custom domain. A fresh production probe confirms the deployed baseline exposes WebFinger and returns `application/jrd+json` with `Federated account not found` for a deliberately unknown API-host alias. The deployed parser returns `Unknown WebFinger resource` for the public `acct:username@testagram.site` domain. The merged source now accepts that public handle and returns the public handle while retaining the immutable API-host actor ID, but that source change is not yet deployed. This still does not replace the public `testagram.site` discovery endpoint. The public route handoff must be a separate, reviewed Cloudflare change after protocol acceptance; it must not delete or overwrite the existing route during an ordinary API deployment.
 
 
 A member must explicitly enable federation. New accounts default to disabled. Private Testagram profiles cannot enable public federation.
 
 - Public WebFinger target after the gated route handoff: `https://testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
 - Public WebFinger alias after handoff: `https://www.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
-- Controlled API Worker WebFinger handler (deployed baseline alias): `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@api.flixnet.testagram.site` (unknown account returns JRD 404 as expected)
-- Controlled API Worker public-handle parser (merged source, pending deployment): `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
-- Controlled API Worker WebFinger handler (merged source, pending deployment): `https://api.flixnet.testagram.site/.well-known/webfinger?resource=acct:username@testagram.site`
-- Actor: `https://api.flixnet.testagram.site/ap/actors/{immutable-user-id}`
+- Controlled API Worker WebFinger handler (deployed baseline alias): `https://api.blueski.top/.well-known/webfinger?resource=acct:username@api.blueski.top` (unknown account returns JRD 404 as expected)
+- Controlled API Worker public-handle parser (merged source, pending deployment): `https://api.blueski.top/.well-known/webfinger?resource=acct:username@testagram.site`
+- Controlled API Worker WebFinger handler (merged source, pending deployment): `https://api.blueski.top/.well-known/webfinger?resource=acct:username@testagram.site`
+- Actor: `https://api.blueski.top/ap/actors/{immutable-user-id}`
 - Inbox: `{actor}/inbox`
 - Outbox: `{actor}/outbox`
 - Followers: `{actor}/followers`
 - Following: `{actor}/following`
-- Shared inbox: `https://api.flixnet.testagram.site/inbox`
+- Shared inbox: `https://api.blueski.top/inbox`
 
 Actor IDs are based on the immutable Testagram user ID, not the mutable username. WebFinger resolves the current username to that stable actor. Each enabled account has an RSA keypair; the private key is encrypted with the existing Worker encryption root and is never returned by the API.
 

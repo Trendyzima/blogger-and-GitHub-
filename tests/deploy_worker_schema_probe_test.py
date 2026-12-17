@@ -16,7 +16,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", pages_workflow)
         self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
         self.assertNotIn("inputs.reconcile_dns", pages_workflow)
-        self.assertIn("api.flixnet.testagram.site", worker_workflow)
+        self.assertIn("api.blueski.top", worker_workflow)
         self.assertIn('origin = "https://blueski.top"', worker_workflow)
         self.assertIn('ORIGIN="https://blueski.top"', worker_workflow)
         self.assertIn("default: false", dns_workflow)
@@ -27,7 +27,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("melody.ns.cloudflare.com", worker_workflow)
         self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
 
-    def test_blueski_is_the_only_pages_website_domain_and_legacy_api_is_preserved(self):
+    def test_blueski_is_the_only_pages_website_domain_and_api_is_migrated(self):
         root = Path(__file__).resolve().parents[1]
         cname = (root / "CNAME").read_text(encoding="utf-8").strip()
         pages_workflow = (root / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
@@ -39,19 +39,19 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('https://blueski.top/', pages_workflow)
         self.assertIn('www.blueski.top', pages_workflow)
         self.assertNotIn('"https://testagram.site/"', pages_workflow)
-        self.assertIn("api.flixnet.testagram.site", pages_workflow)
+        self.assertIn("api.blueski.top", pages_workflow)
         self.assertIn('APP_ORIGIN = "https://blueski.top"', worker_config)
-        self.assertIn('api.flixnet.testagram.site', worker_config)
+        self.assertIn('api.blueski.top', worker_config)
         self.assertIn('candidate === "https://www.blueski.top"', cors)
         self.assertNotIn('candidate === "https://www.testagram.site"', cors)
 
-    def test_production_availability_monitors_blueski_and_existing_api(self):
+    def test_production_availability_monitors_blueski_api(self):
         root = Path(__file__).resolve().parents[1]
         availability = (root / ".github" / "workflows" / "production-availability.yml").read_text(encoding="utf-8")
         self.assertIn("https://blueski.top", availability)
         self.assertIn("https://www.blueski.top", availability)
         self.assertNotIn("https://testagram.site", availability)
-        self.assertIn("https://api.flixnet.testagram.site/health", availability)
+        self.assertIn("https://api.blueski.top/health", availability)
 
     def test_cloudflare_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
@@ -66,7 +66,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RECORD_ID"', dns_workflow)
         self.assertIn('($r.name=="blueski.top" or $r.name=="www.blueski.top")', dns_workflow)
         self.assertIn('$r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME"', dns_workflow)
-        self.assertNotIn("api.flixnet.testagram.site", dns_workflow)
+        self.assertNotIn("api.blueski.top", dns_workflow)
 
     def test_cloudflare_dns_reconciliation_is_idempotent_and_verifies_readback(self):
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
@@ -92,7 +92,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RECORD_ID"', dns_workflow)
         self.assertIn('($r.name=="blueski.top" or $r.name=="www.blueski.top")', dns_workflow)
         self.assertIn('$r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME"', dns_workflow)
-        self.assertNotIn("api.flixnet.testagram.site", dns_workflow)
+        self.assertNotIn("api.blueski.top", dns_workflow)
 
     def test_cloudflare_dns_reconciliation_script_passes_bash_syntax_validation(self):
         workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")

@@ -83,7 +83,7 @@ async function main() {
   const DB = new SQLiteD1(schema);
   const previousFetch = globalThis.fetch;
   const apiOrigin = "https://api.testagram.social";
-  const publicOrigin = "https://testagram.social";
+  const publicOrigin = "https://testagram.site";
   const localUserId = "localuser123";
   const localActorUrl = apiOrigin + "/ap/actors/" + localUserId;
   const localInboxUrl = localActorUrl + "/inbox";
@@ -92,7 +92,7 @@ async function main() {
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
-  const env = { DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: publicOrigin };
+  const env = { DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin };
   let currentUserId = localUserId;
   const services = {
     current: async () => ({ id: currentUserId }),
