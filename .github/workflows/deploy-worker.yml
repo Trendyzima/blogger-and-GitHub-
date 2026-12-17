@@ -1073,31 +1073,8 @@ jobs:
           if (rejectedPreflight.headers.get("access-control-allow-origin")) throw new Error("CORS must not authorize unapproved request headers");
           const blocked = await request("/api/reports", { method: "POST", headers: { "Origin": "https://attacker.example", "Content-Type": "application/json" }, body: "{}" });
           if (blocked.status !== 403) throw new Error("Disallowed-origin write must return HTTP 403; got " + blocked.status);
-          const feedPath = "/api/public/feed?maxResults=5&startIndex=1";
-          const feedFirst = await request(feedPath, { headers: { "Origin": origin, "Accept": "application/json" } });
-          const feedFirstData = await feedFirst.json();
-          if (feedFirst.status !== 200 || !feedFirstData.feed || (feedFirstData.feed.entry !== undefined && !Array.isArray(feedFirstData.feed.entry))) throw new Error("Public Blogger edge feed must return a valid Atom JSON feed.");
-          const feedEntries = feedFirstData.feed.entry || [];
-          const feedTotal = Number(feedFirstData.feed["openSearch$totalResults"]?.$t ?? feedEntries.length);
-          if (!Number.isFinite(feedTotal) || feedTotal < 0) throw new Error("Public Blogger edge feed returned an invalid total-results count.");
-          if (feedFirst.headers.get("access-control-allow-origin") !== origin) throw new Error("Public Blogger edge feed must return the trusted CORS origin.");
-          const feedSecond = await request(feedPath, { headers: { "Origin": origin, "Accept": "application/json" } });
-          const feedSecondData = await feedSecond.json();
-          if (feedSecond.status !== 200 || !feedSecondData.feed || (feedSecondData.feed.entry !== undefined && !Array.isArray(feedSecondData.feed.entry))) throw new Error("Repeated public Blogger edge feed request returned an invalid response.");
-          const cacheState = feedSecond.headers.get("x-testagram-cache") || "missing";
-          const cdnCacheState = (feedSecond.headers.get("cf-cache-status") || "").toUpperCase();
-          const firstRay = feedFirst.headers.get("cf-ray") || "";
-          const secondRay = feedSecond.headers.get("cf-ray") || "";
-          const colo = ray => ray.includes("-") ? ray.slice(ray.lastIndexOf("-") + 1) : "";
-          const sameColo = !!colo(firstRay) && colo(firstRay) === colo(secondRay);
-          const cacheReused = ["HIT", "STALE"].includes(cacheState) || cdnCacheState === "HIT" || Number(feedSecond.headers.get("age") || 0) > 0;
-          // Workers Cache API entries are data-center local. A second request routed
-          // to another Cloudflare colo is a legitimate cold miss, not a cache failure.
-          if (sameColo && !cacheReused) throw new Error("Repeated request in the same Cloudflare colo did not reuse the feed cache; state=" + cacheState + "; cf-cache-status=" + (cdnCacheState || "missing"));
-          const feedCacheControl = feedSecond.headers.get("cache-control") || "";
-          const cloudflareCacheControl = feedSecond.headers.get("cloudflare-cdn-cache-control") || "";
-          if (!feedCacheControl.includes("public")) throw new Error("Public browser cache policy is missing.");
-          console.log("Public Blogger feed JSON, trusted CORS and cache policies passed. Public entries: " + feedEntries.length + "; Blogger total: " + feedTotal + "; Worker cache state: " + cacheState + "; CDN cache state: " + (cdnCacheState || "not exposed") + "; same colo: " + sameColo + "; Cloudflare ray: " + (secondRay || "not exposed"));
+          // The shared creator-owned /api/public/posts contract is checked below.
+          // Do not gate releases on the legacy single-blog /api/public/feed route.
           const videos = await request("/api/public/videos?maxResults=5&startIndex=1", { headers: { "Origin": origin, "Accept": "application/json" } });
           const videosData = await videos.json();
           if (videos.status !== 200 || !videosData.feed || (videosData.feed.entry !== undefined && !Array.isArray(videosData.feed.entry))) throw new Error("Public Reels endpoint must exist without authentication and return a valid Atom JSON feed; got HTTP " + videos.status);
