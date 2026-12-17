@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       apply_changes:
-        description: "Apply the reviewed GitHub Pages DNS plan in Cloudflare"
+        description: "Replace stale apex/www web-routing records with the reviewed GitHub Pages DNS plan"
         required: true
         type: boolean
         default: false
@@ -144,8 +144,9 @@ jobs:
             exit 1
           }
 
-          # Refuse stale or duplicate web-routing records; never delete or guess which one is safe.
-          CONFLICTS=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
+          # Replace only stale website-routing records at the exact apex/www names. Email, TXT, MX, CAA,
+          # Worker/API subdomains, and every other DNS record are outside this deletion scope.
+          STALE_RECORDS=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
             [
               $current[] as $r |
               select(
@@ -154,13 +155,11 @@ jobs:
               ) |
               {id,type,name,content,proxied}
             ]')
-          [[ "$(jq 'length' <<<"$CONFLICTS")" -eq 0 ]] || {
-            echo "Unexpected or stale apex/www routing records found. Review them manually; no records were deleted."
-            jq -c '.' <<<"$CONFLICTS"
-            exit 1
-          }
 
-          PLAN=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" '
+          PLAN=$(jq -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$CURRENT")" --argjson stale "$STALE_RECORDS" '
+            [
+              $stale[] | {action:"delete_stale",id:.id,record:{type:.type,name:.name,content:.content}}
+            ] +
             [
               $desired[] as $d |
               [$current[] | select(.type==$d.type and .name==$d.name and .content==$d.content)] as $matches |
@@ -181,7 +180,7 @@ jobs:
           echo "Cloudflare zone: blueski.top ($STATUS, $ZONE_TYPE)"
           echo "DNS inventory count: $(jq '.result | length' <<<"$CURRENT")"
           echo "Planned operations:"
-          jq -r '.[] | "- \(.action): \(.record.type) \(.record.name) -> \(.record.content)"' <<<"$PLAN"
+          jq -r '.[] | if .action=="delete_stale" then "- replace old website route: remove \(.record.type) \(.record.name) -> \(.record.content)" else "- \(.action): \(.record.type) \(.record.name) -> \(.record.content)" end' <<<"$PLAN"
 
           if [[ "$APPLY_CHANGES" != "true" ]]; then
             echo "Audit-only mode. No DNS records changed."
@@ -192,11 +191,17 @@ jobs:
           while IFS= read -r item; do
             ACTION=$(jq -r '.action' <<<"$item")
             RECORD=$(jq -c '.record' <<<"$item")
+            RECORD_ID=$(jq -r '.id // empty' <<<"$item")
             RTYPE=$(jq -r '.record.type' <<<"$item")
             HOST=$(jq -r '.record.name' <<<"$item")
             CONTENT=$(jq -r '.record.content' <<<"$item")
             BODY=$(jq -nc --arg type "$RTYPE" --arg name "$HOST" --arg content "$CONTENT" '{type:$type,name:$name,content:$content,ttl:1,proxied:false}')
             case "$ACTION" in
+              delete_stale)
+                [[ "$RECORD_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Stale DNS record has an invalid ID; refusing deletion."; exit 1; }
+                request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RECORD_ID" "${AUTH[@]}" >/dev/null
+                echo "Removed stale website-routing record: $RTYPE $HOST -> $CONTENT"
+                ;;
               create)
                 request -X POST "$API/zones/$ZONE_ID/dns_records" "${AUTH[@]}" --data "$BODY" >/dev/null
                 echo "Created $RTYPE $HOST -> $CONTENT"
@@ -213,10 +218,14 @@ jobs:
           VERIFIED=$(request "$API/zones/$ZONE_ID/dns_records?page=1&per_page=500" "${AUTH[@]}")
           jq -e -n --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$VERIFIED")" '
             all($desired[]; . as $d |
-              any($current[]; .type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))
-            )
+              ([$current[] | select(.type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))] | length) == 1
+            ) and
+            ([$current[] as $r | select(
+              (($r.name=="blueski.top" or $r.name=="www.blueski.top") and ($r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME")) and
+              ([$desired[] | select(.type==$r.type and .name==$r.name and .content==$r.content)] | length == 0)
+            )] | length) == 0
           ' >/dev/null || {
-            echo "Post-write DNS verification failed."
+            echo "Post-write DNS verification failed: desired records must be unique and DNS-only, with no stale apex/www routing records."
             exit 1
           }
-          echo "All nine GitHub Pages records are present and DNS-only. Unrelated records were untouched."
+          echo "All nine GitHub Pages records are present exactly once and DNS-only. Only stale apex/www A/AAAA/CNAME records were replaced; unrelated records were untouched."
