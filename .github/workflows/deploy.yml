@@ -152,7 +152,7 @@ jobs:
             CERT_STATE=$(jq -r '.https_certificate.state // "unknown"' <<<"$RESPONSE")
             HTTPS_ENFORCED=$(jq -r '.https_enforced // false' <<<"$RESPONSE")
             echo "Pages domain=$DOMAIN certificate_state=$CERT_STATE https_enforced=$HTTPS_ENFORCED (attempt $attempt/30)"
-            if [[ "$DOMAIN" == "testagram.site" && "$CERT_STATE" == "approved" && "$HTTPS_ENFORCED" == "true" ]]; then
+            if [[ "$DOMAIN" == "blueski.top" && "$CERT_STATE" == "approved" && "$HTTPS_ENFORCED" == "true" ]]; then
               CERT_READY=true
               break
             fi
@@ -160,14 +160,14 @@ jobs:
           done
           if [[ "$CERT_READY" != "true" ]]; then
             echo "GitHub Pages certificate or Enforce HTTPS is not ready."
-            echo "Expected custom domain: testagram.site; certificate state: approved; https_enforced: true."
+            echo "Expected custom domain: blueski.top; certificate state: approved; https_enforced: true."
             exit 1
           fi
           # GitHub may mark the apex certificate approved before every Pages
           # edge has the refreshed certificate/SAN deployed for the www alias.
           # Retry hostname verification rather than failing on the first edge
           # propagation race; never bypass TLS validation.
-          for HOST in testagram.site www.testagram.site; do
+          for HOST in blueski.top www.blueski.top; do
             HOST_READY=false
             for attempt in $(seq 1 30); do
               echo "Checking trusted HTTPS response for $HOST (attempt $attempt/30)"
@@ -182,7 +182,7 @@ jobs:
             done
             if [[ "$HOST_READY" != "true" ]]; then
               echo "TLS verification did not become valid for $HOST after 30 attempts."
-              echo "Check the GitHub Pages custom-domain certificate and re-trigger provisioning by removing and re-adding testagram.site in Settings > Pages."
+              echo "Check the GitHub Pages custom-domain certificate and re-trigger provisioning by removing and re-adding blueski.top in Settings > Pages."
               exit 1
             fi
           done
@@ -203,9 +203,9 @@ jobs:
         run: mkdir -p artifacts "$RUNNER_TEMP/testagram-lighthouse-profile"
       - name: Diagnose live production document delivery
         run: |
-          echo "=== Authoritative nameservers for testagram.site ==="
-          dig +short NS testagram.site || true
-          for host in testagram.site www.testagram.site api.flixnet.testagram.site; do
+          echo "=== Authoritative nameservers for blueski.top ==="
+          dig +short NS blueski.top || true
+          for host in blueski.top www.blueski.top api.flixnet.testagram.site; do
             echo "=== DNS: $host ==="
             for resolver in 1.1.1.1 8.8.8.8; do
               echo "resolver=$resolver"
@@ -221,12 +221,12 @@ jobs:
           done
           echo "=== Direct GitHub Pages edge probes ==="
           for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
-            curl -sS --connect-timeout 5 --max-time 12 --resolve "testagram.site:443:$ip" -o /dev/null -w "$ip HTTP=%{http_code} remote=%{remote_ip} connect=%{time_connect}s TLS=%{time_appconnect}s TTFB=%{time_starttransfer}s total=%{time_total}s\n" https://testagram.site/ || true
+            curl -sS --connect-timeout 5 --max-time 12 --resolve "blueski.top:443:$ip" -o /dev/null -w "$ip HTTP=%{http_code} remote=%{remote_ip} connect=%{time_connect}s TLS=%{time_appconnect}s TTFB=%{time_starttransfer}s total=%{time_total}s\n" https://blueski.top/ || true
           done
       - name: Measure cold mobile navigation
         if: github.event_name != 'pull_request'
         run: >-
-          npx --yes lighthouse@13.5.0 https://testagram.site/
+          npx --yes lighthouse@13.5.0 https://blueski.top/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
           --form-factor=mobile
           --throttling-method=simulate
@@ -240,7 +240,7 @@ jobs:
       - name: Prime service-worker-controlled asset cache
         if: github.event_name != 'pull_request'
         run: >-
-          npx --yes lighthouse@13.5.0 https://testagram.site/
+          npx --yes lighthouse@13.5.0 https://blueski.top/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
           --form-factor=mobile
           --throttling-method=simulate
@@ -252,7 +252,7 @@ jobs:
       - name: Measure warm mobile navigation with populated asset cache
         if: github.event_name != 'pull_request'
         run: >-
-          npx --yes lighthouse@13.5.0 https://testagram.site/
+          npx --yes lighthouse@13.5.0 https://blueski.top/
           --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$RUNNER_TEMP/testagram-lighthouse-profile"
           --form-factor=mobile
           --throttling-method=simulate

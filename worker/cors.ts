@@ -25,8 +25,7 @@ export function isAllowedOrigin(origin: string, configuredOrigin: string): boole
   if (!candidate) return false;
   const configured = canonicalOrigin(configuredOrigin);
   return candidate === configured ||
-    candidate === "https://testagram.site" ||
-    candidate === "https://www.testagram.site";
+    candidate === "https://www.blueski.top";
 }
 
 function appendVary(headers: Headers, values: string[]) {

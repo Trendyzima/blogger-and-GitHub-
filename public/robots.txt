@@ -8,4 +8,4 @@ Disallow: /messages/
 Disallow: /notifications/
 Disallow: /moderation/
 
-Sitemap: https://testagram.site/sitemap.xml
+Sitemap: https://blueski.top/sitemap.xml

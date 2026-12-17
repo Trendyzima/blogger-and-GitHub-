@@ -9,7 +9,7 @@ const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 test("robots policy permits public crawling and advertises the canonical sitemap", () => {
   assert.match(robots, /User-agent:\s*\*/);
   assert.match(robots, /Allow:\s*\//);
-  assert.match(robots, /Sitemap:\s*https:\/\/testagram\.site\/sitemap\.xml/);
+  assert.match(robots, /Sitemap:\s*https:\/\/blueski\.top\/sitemap\.xml/);
   assert.match(robots, /Disallow:\s*\/auth\//);
 });
 
@@ -18,10 +18,10 @@ test("sitemap is valid XML-shaped URL set with only canonical Testagram URLs", (
   assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   assert.ok(urls.length >= 1);
-  assert.ok(urls.includes("https://testagram.site/"));
+  assert.ok(urls.includes("https://blueski.top/"));
   for (const url of urls) {
     const parsed = new URL(url);
-    assert.equal(parsed.origin, "https://testagram.site");
+    assert.equal(parsed.origin, "https://blueski.top");
     assert.equal(parsed.hash, "");
     assert.equal(parsed.username, "");
     assert.equal(parsed.password, "");
@@ -32,7 +32,7 @@ test("sitemap is valid XML-shaped URL set with only canonical Testagram URLs", (
 test("homepage exposes canonical, indexable and share metadata to crawlers", () => {
   assert.match(html, /<html lang="en">/);
   assert.match(html, /name="robots" content="index, follow/);
-  assert.match(html, /rel="canonical" href="https:\/\/testagram\.site\//);
+  assert.match(html, /rel="canonical" href="https:\/\/blueski\.top\//);
   assert.match(html, /property="og:title"/);
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /application\/ld\+json/);
