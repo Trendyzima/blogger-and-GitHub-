@@ -288,7 +288,7 @@ jobs:
           await validateVapidKeyPair(
             process.env.TESTAGRAM_VAPID_PUBLIC_KEY,
             process.env.TESTAGRAM_VAPID_PRIVATE_KEY,
-            "mailto:admin@blueski.top",
+            "mailto:admin@testagram.site",
           );
           console.log("Optional VAPID public/private key pair and P-256 signing capability verified.");
           NODE
