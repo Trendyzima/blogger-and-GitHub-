@@ -935,7 +935,7 @@ jobs:
           set -euo pipefail
           node <<'NODE'
           const base = "https://api.flixnet.testagram.site";
-          const origin = "https://testagram.site";
+          const origin = "https://blueski.top";
           async function request(path, options = {}) {
             return fetch(base + path, { ...options, redirect: "manual" });
           }
@@ -1121,7 +1121,7 @@ jobs:
           set -euo pipefail
           API="https://api.flixnet.testagram.site"
           URL="$API/api/public/feed?maxResults=1&startIndex=1"
-          ORIGIN="https://testagram.site"
+          ORIGIN="https://blueski.top"
           for attempt in 1 2 3; do
             STATUS=$(curl -sS --max-time 30 -H "Origin: $ORIGIN" -H "Accept: application/json" -D "/tmp/testagram-feed-headers-$attempt" -o "/tmp/testagram-feed-$attempt.json" -w '%{http_code}' "$URL")
             [[ "$STATUS" == "200" ]] || { echo "Public Blogger feed expected HTTP 200; received $STATUS"; exit 1; }
