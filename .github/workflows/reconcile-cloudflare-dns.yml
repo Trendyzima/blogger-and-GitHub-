@@ -53,6 +53,19 @@ jobs:
             echo "Expected an active full Cloudflare zone; found status=$STATUS type=$ZONE_TYPE."
             exit 1
           }
+          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
+          AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
+          echo "Cloudflare assigned nameservers:"
+          printf '%s\\n' "$EXPECTED_NS"
+          echo "Public authoritative nameservers:"
+          printf '%s\\n' "$AUTHORITATIVE_NS"
+          if [[ "$APPLY_CHANGES" == "true" ]]; then
+            [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "Nameserver data is missing; refusing DNS writes."; exit 1; }
+            diff -u <(printf '%s\\n' "$EXPECTED_NS") <(printf '%s\\n' "$AUTHORITATIVE_NS") || {
+              echo "Cloudflare is not publicly authoritative for testagram.site. DNS writes are blocked."
+              exit 1
+            }
+          fi
 
           # The apex A/AAAA records and www CNAME must be DNS-only for GitHub Pages.
           DESIRED='[
