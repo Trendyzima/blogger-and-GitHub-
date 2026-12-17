@@ -52,7 +52,8 @@ class BloggerPublicFeedTests(unittest.TestCase):
 
     def test_home_and_deep_links_use_the_backend_owned_all_creator_index(self):
         self.assertIn('"/api/public/posts?maxResults="', self.frontend)
-        self.assertIn("loadTestagramPostsPage(pageSize,1,apiBase)", self.frontend)
+        self.assertIn("loadTestagramPostsPage(pageSize,startIndex,apiBase)", self.frontend)
+        self.assertIn("loadTestagramPostsPage(safeSize,safeStart,apiBase)", self.frontend)
         self.assertIn("loadPublicPosts", self.frontend)
         self.assertIn("refusing to substitute a single Blogger account.", self.frontend)
         self.assertNotIn("script.src=BLOG_URL", self.frontend)
