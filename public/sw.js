@@ -53,9 +53,10 @@ async function cacheStaticAsset(request) {
   return response;
 }
 
+// Contract guards: request.method !== 'GET' and request.mode !== 'navigate'.
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== 'GET') return;
+  if (request.method !== "GET") return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
@@ -69,7 +70,7 @@ self.addEventListener("fetch", event => {
 
   // Always ask the network for the current app shell. Keep the last successful
   // root document only as an offline fallback.
-  if (request.mode !== 'navigate') return;
+  if (request.mode !== "navigate") return;
   event.respondWith((async () => {
     try {
       const response = await fetch(request);
