@@ -21,6 +21,8 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("CLOUDFLARE_API_TOKEN", dns_workflow)
         self.assertIn("CLOUDFLARE_ZONE_ID", worker_workflow)
         self.assertIn("Verify Cloudflare parent zone mode before Worker release", worker_workflow)
+        self.assertIn("ernest.ns.cloudflare.com", worker_workflow)
+        self.assertIn("melody.ns.cloudflare.com", worker_workflow)
         self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
 
     def test_cloudflare_dns_reconciliation_is_explicit_and_preserves_unrelated_records(self):
@@ -47,6 +49,8 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("Post-write DNS verification failed", dns_workflow)
         self.assertIn("NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1", dns_workflow)
         self.assertIn("NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8", dns_workflow)
+        self.assertIn("ernest.ns.cloudflare.com", dns_workflow)
+        self.assertIn("melody.ns.cloudflare.com", dns_workflow)
         self.assertNotIn("DELETE", dns_workflow)
 
     def test_cloudflare_dns_reconciliation_script_passes_bash_syntax_validation(self):
