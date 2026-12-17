@@ -454,7 +454,7 @@ test("pinned federation checkout is the protocol library, not a second service",
 
 test("public WebFinger route remains with the legacy fail-closed Worker until explicit handoff", () => {
   const wrangler = read("wrangler.toml");
-  assert.match(wrangler, /pattern = "api\.flixnet\.testagram\.site", custom_domain = true/);
+  assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
   assert.doesNotMatch(wrangler, /pattern = "(?:www\.)?testagram\.site\/\.well-known\/webfinger/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
   assert.match(runtime, /Public WebFinger route ownership gate/);
@@ -508,7 +508,7 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
     "application/jrd+json",
     "globalThis.fetch = async"
   ]) assert.ok(runtimeTest.includes(required), required);
-  assert.doesNotMatch(runtimeTest, /api\.flixnet\.testagram\.site|CLOUDFLARE_API_TOKEN|wrangler deploy/i);
+  assert.doesNotMatch(runtimeTest, /api\.blueski\.top|CLOUDFLARE_API_TOKEN|wrangler deploy/i);
 });
 
 test("production Worker deployment is gated by the local signed lifecycle and public discovery smoke", () => {
