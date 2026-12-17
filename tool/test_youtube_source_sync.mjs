@@ -202,7 +202,8 @@ test("YouTube OAuth outcomes are visible to the member in the existing account p
 });
 
 test("YouTube discovery remains metadata-only and cannot enter Blogger-native video playback", () => {
-  assert.ok(blogger.includes("/api/public/feed"));
+  assert.ok(blogger.includes("/api/public/posts?maxResults="));
+  assert.equal(blogger.includes("/api/public/feed?maxResults="), false, "YouTube discovery must not restore the legacy single-Blogger public feed");
   assert.ok(blogger.includes("parseFeedEntries"));
   assert.ok(blogger.includes("bloggerVideoDeliveryUrl"));
   assert.ok(blogger.includes('host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token")'));
