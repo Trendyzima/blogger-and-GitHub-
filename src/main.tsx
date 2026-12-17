@@ -3,7 +3,8 @@ const ProfileAvatarUpload=React.lazy(()=>import("./ProfileAvatarUpload").then(mo
 const BloggerMail2BloggerSettings=React.lazy(()=>import("./BloggerMail2BloggerSettings").then(module=>({default:module.BloggerMail2BloggerSettings})));
 const BloggerConnectionSettings=React.lazy(()=>import("./BloggerConnectionSettings").then(module=>({default:module.BloggerConnectionSettings})));
 const BloggerMediaPicker=React.lazy(()=>import("./BloggerMediaPicker").then(module=>({default:module.BloggerMediaPicker})));
-import type { BloggerMediaAsset, BloggerMediaUploadProgress } from "./media-upload-orchestrator";
+import type { BloggerMediaAsset } from "./media-upload-orchestrator";
+type BloggerMediaUploadProgress = import("./media-upload-orchestrator").BloggerMediaUploadProgress;
 import { APP_NAV_ITEMS, MOBILE_NAV_ITEMS, PRIMARY_NAV_ITEMS, type AppPage } from "./app-navigation";
 import { buildTestagramDeepLink, buildTestagramHash, parseTestagramHash } from "./deep-links";
 import { ActionHub } from "./action-hub";
@@ -65,6 +66,7 @@ import "./theme-unification.css";
 import "./theme.css";
 import "./world-class-experience.css";
 import "./unified-discovery-mosaic.css";
+import "./trending-discovery.css";
 import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
 import "./theme-balance.css";
