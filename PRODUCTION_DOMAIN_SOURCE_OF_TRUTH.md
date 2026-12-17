@@ -14,7 +14,7 @@ The production Testagram website is served at `https://blueski.top`, with `https
 
 The old website hostnames `testagram.site` and `www.testagram.site` are retired from frontend delivery. They must not be restored in the Pages CNAME, frontend canonical metadata, website monitoring, CORS allowlist, or website DNS reconciliation.
 
-The existing backend is intentionally preserved at `https://api.flixnet.testagram.site`. This legacy API hostname remains attached to the existing Cloudflare Worker and existing `testagram.site` DNS zone. Its Google OAuth callback URIs remain unchanged. The presence of `testagram.site` in API configuration is not permission to route the website back to that domain.
+The existing backend is intentionally preserved at `https://api.flixnet.testagram.site`. This legacy API hostname remains attached to the existing Cloudflare Worker and existing `testagram.site` DNS zone. Its Google OAuth callback URIs remain unchanged. The existing ActivityPub/WebFinger identity namespace `@handle@testagram.site` and the VAPID contact mailbox are also preserved; moving public actor identities requires a separate federation identity migration. These backend and identity uses do not make `testagram.site` a website hostname.
 
 Do not treat `Trendyzima/testagram-flutter-client-` as the production source repository or hosting target. Do not redirect the website to a Flutter deployment.
 
