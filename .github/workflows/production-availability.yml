@@ -51,19 +51,19 @@ jobs:
         run: |
           set -euo pipefail
           body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --max-time 25 https://api.flixnet.testagram.site/health)
+            --max-time 25 https://api.blueski.top/health)
           jq -e '.ok == true and .service == "flixnet-api"' <<<"$body" >/dev/null
-          echo "api.flixnet.testagram.site: Worker health contract passed; TLS verified by curl"
+          echo "api.blueski.top: Worker health contract passed; TLS verified by curl"
 
       - name: Check D1-backed unauthenticated API reads
         shell: bash
         run: |
           set -euo pipefail
           me=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --max-time 20 https://api.flixnet.testagram.site/api/me)
+            --max-time 20 https://api.blueski.top/api/me)
           jq -e '.user == null' <<<"$me" >/dev/null
           pages=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --max-time 20 https://api.flixnet.testagram.site/api/pages)
+            --max-time 20 https://api.blueski.top/api/pages)
           jq -e '.pages | type == "array"' <<<"$pages" >/dev/null
           echo "Unauthenticated /api/me and public /api/pages D1-backed reads passed."
 
@@ -73,6 +73,6 @@ jobs:
           set -euo pipefail
           body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
             --max-time 30 \
-            'https://api.flixnet.testagram.site/api/public/feed?maxResults=1&startIndex=1')
+            'https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1')
           jq -e '.feed.id and .feed.title' <<<"$body" >/dev/null
-          echo "Public Blogger feed endpoint returned a valid Blogger feed document."
+          echo "Shared creator-owned public posts endpoint returned a valid Blogger feed document."
