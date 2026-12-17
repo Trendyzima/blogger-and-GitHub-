@@ -11,7 +11,7 @@ This document describes the **current production configuration** in `wrangler.to
 - D1 binding: `DB`
 - Existing D1 database name: `flixnet-social`
 - Worker Cron: exactly one `*/5 * * * *` trigger
-- Google Blogger OAuth callback: `https://api.flixnet.testagram.site/auth/google/callback`
+- Google Blogger OAuth callback: `https://api.blueski.top/auth/google/callback`
 
 The committed `wrangler.toml` intentionally contains `REPLACE-WITH-D1-DATABASE-ID`. The deployment workflow resolves the **existing** `flixnet-social` database from the Cloudflare account that owns the active `blueski.top` zone and substitutes its real UUID in the checked-out deployment workspace. It refuses to create a replacement database if the existing database cannot be found. Do not commit a live database UUID or create a second production database to work around a failed lookup.
 
@@ -30,7 +30,7 @@ Configure these in the authoritative repository's Actions secrets:
 | `TESTAGRAM_VAPID_PUBLIC_KEY` | Web Push public key |
 | `TESTAGRAM_VAPID_PRIVATE_KEY` | Matching Web Push private key |
 
-The Cloudflare API token must be scoped to the two production zones and required account resources only. Grant Zone Read and DNS Edit for `blueski.top` (the public GitHub Pages site), Zone Read and DNS Edit for `blueski.top` (the Worker custom-domain zone), plus Worker Scripts Edit and D1 Edit for the existing API release. The current DNS reconciliation workflow expects the `blueski.top` zone to be in the account identified by `CLOUDFLARE_ACCOUNT_ID`; verify this in Cloudflare before dispatch. Do not grant account-wide DNS access when zone-scoped access is available. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
+The Cloudflare API token must be scoped to the single production `blueski.top` zone and required account resources only. Grant Zone Read and DNS Edit for `blueski.top`, plus Worker Scripts Edit and D1 Edit for the existing API release. Both Pages DNS reconciliation and the Worker deployment must resolve this same zone through `CLOUDFLARE_ACCOUNT_ID`; verify account ownership before dispatch. Do not grant account-wide DNS access when zone-scoped access is available. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
 
 ## Cloudflare Worker secrets
 
@@ -103,13 +103,13 @@ Original media bytes remain in Blogger. D1 stores ownership and metadata, not a 
 
 ## Live verification and monitoring
 
-The Worker health endpoint is `https://api.flixnet.testagram.site/health`. It validates the runtime crypto primitives and returns the Worker service identity. The unauthenticated `/api/me` and public discovery endpoints also exercise D1-backed reads.
+The Worker health endpoint is `https://api.blueski.top/health`. It validates the runtime crypto primitives and returns the Worker service identity. The unauthenticated `/api/me` and public discovery endpoints also exercise D1-backed reads.
 
 The production availability workflow monitors:
 
 - `https://blueski.top`
 - `https://www.blueski.top` and its canonical redirect
-- `https://api.flixnet.testagram.site/health`
+- `https://api.blueski.top/health`
 - the public Blogger feed endpoint
 
 The scheduled checks validate HTTPS/TLS through strict `curl` certificate verification, HTTP responses and the expected service/feed contracts. These are availability checks, not a substitute for authenticated creator publishing tests or browser-level video playback tests.
