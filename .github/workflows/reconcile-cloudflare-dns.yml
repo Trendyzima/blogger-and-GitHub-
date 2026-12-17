@@ -42,7 +42,10 @@ jobs:
             exit 1
           fi
           # Normalize accidental CR/LF and surrounding whitespace without logging the secret.
-          CLOUDFLARE_API_TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          # Bash-only normalization: remove CR/LF without tr escape ambiguity.
+          CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN//$'\r'/}"
+          CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN//$'\n'/}"
+          CLOUDFLARE_API_TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
           if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
             echo "CLOUDFLARE_API_TOKEN contains only whitespace. Update the repository Actions secret."
             exit 1
