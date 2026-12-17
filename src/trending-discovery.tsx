@@ -1,4 +1,3 @@
-import "./trending-discovery.css";
 import React from "react";
 import type { SocialPost } from "./blogger";
 import type { FederatedDiscoveryPost } from "./organic-feed";
