@@ -140,9 +140,9 @@ jobs:
           done < <(jq -c '.[]' <<<"$PLAN")
 
           VERIFIED=$(request "$API/zones/$ZONE_ID/dns_records?page=1&per_page=500" "${AUTH[@]}")
-          jq -e --argjson desired "$DESIRED" '
-            all($desired[]; . as $d |
-              any(.result[]?; .type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))
+          jq -e --argjson desired "$DESIRED" --argjson current "$(jq -c '.result' <<<"$VERIFIED")" '
+            all($desired[] as $d;
+              any($current[]; .type==$d.type and .name==$d.name and .content==$d.content and ((.proxied // false)==false))
             )
           ' <<<"$VERIFIED" >/dev/null || {
             echo "Post-write DNS verification failed."
