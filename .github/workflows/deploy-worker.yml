@@ -193,7 +193,7 @@ jobs:
           ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="testagram.site") | .account.id' | head -n1)
           [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare parent zone testagram.site is not present in the configured account."; exit 1; }
           [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the Cloudflare account ID from testagram.site."; exit 1; }
-          [[ "$ZONE_TYPE" == "full" || "$ZONE_TYPE" == "partial" ]] || { echo "Unsupported Cloudflare parent-zone type: $ZONE_TYPE."; exit 1; }
+          [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for testagram.site; partial/CNAME mode is not supported."; exit 1; }
           [[ "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone testagram.site is not active (status=$ZONE_STATUS)."; exit 1; }
           CLOUDFLARE_ACCOUNT_ID_SECRET=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
@@ -384,21 +384,15 @@ jobs:
           ZONE_STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
           ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
           [[ "$ZONE_NAME" == "testagram.site" && "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone is not active for testagram.site (name=$ZONE_NAME status=$ZONE_STATUS)."; exit 1; }
-          if [[ "$ZONE_TYPE" == "partial" ]]; then
-            echo "Cloudflare partial/CNAME zone is active. Keep Spaceship authoritative; after the Worker custom domain is attached, delegate only api.flixnet with CNAME api.flixnet.testagram.site.cdn.cloudflare.net."
-          elif [[ "$ZONE_TYPE" == "full" ]]; then
-            EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-            AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-            echo "Cloudflare full-zone nameservers:"
-            printf '%s\n' "$EXPECTED_NS"
-            echo "Public parent-zone nameservers:"
-            printf '%s\n' "$AUTHORITATIVE_NS"
-            [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "Parent-zone nameserver data is missing."; exit 1; }
-            diff -u <(printf '%s\n' "$EXPECTED_NS") <(printf '%s\n' "$AUTHORITATIVE_NS") || { echo "Full Cloudflare zone is not authoritative publicly. Do not deploy the Worker until the full DNS migration is complete."; exit 1; }
-          else
-            echo "Unsupported Cloudflare DNS zone type: $ZONE_TYPE. Only active full or partial zones are supported."
-            exit 1
-          fi
+          [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for testagram.site; partial/CNAME mode is not supported."; exit 1; }
+          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
+          AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
+          echo "Cloudflare assigned authoritative nameservers:"
+          printf '%s\\n' "$EXPECTED_NS"
+          echo "Public authoritative nameservers:"
+          printf '%s\\n' "$AUTHORITATIVE_NS"
+          [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "Nameserver data is missing; no production release permitted."; exit 1; }
+          diff -u <(printf '%s\\n' "$EXPECTED_NS") <(printf '%s\\n' "$AUTHORITATIVE_NS") || { echo "Cloudflare is not yet authoritative for testagram.site. Complete the registrar nameserver change before deploying."; exit 1; }
       - name: Upgrade D1 for recursive social comment replies
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
