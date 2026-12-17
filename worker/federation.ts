@@ -21,6 +21,7 @@ interface FederationEnv {
   APP_CRYPTO_SECRET?: string;
   FEDERATION_ORIGIN?: string;
   APP_ORIGIN?: string;
+  PUBLIC_HANDLE_ORIGIN?: string;
 }
 interface FederationUser { id: string; display_name: string; }
 interface FederationServices {
@@ -121,7 +122,7 @@ const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.blueski.top";
   return new URL(requireHttpsUrl(value, "federation origin")).origin;
 };
-const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.APP_ORIGIN || "https://testagram.site", "application origin")).origin;
+const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.PUBLIC_HANDLE_ORIGIN || "https://testagram.site", "public federation handle origin")).origin;
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 
 // Undo must use the same actor identifier as the original activity. Accept the
