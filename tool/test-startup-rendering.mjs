@@ -90,7 +90,7 @@ test("initial shared-feed requests and optional Blogger video enrichment cannot 
 
 
 test("the initial community feed is deliberately small and may use the short public browser cache", () => {
-  assert.match(main, /loadBloggerFeedBatch\\(12,1,API_BASE\\)/, "Home should request a small first page to reduce initial transfer and DOM work");
+  assert.match(main, /loadBloggerFeedBatch\(12,1,API_BASE\)/, "Home should request a small first page to reduce initial transfer and DOM work");
   assert.match(blogger, /cache:"default"/, "The anonymous public feed may use its short-lived HTTP cache");
   assert.match(blogger, /credentials:"omit"/, "Public feed caching must not include member cookies");
 });
