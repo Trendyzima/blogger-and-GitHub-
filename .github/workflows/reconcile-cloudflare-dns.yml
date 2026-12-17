@@ -66,9 +66,6 @@ jobs:
             [[ -n "$EXPECTED_NS" && -n "$NS_CLOUDFLARE" && -n "$NS_GOOGLE" ]] || { echo "Nameserver data is missing; refusing DNS writes."; exit 1; }
             diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || { echo "Cloudflare is not authoritative at 1.1.1.1; DNS writes are blocked."; exit 1; }
             diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || { echo "Cloudflare is not authoritative at 8.8.8.8; DNS writes are blocked."; exit 1; }
-              echo "Cloudflare is not publicly authoritative for testagram.site. DNS writes are blocked."
-              exit 1
-            }
           fi
 
           # The apex A/AAAA records and www CNAME must be DNS-only for GitHub Pages.
