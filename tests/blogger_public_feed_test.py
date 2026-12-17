@@ -25,6 +25,9 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn('bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id)', self.worker)
         self.assertIn("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR')", self.worker)
         self.assertIn("blogInfo?.isPrivate!==true", self.worker)
+        self.assertGreaterEqual(self.worker.count('const blogKey=row.owner_id+":"+row.blog_id'), 3)
+        self.assertNotIn("publicBlogs.get(row.blog_id)", self.worker)
+        self.assertNotIn("publicBlogs.set(row.blog_id,blogCheck)", self.worker)
         self.assertIn('String(post.url||"")!==row.post_key', self.worker)
         self.assertIn('post.status==="DRAFT"', self.worker)
 
