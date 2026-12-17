@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const workflows = [
-  '.github/workflows/deploy-worker.yml',
+const editorialWorkflows = [
   '.github/workflows/publish-to-blogger.yml',
   '.github/workflows/scheduled-editorial.yml',
 ];
 
-test('every Blogger destination workflow reads BLOGGER_BLOG_ID from repository Secrets', () => {
-  for (const path of workflows) {
+test('optional platform editorial workflows read BLOGGER_BLOG_ID from repository Secrets', () => {
+  for (const path of editorialWorkflows) {
     const source = read(path);
     assert.ok(source.includes('${{ secrets.BLOGGER_BLOG_ID }}'), path + ' must read the configured repository Secret');
     assert.ok(!source.includes('${{ vars.BLOGGER_BLOG_ID }}'), path + ' must not read a repository Variable');
@@ -19,11 +18,18 @@ test('every Blogger destination workflow reads BLOGGER_BLOG_ID from repository S
   }
 });
 
-test('Worker deployment rejects a missing Blogger blog ID instead of silently using the legacy fallback', () => {
-  const source = read('.github/workflows/deploy-worker.yml');
-  const required = source.indexOf('test -n "$BLOGGER_BLOG_ID_INPUT"');
-  const resolve = source.indexOf('python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT"');
-  assert.ok(required >= 0 && resolve > required, 'the supplied Blogger ID secret must be required before the resolver can apply any legacy default');
+test('Worker deployment and the public feed do not require a single central Blogger account', () => {
+  const deploy = read('.github/workflows/deploy-worker.yml');
+  assert.ok(deploy.includes('BLOGGER_BLOG_ID_ARGS=()'), 'the platform Blogger destination must default to no configured account');
+  assert.ok(deploy.includes('if [[ -n "$BLOGGER_BLOG_ID_INPUT" ]]'), 'a platform editorial destination may be supplied explicitly');
+  assert.ok(!deploy.includes('test -n "$BLOGGER_BLOG_ID_INPUT"'), 'core Worker deployment must not require a central Blogger account');
+  const worker = read('worker/index.ts');
+  assert.ok(worker.includes('String(e.BLOGGER_BLOG_ID||"").trim()'), 'platform blog exclusion must be opt-in');
+  assert.ok(!worker.includes('1886380885620318522'), 'the Worker must not contain a hard-coded central Blogger ID');
+  const frontend = read('src/blogger.ts');
+  assert.ok(frontend.includes('/api/public/posts?maxResults='), 'the frontend must load the shared backend index');
+  assert.ok(!frontend.includes('script.src=BLOG_URL'), 'the frontend must not fall back to a single Blogger account');
+  assert.ok(!frontend.includes('/api/public/feed?maxResults='), 'the frontend must not use the legacy single-blog feed endpoint');
 });
 
 test('the static frontend build never receives the Blogger blog ID or OAuth credentials', () => {
@@ -79,7 +85,7 @@ test('Wrangler supplies the documented default VAPID subject without adding anot
   assert.ok(source.includes('VAPID_SUBJECT = "mailto:admin@testagram.site"'));
 });
 
-test('README documents exactly the approved eight-secret release contract and the separate editorial refresh token', () => {
+test('README documents optional platform editorial Blogger configuration separately from member publishing', () => {
   const source = read('README.md');
   for (const name of [
     'BLOGGER_BLOG_ID',
@@ -91,5 +97,7 @@ test('README documents exactly the approved eight-secret release contract and th
     'TESTAGRAM_VAPID_PRIVATE_KEY',
     'TESTAGRAM_VAPID_PUBLIC_KEY',
   ]) assert.ok(source.includes('`' + name + '`'), name + ' must be documented');
+  assert.ok(source.includes('BLOGGER_BLOG_ID') && source.includes('optional'), 'the platform editorial Blogger destination must be documented as optional');
   assert.ok(source.includes('BLOGGER_REFRESH_TOKEN'), 'the separate editorial-only credential must be disclosed');
+  assert.ok(source.includes("Member publishing uses each member's own connected Blogger blog"), 'member publishing must remain decentralized');
 });
