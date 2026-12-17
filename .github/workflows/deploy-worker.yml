@@ -386,13 +386,17 @@ jobs:
           [[ "$ZONE_NAME" == "testagram.site" && "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone is not active for testagram.site (name=$ZONE_NAME status=$ZONE_STATUS)."; exit 1; }
           [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for testagram.site; partial/CNAME mode is not supported."; exit 1; }
           EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
-          AUTHORITATIVE_NS=$(dig +short NS testagram.site | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
           echo "Cloudflare assigned authoritative nameservers:"
           printf '%s\n' "$EXPECTED_NS"
-          echo "Public authoritative nameservers:"
-          printf '%s\n' "$AUTHORITATIVE_NS"
-          [[ -n "$EXPECTED_NS" && -n "$AUTHORITATIVE_NS" ]] || { echo "Nameserver data is missing; no production release permitted."; exit 1; }
-          diff -u <(printf '%s\n' "$EXPECTED_NS") <(printf '%s\n' "$AUTHORITATIVE_NS") || { echo "Cloudflare is not yet authoritative for testagram.site. Complete the registrar nameserver change before deploying."; exit 1; }
+          echo "Public authoritative nameservers (Cloudflare 1.1.1.1):"
+          printf "%s\n" "$NS_CLOUDFLARE"
+          echo "Public authoritative nameservers (Google 8.8.8.8):"
+          printf "%s\n" "$NS_GOOGLE"
+          [[ -n "$EXPECTED_NS" && -n "$NS_CLOUDFLARE" && -n "$NS_GOOGLE" ]] || { echo "Nameserver data is missing; no production release permitted."; exit 1; }
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || { echo "Cloudflare is not authoritative at 1.1.1.1. No production release permitted."; exit 1; }
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || { echo "Cloudflare is not authoritative at 8.8.8.8. No production release permitted."; exit 1; }
       - name: Upgrade D1 for recursive social comment replies
         if: ${{ inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
