@@ -30,7 +30,8 @@ test("Worker release requires the active full Cloudflare parent zone before migr
   const migrations = workflow.indexOf("Upgrade D1 for recursive social comment replies");
   const deployment = workflow.indexOf("Deploy Cloudflare Worker");
   assert.ok(guard >= 0 && guard < migrations && guard < deployment, "Parent-zone authority must be checked before any D1 migration or Worker deployment");
-  assert.ok(workflow.includes("AUTHORITATIVE_NS=$(dig +short NS testagram.site"));
+  assert.ok(workflow.includes("NS_CLOUDFLARE=$(dig +short NS testagram.site @1.1.1.1"));
+  assert.ok(workflow.includes("NS_GOOGLE=$(dig +short NS testagram.site @8.8.8.8"));
   assert.match(workflow, /ZONE_TYPE.*full/);
   assert.match(workflow, /ZONE_STATUS.*active/);
   assert.match(workflow, /diff -u/);
