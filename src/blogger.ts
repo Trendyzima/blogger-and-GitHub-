@@ -130,7 +130,7 @@ export async function loadBloggerFeedBatch(pageSize=30,startIndex=1,apiBase=""):
   const key=post.url||post.id;
   if(seen.has(key))return false;seen.add(key);return true;
  }).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||""));
- return {posts,total:shared.total,hasMore:safeStart+posts.length<=shared.total,nextStartIndex:safeStart+safeSize};
+ return {posts,total:shared.total,hasMore:safeStart+safeSize<=shared.total,nextStartIndex:safeStart+safeSize};
 }
 
 export async function loadPublicPosts(maxResults=30,apiBase=""):Promise<{posts:SocialPost[];total:number}>{
