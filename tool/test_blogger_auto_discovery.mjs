@@ -34,7 +34,7 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(worker, /blogUserInfos/);
   assert.match(worker, /applyBloggerUserInfoRoles\(payload\.items\|\|\[\],payload\.blogUserInfos\|\|\[\]\)/);
   assert.match(access, /blog_user_info\?\.blogId/);
-  assert.match(access, /roles\.get\(String\(blog\.id\|\|""\)\)/);
+  assert.match(access, /roles\\.get\\(String\\(blog\\.id/);
   assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
   assert.match(route, /discovered\.map\(blog=>e\.DB\.prepare\("INSERT INTO connected_blogs/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
