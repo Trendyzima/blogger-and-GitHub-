@@ -9,6 +9,10 @@
 - Blogger remains each creator's canonical public media host. Federation distributes signed public references and activities; it never copies or re-hosts Blogger media bytes.
 - No VPS, separate federation API, CDN byte relay, R2/B2 public media store or competing identity database is permitted.
 
+## Public WebFinger route ownership gate
+
+The public route handoff must be a separate, reviewed Cloudflare change after protocol acceptance and a fresh read-only inventory confirms the current route owner.
+
 ## Public handle and actor identity
 
 The canonical public handle domain is `blueski.top`. Main's Worker accepts both the API-host alias and the public Blueski handle domain in WebFinger parsing while preserving the exact requested `acct:` subject. Stable ActivityPub actor IDs remain immutable URLs on the API Worker:
