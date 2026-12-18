@@ -72,7 +72,7 @@ async function apiGet(path: string, token: string, params: Record<string, string
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   const response = await fetcher(url.href, {
     headers: { authorization: "Bearer " + token, accept: "application/json" },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(12000),
   });
   if (!response.body) throw new Error("YouTube API returned an empty response");

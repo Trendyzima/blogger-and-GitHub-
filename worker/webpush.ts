@@ -39,7 +39,7 @@ export async function createVapidToken(endpoint: string, publicKey: string, priv
 
 export async function sendWebPush(endpoint: string, publicKey: string, privateKey: string, subject: string): Promise<number> {
   const token = await createVapidToken(endpoint, publicKey, privateKey, subject);
-  const response = await fetch(endpoint, { method: "POST", headers: { authorization: "vapid t=" + token + ", k=" + publicKey, ttl: "86400", urgency: "normal" }, redirect: "error" });
+  const response = await fetch(endpoint, { method: "POST", headers: { authorization: "vapid t=" + token + ", k=" + publicKey, ttl: "86400", urgency: "normal" }, redirect: "manual" });
   return response.status;
 }
 

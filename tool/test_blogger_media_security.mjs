@@ -44,7 +44,7 @@ test("native Blogger video embeds require a reachable Blogger HTML player respon
   const result = await verifyBloggerNativeVideoEmbed(url, async (requested, init) => {
     assert.equal(requested, url);
     assert.equal(init.method, "GET");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     assert.match(init.headers.accept, /text\/html/);
     return new Response("<html><body>player</body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
   });
@@ -75,7 +75,7 @@ test("registration performs an uncached, redirect-free Blogger range read and va
   assert.equal(result.rangeVerified, true);
   assert.equal(result.bytes, png.length);
   assert.equal(seen.init.method, "GET");
-  assert.equal(seen.init.redirect, "error");
+  assert.equal(seen.init.redirect, "manual");
   assert.equal(seen.init.headers.range, "bytes=0-63");
   assert.equal(seen.init.cf.cacheTtl, 0);
 });

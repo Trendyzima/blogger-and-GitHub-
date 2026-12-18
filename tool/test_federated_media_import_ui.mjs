@@ -42,7 +42,7 @@ assert.match(runtime, /loadVerifiedImportedMedia/);
 assert.match(runtime, /applyVerifiedImportedMedia/);
 assert.match(runtime, /storage:"blogger",importRequired:false,importStatus:"verified"/);
 assert.match(ingestion, /source_media_url=\? AND source_media_type=\?/);
-assert.match(ingestion, /redirect:\s*"error"/);
+assert.match(ingestion, /redirect:\s*"manual"/);
 assert.match(ingestion, /BLOGGER_MAIL2BLOGGER_MAX_BYTES/);
 assert.match(ingestion, /rights_confirmed_at IS NOT NULL/);
 assert.match(ingestion, /isBloggerMediaUrl\(String\(row\.media_url/);
