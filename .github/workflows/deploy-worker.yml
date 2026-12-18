@@ -1221,6 +1221,8 @@ jobs:
           [[ "$CACHE_CONTROL" == *public* ]] || { echo "Shared public posts cache-control policy is missing."; exit 1; }
       - name: Verify live federation interoperability after Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        env:
+          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}
         run: npm run test:federation-live
           if [[ "$CACHE_REUSED" == "true" ]]; then
             echo "Shared public posts cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
