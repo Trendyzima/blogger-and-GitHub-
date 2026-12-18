@@ -45,6 +45,7 @@ test("the profile never tells an account to create a blog before a fresh discove
   assert.match(settings, /No writable Blogger blogs found/);
   assert.ok(settings.indexOf('status.status==="discovering"?') < settings.indexOf("Create a Blogger blog"), "blog creation must only appear after discovery completes");
   assert.match(settings, /Check my existing Blogger blogs/);
+  assert.match(settings, /Google\/Blogger diagnostic/);
 });
 
 test("the discovery endpoint returns every writable blog owned by the connected Google account", () => {
@@ -53,6 +54,10 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.ok(start >= 0 && end > start, "authenticated refresh route must exist");
   const route = worker.slice(start, end);
   assert.match(route, /users\/self\/blogs/);
+  const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
+  assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/);
+  assert.match(discovery, /bloggerApiFailureHint\(response\)/);
+  assert.match(worker, /listAllBloggerBlogs\(me\.id,tok\.access_token,e,refreshToken\)/);
   assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/);
   assert.match(worker, /blogUserInfos/);
   assert.match(worker, /applyBloggerUserInfoRoles\(payload\.items\|\|\[\],payload\.blogUserInfos\|\|\[\]\)/);
