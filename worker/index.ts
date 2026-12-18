@@ -926,6 +926,45 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
  if(p==="/auth/google/callback"){
+  const mobileBloggerState=u.searchParams.get("state")||"";
+  if(mobileBloggerState){
+   const now=Math.floor(Date.now()/1000);
+   const pending=await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING user_id,encrypted_code_verifier").bind(await digest(mobileBloggerState),now).first<{user_id:string;encrypted_code_verifier:string}>();
+   if(pending){
+    const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
+    const code=u.searchParams.get("code")||"",providerError=u.searchParams.get("error")||"";
+    if(providerError||!code)return finish("authorization_cancelled");
+    try{
+     const verifier=await decrypt(pending.encrypted_code_verifier,e);
+     const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
+     const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
+     if(!tr.ok||!tok.access_token||!tok.id_token)throw Error("token_exchange_failed");
+     const identity=await verifyGoogleIdToken(tok.id_token,oauthClientId(e)).catch(()=>null);
+     if(!identity?.sub||!identity.email||identity.email_verified!==true)throw Error("google_account_invalid");
+     const existing=await e.DB.prepare("SELECT b.google_sub,b.google_identity_verified_at,c.encrypted_refresh_token FROM blogger_onboarding b LEFT JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=?").bind(pending.user_id).first<{google_sub:string|null;google_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
+     if(existing?.encrypted_refresh_token&&existing.google_identity_verified_at&&existing.google_sub&&existing.google_sub!==identity.sub)throw Error("blogger_account_already_linked");
+     const infoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tok.access_token),{signal:AbortSignal.timeout(8000)});
+     const info=infoResponse.ok?await infoResponse.json() as {scope?:string}:null;
+     const scopes=String(info?.scope||tok.scope||"").split(/\\s+/).filter(Boolean);
+     if(!scopes.includes("https://www.googleapis.com/auth/blogger"))throw Error("blogger_scope_missing");
+     let refreshToken=tok.refresh_token;
+     if(!refreshToken&&existing?.encrypted_refresh_token&&existing.google_identity_verified_at)refreshToken=await decrypt(existing.encrypted_refresh_token,e);
+     if(!refreshToken)throw Error("refresh_token_missing");
+     const blogs=await listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken);
+     await persistConnectedBloggerBlogs(e,pending.user_id,blogs);
+     await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,await encrypt(refreshToken,e)).run();
+     const connected=blogs.some(blog=>isWritableBloggerRole(blog.role)&&String(blog.id||"")!==platformBloggerBlogId(e));
+     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,connected?"connected":"blogger_setup_required",identity.sub,identity.email.toLowerCase()).run();
+     if(connected&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,pending.user_id).catch(error=>console.warn("Mobile Blogger sync deferred",error instanceof Error?error.name:"unknown")));
+     if(!connected)await notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required");
+     return finish(connected?"connected":"blogger_setup_required");
+    }catch(error){
+     const reason=(error instanceof Error?error.message:"blogger_authorization_failed").slice(0,80);
+     await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(reason,pending.user_id).run();
+     return finish("authorization_failed");
+    }
+   }
+  }
   const mailCookie=getCookie(r,"flixnet_mail2blogger_oauth")||"";
   if(mailCookie){
    const [saved,verifier,expectedUserId]=mailCookie.split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"",me=await current(r,e);
@@ -1145,7 +1184,18 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
  }
- if(p==="/api/mobile/auth/exchange"&&r.method==="POST"){
+ if(p==="/api/mobile/blogger/authorization/start"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"mobile:blogger-oauth-start",5,600,me.id))return json({error:"Blogger authorization is temporarily rate limited. Try again shortly."},429);
+  let body:any;try{body=await r.json()}catch{return json({error:"Invalid Blogger authorization request"},400)}
+  const state=String(body?.state||""),verifier=String(body?.code_verifier||"");
+  if(!/^[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"Invalid Blogger authorization transaction"},400);
+  const challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
+  await e.DB.prepare("INSERT INTO mobile_blogger_oauth_transactions(state_hash,user_id,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?,?)").bind(await digest(state),me.id,await encrypt(verifier,e),now+600,now).run();
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"select_account consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  return json({ok:true,authorizationUrl:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),expiresIn:600});
+ }
+  if(p==="/api/mobile/auth/exchange"&&r.method==="POST"){
   let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile authorization exchange"},400)}
   const code=String(body?.code||""),verifier=String(body?.code_verifier||""),redirectUri=String(body?.redirect_uri||"");
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(code)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile authorization exchange"},400);
