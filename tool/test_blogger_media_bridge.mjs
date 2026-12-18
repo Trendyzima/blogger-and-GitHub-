@@ -602,7 +602,9 @@ test("Blogger connection settings make account ownership and next steps clear",(
  const connectionUi=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
  assert.ok(connectionUi.includes("same verified Google account") && connectionUi.includes("owns your Blogger blog"),"Blogger ownership must be tied to the verified Testagram sign-in account");
  assert.ok(connectionUi.includes("Continue with Google to connect Blogger"));
- assert.ok(connectionUi.includes("Create my Blogger blog"));
+ assert.ok(connectionUi.includes("Testagram is checking the connected Google account for every Blogger blog"));
+ assert.ok(connectionUi.includes("Check my existing Blogger blogs"));
+ assert.ok(connectionUi.indexOf('status.status==="discovering"?') < connectionUi.indexOf("Create a Blogger blog"),"create CTA must be behind completed discovery");
  assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
  assert.ok(connectionUi.includes("Use the same verified Google account and email you use to sign in to Testagram and that owns your Blogger blog."));

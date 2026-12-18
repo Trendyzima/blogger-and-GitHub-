@@ -14,7 +14,7 @@ test("connected Blogger IDs are normalized before composer readiness is evaluate
  assert.ok(app.includes('connectedBlogs.map(blog=>({...blog,blog_id:String(blog.blog_id??"").trim()}))'));
  assert.ok(app.includes('const normalizedDraftBlogId=String(draftBlogId||"").trim()'));
  assert.ok(app.includes('blog.blog_id===normalizedDraftBlogId'));
- assert.ok(app.includes('String(d.preferredBlogId||d.blogs[0].blog_id||"").trim()'));
+ assert.ok(app.includes('String(preferred||blogs[0].blog_id||"").trim()'));
 });
 
 test("composer uses the shared picker and attaches only verified Blogger assets",()=>{
