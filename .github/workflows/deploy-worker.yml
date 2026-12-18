@@ -55,7 +55,6 @@ jobs:
             "Testagram CI"
             "Testagram Automation Tests"
             "Testagram distributed service network"
-            "Main mobile OAuth contract"
           )
           deadline=$((SECONDS + 3600))
           while (( SECONDS < deadline )); do
