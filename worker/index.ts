@@ -3771,7 +3771,7 @@ async function syncPublicCreatorContent(e:Env){
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();
     await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
    }
-   const state=await e.DB.prepare("SELECT page_token,completed,crawl_started_at,CASE WHEN completed=0 OR crawl_started_at IS NULL OR crawl_started_at<datetime('now','-1 day') THEN 1 ELSE 0 END AS full_crawl_due FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{page_token:string|null;completed:number;crawl_started_at:string|null;full_crawl_due:number}>();
+   const state=await e.DB.prepare("SELECT page_token,completed,crawl_started_at,CASE WHEN completed=0 OR page_token IS NOT NULL OR crawl_started_at IS NULL OR datetime(crawl_started_at)<datetime('now','-1 day') THEN 1 ELSE 0 END AS full_crawl_due FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{page_token:string|null;completed:number;crawl_started_at:string|null;full_crawl_due:number}>();
    // Poll the newest updated Blogger posts every five-minute Cron tick. Run a full
    // paginated crawl at least daily so deletions/unpublishes are still reconciled.
    const lastFullCrawlAt=String(state?.crawl_started_at||"");
