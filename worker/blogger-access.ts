@@ -39,3 +39,27 @@ export async function collectBloggerPages<T>(fetchPage:(pageToken:string)=>Promi
  }
  throw Error("blog_list_page_limit_exceeded");
 }
+
+
+/** Attach the caller's role from Blogger's documented fetchUserInfo payload. */
+export function applyBloggerUserInfoRoles<T extends { id?: string; role?: string }>(
+  blogs: T[],
+  blogUserInfos: Array<{
+    blog?: { id?: string };
+    blog_user_info?: { blogId?: string; role?: string; hasAdminAccess?: boolean };
+  }> = [],
+): Array<T & { role: string }> {
+  const roles = new Map<string, string>();
+  for (const info of blogUserInfos) {
+    const blogId = String(info?.blog_user_info?.blogId || info?.blog?.id || "").trim();
+    const role = String(
+      info?.blog_user_info?.role ||
+      (info?.blog_user_info?.hasAdminAccess === true ? "ADMIN" : ""),
+    ).trim().toUpperCase();
+    if (blogId && role) roles.set(blogId, role);
+  }
+  return blogs.map((blog) => ({
+    ...blog,
+    role: roles.get(String(blog.id || "")) || String(blog.role || "").trim().toUpperCase(),
+  }));
+}
