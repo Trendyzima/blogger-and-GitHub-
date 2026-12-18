@@ -1,5 +1,3 @@
-> **Superseded historical audit.** This document records an earlier December 2026 domain/runtime investigation. Its `testagram.site`, `api.flixnet.testagram.site` and manual-deployment statements are not current production configuration. The canonical web origin is now `https://blueski.top`, the API origin is `https://api.blueski.top`, and the current federation contract is documented in [FEDERATION_RUNTIME.md](./FEDERATION_RUNTIME.md). Do not use this historical snapshot to configure DNS, Worker routes or public handles.
-
 # Testagram Fediverse integration
 
 ## Current state
