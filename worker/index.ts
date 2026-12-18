@@ -263,10 +263,28 @@ type BloggerBlogRecord={id?:string;name?:string;url?:string;role?:string};
  * A 100-page bound prevents a malformed provider cursor from monopolizing a Worker invocation. */
 async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBlogRecord[]>{
  const url=bloggerApiUrl("users/self/blogs",userId);url.searchParams.set("maxResults","100");
+ // Blogger does not put the caller's access role on each Blog resource.
+ // fetchUserInfo exposes the parallel blogUserInfos collection, where
+ // blog_user_info.blogId and blog_user_info.role identify the caller's role.
+ url.searchParams.set("fetchUserInfo","true");
  const pages=await collectBloggerPages<BloggerBlogRecord>(async pageToken=>{
   if(pageToken)url.searchParams.set("pageToken",pageToken);else url.searchParams.delete("pageToken");
   const response=await fetchBloggerApi(url,token,12000);if(!response.ok)throw Error("blog_list_http_"+response.status);
-  return await response.json() as {items:BloggerBlogRecord[];nextPageToken?:string};
+  const payload=await response.json() as {
+   items?:BloggerBlogRecord[];
+   blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
+   nextPageToken?:string;
+  };
+  const roles=new Map<string,string>();
+  for(const info of payload.blogUserInfos||[]){
+   const blogId=String(info?.blog_user_info?.blogId||info?.blog?.id||"");
+   const role=String(info?.blog_user_info?.role||"").trim().toUpperCase();
+   if(blogId&&role)roles.set(blogId,role);
+  }
+  return {
+   items:(payload.items||[]).map(blog=>({...blog,role:roles.get(String(blog.id||""))||blog.role||""})),
+   nextPageToken:payload.nextPageToken,
+  };
  });
  const seen=new Set<string>();return pages.filter(blog=>{const id=String(blog?.id||"");if(!id||seen.has(id))return false;seen.add(id);return true});
 }
