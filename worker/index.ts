@@ -15,7 +15,7 @@ import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./bl
 import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
-import { isWritableBloggerRole, normalizeBloggerBlogUrl } from "./blogger-access";
+import { collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
@@ -262,16 +262,14 @@ type BloggerBlogRecord={id?:string;name?:string;url?:string;role?:string};
 /** Blogger's account blog list is paginated. Never treat page one as the whole account. */
 async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBlogRecord[]>{
  const url=bloggerApiUrl("users/self/blogs",userId);url.searchParams.set("maxResults","100");
- const all:BloggerBlogRecord[]=[],seenTokens=new Set<string>(),seenIds=new Set<string>();let pageToken="";
- for(let page=0;page<100;page++){
+ const pages=await collectBloggerPages<BloggerBlogRecord>(async pageToken=>{
   if(pageToken)url.searchParams.set("pageToken",pageToken);else url.searchParams.delete("pageToken");
   const response=await fetchBloggerApi(url,token,12000);if(!response.ok)throw Error("blog_list_http_"+response.status);
-  const data=await response.json() as {items?:BloggerBlogRecord[];nextPageToken?:string};if(!Array.isArray(data.items))throw Error("blog_list_invalid");
-  for(const blog of data.items){const id=String(blog?.id||"");if(id&&!seenIds.has(id)){seenIds.add(id);all.push(blog)}}
-  const next=String(data.nextPageToken||"").trim();if(!next)return all;if(seenTokens.has(next))throw Error("blog_list_pagination_loop");seenTokens.add(next);pageToken=next;
- }
- throw Error("blog_list_page_limit_exceeded");
+  return await response.json() as {items:BloggerBlogRecord[];nextPageToken?:string};
+ });
+ const seen=new Set<string>();return pages.filter(blog=>{const id=String(blog?.id||"");if(!id||seen.has(id))return false;seen.add(id);return true});
 }
+
 async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlogRecord[]){
  const platformBlogId=platformBloggerBlogId(e),discovered=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&isWritableBloggerRole(blog.role));
  await e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=?").bind(userId).run();
