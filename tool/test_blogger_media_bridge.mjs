@@ -594,6 +594,7 @@ test("Blogger OAuth binds the external account to the signed-in member and pins 
  assert.ok(callback.includes('grantedScopes.includes("https://www.googleapis.com/auth/blogger")'),"the granted Blogger scope must be verified before saving");
  assert.ok(callback.includes("if(!refreshToken)"),"offline access must be available before declaring a durable connection");
  assert.ok(callback.includes("google_email"),"the connected Google account identity must be saved for clear user feedback");
+ assert.ok(callback.includes("bloggerTokenCache.delete(me.id)"),"relinking must invalidate the previous Blogger account access-token cache");
 });
 test("Blogger account identity is returned to the signed-in member settings",()=>{
  const start=worker.indexOf('if(p==="/api/me")');
