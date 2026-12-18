@@ -15,7 +15,7 @@ import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./bl
 import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
-import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl } from "./blogger-access";
+import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
@@ -261,7 +261,7 @@ async function fetchBloggerApi(url:URL,token:string,timeoutMs=20000):Promise<Res
 type BloggerBlogRecord={id?:string;name?:string;url?:string;role?:string};
 /** Blogger's account blog list is paginated. Never treat page one as the whole account.
  * A 100-page bound prevents a malformed provider cursor from monopolizing a Worker invocation. */
-async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBlogRecord[]>{
+async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshTokenOverride?:string):Promise<BloggerBlogRecord[]>{
  const url=bloggerApiUrl("users/self/blogs",userId);url.searchParams.set("maxResults","100");
  // Blogger does not put the caller's access role on each Blog resource.
  // fetchUserInfo exposes the parallel blogUserInfos collection, where
@@ -269,7 +269,7 @@ async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBl
  url.searchParams.set("fetchUserInfo","true");
  const pages=await collectBloggerPages<BloggerBlogRecord>(async pageToken=>{
   if(pageToken)url.searchParams.set("pageToken",pageToken);else url.searchParams.delete("pageToken");
-  const response=await fetchBloggerApi(url,token,12000);if(!response.ok)throw Error("blog_list_http_"+response.status);
+  const {response}=await fetchBloggerApiForUser(url,userId,e,token,refreshTokenOverride);if(!response.ok)throw Error("blog_list_"+await bloggerApiFailureHint(response));
   const payload=await response.json() as {
    items?:BloggerBlogRecord[];
    blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
@@ -524,15 +524,25 @@ async function accessToken(userId:string,e:Env){
 
 // Blogger may invalidate an access token before its locally cached expiry. Retry
 // one authenticated read with a freshly exchanged refresh token on HTTP 401 only.
-async function fetchBloggerApiForUser(url:URL,userId:string,e:Env,initialToken?:string):Promise<{response:Response;token:string}>{
- let token=initialToken||await accessToken(userId,e);
- let response=await fetchBloggerApi(url,token);
- if(response.status!==401)return {response,token};
- await response.body?.cancel();
- if(bloggerTokenCache.get(userId)?.value===token)bloggerTokenCache.delete(userId);
- token=await accessToken(userId,e);
- response=await fetchBloggerApi(url,token);
- return {response,token};
+async function fetchBloggerApiForUser(url:URL,userId:string,e:Env,initialToken?:string,refreshTokenOverride?:string):Promise<{response:Response;token:string}>{
+ const token=initialToken||await accessToken(userId,e);
+ const retried=await retryBloggerRequestAfterUnauthorized(
+  currentToken=>fetchBloggerApi(url,currentToken),
+  token,
+  async()=>{
+   if(refreshTokenOverride){
+    const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refreshTokenOverride,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
+    const data=await response.json() as {access_token?:string;expires_in?:number;error?:string};
+    if(!response.ok||!data.access_token)throw Error("Google token refresh failed"+(data.error?": "+data.error:""));
+    const lifetime=Math.max(60,Math.min(Number(data.expires_in)||3600,3600));
+    bloggerTokenCache.set(userId,{value:data.access_token,expiresAt:Date.now()+lifetime*1000});
+    return data.access_token;
+   }
+   if(bloggerTokenCache.get(userId)?.value===token)bloggerTokenCache.delete(userId);
+   return await accessToken(userId,e);
+  }
+ );
+ return retried;
 }
 
 async function bloggerApiFailureHint(response:Response):Promise<string>{
@@ -973,7 +983,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','refresh_token_missing',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='refresh_token_missing',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=refresh_token_missing","set-cookie":clearCookie}});
    }
-   let blogs:BloggerBlogRecord[];try{blogs=await listAllBloggerBlogs(me.id,tok.access_token);await persistConnectedBloggerBlogs(e,me.id,blogs)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error","set-cookie":clearCookie}})}
+   let blogs:BloggerBlogRecord[];try{blogs=await listAllBloggerBlogs(me.id,tok.access_token,e,refreshToken);await persistConnectedBloggerBlogs(e,me.id,blogs)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error","set-cookie":clearCookie}})}
    await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e)).run();
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,identity.sub,identity.email.toLowerCase()).run();
    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
@@ -1005,7 +1015,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING").bind(id).run();
   const existingGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(id).first();
   if(existingGrant){try{
-    const legacyToken=await accessToken(id,e),discovered=await listAllBloggerBlogs(id,legacyToken);await persistConnectedBloggerBlogs(e,id,discovered);
+    const legacyToken=await accessToken(id,e),discovered=await listAllBloggerBlogs(id,legacyToken,e);await persistConnectedBloggerBlogs(e,id,discovered);
     const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(id,platformBloggerBlogId(e)).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
   const mobileCookie=getCookie(r,"flixnet_mobile_oauth")||"";
@@ -1353,7 +1363,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
   if(!grant)return json({error:"Connect Blogger to discover your blogs",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409);
   let token:string;try{token=await accessToken(me.id,e)}catch{return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409)}
-  let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error"},502)}
+  let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error"},502)}
   await persistConnectedBloggerBlogs(e,me.id,discovered);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
