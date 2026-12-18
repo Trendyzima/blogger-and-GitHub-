@@ -925,6 +925,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
    try{const sr=await fetch(bloggerApiUrl("users/self",me.id),{headers:{authorization:"Bearer "+tok.access_token},signal:AbortSignal.timeout(8000)});if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
+   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
   }
   const [saved,verifier]=(getCookie(r,"flixnet_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
@@ -1309,7 +1310,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
-  return json({blogs:ownedBlogs.results||[],onboardingStatus:status});
+  if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
+  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned});
  }
  if(p==="/api/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -3750,9 +3752,9 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
  return json({error:"Not found"},404)
 }
 
-/** Incrementally reconcile the shared public Blogger inventory for every eligible creator. */
-async function syncPublicCreatorContent(e:Env){
- const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day'))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").bind(platformBloggerBlogId(e)).all<{user_id:string;blog_id:string}>();
+/** Incrementally reconcile every eligible connected Blogger blog. The queue is globally fair; never restrict a creator to one blog per tick. */
+async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day'))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null).all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of due.results||[]){
   try{
