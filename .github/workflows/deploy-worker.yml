@@ -823,6 +823,13 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id,creator_id,offer_id,status FROM creator_exclusive_content LIMIT 0" >/dev/null
           echo "Required rate-limit, post-owner, Page-post, Blogger-media metadata, quote-post, profile-link, threaded-reply, creator price, immutable ledger, membership and federation tables/views exist."
+      - name: Report privacy-safe Blogger synchronization inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'oauth_grants' AS metric,COUNT(*) AS value FROM oauth_credentials UNION ALL SELECT 'writable_connected_blogs',COUNT(*) FROM connected_blogs WHERE upper(role) IN ('ADMIN','AUTHOR') UNION ALL SELECT 'revoked_connected_blogs',COUNT(*) FROM connected_blogs WHERE upper(role)='REVOKED' UNION ALL SELECT 'sync_state_rows',COUNT(*) FROM blogger_video_sync_state UNION ALL SELECT 'indexed_public_posts',COUNT(*) FROM blogger_public_posts UNION ALL SELECT 'post_owner_rows',COUNT(*) FROM blogger_post_owners UNION ALL SELECT 'blogs_never_synced',COUNT(*) FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL UNION ALL SELECT 'blogs_with_pending_cursor',COUNT(*) FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'onboarding:'||status AS metric,COUNT(*) AS value FROM blogger_onboarding GROUP BY status UNION ALL SELECT 'onboarding_error:'||COALESCE(last_error_code,'none'),COUNT(*) FROM blogger_onboarding GROUP BY last_error_code"
+          echo "Reported aggregate Blogger authorization, connected-blog, sync-state and public-index counts only; no user IDs, emails, blog names or tokens are emitted."
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
@@ -915,9 +922,6 @@ jobs:
             exit 1
           }
           echo "Cloudflare control plane confirms DB binding to the existing flixnet-social database and exactly one */5 * * * * Cron Trigger."
-      - name: Verify live federation interoperability after Worker deployment
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
-        run: npm run test:federation-live
       - name: Verify native publishing capability is deployed
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
@@ -1193,6 +1197,9 @@ jobs:
           fi
           CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT")
           [[ "$CACHE_CONTROL" == *public* ]] || { echo "Shared public posts cache-control policy is missing."; exit 1; }
+      - name: Verify live federation interoperability after Worker deployment
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        run: npm run test:federation-live
           if [[ "$CACHE_REUSED" == "true" ]]; then
             echo "Shared public posts cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
           else
