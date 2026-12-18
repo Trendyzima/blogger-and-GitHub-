@@ -70,8 +70,8 @@ console.log("PASS: shared incremental ingestion, per-user Blogger ownership, cen
 
 
 const nativeOwnerResolver = worker.slice(worker.indexOf("async function notifyPostOwner"), worker.indexOf("async function communityQuestionVisibleTo"));
-assert.match(nativeOwnerResolver, /FROM blogger_post_owners WHERE post_key=\\? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=\\? AND status='published'/, "native Testagram posts must resolve their Testagram owner for interaction notifications");
-assert.match(nativeOwnerResolver, /notifyUser\\(e,owner\\.owner_id,actorId,kind,entityKey\\)/, "native post interactions must notify the post owner");
-const followsRoute = worker.slice(worker.indexOf('if(p==="\/api\/follows"&&r.method==="GET")'), worker.indexOf('if(p==="\/api\/follows"&&(r.method==="POST"||r.method==="DELETE"))'));
-assert.match(followsRoute, /FROM follows f LEFT JOIN social_profiles sp ON sp.user_id=f.followed_id/, "native Testagram members must appear in Following even without Blogger profile URLs");
-assert.match(followsRoute, /COALESCE\\(sp\\.blogger_profile_url,\\? \\|\\| '\/#\/profile\\?author=' \\|\\| f\\.followed_id\\)/, "native follows must receive a Testagram profile destination");
+assert.ok(nativeOwnerResolver.includes("FROM blogger_post_owners WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published'"), "native Testagram posts must resolve their Testagram owner for interaction notifications");
+assert.ok(nativeOwnerResolver.includes("notifyUser(e,owner.owner_id,actorId,kind,entityKey)"), "native post interactions must notify the post owner");
+const followsRoute = worker.slice(worker.indexOf('if(p==="/api/follows"&&r.method==="GET")'), worker.indexOf('if(p==="/api/follows"&&(r.method==="POST"||r.method==="DELETE"))'));
+assert.ok(followsRoute.includes("FROM follows f LEFT JOIN social_profiles sp ON sp.user_id=f.followed_id"), "native Testagram members must appear in Following even without Blogger profile URLs");
+assert.ok(followsRoute.includes("COALESCE(sp.blogger_profile_url,? || '/#/profile?author=' || f.followed_id)"), "native follows must receive a Testagram profile destination");
