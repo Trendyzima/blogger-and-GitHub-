@@ -72,7 +72,7 @@ test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived"
   ]) assert.ok(worker.includes(contract), `missing Worker contract: ${contract}`);
   assert.ok(bloggerMigration.includes("state_hash TEXT PRIMARY KEY"));
   assert.ok(bloggerMigration.includes("encrypted_code_verifier TEXT NOT NULL"));
-  assert.match(workflow, /20261218_mobile_blogger_oauth_transactions\.sql/);
+  assert.ok(workflow.includes("20261218_mobile_blogger_oauth_transactions.sql"), "deployment must apply the native Blogger OAuth migration");
   assert.match(workflow, /SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0/);
   assert.ok(JSON.parse(packageManifest).scripts["db:init"].includes("20261218_mobile_blogger_oauth_transactions.sql"));
   assert.ok(JSON.parse(packageManifest).scripts["db:migrate-mobile-blogger-oauth"].includes("20261218_mobile_blogger_oauth_transactions.sql"));
