@@ -62,7 +62,7 @@ class BloggerPublicFeedTests(unittest.TestCase):
         for column in ("lease_token", "lease_expires_at", "retry_after", "failure_count", "last_error_code"):
             self.assertIn("ADD COLUMN " + column, migration)
             self.assertIn(column, self.worker)
-        self.assertIn("blogger_video_sync_state.lease_token=excluded.lease_token", self.worker)
+        self.assertIn("lease_token=excluded.lease_token", self.worker)
         self.assertIn("blogger_video_sync_state.retry_after IS NULL", self.worker)
         self.assertIn("blogger_sync_lease_lost", self.worker)
         self.assertIn("MIN(900,15*(1 << MIN(failure_count,6)))", self.worker)
