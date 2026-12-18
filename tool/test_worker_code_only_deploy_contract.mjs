@@ -86,5 +86,5 @@ test("Worker deployment runs only for runtime, dependency or deployment-configur
 });
 
 test("preserve the legacy public handle origin until a coordinated WebFinger handoff", () => {
-  assert.match(wrangler, /PUBLIC_HANDLE_ORIGIN\\s*=\\s*"https:\\/\\/testagram\\.site"/);
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://testagram.site"'));
 });
