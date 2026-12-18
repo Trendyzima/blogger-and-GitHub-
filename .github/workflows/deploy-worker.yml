@@ -4,6 +4,13 @@ name: Deploy Testagram API
 on:
   push:
     branches: [main]
+    paths:
+      - "worker/**"
+      - "wrangler.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
     inputs:
       apply_d1_migrations:
