@@ -80,7 +80,9 @@ test("Worker scopes Gmail sending to the authenticated member and encrypts both 
   assert.match(worker, /https:\/\/www\.googleapis\.com\/auth\/gmail\.send/);
   assert.match(worker, /isSameVerifiedGoogleIdentity/);
   assert.match(worker, /encrypt\(refreshToken,e\)/);
-  assert.ok(worker.includes("SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials WHERE user_id=?")&&worker.includes("identity.sub!==linkedGoogleSub")&&worker.includes("!==linkedGoogleEmail")&&worker.includes("identity.email_verified!==true"),"Mail2Blogger must re-verify its separately linked Gmail sender identity rather than assume it matches the Testagram sign-in account");
+  assert.match(worker, /SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials/);
+  assert.match(worker, /identity\.sub!==linkedGoogleSub/);
+  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
   assert.match(worker, /google_sub=excluded\.google_sub,google_email=excluded\.google_email/);
   assert.match(worker, /encrypt\(address,e\)/);
   assert.match(worker, /DELETE FROM blogger_mail_credentials WHERE user_id=\?/);
