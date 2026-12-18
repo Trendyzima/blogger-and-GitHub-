@@ -21,6 +21,22 @@ test("Blogger blog discovery accepts HTTP URLs and safely normalizes Blogger-hos
   assert.equal(normalizeBloggerBlogUrl("https://user:pass@creator.example/blog"), null);
 });
 
+
+test("Blogger account discovery follows every page and rejects broken pagination", async () => {
+  const { collectBloggerPages } = await import("../worker/blogger-access.ts");
+  const calls = [];
+  const pages = await collectBloggerPages(async token => {
+    calls.push(token);
+    if (!token) return { items: [{id:"1"}, {id:"2"}], nextPageToken:"page-2" };
+    if (token === "page-2") return { items: [{id:"3"}], nextPageToken:"page-3" };
+    return { items: [{id:"4"}] };
+  });
+  assert.deepEqual(calls, ["", "page-2", "page-3"]);
+  assert.deepEqual(pages.map(item => item.id), ["1", "2", "3", "4"]);
+  await assert.rejects(() => collectBloggerPages(async token => ({items:[],nextPageToken:token ? "repeat" : "repeat"})), /pagination_loop/);
+  await assert.rejects(() => collectBloggerPages(async () => ({items:[],nextPageToken:"next"}), 2), /page_limit_exceeded/);
+});
+
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
   assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 3);
   assert.equal((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length, 3, "OAuth callback, legacy recovery and manual refresh must accept legitimate HTTP Blogger blog URLs");
