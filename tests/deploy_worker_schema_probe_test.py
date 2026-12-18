@@ -7,12 +7,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
-    def test_production_deployment_runs_on_main_push_and_manual_release_only(self):
+    def test_production_deployment_runs_after_main_quality_gates_and_preserves_manual_controls(self):
         worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         pages_workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", worker_workflow)
-        self.assertNotRegex(worker_workflow, r"(?m)^  push:")
+        self.assertRegex(worker_workflow, r"(?m)^  push:\\n    branches: \\[main\\]")
+        self.assertIn("Wait for same-commit release quality gates", worker_workflow)
+        self.assertIn('"Testagram CI"', worker_workflow)
+        self.assertIn('"Testagram Automation Tests"', worker_workflow)
+        self.assertIn('"Testagram distributed service network"', worker_workflow)
+        self.assertIn("github.event_name == 'push' || inputs.apply_d1_migrations", worker_workflow)
+        self.assertIn("!inputs.audit_only && inputs.sync_worker_secrets", worker_workflow)
         self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", pages_workflow)
         self.assertIn("if: github.event_name != 'pull_request'", pages_workflow)
         self.assertNotIn("inputs.reconcile_dns", pages_workflow)
