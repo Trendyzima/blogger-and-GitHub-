@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/testagram-api
-          ref: c39a5a4391019a2f277a285ccd5122dc3e5334c9
+          ref: 2b77e35d8d657f18856ae98dcb46729a4b0001f9
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: c877ec8e91f62f684b65793c08fa95fb6101eab3
+          ref: 05bd4133965c7651566018741c9e9cf32a689e9d
           path: actions-rank-contract
           persist-credentials: false
       - name: Audit central API contracts and six-repository ownership
