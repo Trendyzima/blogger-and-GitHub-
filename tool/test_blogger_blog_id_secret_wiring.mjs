@@ -58,7 +58,7 @@ test('Cloudflare release validates the supplied account ID against the Testagram
 
 test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker credentials', () => {
   const source = read('.github/workflows/deploy-worker.yml');
-  assert.ok(source.includes('if: ${{ !inputs.audit_only }}'), 'audit-only mode must not mutate Worker secrets');
+  assert.ok(source.includes('if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}'), 'audit-only mode must not mutate Worker secrets and automatic releases must not sync them');
   for (const name of ['BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_SECRET']) {
     assert.ok(source.includes(name + ': ${{ secrets.' + name + ' }}'), name + ' must be read from GitHub Secrets');
     assert.ok(source.includes(name + ': process.env.' + name), name + ' must map to the mandatory Worker binding');
