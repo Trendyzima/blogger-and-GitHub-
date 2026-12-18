@@ -101,6 +101,7 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
 test("new web accounts enter Blogger authorization automatically; existing accounts are not redirected", () => {
   assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
   assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
+  assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
   assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
   assert.ok(frontend.includes('if(!leftTestagram||!active)return'));
   assert.ok(frontend.includes('fetch(API_BASE+"/api/blogs/refresh",{method:"POST",credentials:"include"})'));
