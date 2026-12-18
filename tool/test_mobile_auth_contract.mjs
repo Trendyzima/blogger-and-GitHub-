@@ -57,27 +57,30 @@ test("production deploy requires the D1 migration to be explicitly applied and v
 assert.match(worker, /bearerRequest=\/\^Bearer \/i.test\(r.headers.get\("Authorization"\)\|\|""\)/);
 assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
 
+
 test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived", () => {
-  assert.match(worker, /p==="\\/api\\/mobile\\/blogger\\/authorization\\/start"/);
-  assert.match(worker, /mobile_blogger_oauth_transactions/);
-  assert.match(worker, /encrypted_code_verifier/);
-  assert.match(worker, /expires_at/);
-  assert.match(worker, /code_challenge_method:"S256"/);
-  assert.match(worker, /testagram:\\/\\/oauth\\/blogger\\/callback/);
-  assert.match(bloggerMigration, /state_hash TEXT PRIMARY KEY/);
-  assert.match(bloggerMigration, /encrypted_code_verifier TEXT NOT NULL/);
+  for (const contract of [
+    'p==="/api/mobile/blogger/authorization/start"',
+    'mobile_blogger_oauth_transactions',
+    'encrypted_code_verifier',
+    'expires_at',
+    'code_challenge_method:"S256"',
+    'testagram://oauth/blogger/callback',
+  ]) assert.ok(worker.includes(contract), `missing Worker contract: ${contract}`);
+  assert.ok(bloggerMigration.includes("state_hash TEXT PRIMARY KEY"));
+  assert.ok(bloggerMigration.includes("encrypted_code_verifier TEXT NOT NULL"));
 });
 
 test("new web and native accounts receive Blogger onboarding inbox notifications", () => {
-  assert.match(worker, /if\\(!existingUser\\)await notifyBloggerOnboarding\\(e,id,"blogger_onboarding"\\)/);
-  assert.match(worker, /notifyBloggerOnboarding\\(e,pending.user_id,"blogger_setup_required"\\)/);
-  assert.match(worker, /INSERT INTO notification_events/);
-  assert.match(worker, /INSERT INTO notifications/);
+  assert.ok(worker.includes('if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding")'));
+  assert.ok(worker.includes('notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required")'));
+  assert.ok(worker.includes("INSERT INTO notification_events"));
+  assert.ok(worker.includes("INSERT INTO notifications"));
 });
 
 test("native Blogger callback discovers every writable blog and schedules unified ingestion", () => {
-  assert.match(worker, /listAllBloggerBlogs\\(pending.user_id,tok.access_token,e,refreshToken\\)/);
-  assert.match(worker, /persistConnectedBloggerBlogs\\(e,pending.user_id,blogs\\)/);
-  assert.match(worker, /syncPublicCreatorContent\\(e,pending.user_id\\)/);
-  assert.match(worker, /blogger_setup_required/);
+  assert.ok(worker.includes("listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken)"));
+  assert.ok(worker.includes("persistConnectedBloggerBlogs(e,pending.user_id,blogs)"));
+  assert.ok(worker.includes("syncPublicCreatorContent(e,pending.user_id)"));
+  assert.ok(worker.includes("blogger_setup_required"));
 });
