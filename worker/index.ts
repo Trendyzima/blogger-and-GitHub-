@@ -93,7 +93,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
      let blogCheck=publicBlogs.get(blogKey);
      if(!blogCheck){
       blogCheck=(async()=>{
-       const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),row.owner_id,e,token);
+       const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),row.owner_id,e,token,undefined,8000);
        if(!blogResponse.ok)return false;
        const blogInfo=await blogResponse.json() as any;
        return String(blogInfo?.id||"")===row.blog_id&&blogInfo?.isPrivate!==true;
@@ -101,7 +101,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
       publicBlogs.set(blogKey,blogCheck);
      }
      if(!(await blogCheck))return;
-     const {response}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),row.owner_id,e,token);
+     const {response}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),row.owner_id,e,token,undefined,8000);
      if(!response.ok)return;
      const post=await response.json() as any;
      if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT")return;
@@ -526,10 +526,10 @@ async function accessToken(userId:string,e:Env){
 
 // Blogger may invalidate an access token before its locally cached expiry. Retry
 // one authenticated read with a freshly exchanged refresh token on HTTP 401 only.
-async function fetchBloggerApiForUser(url:URL,userId:string,e:Env,initialToken?:string,refreshTokenOverride?:string):Promise<{response:Response;token:string}>{
+async function fetchBloggerApiForUser(url:URL,userId:string,e:Env,initialToken?:string,refreshTokenOverride?:string,timeoutMs=20000):Promise<{response:Response;token:string}>{
  const token=initialToken||await accessToken(userId,e);
  const retried=await retryBloggerRequestAfterUnauthorized(
-  currentToken=>fetchBloggerApi(url,currentToken),
+  currentToken=>fetchBloggerApi(url,currentToken,timeoutMs),
   token,
   async()=>{
    if(refreshTokenOverride){
