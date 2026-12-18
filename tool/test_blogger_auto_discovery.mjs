@@ -17,6 +17,17 @@ test("existing Blogger grants are actively synchronized during account bootstrap
 });
 
 
+test("Blogger sync status keeps every paginated full crawl pending until its final page", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/sync-status"&&r.method==="GET")');
+  const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
+  assert.ok(start >= 0 && end > start, "authenticated Blogger sync status route must exist");
+  const route = worker.slice(start, end);
+  assert.match(route, /s\.completed=1 AND s\.page_token IS NULL/);
+  assert.match(route, /s\.user_id IS NULL OR s\.completed=0 OR s\.page_token IS NOT NULL/);
+  assert.match(route, /s\.completed=0 AND s\.page_token IS NOT NULL/);
+  assert.match(route, /syncing:pendingBlogs>0,ready:totalBlogs>0&&pendingBlogs===0/);
+});
+
 test("first Blogger post synchronization exposes readiness and refreshes web feeds only after indexing", () => {
   const start = worker.indexOf('if(p==="/api/blogs/sync-status"&&r.method==="GET")');
   const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
