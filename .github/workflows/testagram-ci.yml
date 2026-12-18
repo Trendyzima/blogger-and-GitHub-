@@ -18,6 +18,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Checkout central Testagram API contracts
+        uses: actions/checkout@v4
+        with:
+          repository: Trendyzima/testagram-api
+          ref: c39a5a4391019a2f277a285ccd5122dc3e5334c9
+          path: api-contracts
+          persist-credentials: false
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@v4
         with:
@@ -32,6 +39,14 @@ jobs:
           ref: 0eb24f9791a7fdca7b0a61ae2048be2948b6b65b
           path: actions-rank-contract
           persist-credentials: false
+      - name: Audit central API contracts and six-repository ownership
+        working-directory: api-contracts
+        run: node scripts/check-six-repository-architecture.mjs
+      - name: Verify candidate Main Worker implements centrally contracted routes
+        working-directory: api-contracts
+        env:
+          TESTAGRAM_MAIN_WORKER_SOURCE: ../worker/index.ts
+        run: npm run verify:main-worker
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
