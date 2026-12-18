@@ -7,6 +7,19 @@ const app = read("src/main.tsx");
 const settings = read("src/BloggerConnectionSettings.tsx");
 const worker = read("worker/index.ts");
 const access = read("worker/blogger-access.ts");
+const workerModules = [
+  worker,
+  read("worker/federation.ts"),
+  read("worker/blogger-media.ts"),
+  read("worker/federated-media-ingestion.ts"),
+  read("worker/webpush.ts"),
+  read("worker/youtube.ts")
+].join("\\n");
+
+test("all Cloudflare Worker modules avoid unsupported redirect:error mode", () => {
+  assert.doesNotMatch(workerModules, /redirect\\s*:\\s*"error"/);
+  assert.ok((workerModules.match(/redirect\\s*:\\s*"manual"/g)||[]).length >= 20, "Blogger, federation, media, Web Push and YouTube fetches use supported manual redirect handling");
+});
 
 test("Blogger API fetch uses Workers-supported manual redirects without forwarding OAuth tokens", () => {
   const start = worker.indexOf("async function fetchBloggerApi");
