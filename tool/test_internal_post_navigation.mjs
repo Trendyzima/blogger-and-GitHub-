@@ -58,7 +58,7 @@ test('member profile posts and Blogger profile destinations stay inside Testagra
  assert.match(main,/onOpenPostByKey=\{\(key\)=>void openPostByKey\(key\)\}/);
  assert.equal(main.split('href="https://www.blogger.com/').length-1,1);
  assert.doesNotMatch(main,/href="https:\/\/www\.blogger\.com\/mediamanager"/);
- assert.match(main,/Create my Blogger blog/);
+ assert.match(main,/Create a Blogger blog only if you do not already own one/);
  assert.equal(main.includes('window.open("https://www.blogger.com'),false);
  assert.equal(main.includes('window.open("https://www.blogger.com'),false);
 });
