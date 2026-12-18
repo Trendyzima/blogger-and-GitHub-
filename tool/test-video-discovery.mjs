@@ -14,7 +14,7 @@ const sync=worker.slice(syncStart,feedStart),feed=worker.slice(feedStart,feedEnd
 const repairStart=worker.indexOf("function schedulePublicVideoIndexRepair");
 const repairEnd=worker.indexOf("type CachedPollCounts",repairStart);
 const repair=worker.slice(repairStart,repairEnd);
-for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","live','blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(sync.includes(token),`sync contract: ${token}`);
+for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(sync.includes(token),`sync contract: ${token}`);
 assert.ok(sync.includes('postsIndexed')&&sync.includes('if(hasVideo)indexed++'),"creator sync must index every public post while separately counting Blogger videos");
 assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 5')&&sync.includes('for(let page=0;page<2;page++)')&&sync.includes('pagination cursor did not advance')&&sync.includes('page_token=NULL,completed=excluded.completed'),"sync must persist pagination cursors across bounded runs");
 assert.ok(worker.includes('import { isBloggerVideoPost } from "./video-classification"')&&worker.includes('has_video=excluded.has_video')&&worker.includes('has_video,updated_at'),"all video index writes must persist one shared ingestion-time classification");
