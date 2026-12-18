@@ -138,7 +138,10 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIsNotNone(match, "Worker deployment must keep its required D1 table array")
         table_list = match.group(1)
         self.assertNotIn(";", table_list)
-        self.assertRegex(workflow, r'for table in "\$\{required_tables\[@\]\}"; do')
+        self.assertRegex(workflow, r'table_list=\$\(printf.*\$\{required_tables\[@\]\}.*\)')
+        self.assertIn("FROM sqlite_master WHERE type='table'", workflow)
+        self.assertIn("name IN (${table_list})) <> ${expected_count}", workflow)
+        self.assertNotIn('for table in "${required_tables[@]}"; do', workflow)
         self.assertTrue(table_list.split(), "The required D1 table list must not be empty")
 
     def test_required_d1_probe_block_passes_bash_syntax_validation(self):

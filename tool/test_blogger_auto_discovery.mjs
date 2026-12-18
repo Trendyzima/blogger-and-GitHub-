@@ -33,6 +33,12 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
   assert.match(app, /\[refresh,page,bloggerSyncRevision\]/);
 });
 
+test("the profile exposes the stored Blogger discovery diagnostic instead of hiding it behind a generic warning", () => {
+  assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<p className="account-footnote" role="alert">Google authorization completed, but Testagram could not retrieve the blogs from Blogger\. Diagnostic code:/);
+  assert.match(app, /bloggerOnboarding\.last_error_code\|\|"not recorded"/);
+  assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
+});
+
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
