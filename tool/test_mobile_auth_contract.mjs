@@ -88,8 +88,8 @@ test("new web and native accounts receive Blogger onboarding inbox notifications
 });
 
 test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth", () => {
-  assert.ok(worker.includes('if(mobileBloggerState.startsWith("tb1_"))'));
-  assert.ok(worker.includes("!/^tb1_[A-Za-z0-9_-]{32,128}$/.test(state)"), "the mobile start route must enforce the callback namespace");
+  assert.ok(worker.includes('if(mobileBloggerState.startsWith("testagram_mobile_blogger_v1_"))'));
+  assert.ok(worker.includes("!/^testagram_mobile_blogger_v1_[A-Za-z0-9_-]{32,128}$/.test(state)"), "the mobile start route must enforce the callback namespace");
   assert.ok(worker.includes('split(/\\s+/)'), "Blogger scopes must be split on whitespace");
   assert.ok(!worker.includes('split(/\\\\s+/)'), "scope parser must not match a literal backslash-s");
 });
