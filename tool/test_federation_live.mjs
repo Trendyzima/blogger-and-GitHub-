@@ -9,10 +9,10 @@ async function request(url, init = {}) {
     ...(init.headers || {})
   };
   return fetch(url, {
-    ...init,
-    headers,
     redirect: "manual",
-    signal: AbortSignal.timeout(15000)
+    signal: AbortSignal.timeout(15000),
+    ...init,
+    headers
   });
 }
 
