@@ -64,3 +64,14 @@ test("post-deploy Cloudflare checks reuse the normalized token from preflight", 
     assert.ok(step.includes('test -n "$CLOUDFLARE_API_TOKEN"'), name + " must fail clearly if the validated token is unavailable");
   }
 });
+
+test("automatic Worker release waits only for quality workflows guaranteed on every main push", () => {
+  const start = workflow.indexOf("Wait for same-commit release quality gates");
+  const end = workflow.indexOf("Reject unsafe audit-only D1 mutation combination", start);
+  assert.ok(start >= 0 && end > start, "main release gate must be present");
+  const gate = workflow.slice(start, end);
+  for (const required of ["Testagram CI", "Testagram Automation Tests", "Testagram distributed service network"]) {
+    assert.ok(gate.includes('"' + required + '"'), required + " must gate production releases");
+  }
+  assert.doesNotMatch(gate, /Main mobile OAuth contract/, "path-filtered mobile workflow must not block commits where it is intentionally skipped; its contract remains covered by Testagram CI");
+});
