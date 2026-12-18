@@ -14,7 +14,8 @@ test("Blogger API fetch uses Workers-supported manual redirects without forwardi
   assert.ok(start >= 0 && end > start, "shared Blogger API fetch helper must exist");
   const helper = worker.slice(start, end);
   assert.match(helper, /redirect:"manual"/);
-  assert.doesNotMatch(helper, /redirect:"error"/);
+  assert.doesNotMatch(worker, /redirect:"error"/);
+  assert.ok((worker.match(/redirect:"manual"/g)||[]).length >= 15, "all Worker fetches must use supported explicit redirect handling");
 });
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
