@@ -43,6 +43,8 @@ test("Pages release waits for a Worker only when runtime paths change", () => {
   assert.ok(pagesWorkflow.includes("wrangler\\.toml") && pagesWorkflow.includes("package\\.json") && pagesWorkflow.includes(".github/workflows/testagram-ci\\.yml"), "runtime path detection must match the Worker release surface");
   assert.match(workerWorkflow, /name: Deploy Testagram API/);
   assert.match(workerWorkflow, /paths:[\s\S]*worker\/\*\*/);
+  assert.match(workerWorkflow, /paths:[\s\S]*\.github\/workflows\/testagram-ci\.yml/);
+  assert.match(workerWorkflow, /paths:[\s\S]*\.github\/workflows\/deploy-worker\.yml/);
   assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
 });
 
