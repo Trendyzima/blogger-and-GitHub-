@@ -24,7 +24,7 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
 test("publishing, media, profile identity, video sync and public ingestion enforce writable roles", () => {
   assert.match(worker, /connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(worker, /upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
-  assert.match(worker, /WHERE cb\.blog_id<>\? AND upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(worker, /WHERE cb\.blog_id<>\? AND \(\? IS NULL OR cb\.user_id=\?\) AND upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(worker, /connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY COALESCE/);
 });
 
