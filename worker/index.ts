@@ -482,7 +482,7 @@ async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolea
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refreshToken,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
   const tokenData=await tokenResponse.json() as {access_token?:string;expires_in?:number;error?:string};
   if(!tokenResponse.ok||!tokenData.access_token)throw Error(tokenData.error||"google_token_refresh_failed");
-  const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+  const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
   const identity=await identityResponse.json() as {sub?:string;email?:string;email_verified?:boolean};
   if(!identityResponse.ok||typeof identity.sub!=="string"||!identity.sub||typeof identity.email!=="string"||!identity.email||identity.email_verified!==true)throw Error("google_userinfo_unverified");
   await e.DB.prepare("UPDATE blogger_onboarding SET google_sub=?,google_email=?,google_identity_verified_at=CURRENT_TIMESTAMP,status='discovery_error',last_error_code='legacy_identity_reverified_refresh_pending',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(identity.sub,identity.email.toLowerCase(),userId).run();
@@ -556,7 +556,8 @@ async function bloggerApiFailureHint(response:Response):Promise<string>{
 }
 async function mail2bloggerAccessToken(userId:string,e:Env){
  const row=await e.DB.prepare("SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string;granted_scopes:string;google_sub:string|null;google_email:string|null}>();
- if(!row||!row.google_sub||!row.google_email){
+ const linkedGoogleSub=row?.google_sub||"",linkedGoogleEmail=(row?.google_email||"").trim().toLowerCase();
+ if(!row||!linkedGoogleSub||!linkedGoogleEmail){
   mailTokenCache.delete(userId);
   throw Error("Reconnect the Gmail account that should send images to your Blogger blogs.");
  }
@@ -570,7 +571,7 @@ async function mail2bloggerAccessToken(userId:string,e:Env){
   if(!response.ok||!data.access_token)throw Error("Gmail authorization expired. Reconnect Gmail for Blogger image uploads"+(data.error?": "+data.error:""));
   const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+data.access_token,accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
   const identity=await identityResponse.json() as {sub?:string;email?:string;email_verified?:boolean};
-  if(!identityResponse.ok||identity.sub!==row.google_sub||String(identity.email||"").trim().toLowerCase()!==row.google_email.trim().toLowerCase()||identity.email_verified!==true){
+  if(!identityResponse.ok||identity.sub!==linkedGoogleSub||String(identity.email||"").trim().toLowerCase()!==linkedGoogleEmail||identity.email_verified!==true){
    throw Error("The linked Gmail identity changed. Reconnect the Gmail account that should send Blogger images.");
   }
   const lifetime=Math.max(60,Math.min(Number(data.expires_in)||3600,3600));
