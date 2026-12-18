@@ -74,7 +74,7 @@ const API_BASE="https://api.blueski.top";
 async function waitForBloggerSync(apiBase:string,attempts=15):Promise<{ready:boolean;indexedPosts:number}>{
  for(let attempt=0;attempt<attempts;attempt++){
   try{
-   const response=await fetch(apiBase.replace(/\\/+$/,"")+"/api/blogs/sync-status",{credentials:"include",cache:"no-store",headers:{accept:"application/json"}});
+   const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/blogs/sync-status",{credentials:"include",cache:"no-store",headers:{accept:"application/json"}});
    if(!response.ok)return {ready:false,indexedPosts:0};
    const status=await response.json() as {syncing?:boolean;ready?:boolean;indexedPosts?:number};
    if(status.syncing!==true)return {ready:status.ready===true,indexedPosts:Number(status.indexedPosts||0)};
