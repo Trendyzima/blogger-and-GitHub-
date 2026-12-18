@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const app = read("src/main.tsx");
+const settings = read("src/BloggerConnectionSettings.tsx");
+const worker = read("worker/index.ts");
+
+test("existing Blogger grants are actively synchronized during account bootstrap", () => {
+  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||!accountUser'));
+  assert.match(bootstrap, /initialStatus==="blogger_setup_required"/);
+  assert.match(bootstrap, /setBloggerOnboarding\(\{status:"discovering"/);
+  assert.match(bootstrap, /fetch\(API_BASE\+"\/api\/blogs\/refresh",\{method:"POST",credentials:"include",cache:"no-store"\}\)/);
+  assert.match(bootstrap, /applyBlogs\(Array\.isArray\(result\.blogs\)\?result\.blogs:\[\]/);
+});
+
+test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
+  assert.match(settings, /"discovering"/);
+  assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
+  assert.match(settings, /No writable Blogger blogs found/);
+  assert.doesNotMatch(settings, /Create my Blogger blog/);
+  assert.match(settings, /Check my existing Blogger blogs/);
+});
+
+test("the discovery endpoint returns every writable blog owned by the connected Google account", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
+  assert.ok(start >= 0 && end > start, "authenticated refresh route must exist");
+  const route = worker.slice(start, end);
+  assert.match(route, /users\/self\/blogs/);
+  assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
+  assert.match(route, /discovered\.map\(blog=>e\.DB\.prepare\("INSERT INTO connected_blogs/);
+  assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
+  assert.match(route, /onboardingStatus:status/);
+});
