@@ -936,7 +936,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(mobileBloggerState){
    const now=Math.floor(Date.now()/1000);
    const pending=await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING user_id,encrypted_code_verifier").bind(await digest(mobileBloggerState),now).first<{user_id:string;encrypted_code_verifier:string}>();
-   const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
+   const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/callback?flow=blogger&state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
    if(!pending){
     await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=?").bind(await digest(mobileBloggerState)).run();
     return finish("authorization_expired");
