@@ -800,13 +800,9 @@ jobs:
             market_product_reviews
             market_review_helpful
           )
-          # Verify the complete table set in one D1 round trip. A per-table Wrangler
-          # loop created more than 100 sequential remote requests and could stall
-          # production releases without adding stronger schema guarantees.
-          table_list=$(printf "'%s'," "${required_tables[@]}")
-          table_list=${table_list%,}
-          expected_count=${#required_tables[@]}
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (${table_list})) <> ${expected_count} THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_required_tables" >/dev/null
+          for table in "${required_tables[@]}"; do
+            npx wrangler d1 execute flixnet-social --remote --command="SELECT 1 FROM ${table} LIMIT 0" >/dev/null
+          done
           npx wrangler d1 execute flixnet-social --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_handles" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
@@ -1223,14 +1219,16 @@ jobs:
           fi
           CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT")
           [[ "$CACHE_CONTROL" == *public* ]] || { echo "Shared public posts cache-control policy is missing."; exit 1; }
+      - name: Verify live federation interoperability after Worker deployment
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        env:
+          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}
+        run: npm run test:federation-live
           if [[ "$CACHE_REUSED" == "true" ]]; then
             echo "Shared public posts cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
           else
             echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
           fi
-      - name: Verify live federation interoperability after Worker deployment
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
-        run: npm run test:federation-live
 
       - name: Run read-only live federation smoke for audit-only preflight
         if: ${{ inputs.audit_only }}
