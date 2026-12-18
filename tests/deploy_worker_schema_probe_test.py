@@ -12,7 +12,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         pages_workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
         dns_workflow = (ROOT / ".github" / "workflows" / "reconcile-cloudflare-dns.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", worker_workflow)
-        self.assertRegex(worker_workflow, r"(?m)^  push:\\n    branches: \\[main\\]")
+        self.assertIn("  push:\\n    branches: [main]", worker_workflow)
         self.assertIn("Wait for same-commit release quality gates", worker_workflow)
         self.assertIn('"Testagram CI"', worker_workflow)
         self.assertIn('"Testagram Automation Tests"', worker_workflow)
