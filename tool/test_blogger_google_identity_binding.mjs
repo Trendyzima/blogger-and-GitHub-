@@ -51,11 +51,15 @@ test("all Blogger token refreshes verify the linked Blogger identity and revoke 
   assert.match(worker, /SET google_sub=\?,google_email=\?,google_identity_verified_at=CURRENT_TIMESTAMP/);
 });
 
-test("Mail2Blogger media delivery also requires the same verified Google account and email", () => {
-  const start = worker.indexOf('if(p==="/auth/blogger/mail2blogger/start")');
-  const end = worker.indexOf('const bloggerCookie=', start);
-  assert.ok(start >= 0 && end > start, "Mail2Blogger OAuth callback must be present");
-  assert.match(worker.slice(start, end), /isSameVerifiedGoogleIdentity/);
+test("Mail2Blogger links a separately verified Gmail sender through the session-bound OAuth state", () => {
+  const start = worker.indexOf("if(mailCookie){");
+  const end = worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")', start);
+  const callback = worker.slice(start, end);
+  assert.match(callback, /expectedUserId!==me\.id/);
+  assert.match(callback, /verifyGoogleIdToken\(tokens\.id_token,oauthClientId\(e\)\)/);
+  assert.match(callback, /identity\.email_verified!==true/);
+  assert.match(callback, /isSameVerifiedGoogleIdentity\(\{sub:identity\.sub,email:identity\.email,emailVerified:identity\.email_verified\}/);
+  assert.doesNotMatch(callback, /isSameVerifiedGoogleIdentity\(\{sub:me\.google_sub,email:me\.email/);
 });
 
 test("legacy Blogger grants require a fresh post-migration identity proof before reuse", () => {
@@ -70,9 +74,9 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
   assert.match(mailMigration, /ADD COLUMN google_sub TEXT/);
   assert.match(mailMigration, /ADD COLUMN google_email TEXT/);
   assert.match(deployWorkflow, /Require matching Google identity for Mail2Blogger credentials/);
-  assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
-  assert.match(worker, /isSameVerifiedGoogleIdentity\(\{sub:row\.testagram_google_sub,email:row\.testagram_email/);
-  assert.match(worker, /const gmailAuthorized=!!grant&&isSameVerifiedGoogleIdentity/);
+  assert.match(worker, /SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials/);
+  assert.match(worker, /identity\.sub!==linkedGoogleSub/);
+  assert.match(worker, /const gmailAuthorized=!!grant&&!!grant\.google_sub&&!!grant\.google_email/);
 });
 
 test("account modal explains identity mismatch and never sends existing-blog users straight to create", () => {
@@ -87,7 +91,7 @@ test("settings explains that the linked Blogger account may differ from Testagra
   assert.match(settings, /can be different from your Testagram sign-in/);
   assert.match(app, /Reconnect the Google account that owns my blogs/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
-  assert.match(mailSettings, /same verified Google account and email used for your Testagram sign-in and connected Blogger blog/);
+  assert.match(mailSettings, /Gmail account that should send photos to this Blogger blog/);
   assert.match(worker, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
   assert.match(worker, /googleEmail:bloggerOnboarding\?\.google_identity_verified_at\?bloggerOnboarding\.google_email\|\|null:null/);
   assert.doesNotMatch(worker, /tokeninfo\?id_token=/);
@@ -95,9 +99,9 @@ test("settings explains that the linked Blogger account may differ from Testagra
 
 
 test("Mail2Blogger cannot reuse an unbound or different-account legacy Gmail refresh token", () => {
-  assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
-  assert.match(worker, /Reconnect Gmail using the same verified Google account and email/);
-  assert.match(worker, /if\(!row\|\|!isSameVerifiedGoogleIdentity/);
+  assert.match(worker, /SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials/);
+  assert.match(worker, /Reconnect the Gmail account that should send images to your Blogger blogs/);
+  assert.match(worker, /if\(!row\|\|!linkedGoogleSub\|\|!linkedGoogleEmail/);\n  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
   assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_sub TEXT/);
   assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_email TEXT/);
   assert.match(deployWorkflow, /Require matching Google identity for Mail2Blogger credentials/);
