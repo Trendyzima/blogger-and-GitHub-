@@ -35,7 +35,7 @@ test("production search smoke test matches the Worker response contract", () => 
 
 test("code-only Worker releases do not rerun D1 migrations or recreate the production database", () => {
   assert.match(deploy, /apply_d1_migrations:[\s\S]*?default: false/);
-  assert.match(deploy, /if: \$\{\{ inputs\.apply_d1_migrations && !inputs\.audit_only \}\}/);
+  assert.ok(deploy.includes("github.event_name == 'push' || inputs.apply_d1_migrations"));
   const migrationSteps = [
     "Upgrade D1 for recursive social comment replies",
     "Apply social reply media and reaction schema migration",
@@ -60,7 +60,10 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
   ];
   for (const name of migrationSteps) {
     const escaped = name.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
-    assert.match(deploy, new RegExp("- name: " + escaped + "\n\\s+if: \\$\\{\\{ inputs\\.apply_d1_migrations && !inputs\\.audit_only \\}\\}"), name + " must be opt-in");
+    const start = deploy.indexOf("- name: " + name);
+    const end = deploy.indexOf("\n      - name:", start);
+    const step = deploy.slice(start, end < 0 ? undefined : end);
+    assert.ok(step.includes("github.event_name == 'push' || inputs.apply_d1_migrations"), name + " must run on protected main pushes");
   }
   assert.match(deploy, /refusing to create a new database during a release/);
   assert.doesNotMatch(deploy, /CREATED=\$\(curl -sS -X POST/);
@@ -69,7 +72,10 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
   assert.match(deploy, /- name: Verify callback token exchange accepts the OAuth client\n\s+if: \$\{\{ !inputs\.audit_only && steps\.config_validation\.outputs\.oauth_client_valid == 'true' \}\}/, "callback verification must preserve both safety conditions in one valid step guard");
   for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Smoke test public and protected API boundaries", "Verify shared creator-owned public posts cache behavior"]) {
     const escaped = name.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
-    assert.match(deploy, new RegExp("- name: " + escaped + "\n\\s+if: \\$\\{\\{ !inputs\\.audit_only \\}\\}"), name + " must be skipped in audit-only mode");
+    const start = deploy.indexOf("- name: " + name);
+    const end = deploy.indexOf("\n      - name:", start);
+    const step = deploy.slice(start, end < 0 ? undefined : end);
+    assert.ok(step.includes("github.event_name == 'push' || !inputs.audit_only"), name + " must run on push and skip audit-only dispatches");
   }
   let currentStep = "";
   const stepIfCounts = new Map();

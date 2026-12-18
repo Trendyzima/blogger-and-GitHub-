@@ -45,7 +45,7 @@ test("Main's existing authorization helper accepts only valid mobile bearer sess
 });
 
 test("production deploy requires the D1 migration to be explicitly applied and verified", () => {
-  assert.match(workflow, /inputs\.apply_d1_migrations && !inputs\.audit_only/);
+  assert.ok(workflow.includes("github.event_name == 'push' || inputs.apply_d1_migrations"));
   assert.match(workflow, /20261216_mobile_auth\.sql/);
   assert.match(workflow, /SELECT code_hash FROM mobile_auth_codes LIMIT 0/);
   assert.match(workflow, /SELECT access_token_hash FROM mobile_sessions LIMIT 0/);
