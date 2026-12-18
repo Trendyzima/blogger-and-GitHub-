@@ -4,10 +4,15 @@ const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.blues
 assert.equal(apiOrigin.protocol, "https:", "live federation smoke tests require HTTPS");
 
 async function request(url, init = {}) {
+  const headers = {
+    "user-agent": "Testagram-Federation-Release-Smoke/1.0 (+https://blueski.top)",
+    ...(init.headers || {})
+  };
   return fetch(url, {
     redirect: "manual",
     signal: AbortSignal.timeout(15000),
-    ...init
+    ...init,
+    headers
   });
 }
 
@@ -20,7 +25,10 @@ async function jsonBody(response, label) {
 }
 
 async function expectStatus(response, status, label) {
-  assert.equal(response.status, status, label + " expected HTTP " + status + " but received " + response.status);
+  if (response.status !== status) {
+    const body = (await response.clone().text()).slice(0, 240);
+    assert.equal(response.status, status, label + " expected HTTP " + status + " but received " + response.status + "; response=" + body);
+  }
 }
 
 async function verifyRemoteInstance(handle, domain) {
@@ -35,6 +43,7 @@ async function verifyRemoteInstance(handle, domain) {
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
   assert.ok(self, domain + " WebFinger must publish an ActivityPub self link");
   const actorResponse = await request(self.href, {
+    redirect: "follow",
     headers: { accept: 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams"' }
   });
   await expectStatus(actorResponse, 200, domain + " actor document");
