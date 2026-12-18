@@ -102,6 +102,11 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
   assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/);
   assert.match(discovery, /bloggerApiFailureHint\(response\)/);
+  assert.match(discovery, /response\.status===404&&\/(?:notFound|not_found)\/i\.test\(hint\)/,
+    "a verified Google account with no Blogger profile must become setup-required, not discovery_error");
+  assert.match(worker, /async function resolveBloggerOnboardingNotices/);
+  assert.match(worker, /await resolveBloggerOnboardingNotices\(e,me\.id,status\)/,
+    "returning after creating a blog must resolve stale inbox setup notices");
   assert.match(worker, /listAllBloggerBlogs\(me\.id,tok\.access_token,e,refreshToken\)/);
   assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/);
   assert.match(worker, /blogUserInfos/);
