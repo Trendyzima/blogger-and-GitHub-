@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 7bc042a5ea23b68633528aab28568704dfc128c9
+          ref: 05bd4133965c7651566018741c9e9cf32a689e9d
           path: actions-rank-contract
           persist-credentials: false
       - name: Audit central API contracts and six-repository ownership
