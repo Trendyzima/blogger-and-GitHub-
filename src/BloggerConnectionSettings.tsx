@@ -2,7 +2,7 @@ import React from "react";
 import "./blogger-connection-settings.css";
 
 type ConnectedBlog={blog_id:string;name:string;url?:string;role?:string};
-type BloggerStatus={status:"authorization_required"|"connected"|"blogger_setup_required"|"discovery_error";last_error_code?:string|null;googleEmail?:string|null};
+type BloggerStatus={status:"authorization_required"|"connected"|"blogger_setup_required"|"discovery_error"|"discovering";last_error_code?:string|null;googleEmail?:string|null};
 
 const errorCopy:Record<string,string>={
   blogger_account_already_linked:"A Blogger account is already linked to this Testagram profile. The existing connection remains active.",
@@ -20,13 +20,14 @@ export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiB
  return <section id="settings-blogger-connection" className="page-create-form blogger-connection-settings" aria-labelledby="blogger-connection-title">
   <div className="blogger-connection-heading"><span className="blogger-connection-mark" aria-hidden="true">B</span><div><h3 id="blogger-connection-title">Connect your Blogger account</h3><p>Use the same verified Google account and email you use to sign in to Testagram and that owns your Blogger blog.</p></div></div>
   <div className={"blogger-connection-status "+(connected?"is-connected":"")} role="status">
-   <b>{connected?"Blogger is connected":status.status==="blogger_setup_required"?"Google account connected — blog setup needed":status.status==="discovery_error"?"Blogger needs attention":"Blogger is not connected"}</b>
+   <b>{connected?"Blogger is connected":status.status==="discovering"?"Checking your Blogger blogs…":status.status==="blogger_setup_required"?"No writable Blogger blogs found":status.status==="discovery_error"?"Blogger needs attention":"Blogger is not connected"}</b>
    {status.googleEmail&&<span>Google account: {status.googleEmail}</span>}
    {connected&&<span>{blogs.length} {blogs.length===1?"blog":"blogs"} available to Testagram</span>}
   </div>
   {errorCopy[status.last_error_code||""]&&<p className="blogger-connection-message" role="alert">{errorCopy[status.last_error_code||""]}</p>}
   {connected?<><ul className="blogger-connected-list">{blogs.map(blog=><li key={blog.blog_id}><a href={blog.url||"https://www.blogger.com/"} target="_blank" rel="noopener noreferrer">{blog.name||"My Blogger blog"}</a><small>{blog.role||"author"}</small></li>)}</ul><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"Refresh my Blogger blogs"}</button></>
-  :status.status==="blogger_setup_required"?<><p>Create a blog in Blogger using the Google account shown above. Return here and Testagram will discover it automatically.</p><a className="settings-action" href="https://www.blogger.com/" target="_blank" rel="noopener noreferrer">Create my Blogger blog</a><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"I've created my blog — find it"}</button></>
+  :status.status==="discovering"?<><p>Testagram is checking the connected Google account for every Blogger blog where you have publishing access. You do not need to create another blog.</p><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"Check again"}</button></>
+  :status.status==="blogger_setup_required"?<><p>Testagram checked this Google account and found no Blogger blogs where it has publishing access. If you already own blogs, refresh authorization and check that you connected the Google account that owns them.</p><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"Check my existing Blogger blogs"}</button><a className="blogger-connection-link" href={apiBase+"/auth/blogger/start"}>Reconnect Blogger access</a><a className="blogger-connection-link" href="https://www.blogger.com/" target="_blank" rel="noopener noreferrer">Open Blogger</a></>
   :status.status==="discovery_error"?<><p>Testagram could not retrieve your blog list. Your existing posts are not changed.</p><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Retrying…":"Retry Blogger connection"}</button><a className="blogger-connection-link" href={apiBase+"/auth/blogger/start"}>Reconnect Google authorization</a></>
   :<><ol className="blogger-connection-steps"><li>Choose the same Google account and email used for your Testagram sign-in and Blogger blog.</li><li>Approve Blogger access on Google's secure consent page.</li><li>Testagram finds your blogs automatically. Choose your publishing blog when you create a post.</li></ol><a className="settings-action" href={apiBase+"/auth/blogger/start"}>Continue with Google to connect Blogger</a></>}
   {message&&<p className="blogger-connection-message" role="status">{message}</p>}
