@@ -30,6 +30,15 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
 });
 
+test("Pages release waits for the same-commit Worker deployment", () => {
+  const pagesWorkflow = read(".github/workflows/deploy.yml");
+  const workerWorkflow = read(".github/workflows/deploy-worker.yml");
+  const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
+  assert.match(gate, /"Deploy Testagram API"/, "Pages must wait for the same-commit API Worker deployment");
+  assert.match(workerWorkflow, /name: Deploy Testagram API/);
+  assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
+});
+
 test("YouTube source integration remains external and policy-bounded", () => {
   const adapter = read("worker/youtube.ts");
   const migration = read("worker/migrations/20261213_youtube_source_sync.sql");
