@@ -8,6 +8,16 @@ const settings = read("src/BloggerConnectionSettings.tsx");
 const worker = read("worker/index.ts");
 const access = read("worker/blogger-access.ts");
 
+test("Blogger API fetch uses Workers-supported manual redirects without forwarding OAuth tokens", () => {
+  const start = worker.indexOf("async function fetchBloggerApi");
+  const end = worker.indexOf("type BloggerBlogRecord", start);
+  assert.ok(start >= 0 && end > start, "shared Blogger API fetch helper must exist");
+  const helper = worker.slice(start, end);
+  assert.match(helper, /redirect:"manual"/);
+  assert.doesNotMatch(worker, /redirect:"error"/);
+  assert.ok((worker.match(/redirect:"manual"/g)||[]).length >= 15, "all Worker fetches must use supported explicit redirect handling");
+});
+
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
   const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||!accountUser'));
   assert.match(bootstrap, /initialStatus==="blogger_setup_required"/);
@@ -16,6 +26,17 @@ test("existing Blogger grants are actively synchronized during account bootstrap
   assert.match(bootstrap, /applyBlogs\(Array\.isArray\(result\.blogs\)\?result\.blogs:\[\]/);
 });
 
+
+test("Blogger sync status keeps every paginated full crawl pending until its final page", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/sync-status"&&r.method==="GET")');
+  const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
+  assert.ok(start >= 0 && end > start, "authenticated Blogger sync status route must exist");
+  const route = worker.slice(start, end);
+  assert.match(route, /s\.completed=1 AND s\.page_token IS NULL/);
+  assert.match(route, /s\.user_id IS NULL OR s\.completed=0 OR s\.page_token IS NOT NULL/);
+  assert.match(route, /s\.completed=0 AND s\.page_token IS NOT NULL/);
+  assert.match(route, /syncing:pendingBlogs>0,ready:totalBlogs>0&&pendingBlogs===0/);
+});
 
 test("first Blogger post synchronization exposes readiness and refreshes web feeds only after indexing", () => {
   const start = worker.indexOf('if(p==="/api/blogs/sync-status"&&r.method==="GET")');
