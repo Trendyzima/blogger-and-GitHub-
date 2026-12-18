@@ -43,6 +43,10 @@ test("Blogger fetchUserInfo response maps nested blog_user_info roles onto match
     "1234567890123456789", "2234567890123456789",
   ]);
   assert.equal(applyBloggerUserInfoRoles([{id:"5"}], [{blog:{id:"5"},blog_user_info:{role:"AUTHOR"}}])[0].role, "AUTHOR");
+  assert.equal(applyBloggerUserInfoRoles([{id:"6",name:"Metadata omitted"}], [])[0].role, "AUTHOR",
+    "Blogger users.blogs.list items already represent ADMIN/AUTHOR blogs even when optional per-user metadata is absent");
+  assert.equal(applyBloggerUserInfoRoles([{id:"7"}], [{blog:{id:"7"},blog_user_info:{role:"READER"}}])[0].role, "READER",
+    "an explicit read-only role must never be upgraded");
 });
 
 
