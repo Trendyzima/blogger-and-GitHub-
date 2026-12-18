@@ -7,6 +7,7 @@ const orchestrator=readFileSync(new URL("../src/media-upload-orchestrator.ts",im
 const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url),"utf8");
 const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
 const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
+const access=readFileSync(new URL("../worker/blogger-access.ts",import.meta.url),"utf8");
 test("shared picker uses the common Blogger preparation and verification contract",()=>{
  for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Upload image to Blogger","Prepare Blogger video draft","Check upload status","onSelect(asset)","deliveryMode===\"mail2blogger\"","deliveryMode===\"blogger_editor\""]) assert.ok(picker.includes(token),token);
  assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
