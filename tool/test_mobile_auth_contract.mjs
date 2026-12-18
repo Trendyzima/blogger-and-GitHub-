@@ -2,13 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,migration,bloggerMigration,workflow,packageManifest] = await Promise.all([
+const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261216_mobile_auth.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261218_mobile_blogger_oauth_transactions.sql", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
   readFile(new URL("../package.json", import.meta.url), "utf8"),
+  readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../src/notification-center.tsx", import.meta.url), "utf8"),
 ]);
 
 test("mobile OAuth uses the single registered application redirect and PKCE", () => {
@@ -92,6 +94,20 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
   assert.ok(worker.includes("!/^testagram_mobile_blogger_v1_[A-Za-z0-9_-]{32,128}$/.test(state)"), "the mobile start route must enforce the callback namespace");
   assert.ok(worker.includes('split(/\\s+/)'), "Blogger scopes must be split on whitespace");
   assert.ok(!worker.includes('split(/\\\\s+/)'), "scope parser must not match a literal backslash-s");
+});
+
+test("new web accounts enter Blogger authorization automatically; existing accounts are not redirected", () => {
+  assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
+  assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
+  assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
+  assert.ok(frontend.includes('if(!leftTestagram||!active)return'));
+  assert.ok(frontend.includes('fetch(API_BASE+"/api/blogs/refresh",{method:"POST",credentials:"include"})'));
+  assert.ok(frontend.includes('window.addEventListener("focus",onFocus)'));
+  assert.ok(frontend.includes('document.addEventListener("visibilitychange",onVisibility)'));
+  assert.ok(notificationCenter.includes('kind === "blogger_onboarding"'));
+  assert.ok(notificationCenter.includes('kind === "blogger_setup_required"'));
+  assert.ok(notificationCenter.includes('href={apiBase + "/auth/blogger/start"}'));
+  assert.ok(notificationCenter.includes('href="https://www.blogger.com/"'));
 });
 
 test("native Blogger callback discovers every writable blog and schedules unified ingestion", () => {
