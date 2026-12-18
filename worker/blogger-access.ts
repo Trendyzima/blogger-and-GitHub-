@@ -63,3 +63,18 @@ export function applyBloggerUserInfoRoles<T extends { id?: string; role?: string
     role: roles.get(String(blog.id || "")) || String(blog.role || "").trim().toUpperCase(),
   }));
 }
+
+
+/** Retry an authenticated Blogger read once after HTTP 401 using a caller-supplied refresh flow. */
+export async function retryBloggerRequestAfterUnauthorized(
+  request: (token: string) => Promise<Response>,
+  initialToken: string,
+  refresh: () => Promise<string>,
+): Promise<{ response: Response; token: string }> {
+  let response = await request(initialToken);
+  if (response.status !== 401) return { response, token: initialToken };
+  await response.body?.cancel();
+  const token = await refresh();
+  response = await request(token);
+  return { response, token };
+}
