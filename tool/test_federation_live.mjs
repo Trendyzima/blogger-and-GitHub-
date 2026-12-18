@@ -4,10 +4,15 @@ const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.blues
 assert.equal(apiOrigin.protocol, "https:", "live federation smoke tests require HTTPS");
 
 async function request(url, init = {}) {
+  const headers = {
+    "user-agent": "Testagram-Federation-Release-Smoke/1.0 (+https://blueski.top)",
+    ...(init.headers || {})
+  };
   return fetch(url, {
+    ...init,
+    headers,
     redirect: "manual",
-    signal: AbortSignal.timeout(15000),
-    ...init
+    signal: AbortSignal.timeout(15000)
   });
 }
 
@@ -20,7 +25,10 @@ async function jsonBody(response, label) {
 }
 
 async function expectStatus(response, status, label) {
-  assert.equal(response.status, status, label + " expected HTTP " + status + " but received " + response.status);
+  if (response.status !== status) {
+    const body = (await response.clone().text()).slice(0, 240);
+    assert.equal(response.status, status, label + " expected HTTP " + status + " but received " + response.status + "; response=" + body);
+  }
 }
 
 async function verifyRemoteInstance(handle, domain) {
