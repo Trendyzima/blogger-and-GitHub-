@@ -7,6 +7,7 @@ const orchestrator=readFileSync(new URL("../src/media-upload-orchestrator.ts",im
 const marketplace=readFileSync(new URL("../src/marketplace.tsx",import.meta.url),"utf8");
 const main=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
 const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
+const access=readFileSync(new URL("../worker/blogger-access.ts",import.meta.url),"utf8");
 test("shared picker uses the common Blogger preparation and verification contract",()=>{
  for(const token of ["prepareBloggerMediaUpload","verifyBloggerMediaUpload","URL.createObjectURL","URL.revokeObjectURL","Upload image to Blogger","Prepare Blogger video draft","Check upload status","onSelect(asset)","deliveryMode===\"mail2blogger\"","deliveryMode===\"blogger_editor\""]) assert.ok(picker.includes(token),token);
  assert.ok(!picker.includes("fetch("),"the picker must not implement a second upload API");
@@ -111,10 +112,12 @@ test("successful Blogger source synchronization selects verified media into the 
 test("Blogger draft listing and source sync refresh rejected Google access tokens once",()=>{
  assert.match(worker,/async function fetchBloggerApi\(url:URL,token:string,timeoutMs=20000\)/);
  assert.match(worker,/if\(response\.status<500\|\|attempt===1\)return response/);
- const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function mail2bloggerAccessToken"));
- assert.match(refresh,/fetchBloggerApi\(url,token\)/);
- assert.match(refresh,/response\.status!==401/);
+ const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function bloggerApiFailureHint"));
+ assert.match(refresh,/retryBloggerRequestAfterUnauthorized/);
+ assert.match(refresh,/currentToken=>fetchBloggerApi\(url,currentToken\)/);
  assert.match(refresh,/bloggerTokenCache\.delete\(userId\)/);
+ assert.match(access,/if \(response\.status !== 401\) return \{ response, token: initialToken \}/);
+ assert.match(access,/await response\.body\?\.cancel\(\)/);
  assert.match(worker,/fetchBloggerApiForUser\(api,me\.id,e\)/);
  assert.match(worker,/fetchBloggerApiForUser\(draftListUrl,me\.id,e,token\)/);
  assert.match(worker,/fetchBloggerApiForUser\(postUrl,me\.id,e,token\)/);
