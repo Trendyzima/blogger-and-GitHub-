@@ -74,5 +74,5 @@ assert.match(ownerResolver, /notifyUser\\(e,owner\\.owner_id,actorId,kind,entity
 
 const followsRoute = worker.slice(worker.indexOf('if(p==="/api/follows"&&r.method==="GET")'), worker.indexOf('if(p==="/api/follows"&&(r.method==="POST"||r.method==="DELETE"))'));
 assert.match(followsRoute, /FROM follows f LEFT JOIN social_profiles sp ON sp.user_id=f.followed_id/);
-assert.match(followsRoute, /COALESCE\\(sp\\.blogger_profile_url,\\? \\|\\| '\\/#\\/profile\\?author=' \\|\\| f\\.followed_id\\)/);
+assert.ok(followsRoute.includes("COALESCE(sp.blogger_profile_url,? || '/#/profile?author=' || f.followed_id)"), "native member follows must resolve to the same Testagram profile URL used by feed posts");
 
