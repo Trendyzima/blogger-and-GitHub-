@@ -101,7 +101,8 @@ test("settings explains that the linked Blogger account may differ from Testagra
 test("Mail2Blogger cannot reuse an unbound or different-account legacy Gmail refresh token", () => {
   assert.match(worker, /SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials/);
   assert.match(worker, /Reconnect the Gmail account that should send images to your Blogger blogs/);
-  assert.match(worker, /if\(!row\|\|!linkedGoogleSub\|\|!linkedGoogleEmail/);\n  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
+  assert.match(worker, /if\(!row\|\|!linkedGoogleSub\|\|!linkedGoogleEmail/);
+  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
   assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_sub TEXT/);
   assert.match(mailMigration, /ALTER TABLE blogger_mail_credentials ADD COLUMN google_email TEXT/);
   assert.match(deployWorkflow, /Require matching Google identity for Mail2Blogger credentials/);
