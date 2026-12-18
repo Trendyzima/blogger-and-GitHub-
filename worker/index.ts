@@ -3752,7 +3752,7 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
 
 /** Incrementally reconcile the shared public Blogger inventory for every eligible creator. */
 async function syncPublicCreatorContent(e:Env){
- const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id WHERE cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-1 day'))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").bind(platformBloggerBlogId(e)).all<{user_id:string;blog_id:string}>();
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day'))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank=1 ORDER BY last_synced_at,user_id LIMIT 4").bind(platformBloggerBlogId(e)).all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of due.results||[]){
   try{
@@ -3771,9 +3771,14 @@ async function syncPublicCreatorContent(e:Env){
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();
     await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
    }
-   const state=await e.DB.prepare("SELECT page_token,completed,crawl_started_at FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{page_token:string|null;completed:number;crawl_started_at:string|null}>();
-   const crawlStartedAt=state?.completed?new Date().toISOString():String(state?.crawl_started_at||new Date().toISOString());
-   const pageToken=state?.completed?"":String(state?.page_token||"");
+   const state=await e.DB.prepare("SELECT page_token,completed,crawl_started_at,CASE WHEN completed=0 OR page_token IS NOT NULL OR crawl_started_at IS NULL OR datetime(crawl_started_at)<datetime('now','-1 day') THEN 1 ELSE 0 END AS full_crawl_due FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{page_token:string|null;completed:number;crawl_started_at:string|null;full_crawl_due:number}>();
+   // Poll the newest updated Blogger posts every five-minute Cron tick. Run a full
+   // paginated crawl at least daily so deletions/unpublishes are still reconciled.
+   const lastFullCrawlAt=String(state?.crawl_started_at||"");
+   const fullCrawlDue=!state||state.full_crawl_due===1;
+   const incrementalPoll=!!state?.completed&&!fullCrawlDue;
+   const crawlStartedAt=incrementalPoll?lastFullCrawlAt:state?.completed?new Date().toISOString():String(state?.crawl_started_at||new Date().toISOString());
+   const pageToken=incrementalPoll?"":state?.completed?"":state?.crawl_started_at?String(state?.page_token||""):"";
    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",blog.user_id);
    endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
    const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
@@ -3793,13 +3798,17 @@ async function syncPublicCreatorContent(e:Env){
    }
    for(let offset=0;offset<statements.length;offset+=80)await e.DB.batch(statements.slice(offset,offset+80));
    const nextToken=String(payload.nextPageToken||"");if(nextToken&&nextToken===pageToken)throw Error("Blogger pagination cursor did not advance");
-   if(!nextToken){
+   if(!incrementalPoll&&!nextToken){
     // Reconcile deletions/unpublishes only after a complete, successful full crawl.
     await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND (last_seen_at IS NULL OR datetime(last_seen_at)<datetime(?))").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=? AND NOT EXISTS(SELECT 1 FROM blogger_public_posts p WHERE p.post_key=blogger_post_owners.post_key)").bind(blog.user_id,blog.blog_id).run();
    }
-   await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,nextToken||null,nextToken?0:1,nextToken?crawlStartedAt:null).run();
-  }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP").bind(blog.user_id,blog.blog_id).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
+   // Incremental polls intentionally consume only the first page (the most recently
+   // updated 250 posts); they never advance a full-crawl cursor or delete older rows.
+   const continueFullCrawl=!incrementalPoll&&!!nextToken;
+   const storedFullCrawlAt=incrementalPoll?lastFullCrawlAt:crawlStartedAt;
+   await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,continueFullCrawl?nextToken:null,continueFullCrawl?0:1,storedFullCrawlAt).run();
+  }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=0,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
  }
  if(postsIndexed||removedPosts){
   const videoCacheUrl=new URL("https://blueski.top/__testagram_cache/public-videos");await caches.default.delete(new Request(videoCacheUrl.toString(),{method:"GET"}));
