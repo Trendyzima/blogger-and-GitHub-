@@ -838,6 +838,8 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_never_synced' AS metric,COUNT(*) AS value FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_with_pending_cursor' AS metric,COUNT(*) AS value FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT status,last_error_code,COUNT(*) AS value FROM blogger_onboarding GROUP BY status,last_error_code"
+          # Compare Google account bindings using aggregate counts only; never emit identity values.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NULL THEN 1 ELSE 0 END) AS missing_identity_proof,SUM(CASE WHEN b.google_sub=u.google_sub THEN 1 ELSE 0 END) AS subject_matches,SUM(CASE WHEN lower(b.google_email)=lower(u.email) THEN 1 ELSE 0 END) AS email_matches,SUM(CASE WHEN b.google_sub=u.google_sub AND lower(b.google_email)<>lower(u.email) THEN 1 ELSE 0 END) AS same_subject_email_changed,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS subject_mismatches FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
           echo "Reported aggregate Blogger authorization, connected-blog, sync-state and public-index counts only; no user IDs, emails, blog names or tokens are emitted."
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
@@ -1124,12 +1126,12 @@ jobs:
           const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "PATCH", "Access-Control-Request-Headers": "content-type,x-csrf-token" } });
           if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) throw new Error("Allowed-origin CORS preflight failed");
           const methods = preflight.headers.get("access-control-allow-methods") || "";
-          if (!methods.includes("PATCH")) throw new Error("CORS preflight must advertise the requested PATCH method");
-          for (const method of ["PUT", "DELETE"]) {
+          if (methods !== "PATCH") throw new Error("CORS preflight must authorize only PATCH; got " + methods);
+          for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE"]) {
             const methodPreflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": method, "Access-Control-Request-Headers": "content-type,x-csrf-token" } });
             const allowed = methodPreflight.headers.get("access-control-allow-methods") || "";
-            if (methodPreflight.status !== 204 || methodPreflight.headers.get("access-control-allow-origin") !== origin || !allowed.includes(method)) {
-              throw new Error("CORS preflight must advertise the requested " + method + " method");
+            if (methodPreflight.status !== 204 || methodPreflight.headers.get("access-control-allow-origin") !== origin || allowed !== method) {
+              throw new Error("CORS preflight must authorize only the requested " + method + " method; got " + allowed);
             }
           }
           const allowedHeaders = (preflight.headers.get("access-control-allow-headers") || "").toLowerCase();
