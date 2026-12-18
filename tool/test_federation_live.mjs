@@ -43,6 +43,7 @@ async function verifyRemoteInstance(handle, domain) {
     (String(link.type || "").includes("activity+json") || String(link.type || "").includes("ld+json")));
   assert.ok(self, domain + " WebFinger must publish an ActivityPub self link");
   const actorResponse = await request(self.href, {
+    redirect: "follow",
     headers: { accept: 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams"' }
   });
   await expectStatus(actorResponse, 200, domain + " actor document");
