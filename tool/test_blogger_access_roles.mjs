@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogUrl } from "../worker/blogger-access.ts";
+import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
@@ -45,6 +45,34 @@ test("Blogger fetchUserInfo response maps nested blog_user_info roles onto match
   assert.equal(applyBloggerUserInfoRoles([{id:"5"}], [{blog:{id:"5"},blog_user_info:{role:"AUTHOR"}}])[0].role, "AUTHOR");
 });
 
+
+test("Blogger discovery retries one unauthorized read with a fresh access token only", async () => {
+  const calls = [];
+  const result = await retryBloggerRequestAfterUnauthorized(
+    async token => {
+      calls.push(token);
+      return token === "expired-token"
+        ? new Response("expired", { status: 401 })
+        : new Response(JSON.stringify({ items: [] }), { status: 200 });
+    },
+    "expired-token",
+    async () => "fresh-token",
+  );
+  assert.deepEqual(calls, ["expired-token", "fresh-token"]);
+  assert.equal(result.response.status, 200);
+  assert.equal(result.token, "fresh-token");
+
+  let refreshed = false;
+  const denied = await retryBloggerRequestAfterUnauthorized(
+    async () => new Response("forbidden", { status: 403 }),
+    "valid-token",
+    async () => { refreshed = true; return "unexpected"; },
+  );
+  assert.equal(denied.response.status, 403);
+  assert.equal(denied.token, "valid-token");
+  assert.equal(refreshed, false, "403 permission failures must not be retried as expired-token failures");
+});
+
 test("Blogger account discovery follows every page and rejects broken pagination", async () => {
   const { collectBloggerPages } = await import("../worker/blogger-access.ts");
   const calls = [];
@@ -75,6 +103,11 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(identityGuard, /e\.DB\.batch\(\[/);
   assert.match(identityGuard, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
   assert.match(worker, /collectBloggerPages<BloggerBlogRecord>/, "all account pages must be collected before existing links are changed");
+  const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
+  assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/, "blog discovery must use the shared 401 refresh path");
+  assert.match(discovery, /bloggerApiFailureHint\(response\)/, "failed Google responses must preserve a sanitized provider diagnostic");
+  assert.match(worker, /listAllBloggerBlogs\(me\.id,tok\.access_token,e,refreshToken\)/, "new OAuth grants must refresh with the just-issued refresh token before it is persisted");
+  assert.match(worker, /retryBloggerRequestAfterUnauthorized/);
   assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/, "Blogger list requests must ask Google for per-user access information");
   assert.match(worker, /blogUserInfos/, "the response's per-user blog records must be read");
   assert.match(access, /info\?\.blog_user_info\?\.role/, "ADMIN/AUTHOR roles must come from Blogger's documented blog_user_info payload");
