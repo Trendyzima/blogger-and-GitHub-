@@ -74,8 +74,14 @@ test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived"
 test("new web and native accounts receive Blogger onboarding inbox notifications", () => {
   assert.ok(worker.includes('if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding")'));
   assert.ok(worker.includes('notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required")'));
-  assert.ok(worker.includes("INSERT INTO notification_events"));
-  assert.ok(worker.includes("INSERT INTO notifications"));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO notification_events"));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO notifications"));
+});
+
+test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth", () => {
+  assert.ok(worker.includes('if(mobileBloggerState.startsWith("tb1_"))'));
+  assert.ok(worker.includes('split(/\\s+/)'), "Blogger scopes must be split on whitespace");
+  assert.ok(!worker.includes('split(/\\\\s+/)'), "scope parser must not match a literal backslash-s");
 });
 
 test("native Blogger callback discovers every writable blog and schedules unified ingestion", () => {
