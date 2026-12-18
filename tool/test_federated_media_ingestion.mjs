@@ -95,7 +95,7 @@ const downloaded = await fetchBloggerImportImage(image, async (_url, init) => {
     headers: { "content-type": "image/jpeg", "content-length": String(jpeg.length) }
   });
 });
-assert.equal(redirectPolicy, "error");
+assert.equal(redirectPolicy, "manual");
 assert.deepEqual([...downloaded], [...jpeg]);
 
 await assert.rejects(() => fetchBloggerImportImage(image, async () =>
