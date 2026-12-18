@@ -455,12 +455,37 @@ function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"").trim(
 async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolean>{
  const row=await e.DB.prepare("SELECT u.google_sub AS testagram_google_sub,u.email AS testagram_email,u.email_verified AS testagram_email_verified,b.google_sub AS blogger_google_sub,b.google_email AS blogger_email,b.google_identity_verified_at AS blogger_identity_verified_at,oc.encrypted_refresh_token FROM users u LEFT JOIN blogger_onboarding b ON b.user_id=u.id LEFT JOIN oauth_credentials oc ON oc.user_id=u.id WHERE u.id=?").bind(userId).first<{testagram_google_sub:string;testagram_email:string;testagram_email_verified:number;blogger_google_sub:string|null;blogger_email:string|null;blogger_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
  if(!row?.encrypted_refresh_token)return true;
- const matches=!!row.blogger_identity_verified_at&&isSameVerifiedGoogleIdentity({sub:row.testagram_google_sub,email:row.testagram_email,emailVerified:Number(row.testagram_email_verified)===1},{sub:row.blogger_google_sub,email:row.blogger_email,emailVerified:!!row.blogger_google_sub&&!!row.blogger_email});
+ const testagramIdentity={sub:row.testagram_google_sub,email:row.testagram_email,emailVerified:Number(row.testagram_email_verified)===1};
+ let matches=!!row.blogger_identity_verified_at&&isSameVerifiedGoogleIdentity(testagramIdentity,{sub:row.blogger_google_sub,email:row.blogger_email,emailVerified:!!row.blogger_google_sub&&!!row.blogger_email});
+ // Older Blogger grants predate persisted Google-subject proof. Re-verify those
+ // grants against Google's live OIDC userinfo endpoint before forcing members
+ // through consent again. Email alone is never sufficient: the immutable sub,
+ // exact verified email and Testagram sign-in identity must all match.
+ let reverifyError:string|null=null;
+ if(!row.blogger_identity_verified_at){
+  try{
+   const refreshToken=await decrypt(row.encrypted_refresh_token,e);
+   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refreshToken,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
+   const tokenData=await tokenResponse.json() as {access_token?:string;expires_in?:number;error?:string};
+   if(!tokenResponse.ok||!tokenData.access_token)throw Error(tokenData.error||"google_token_refresh_failed");
+   const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+   const identity=await identityResponse.json() as {sub?:string;email?:string;email_verified?:boolean};
+   if(!identityResponse.ok||typeof identity.sub!=="string"||typeof identity.email!=="string")throw Error("google_userinfo_unavailable");
+   matches=isSameVerifiedGoogleIdentity(testagramIdentity,{sub:identity.sub,email:identity.email,emailVerified:identity.email_verified===true});
+   if(matches){
+    await e.DB.prepare("UPDATE blogger_onboarding SET google_sub=?,google_email=?,google_identity_verified_at=CURRENT_TIMESTAMP,status='discovery_error',last_error_code='legacy_identity_reverified_refresh_pending',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(identity.sub,identity.email.toLowerCase(),userId).run();
+    const lifetime=Math.max(60,Math.min(Number(tokenData.expires_in)||3600,3600));
+    bloggerTokenCache.set(userId,{value:tokenData.access_token,expiresAt:Date.now()+lifetime*1000});
+    return true;
+   }
+  }catch(error){reverifyError=(error instanceof Error?error.message:"google_identity_reverification_failed").slice(0,80)}
+ }
  if(matches)return true;
  bloggerTokenCache.delete(userId);
+ const errorCode=reverifyError?"google_identity_reverification_failed":"google_account_mismatch";
  await e.DB.batch([
   e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=?").bind(userId),
-  e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_mismatch',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_mismatch',updated_at=CURRENT_TIMESTAMP").bind(userId)
+  e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(userId,errorCode)
  ]);
  return false;
 }

@@ -45,6 +45,11 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.equal((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length, 3, "OAuth, legacy recovery and manual refresh must persist the complete discovered account blog list");
   assert.doesNotMatch(worker, /DELETE FROM connected_blogs WHERE user_id=\?/,"Blogger refresh must not cascade-delete media or publishing history");
   const identityGuard = worker.slice(worker.indexOf("async function enforceBloggerIdentityBinding"), worker.indexOf("async function accessToken"));
+  assert.match(identityGuard, /openidconnect\.googleapis\.com\/v1\/userinfo/, "legacy grants without identity proof must be rechecked with Google's OIDC userinfo");
+  assert.match(identityGuard, /isSameVerifiedGoogleIdentity\(testagramIdentity/, "legacy grant recovery must match the immutable Google subject and verified email");
+  assert.match(identityGuard, /legacy_identity_reverified_refresh_pending/, "verified legacy grants must trigger a complete blog rediscovery instead of staying revoked");
+  assert.match(identityGuard, /google_identity_reverification_failed/, "unavailable Google identity proof must remain blocked with an explicit recoverable error");
+
   assert.match(identityGuard, /e\.DB\.batch\(\[/);
   assert.match(identityGuard, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
   assert.match(worker, /collectBloggerPages<BloggerBlogRecord>/, "all account pages must be collected before existing links are changed");
