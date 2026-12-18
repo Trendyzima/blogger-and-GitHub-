@@ -1230,6 +1230,8 @@ jobs:
           fi
       - name: Verify live federation interoperability after Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        env:
+          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}
         run: npm run test:federation-live
 
       - name: Run read-only live federation smoke for audit-only preflight
