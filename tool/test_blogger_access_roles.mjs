@@ -53,6 +53,10 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(identityGuard, /e\.DB\.batch\(\[/);
   assert.match(identityGuard, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
   assert.match(worker, /collectBloggerPages<BloggerBlogRecord>/, "all account pages must be collected before existing links are changed");
+  assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/, "Blogger list requests must ask Google for per-user access information");
+  assert.match(worker, /blogUserInfos/, "the response's per-user blog records must be read");
+  assert.match(worker, /blog_user_info\?\.role/, "ADMIN/AUTHOR roles must come from Blogger's documented blog_user_info payload");
+  assert.match(worker, /roles\.get\(String\(blog\.id\|\|""\)\)/, "roles must be joined to Blog resources by blog ID");
   const persistence = worker.slice(worker.indexOf("async function persistConnectedBloggerBlogs"), worker.indexOf("async function rateLimited"));
   assert.ok(persistence.indexOf("for(let offset=0;") < persistence.indexOf("UPDATE connected_blogs SET role='REVOKED'"), "all discovered blog upsert batches must succeed before stale links are revoked");
   assert.match(access, /blog_list_pagination_loop/);

@@ -29,6 +29,10 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.ok(start >= 0 && end > start, "authenticated refresh route must exist");
   const route = worker.slice(start, end);
   assert.match(route, /users\/self\/blogs/);
+  assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/);
+  assert.match(worker, /blogUserInfos/);
+  assert.match(worker, /blog_user_info\?\.blogId/);
+  assert.match(worker, /roles\.get\(String\(blog\.id\|\|""\)\)/);
   assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
   assert.match(route, /discovered\.map\(blog=>e\.DB\.prepare\("INSERT INTO connected_blogs/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
