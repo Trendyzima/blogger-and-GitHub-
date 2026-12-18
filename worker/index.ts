@@ -939,7 +939,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p==="/auth/google/callback"){
   const mobileBloggerState=u.searchParams.get("state")||"";
-  if(mobileBloggerState.startsWith("tb1_")){
+  if(mobileBloggerState.startsWith("testagram_mobile_blogger_v1_")){
    const now=Math.floor(Date.now()/1000);
    const pending=await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING user_id,encrypted_code_verifier").bind(await digest(mobileBloggerState),now).first<{user_id:string;encrypted_code_verifier:string}>();
    const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
@@ -1213,7 +1213,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(await rateLimited(r,e,"mobile:blogger-oauth-start",5,600,me.id))return json({error:"Blogger authorization is temporarily rate limited. Try again shortly."},429);
   let body:any;try{body=await r.json()}catch{return json({error:"Invalid Blogger authorization request"},400)}
   const state=String(body?.state||""),verifier=String(body?.code_verifier||"");
-  if(!/^tb1_[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"Invalid Blogger authorization transaction"},400);
+  if(!/^testagram_mobile_blogger_v1_[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"Invalid Blogger authorization transaction"},400);
   const challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
   await e.DB.prepare("INSERT INTO mobile_blogger_oauth_transactions(state_hash,user_id,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?,?)").bind(await digest(state),me.id,await encrypt(verifier,e),now+600,now).run();
   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"select_account consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
