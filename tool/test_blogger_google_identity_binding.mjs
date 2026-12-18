@@ -41,6 +41,7 @@ test("Blogger OAuth binds consent to the signed-in Testagram user but permits a 
   assert.doesNotMatch(callback, /isSameVerifiedGoogleIdentity/);
   assert.match(callback, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
   assert.match(callback, /existingBloggerLink\.google_identity_verified_at/);
+  assert.match(callback, /bloggerTokenCache\.delete\(me\.id\)/);
 });
 
 test("all Blogger token refreshes verify the linked Blogger identity and revoke only unverifiable grants", () => {
@@ -60,6 +61,7 @@ test("Mail2Blogger links a separately verified Gmail sender through the session-
   assert.match(callback, /identity\.email_verified!==true/);
   assert.match(callback, /isSameVerifiedGoogleIdentity\(\{sub:identity\.sub,email:identity\.email,emailVerified:identity\.email_verified\}/);
   assert.doesNotMatch(callback, /isSameVerifiedGoogleIdentity\(\{sub:me\.google_sub,email:me\.email/);
+  assert.match(callback, /mailTokenCache\.delete\(me\.id\)/);
 });
 
 test("legacy Blogger grants require a fresh post-migration identity proof before reuse", () => {
