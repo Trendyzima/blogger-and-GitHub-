@@ -123,7 +123,11 @@ test("publishing, media, profile identity, video sync and public ingestion enfor
   assert.match(worker, /connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(worker, /upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(worker, /WHERE cb\.blog_id<>\? AND \(\? IS NULL OR cb\.user_id=\?\) AND upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
-  assert.match(worker, /connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY COALESCE/);
+  const sharedSync = worker.slice(worker.indexOf("async function syncPublicCreatorContent"), worker.indexOf("async function syncConnectedYouTubeSources"));
+  assert.match(sharedSync, /WITH due_blogs AS \(SELECT cb\.user_id,cb\.blog_id/);
+  assert.match(sharedSync, /FROM connected_blogs cb JOIN oauth_credentials oc ON oc\.user_id=cb\.user_id/);
+  assert.match(sharedSync, /WHERE cb\.blog_id<>\? AND \(\? IS NULL OR cb\.user_id=\?\) AND upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(sharedSync, /ORDER BY last_synced_at,user_id,blog_id LIMIT 12/);
 });
 
 console.log("Blogger role and ownership boundaries passed.");
