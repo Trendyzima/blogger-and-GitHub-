@@ -73,3 +73,11 @@ test("Testagram-native posts resolve their own owners for likes, replies and rep
   assert.match(ownerResolver, /FROM blogger_post_owners WHERE post_key=\? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=\? AND status='published'/);
   assert.match(ownerResolver, /notifyUser\(e,owner\.owner_id,actorId,kind,entityKey\)/);
 });
+
+
+test("Following timelines include Testagram-native members without Blogger profile URLs", () => {
+  const followsRoute = worker.slice(worker.indexOf('if(p==="/api/follows"&&r.method==="GET")'), worker.indexOf('if(p==="/api/follows"&&(r.method==="POST"||r.method==="DELETE"))'));
+  assert.match(followsRoute, /FROM follows f LEFT JOIN social_profiles sp ON sp.user_id=f.followed_id/);
+  assert.match(followsRoute, /COALESCE\(sp\.blogger_profile_url,\? \|\| '\/#\/profile\?author=' \|\| f\.followed_id\)/);
+  assert.match(worker, /replace\(\/\\\\\/+\$\//);
+});
