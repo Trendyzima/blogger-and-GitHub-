@@ -182,7 +182,7 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('base+"api/v1/instance"'));
   assert.ok(federationWorker.includes('base+".well-known/nodeinfo"'));
   assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
-  assert.ok(federationWorker.includes('redirect: "error"'));
+  assert.ok(federationWorker.includes('redirect: "manual"'));
   assert.ok(federationWorker.includes('slice(0,500)'));
   assert.ok(federationWorker.includes('valid public instance domain'));
 });
