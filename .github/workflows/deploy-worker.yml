@@ -827,8 +827,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'oauth_grants' AS metric,COUNT(*) AS value FROM oauth_credentials UNION ALL SELECT 'writable_connected_blogs',COUNT(*) FROM connected_blogs WHERE upper(role) IN ('ADMIN','AUTHOR') UNION ALL SELECT 'revoked_connected_blogs',COUNT(*) FROM connected_blogs WHERE upper(role)='REVOKED' UNION ALL SELECT 'sync_state_rows',COUNT(*) FROM blogger_video_sync_state UNION ALL SELECT 'indexed_public_posts',COUNT(*) FROM blogger_public_posts UNION ALL SELECT 'post_owner_rows',COUNT(*) FROM blogger_post_owners UNION ALL SELECT 'blogs_never_synced',COUNT(*) FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL UNION ALL SELECT 'blogs_with_pending_cursor',COUNT(*) FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'onboarding:'||status AS metric,COUNT(*) AS value FROM blogger_onboarding GROUP BY status UNION ALL SELECT 'onboarding_error:'||COALESCE(last_error_code,'none'),COUNT(*) FROM blogger_onboarding GROUP BY last_error_code"
+          # D1 permits at most five terms in a compound SELECT. Keep every
+          # privacy-safe inventory metric as an independent, auditable query.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'oauth_grants' AS metric,COUNT(*) AS value FROM oauth_credentials"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'writable_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role) IN ('ADMIN','AUTHOR')"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'revoked_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role)='REVOKED'"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'sync_state_rows' AS metric,COUNT(*) AS value FROM blogger_video_sync_state"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_public_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'post_owner_rows' AS metric,COUNT(*) AS value FROM blogger_post_owners"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_never_synced' AS metric,COUNT(*) AS value FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_with_pending_cursor' AS metric,COUNT(*) AS value FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT status,last_error_code,COUNT(*) AS value FROM blogger_onboarding GROUP BY status,last_error_code"
           echo "Reported aggregate Blogger authorization, connected-blog, sync-state and public-index counts only; no user IDs, emails, blog names or tokens are emitted."
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
