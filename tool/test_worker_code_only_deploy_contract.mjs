@@ -75,3 +75,11 @@ test("automatic Worker release waits only for quality workflows guaranteed on ev
   }
   assert.doesNotMatch(gate, /Main mobile OAuth contract/, "path-filtered mobile workflow must not block commits where it is intentionally skipped; its contract remains covered by Testagram CI");
 });
+
+test("Worker deployment runs only for runtime, dependency or deployment-configuration changes", () => {
+  assert.ok(workflow.includes('      - "worker/**"'));
+  assert.ok(workflow.includes('      - "wrangler.toml"'));
+  assert.ok(workflow.includes('      - "package.json"'));
+  assert.ok(workflow.includes('      - "package-lock.json"'));
+  assert.ok(workflow.includes('      - ".github/workflows/deploy-worker.yml"'));
+});
