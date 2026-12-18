@@ -47,6 +47,10 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.ok(start >= 0 && end > start, "authenticated refresh route must exist");
   const route = worker.slice(start, end);
   assert.match(route, /users\/self\/blogs/);
+  const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
+  assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/);
+  assert.match(discovery, /bloggerApiFailureHint\(response\)/);
+  assert.match(worker, /listAllBloggerBlogs\(me\.id,tok\.access_token,e,refreshToken\)/);
   assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/);
   assert.match(worker, /blogUserInfos/);
   assert.match(worker, /applyBloggerUserInfoRoles\(payload\.items\|\|\[\],payload\.blogUserInfos\|\|\[\]\)/);
