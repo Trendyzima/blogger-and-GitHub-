@@ -81,6 +81,8 @@ test("new web and native accounts receive Blogger onboarding inbox notifications
   assert.ok(worker.includes("INSERT OR IGNORE INTO notifications"));
   assert.ok(worker.includes("async function resolveBloggerOnboardingNotices"));
   assert.ok(worker.includes("await resolveBloggerOnboardingNotices(e,pending.user_id,onboardingStatus)"));
+  assert.match(worker, /DELETE FROM mobile_blogger_oauth_transactions WHERE expires_at<=\?/);
+  assert.match(worker, /DELETE FROM mobile_auth_codes WHERE expires_at<=\?/);
   assert.ok(worker.includes("await resolveBloggerOnboardingNotices(e,me.id,status)"),
     "web OAuth and refresh must resolve stale Blogger onboarding notices after discovery");
 });
