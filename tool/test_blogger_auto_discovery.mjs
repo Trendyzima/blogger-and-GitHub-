@@ -39,6 +39,7 @@ test("the profile never tells an account to create a blog before a fresh discove
   assert.match(settings, /No writable Blogger blogs found/);
   assert.ok(settings.indexOf('status.status==="discovering"?') < settings.indexOf("Create a Blogger blog"), "blog creation must only appear after discovery completes");
   assert.match(settings, /Check my existing Blogger blogs/);
+  assert.match(settings, /Google\/Blogger diagnostic/);
 });
 
 test("the discovery endpoint returns every writable blog owned by the connected Google account", () => {
