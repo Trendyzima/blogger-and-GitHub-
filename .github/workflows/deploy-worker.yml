@@ -844,10 +844,9 @@ jobs:
       - name: Verify Worker custom domain is attached and enabled
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
           DOMAINS=$(curl -fsS --max-time 30 -G \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             --data-urlencode "hostname=api.blueski.top" \
@@ -886,10 +885,9 @@ jobs:
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
           API="https://api.cloudflare.com/client/v4"
           DB_ID=$(python3 - <<'PY'
           import tomllib

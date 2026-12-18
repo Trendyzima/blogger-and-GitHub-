@@ -50,3 +50,17 @@ test("OAuth deployment verification receives the outputs it consumes", () => {
   assert.match(workflow, /EXPECTED_CLIENT_ID_SHA256: \$\{\{ steps\.config_validation\.outputs\.client_id_sha256 \}\}/);
   assert.match(workflow, /steps\.config_validation\.outputs\.oauth_client_valid == 'true'/);
 });
+
+test("post-deploy Cloudflare checks reuse the normalized token from preflight", () => {
+  for (const [name, nextName] of [
+    ["Verify Worker custom domain is attached and enabled", "Verify all required Worker runtime secrets after atomic deployment"],
+    ["Verify deployed D1 binding and Cron Trigger from Cloudflare control plane", "Verify live federation interoperability after Worker deployment"]
+  ]) {
+    const start = workflow.indexOf("- name: " + name);
+    const end = workflow.indexOf("- name: " + nextName, start);
+    assert.ok(start >= 0 && end > start, name + " must exist");
+    const step = workflow.slice(start, end);
+    assert.doesNotMatch(step, /secrets\.CLOUDFLARE_API_TOKEN/, name + " must not override the normalized token with an empty secret expression");
+    assert.ok(step.includes('test -n "$CLOUDFLARE_API_TOKEN"'), name + " must fail clearly if the validated token is unavailable");
+  }
+});
