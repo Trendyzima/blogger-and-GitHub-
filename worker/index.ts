@@ -271,7 +271,12 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
  url.searchParams.set("fetchUserInfo","true");
  const pages=await collectBloggerPages<BloggerBlogRecord>(async pageToken=>{
   if(pageToken)url.searchParams.set("pageToken",pageToken);else url.searchParams.delete("pageToken");
-  const {response}=await fetchBloggerApiForUser(url,userId,e,token,refreshTokenOverride);if(!response.ok)throw Error("blog_list_"+await bloggerApiFailureHint(response));
+  const {response}=await fetchBloggerApiForUser(url,userId,e,token,refreshTokenOverride);if(!response.ok){
+    const hint=await bloggerApiFailureHint(response);
+    // A verified Google identity with no Blogger profile is a setup state, not a broken sync.
+    if(response.status===404&&/(?:notFound|not_found)/i.test(hint))return {items:[],nextPageToken:undefined};
+    throw Error("blog_list_"+hint);
+   }
   const payload=await response.json() as {
    items?:BloggerBlogRecord[];
    blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
