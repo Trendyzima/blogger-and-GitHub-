@@ -452,7 +452,7 @@ test("pinned federation checkout is the protocol library, not a second service",
 });
 
 
-test("public WebFinger route remains with the legacy fail-closed Worker until explicit handoff", () => {
+test("Blueski public WebFinger route remains gated until explicit ownership handoff", () => {
   const wrangler = read("wrangler.toml");
   assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
   assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'), "public Fediverse handles use Blueski while the public WebFinger route remains gated until ownership handoff");
