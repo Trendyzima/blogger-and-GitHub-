@@ -1362,6 +1362,14 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned});
  }
+ if(p==="/api/blogs/sync-status"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:sync-status",30,60,me.id))return json({error:"Blogger sync status is temporarily rate limited. Try again shortly."},429);
+  const state=await e.DB.prepare("SELECT COUNT(*) AS total_blogs,COALESCE(SUM(CASE WHEN s.user_id IS NOT NULL AND (s.completed=1 OR s.page_token IS NOT NULL) THEN 1 ELSE 0 END),0) AS ready_blogs,COALESCE(SUM(CASE WHEN s.user_id IS NULL OR (s.completed=0 AND s.page_token IS NULL) THEN 1 ELSE 0 END),0) AS pending_blogs,COALESCE(SUM(CASE WHEN s.completed=0 AND s.page_token IS NOT NULL THEN 1 ELSE 0 END),0) AS full_crawl_blogs,MAX(s.last_synced_at) AS last_synced_at FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE cb.user_id=? AND cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR')").bind(me.id,platformBloggerBlogId(e)).first<{total_blogs:number;ready_blogs:number;pending_blogs:number;full_crawl_blogs:number;last_synced_at:string|null}>();
+  const indexed=await e.DB.prepare("SELECT COUNT(*) AS indexed_posts FROM blogger_public_posts WHERE owner_id=?").bind(me.id).first<{indexed_posts:number}>();
+  const totalBlogs=Number(state?.total_blogs||0),readyBlogs=Number(state?.ready_blogs||0),pendingBlogs=Number(state?.pending_blogs||0);
+  return json({syncing:pendingBlogs>0,ready:totalBlogs>0&&pendingBlogs===0,totalBlogs,readyBlogs,pendingBlogs,fullCrawlBlogs:Number(state?.full_crawl_blogs||0),indexedPosts:Number(indexed?.indexed_posts||0),lastSyncedAt:state?.last_synced_at||null});
+ }
  if(p==="/api/posts"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   let payload:unknown;try{const bytes=await readBoundedRequestBody(r,128*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}catch(error){return json({error:error instanceof RangeError?"Post request exceeds the 128 KB limit":"Invalid or incomplete post request"},error instanceof RangeError?413:400)}
