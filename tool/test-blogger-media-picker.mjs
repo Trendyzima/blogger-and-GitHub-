@@ -114,7 +114,7 @@ test("Blogger draft listing and source sync refresh rejected Google access token
  assert.match(worker,/if\(response\.status<500\|\|attempt===1\)return response/);
  const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function bloggerApiFailureHint"));
  assert.match(refresh,/retryBloggerRequestAfterUnauthorized/);
- assert.match(refresh,/currentToken=>fetchBloggerApi\(url,currentToken\)/);
+ assert.match(refresh,/currentToken=>fetchBloggerApi\(url,currentToken,timeoutMs\)/);
  assert.match(refresh,/bloggerTokenCache\.delete\(userId\)/);
  assert.match(access,/if \(response\.status !== 401\) return \{ response, token: initialToken \}/);
  assert.match(access,/await response\.body\?\.cancel\(\)/);
