@@ -93,7 +93,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
      let blogCheck=publicBlogs.get(blogKey);
      if(!blogCheck){
       blogCheck=(async()=>{
-       const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+       const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),row.owner_id,e,token);
        if(!blogResponse.ok)return false;
        const blogInfo=await blogResponse.json() as any;
        return String(blogInfo?.id||"")===row.blog_id&&blogInfo?.isPrivate!==true;
@@ -101,7 +101,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
       publicBlogs.set(blogKey,blogCheck);
      }
      if(!(await blogCheck))return;
-     const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+     const {response}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),row.owner_id,e,token);
      if(!response.ok)return;
      const post=await response.json() as any;
      if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT")return;
@@ -137,11 +137,11 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
      const blogKey=row.owner_id+":"+row.blog_id;
      let blogCheck=publicBlogs.get(blogKey);
      if(!blogCheck){
-      blogCheck=(async()=>{const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!blogResponse.ok)return false;const blogInfo=await blogResponse.json() as any;return blogInfo?.isPrivate!==true})();
+      blogCheck=(async()=>{const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),row.owner_id,e,token);if(!blogResponse.ok)return false;const blogInfo=await blogResponse.json() as any;return blogInfo?.isPrivate!==true})();
       publicBlogs.set(blogKey,blogCheck);
      }
      if(!(await blogCheck))return;
-     const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+     const {response}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),row.owner_id,e,token);
      if(!response.ok)return;
      const post=await response.json() as any;
      if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT")return;
@@ -164,11 +164,11 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
      const blogKey=row.owner_id+":"+row.blog_id;
      let blogCheck=publicBlogs.get(blogKey);
      if(!blogCheck){
-      blogCheck=(async()=>{const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!response.ok)return false;const blog=await response.json() as any;return blog?.isPrivate!==true})();
+      blogCheck=(async()=>{const {response}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id),row.owner_id),row.owner_id,e,token);if(!response.ok)return false;const blog=await response.json() as any;return blog?.isPrivate!==true})();
       publicBlogs.set(blogKey,blogCheck);
      }
      if(!(await blogCheck))return;
-     const response=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(8000)});
+     const {response}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(row.blog_id)+"/posts/"+encodeURIComponent(row.blogger_post_id),row.owner_id),row.owner_id,e,token);
      if(!response.ok)return;
      const post=await response.json() as any;
      if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT"||!isBloggerVideoPost(post))return;
@@ -992,7 +992,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
-   try{const sr=await fetch(bloggerApiUrl("users/self",me.id),{headers:{authorization:"Bearer "+tok.access_token},signal:AbortSignal.timeout(8000)});if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
+   try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
    if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
   }
@@ -1223,7 +1223,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  for(const blog of blogs.results||[]){
   try{
    const token=await accessToken(me.id,e);
-   const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+   const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),me.id,e,token);
    if(!blogResponse.ok)throw Error("Blogger blog metadata HTTP "+blogResponse.status);
    const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run();continue}
    const syncState=await e.DB.prepare("SELECT page_token,completed FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(me.id,blog.blog_id).first<{page_token:string|null;completed:number}>();
@@ -1232,7 +1232,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
    for(let page=0;page<2;page++){
     const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",me.id);
     endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
-    const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
+    const {response}=await fetchBloggerApiForUser(endpoint,me.id,e,token);
     if(!response.ok){if(pageToken&&(response.status===400||response.status===410))await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,incrementalRun?1:0).run();throw Error("Blogger live posts HTTP "+response.status)}
     const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];
     scanned+=items.length;
@@ -1543,7 +1543,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     posted=await fetch(sourceUrl.href,{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({id:sourceMediaDraft.postId,blog:{id:b.blogId},title:b.title,content:b.content,labels:[...b.labels,publishMarker,sourceMediaDraft.providerMarker]}),signal:AbortSignal.timeout(15000),redirect:"manual"});
     if(posted.ok&&!b.draft){await posted.body?.cancel();const publishUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId)+"/publish",me.id);posted=await fetch(publishUrl.href,{method:"POST",headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"manual"})}
    }else{
-    posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000)});
+    posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000),redirect:"manual"});
    }
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
@@ -3834,7 +3834,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
     await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
    }
    const token=await accessToken(blog.user_id,e);
-   const blogResponse=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),blog.user_id),{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+   const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),blog.user_id),blog.user_id,e,token);
    if(!blogResponse.ok)throw Error("Blogger blog metadata HTTP "+blogResponse.status);
    const blogInfo=await blogResponse.json() as any;
    if(blogInfo.isPrivate===true){
@@ -3852,7 +3852,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
    const pageToken=incrementalPoll?"":state?.completed?"":state?.crawl_started_at?String(state?.page_token||""):"";
    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",blog.user_id);
    endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
-   const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
+   const {response}=await fetchBloggerApiForUser(endpoint,blog.user_id,e,token);
    if(!response.ok){if(pageToken&&(response.status===400||response.status===410))await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=0,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();throw Error("Blogger live posts HTTP "+response.status);}
    const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];scanned+=items.length;
    const statements:D1PreparedStatement[]=[];
