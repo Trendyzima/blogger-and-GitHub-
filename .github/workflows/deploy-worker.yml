@@ -1219,14 +1219,14 @@ jobs:
           fi
           CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT")
           [[ "$CACHE_CONTROL" == *public* ]] || { echo "Shared public posts cache-control policy is missing."; exit 1; }
-      - name: Verify live federation interoperability after Worker deployment
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
-        run: npm run test:federation-live
           if [[ "$CACHE_REUSED" == "true" ]]; then
             echo "Shared public posts cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
           else
             echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
           fi
+      - name: Verify live federation interoperability after Worker deployment
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        run: npm run test:federation-live
 
       - name: Run read-only live federation smoke for audit-only preflight
         if: ${{ inputs.audit_only }}
