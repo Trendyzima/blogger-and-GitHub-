@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,migration,workflow] = await Promise.all([
+const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261216_mobile_auth.sql", import.meta.url), "utf8"),
+  readFile(new URL("../worker/migrations/20261218_mobile_blogger_oauth_transactions.sql", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
+  readFile(new URL("../package.json", import.meta.url), "utf8"),
+  readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../src/notification-center.tsx", import.meta.url), "utf8"),
 ]);
 
 test("mobile OAuth uses the single registered application redirect and PKCE", () => {
@@ -55,3 +59,62 @@ test("production deploy requires the D1 migration to be explicitly applied and v
 
 assert.match(worker, /bearerRequest=\/\^Bearer \/i.test\(r.headers.get\("Authorization"\)\|\|""\)/);
 assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
+
+
+test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived", () => {
+  for (const contract of [
+    'p==="/api/mobile/blogger/authorization/start"',
+    'mobile_blogger_oauth_transactions',
+    'encrypted_code_verifier',
+    'expires_at',
+    'code_challenge_method:"S256"',
+    'testagram://oauth/blogger/callback',
+  ]) assert.ok(worker.includes(contract), `missing Worker contract: ${contract}`);
+  assert.ok(bloggerMigration.includes("state_hash TEXT PRIMARY KEY"));
+  assert.ok(bloggerMigration.includes("encrypted_code_verifier TEXT NOT NULL"));
+  assert.match(workflow, /20261218_mobile_blogger_oauth_transactions\\.sql/);
+  assert.match(workflow, /SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0/);
+  assert.ok(JSON.parse(packageManifest).scripts["db:init"].includes("20261218_mobile_blogger_oauth_transactions.sql"));
+  assert.ok(JSON.parse(packageManifest).scripts["db:migrate-mobile-blogger-oauth"].includes("20261218_mobile_blogger_oauth_transactions.sql"));
+});
+
+test("new web and native accounts receive Blogger onboarding inbox notifications", () => {
+  assert.ok(worker.includes('if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding")'));
+  assert.ok(worker.includes('notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required")'));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO notification_events"));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO notifications"));
+  assert.ok(worker.includes("async function resolveBloggerOnboardingNotices"));
+  assert.ok(worker.includes("await resolveBloggerOnboardingNotices(e,pending.user_id,onboardingStatus)"));
+  assert.match(worker, /DELETE FROM mobile_blogger_oauth_transactions WHERE expires_at<=\?/);
+  assert.match(worker, /DELETE FROM mobile_auth_codes WHERE expires_at<=\?/);
+  assert.ok(worker.includes("await resolveBloggerOnboardingNotices(e,me.id,status)"),
+    "web OAuth and refresh must resolve stale Blogger onboarding notices after discovery");
+});
+
+test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth", () => {
+  assert.ok(worker.includes('if(mobileBloggerState.startsWith("testagram_mobile_blogger_v1_"))'));
+  assert.ok(worker.includes("!/^testagram_mobile_blogger_v1_[A-Za-z0-9_-]{32,128}$/.test(state)"), "the mobile start route must enforce the callback namespace");
+  assert.ok(worker.includes('split(/\\s+/)'), "Blogger scopes must be split on whitespace");
+  assert.ok(!worker.includes('split(/\\\\s+/)'), "scope parser must not match a literal backslash-s");
+});
+
+test("new web accounts enter Blogger authorization automatically; existing accounts are not redirected", () => {
+  assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
+  assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
+  assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
+  assert.ok(frontend.includes('if(!leftTestagram||!active)return'));
+  assert.ok(frontend.includes('fetch(API_BASE+"/api/blogs/refresh",{method:"POST",credentials:"include"})'));
+  assert.ok(frontend.includes('window.addEventListener("focus",onFocus)'));
+  assert.ok(frontend.includes('document.addEventListener("visibilitychange",onVisibility)'));
+  assert.ok(notificationCenter.includes('kind === "blogger_onboarding"'));
+  assert.ok(notificationCenter.includes('kind === "blogger_setup_required"'));
+  assert.ok(notificationCenter.includes('href={apiBase + "/auth/blogger/start"}'));
+  assert.ok(notificationCenter.includes('href="https://www.blogger.com/"'));
+});
+
+test("native Blogger callback discovers every writable blog and schedules unified ingestion", () => {
+  assert.ok(worker.includes("listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken)"));
+  assert.ok(worker.includes("persistConnectedBloggerBlogs(e,pending.user_id,blogs)"));
+  assert.ok(worker.includes("syncPublicCreatorContent(e,pending.user_id)"));
+  assert.ok(worker.includes("blogger_setup_required"));
+});

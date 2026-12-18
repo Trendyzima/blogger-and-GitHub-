@@ -271,7 +271,12 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
  url.searchParams.set("fetchUserInfo","true");
  const pages=await collectBloggerPages<BloggerBlogRecord>(async pageToken=>{
   if(pageToken)url.searchParams.set("pageToken",pageToken);else url.searchParams.delete("pageToken");
-  const {response}=await fetchBloggerApiForUser(url,userId,e,token,refreshTokenOverride);if(!response.ok)throw Error("blog_list_"+await bloggerApiFailureHint(response));
+  const {response}=await fetchBloggerApiForUser(url,userId,e,token,refreshTokenOverride);if(!response.ok){
+    const hint=await bloggerApiFailureHint(response);
+    // A verified Google identity with no Blogger profile is a setup state, not a broken sync.
+    if(response.status===404&&/(?:notFound|not_found)/i.test(hint))return {items:[],nextPageToken:undefined};
+    throw Error("blog_list_"+hint);
+   }
   const payload=await response.json() as {
    items?:BloggerBlogRecord[];
    blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
@@ -342,6 +347,20 @@ async function reconcileMail2BloggerUploads(e:Env){
   }
  }
  return {checked,verified};
+}
+async function notifyBloggerOnboarding(e:Env,userId:string,kind:"blogger_onboarding"|"blogger_setup_required"){
+ const entityKey="blogger_onboarding",eventId="ntf_"+kind+"_"+userId;
+ await e.DB.batch([
+  e.DB.prepare("INSERT OR IGNORE INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,NULL,?,?)").bind(eventId,userId,kind,entityKey),
+  e.DB.prepare("INSERT OR IGNORE INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,NULL,?,?)").bind(eventId,userId,kind,entityKey)
+ ]);
+}
+async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"connected"|"blogger_setup_required"){
+ const kinds=status==="connected"?["blogger_onboarding","blogger_setup_required"]:["blogger_onboarding"];
+ await e.DB.batch(kinds.flatMap(kind=>[
+  e.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND kind=? AND entity_key='blogger_onboarding' AND read_at IS NULL").bind(userId,kind),
+  e.DB.prepare("UPDATE notification_aggregates SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND kind=? AND entity_key='blogger_onboarding' AND read_at IS NULL").bind(userId,kind)
+ ]));
 }
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
@@ -925,6 +944,54 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
  if(p==="/auth/google/callback"){
+  const mobileBloggerState=u.searchParams.get("state")||"";
+  if(mobileBloggerState.startsWith("testagram_mobile_blogger_v1_")){
+   const now=Math.floor(Date.now()/1000);
+   const pending=await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING user_id,encrypted_code_verifier").bind(await digest(mobileBloggerState),now).first<{user_id:string;encrypted_code_verifier:string}>();
+   const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
+   if(!pending){
+    await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=?").bind(await digest(mobileBloggerState)).run();
+    return finish("authorization_expired");
+   }
+   if(pending){
+    const code=u.searchParams.get("code")||"",providerError=u.searchParams.get("error")||"";
+    if(providerError||!code){
+     await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code='authorization_cancelled',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(pending.user_id).run();
+     return finish("authorization_cancelled");
+    }
+    try{
+     const verifier=await decrypt(pending.encrypted_code_verifier,e);
+     const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier}),signal:AbortSignal.timeout(12000)});
+     const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;scope?:string;error?:string};
+     if(!tr.ok||!tok.access_token||!tok.id_token)throw Error("token_exchange_failed");
+     const identity=await verifyGoogleIdToken(tok.id_token,oauthClientId(e)).catch(()=>null);
+     if(!identity?.sub||!identity.email||identity.email_verified!==true)throw Error("google_account_invalid");
+     const existing=await e.DB.prepare("SELECT b.google_sub,b.google_identity_verified_at,c.encrypted_refresh_token FROM blogger_onboarding b LEFT JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=?").bind(pending.user_id).first<{google_sub:string|null;google_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
+     if(existing?.encrypted_refresh_token&&existing.google_identity_verified_at&&existing.google_sub&&existing.google_sub!==identity.sub)throw Error("blogger_account_already_linked");
+     const infoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tok.access_token),{signal:AbortSignal.timeout(8000)});
+     const info=infoResponse.ok?await infoResponse.json() as {scope?:string}:null;
+     const scopes=String(info?.scope||tok.scope||"").split(/\s+/).filter(Boolean);
+     if(!scopes.includes("https://www.googleapis.com/auth/blogger"))throw Error("blogger_scope_missing");
+     let refreshToken=tok.refresh_token;
+     if(!refreshToken&&existing?.encrypted_refresh_token&&existing.google_identity_verified_at)refreshToken=await decrypt(existing.encrypted_refresh_token,e);
+     if(!refreshToken)throw Error("refresh_token_missing");
+     const blogs=await listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken);
+     await persistConnectedBloggerBlogs(e,pending.user_id,blogs);
+     await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,await encrypt(refreshToken,e)).run();
+     const connected=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(pending.user_id,platformBloggerBlogId(e)).first();
+     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,connected?"connected":"blogger_setup_required",identity.sub,identity.email.toLowerCase()).run();
+     const onboardingStatus=connected?"connected":"blogger_setup_required";
+     await resolveBloggerOnboardingNotices(e,pending.user_id,onboardingStatus);
+     if(connected&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,pending.user_id).catch(error=>console.warn("Mobile Blogger sync deferred",error instanceof Error?error.name:"unknown")));
+     if(!connected)await notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required");
+     return finish(connected?"connected":"blogger_setup_required");
+    }catch(error){
+     const reason=(error instanceof Error?error.message:"blogger_authorization_failed").slice(0,80);
+     await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(reason,pending.user_id).run();
+     return finish("authorization_failed");
+    }
+   }
+  }
   const mailCookie=getCookie(r,"flixnet_mail2blogger_oauth")||"";
   if(mailCookie){
    const [saved,verifier,expectedUserId]=mailCookie.split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"",me=await current(r,e);
@@ -993,6 +1060,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+   if(status==="connected"||status==="blogger_setup_required")await resolveBloggerOnboardingNotices(e,me.id,status);
+   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
    try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
    if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
@@ -1016,6 +1085,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await ensureTestagramProfile(e,id);
   const session=rnd(),configuredTtl=Number(e.SESSION_TTL_SECONDS||604800),ttl=Math.max(300,Math.min(Number.isFinite(configuredTtl)?configuredTtl:604800,2592000));await e.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(session),id,now+ttl,now).run();
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING").bind(id).run();
+  if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding");
   const existingGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(id).first();
   if(existingGrant){try{
     const legacyToken=await accessToken(id,e),discovered=await listAllBloggerBlogs(id,legacyToken,e);await persistConnectedBloggerBlogs(e,id,discovered);
@@ -1028,6 +1098,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
     return json({error:"Mobile OAuth state validation failed. Start sign-in again."},400);
    }
+   if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding");
    const mobileCode=rnd(32),redirectUri=MOBILE_REDIRECT_URI,now=Math.floor(Date.now()/1000);
    await e.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(await digest(mobileCode),id,codeChallenge,redirectUri,now+90,now).run();
    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
@@ -1037,7 +1108,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
    return new Response(null,{status:302,headers:h});
   }
-  const h=new Headers({location:e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1"+(existingUser?"":"&welcome=1")});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
+  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/youtube/start"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=sign_in_required"}});
@@ -1145,7 +1216,18 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
  }
- if(p==="/api/mobile/auth/exchange"&&r.method==="POST"){
+ if(p==="/api/mobile/blogger/authorization/start"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"mobile:blogger-oauth-start",5,600,me.id))return json({error:"Blogger authorization is temporarily rate limited. Try again shortly."},429);
+  let body:any;try{body=await r.json()}catch{return json({error:"Invalid Blogger authorization request"},400)}
+  const state=String(body?.state||""),verifier=String(body?.code_verifier||"");
+  if(!/^testagram_mobile_blogger_v1_[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"Invalid Blogger authorization transaction"},400);
+  const challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
+  await e.DB.prepare("INSERT INTO mobile_blogger_oauth_transactions(state_hash,user_id,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?,?)").bind(await digest(state),me.id,await encrypt(verifier,e),now+600,now).run();
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/blogger",access_type:"offline",prompt:"select_account consent",include_granted_scopes:"true",state,code_challenge:challenge,code_challenge_method:"S256"});
+  return json({ok:true,authorizationUrl:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),expiresIn:600});
+ }
+  if(p==="/api/mobile/auth/exchange"&&r.method==="POST"){
   let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile authorization exchange"},400)}
   const code=String(body?.code||""),verifier=String(body?.code_verifier||""),redirectUri=String(body?.redirect_uri||"");
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(code)||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile authorization exchange"},400);
@@ -1340,6 +1422,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+  await resolveBloggerOnboardingNotices(e,me.id,status);
+  if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned});
  }
@@ -3912,4 +3996,4 @@ async function syncConnectedYouTubeSources(e:Env,purgeExpiredMetadata:boolean){
   return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount,retentionRemoved};
 }
 
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(controller:ScheduledController,e:Env,ctx:ExecutionContext){const dailyMaintenance=isDailyMaintenanceWindow(controller.scheduledTime);ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){console.error("Unhandled Testagram API error",err instanceof Error?err.name:"unknown");return response(json({error:"Internal server error"},500),r,e)}},async scheduled(controller:ScheduledController,e:Env,ctx:ExecutionContext){const now=Math.floor(controller.scheduledTime/1000);ctx.waitUntil(e.DB.batch([e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE expires_at<=?").bind(now),e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now)]).catch(err=>console.warn("Expired mobile OAuth transaction cleanup failed",err instanceof Error?err.name:"unknown")));const dailyMaintenance=isDailyMaintenanceWindow(controller.scheduledTime);ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
