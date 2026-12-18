@@ -32,17 +32,24 @@ test("unverified or missing identities are rejected", () => {
   assert.equal(isSameVerifiedGoogleIdentity(testagram, { ...blogger, sub: "", email: "" }), false);
 });
 
-test("Blogger OAuth callback enforces matching verified Testagram and Blogger identities", () => {
-  assert.match(worker, /isSameVerifiedGoogleIdentity\(\{sub:me\.google_sub,email:me\.email,emailVerified:Number\(me\.email_verified\)===1\}/);
-  assert.match(worker, /google_account_mismatch/);
+test("Blogger OAuth binds consent to the signed-in Testagram user but permits a separate Google account", () => {
+  const start = worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")');
+  const next = worker.indexOf('if(p==="/auth/youtube/start"', start);
+  const callback = worker.slice(start, next > start ? next : start + 6000);
+  assert.match(worker, /const cookie="flixnet_blogger_oauth="\\+state\\+"\\."\\+verifier\\+"\\."\\+me\\.id/);
+  assert.match(callback, /expectedUserId!==me\\.id/);
+  assert.doesNotMatch(callback, /isSameVerifiedGoogleIdentity/);
+  assert.match(callback, /verifyGoogleIdToken\\(tok\\.id_token,oauthClientId\\(e\\)\\)/);
+  assert.match(callback, /existingBloggerLink\\.google_identity_verified_at/);
 });
 
-test("all Blogger token refreshes are guarded and mismatched accounts lose connected-blog access", () => {
-  assert.match(worker, /if\(!await enforceBloggerIdentityBinding\(userId,e\)\)/);
-  assert.match(worker, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
-  assert.match(worker, /if\(bloggerGrant\)await enforceBloggerIdentityBinding\(me\.id,e\)/);
+test("all Blogger token refreshes verify the linked Blogger identity and revoke only unverifiable grants", () => {
+  assert.match(worker, /if\\(!await enforceBloggerIdentityBinding\\(userId,e\\)\\)/);
+  assert.match(worker, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\\?/);
+  assert.match(worker, /if\\(row\\.blogger_identity_verified_at&&row\\.blogger_google_sub&&row\\.blogger_email\\)return true/);
+  assert.match(worker, /identity\\.email_verified!==true/);
+  assert.match(worker, /SET google_sub=\\?,google_email=\\?,google_identity_verified_at=CURRENT_TIMESTAMP/);
 });
-
 
 test("Mail2Blogger media delivery also requires the same verified Google account and email", () => {
   const start = worker.indexOf('if(p==="/auth/blogger/mail2blogger/start")');
@@ -55,7 +62,7 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
   assert.match(migration, /ADD COLUMN google_identity_verified_at TEXT/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS blogger_onboarding[\s\S]*google_identity_verified_at TEXT/);
   assert.match(worker, /b\.google_identity_verified_at AS blogger_identity_verified_at/);
-  assert.match(worker, /!!row\.blogger_identity_verified_at&&isSameVerifiedGoogleIdentity/);
+  assert.match(worker, /if\(row\.blogger_identity_verified_at&&row\.blogger_google_sub&&row\.blogger_email\)return true/);\n  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
   assert.match(worker, /google_identity_verified_at=CURRENT_TIMESTAMP/);
   assert.match(worker, /existingBloggerLink\.google_identity_verified_at\)refreshToken=await decrypt/);
   assert.match(deployWorkflow, /Require fresh Blogger Google identity proof for existing connections/);
@@ -69,17 +76,16 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
 
 test("account modal explains identity mismatch and never sends existing-blog users straight to create", () => {
   assert.match(app, /bloggerOnboarding\.last_error_code===\"google_account_mismatch\"/);
-  assert.match(app, /blocked this Blogger connection because it could not verify that it belongs to the same Google identity/);
+  assert.match(app, /Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in/);
   assert.match(app, /Check my existing Blogger blogs/);
   assert.match(app, /Create a Blogger blog only if you do not already own one/);
   assert.doesNotMatch(app, /Create your Blogger blog with that account, then return here/);
 });
 
-test("settings never advertises cross-account Blogger connections", () => {
-  assert.match(settings, /same verified Google account/);
-  assert.doesNotMatch(settings, /can be different Google accounts/);
+test("settings explains that the linked Blogger account may differ from Testagram sign-in", () => {
+  assert.match(settings, /can be different from your Testagram sign-in/);
+  assert.match(app, /Reconnect the Google account that owns my blogs/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
-  assert.match(app, /Use the same verified Google account and email for Testagram sign-in and Blogger/);
   assert.match(mailSettings, /same verified Google account and email used for your Testagram sign-in and connected Blogger blog/);
   assert.match(worker, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
   assert.doesNotMatch(worker, /tokeninfo\?id_token=/);
