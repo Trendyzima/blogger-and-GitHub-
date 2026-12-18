@@ -103,7 +103,7 @@ jobs:
               # Pages must not switch its compiled API origin until the new
               # Worker custom domain and its shared D1-backed creator feed are
               # live. The Worker remains a separately approved manual release.
-              API_HEALTH_HTTP=$(curl --silent --show-error --max-time 15 -o /tmp/testagram-api-health.json -w '%{http_code}' https://api.blueski.top/health 2>/tmp/testagram-api-health-curl.err || printf '000')
+              API_HEALTH_HTTP=$(curl --silent --show-error --max-time 15 -o /tmp/testagram-api-health.json -w '%{http_code}' https://api.blueski.top/health 2>/tmp/testagram-api-health-curl.err || true)
               API_HEALTH=$(cat /tmp/testagram-api-health.json 2>/dev/null || true)
               if [[ "$API_HEALTH_HTTP" != "200" ]] || ! jq -e '.ok == true and .service == "flixnet-api"' <<<"$API_HEALTH" >/dev/null 2>&1; then
                 echo "WAIT: api.blueski.top health probe failed (HTTP=$API_HEALTH_HTTP); Pages cutover remains safely blocked."
@@ -114,7 +114,7 @@ jobs:
                 sleep 30
                 continue
               fi
-              PUBLIC_FEED_HTTP=$(curl --silent --show-error --max-time 25 -o /tmp/testagram-public-feed.json -w '%{http_code}' "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" 2>/tmp/testagram-public-feed-curl.err || printf '000')
+              PUBLIC_FEED_HTTP=$(curl --silent --show-error --max-time 25 -o /tmp/testagram-public-feed.json -w '%{http_code}' "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" 2>/tmp/testagram-public-feed-curl.err || true)
               PUBLIC_FEED=$(cat /tmp/testagram-public-feed.json 2>/dev/null || true)
               if [[ "$PUBLIC_FEED_HTTP" != "200" ]] || ! jq -e '.feed.title and (.feed.entry | type == "array") and (.feed["openSearch$totalResults"] | type == "object")' <<<"$PUBLIC_FEED" >/dev/null 2>&1; then
                 echo "WAIT: api.blueski.top shared creator-owned public feed probe failed (HTTP=$PUBLIC_FEED_HTTP); Pages cutover remains safely blocked."
