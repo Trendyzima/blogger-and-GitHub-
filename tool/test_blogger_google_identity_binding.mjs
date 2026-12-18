@@ -36,19 +36,19 @@ test("Blogger OAuth binds consent to the signed-in Testagram user but permits a 
   const start = worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")');
   const next = worker.indexOf('if(p==="/auth/youtube/start"', start);
   const callback = worker.slice(start, next > start ? next : start + 6000);
-  assert.match(worker, /const cookie="flixnet_blogger_oauth="\\+state\\+"\\."\\+verifier\\+"\\."\\+me\\.id/);
-  assert.match(callback, /expectedUserId!==me\\.id/);
+  assert.match(worker, /const cookie="flixnet_blogger_oauth="\+state+"\."\+verifier+"\."\+me\.id/);
+  assert.match(callback, /expectedUserId!==me\.id/);
   assert.doesNotMatch(callback, /isSameVerifiedGoogleIdentity/);
-  assert.match(callback, /verifyGoogleIdToken\\(tok\\.id_token,oauthClientId\\(e\\)\\)/);
-  assert.match(callback, /existingBloggerLink\\.google_identity_verified_at/);
+  assert.match(callback, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
+  assert.match(callback, /existingBloggerLink\.google_identity_verified_at/);
 });
 
 test("all Blogger token refreshes verify the linked Blogger identity and revoke only unverifiable grants", () => {
-  assert.match(worker, /if\\(!await enforceBloggerIdentityBinding\\(userId,e\\)\\)/);
-  assert.match(worker, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\\?/);
-  assert.match(worker, /if\\(row\\.blogger_identity_verified_at&&row\\.blogger_google_sub&&row\\.blogger_email\\)return true/);
-  assert.match(worker, /identity\\.email_verified!==true/);
-  assert.match(worker, /SET google_sub=\\?,google_email=\\?,google_identity_verified_at=CURRENT_TIMESTAMP/);
+  assert.match(worker, /if\(!await enforceBloggerIdentityBinding\(userId,e\)\)/);
+  assert.match(worker, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
+  assert.match(worker, /if\(row\.blogger_identity_verified_at&&row\.blogger_google_sub&&row\.blogger_email\)return true/);
+  assert.match(worker, /identity\.email_verified!==true/);
+  assert.match(worker, /SET google_sub=\?,google_email=\?,google_identity_verified_at=CURRENT_TIMESTAMP/);
 });
 
 test("Mail2Blogger media delivery also requires the same verified Google account and email", () => {
@@ -62,7 +62,8 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
   assert.match(migration, /ADD COLUMN google_identity_verified_at TEXT/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS blogger_onboarding[\s\S]*google_identity_verified_at TEXT/);
   assert.match(worker, /b\.google_identity_verified_at AS blogger_identity_verified_at/);
-  assert.match(worker, /if\(row\.blogger_identity_verified_at&&row\.blogger_google_sub&&row\.blogger_email\)return true/);\n  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
+  assert.match(worker, /if\(row\.blogger_identity_verified_at&&row\.blogger_google_sub&&row\.blogger_email\)return true/);
+  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
   assert.match(worker, /google_identity_verified_at=CURRENT_TIMESTAMP/);
   assert.match(worker, /existingBloggerLink\.google_identity_verified_at\)refreshToken=await decrypt/);
   assert.match(deployWorkflow, /Require fresh Blogger Google identity proof for existing connections/);
