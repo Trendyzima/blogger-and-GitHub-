@@ -456,7 +456,7 @@ test("Blueski public WebFinger route remains gated until explicit ownership hand
   const wrangler = read("wrangler.toml");
   assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
   assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'), "public Fediverse handles use Blueski while the public WebFinger route remains gated until ownership handoff");
-  assert.doesNotMatch(wrangler, /pattern = "(?:www\\.)?testagram\\.site\\/\\.well-known\\/webfinger/);
+  assert.doesNotMatch(wrangler, /pattern = "(?:www\.)?testagram\.site\/\.well-known\/webfinger/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
   assert.match(runtime, /Public WebFinger route ownership gate/);
   assert.match(runtime, /separate, reviewed Cloudflare change after protocol acceptance/);
