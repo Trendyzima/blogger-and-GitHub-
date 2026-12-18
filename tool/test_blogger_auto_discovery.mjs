@@ -31,6 +31,15 @@ test("Blogger API fetch uses Workers-supported manual redirects without forwardi
   assert.ok((worker.match(/redirect:"manual"/g)||[]).length >= 15, "all Worker fetches must use supported explicit redirect handling");
 });
 
+test("background Blogger ingestion uses the shared authenticated helper for all account-owned reads", () => {
+  const publicBackfill = worker.slice(worker.indexOf("function schedulePublicPostsBackfill"), worker.indexOf("const publicVideoIndexRepairs"));
+  const creatorSync = worker.slice(worker.indexOf("async function syncPublicCreatorContent"), worker.indexOf("async function syncConnectedYouTubeSources"));
+  assert.match(publicBackfill, /fetchBloggerApiForUser\(bloggerApiUrl\(/);
+  assert.match(creatorSync, /fetchBloggerApiForUser\(bloggerApiUrl\(/);
+  assert.match(creatorSync, /fetchBloggerApiForUser\(endpoint,/);
+  assert.doesNotMatch(worker, /fetch\(bloggerApiUrl\([\s\S]{0,260}?headers:\{authorization:"Bearer "\+/);
+});
+
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
   const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||!accountUser'));
   assert.match(bootstrap, /initialStatus==="blogger_setup_required"/);
