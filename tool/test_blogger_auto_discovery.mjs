@@ -6,6 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const app = read("src/main.tsx");
 const settings = read("src/BloggerConnectionSettings.tsx");
 const worker = read("worker/index.ts");
+const access = read("worker/blogger-access.ts");
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
   const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||!accountUser'));
@@ -31,8 +32,9 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(route, /users\/self\/blogs/);
   assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/);
   assert.match(worker, /blogUserInfos/);
-  assert.match(worker, /blog_user_info\?\.blogId/);
-  assert.match(worker, /roles\.get\(String\(blog\.id\|\|""\)\)/);
+  assert.match(worker, /applyBloggerUserInfoRoles\(payload\.items\|\|\[\],payload\.blogUserInfos\|\|\[\]\)/);
+  assert.match(access, /blog_user_info\?\.blogId/);
+  assert.match(access, /roles\.get\(String\(blog\.id/);
   assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
   assert.match(route, /discovered\.map\(blog=>e\.DB\.prepare\("INSERT INTO connected_blogs/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);

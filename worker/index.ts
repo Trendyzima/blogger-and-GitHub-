@@ -15,7 +15,7 @@ import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./bl
 import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
-import { collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl } from "./blogger-access";
+import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
@@ -275,14 +275,8 @@ async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBl
    blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
    nextPageToken?:string;
   };
-  const roles=new Map<string,string>();
-  for(const info of payload.blogUserInfos||[]){
-   const blogId=String(info?.blog_user_info?.blogId||info?.blog?.id||"");
-   const role=String(info?.blog_user_info?.role||"").trim().toUpperCase();
-   if(blogId&&role)roles.set(blogId,role);
-  }
   return {
-   items:(payload.items||[]).map(blog=>({...blog,role:roles.get(String(blog.id||""))||blog.role||""})),
+   items:applyBloggerUserInfoRoles(payload.items||[],payload.blogUserInfos||[]),
    nextPageToken:payload.nextPageToken,
   };
  });
