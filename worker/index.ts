@@ -3790,6 +3790,13 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
 }
 
 /** Incrementally reconcile every eligible connected Blogger blog. The queue is globally fair; never restrict a creator to one blog per tick. */
+/**
+ * Scheduled Blogger reconciliation is the durable owner-level source of truth.
+ * A bounded per-blog lease fences stale invocations; the persisted page token
+ * resumes full crawls, while incremental polls never erase older published posts.
+ * A provider failure records a bounded retry delay for this blog and does not
+ * prevent the scheduler from advancing to other members' blogs.
+ */
 async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
  const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now')) AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now')) AND ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day'))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null).all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
