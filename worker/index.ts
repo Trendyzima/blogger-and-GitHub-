@@ -3778,7 +3778,7 @@ async function syncPublicCreatorContent(e:Env){
    const fullCrawlDue=!state||state.full_crawl_due===1;
    const incrementalPoll=!!state?.completed&&!fullCrawlDue;
    const crawlStartedAt=incrementalPoll?lastFullCrawlAt:state?.completed?new Date().toISOString():String(state?.crawl_started_at||new Date().toISOString());
-   const pageToken=incrementalPoll?"":state?.completed?"":String(state?.page_token||"");
+   const pageToken=incrementalPoll?"":state?.completed?"":state?.crawl_started_at?String(state?.page_token||""):"";
    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",blog.user_id);
    endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
    const response=await fetch(endpoint.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
