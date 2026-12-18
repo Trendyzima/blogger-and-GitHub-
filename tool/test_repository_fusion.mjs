@@ -90,7 +90,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
   assert.equal(contract.contract_version, 88, "Main and the pinned Actions Rank contract must share version 88");
   const mainWorker = read("worker/index.ts");
-  const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => !mainWorker.includes(token));
+  const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
+  assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
   assert.equal(contract.contract_version, 88, "Main must pin the current Actions Rank v88 contract");
