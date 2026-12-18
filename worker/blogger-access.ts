@@ -28,3 +28,14 @@ export function normalizeBloggerBlogUrl(value: unknown): string | null {
     return null;
   }
 }
+
+
+/** Collect every cursor page from an account discovery API, rejecting loops and runaway pagination. */
+export async function collectBloggerPages<T>(fetchPage:(pageToken:string)=>Promise<{items:T[];nextPageToken?:string}>,maxPages=100):Promise<T[]>{
+ const items:T[]=[],seen=new Set<string>();let token="";
+ for(let page=0;page<maxPages;page++){
+  const result=await fetchPage(token);if(!result||!Array.isArray(result.items))throw Error("blog_list_invalid");items.push(...result.items);
+  const next=String(result.nextPageToken||"").trim();if(!next)return items;if(seen.has(next))throw Error("blog_list_pagination_loop");seen.add(next);token=next;
+ }
+ throw Error("blog_list_page_limit_exceeded");
+}
