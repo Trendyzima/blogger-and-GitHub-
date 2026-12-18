@@ -36,7 +36,7 @@ test("Blogger OAuth binds consent to the signed-in Testagram user but permits a 
   const start = worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")');
   const next = worker.indexOf('if(p==="/auth/youtube/start"', start);
   const callback = worker.slice(start, next > start ? next : start + 6000);
-  assert.match(worker, /const cookie="flixnet_blogger_oauth="\+state+"\."\+verifier+"\."\+me\.id/);
+  assert.match(worker, /const cookie="flixnet_blogger_oauth="\+state\+"\."\+verifier\+"\."\+me\.id/);
   assert.match(callback, /expectedUserId!==me\.id/);
   assert.doesNotMatch(callback, /isSameVerifiedGoogleIdentity/);
   assert.match(callback, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
