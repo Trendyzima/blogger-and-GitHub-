@@ -204,7 +204,7 @@ async function fetchJson(
   }
   let response = await fetch(url, {
     headers,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(10000)
   });
   if(signer&&(response.status===400||response.status===401)){
@@ -214,7 +214,7 @@ async function fetchJson(
     if(modern.contentDigest)modernHeaders.set("Content-Digest",modern.contentDigest);
     modernHeaders.set("Signature-Input",modern.signatureInput);
     modernHeaders.set("Signature",modern.signature);
-    response=await fetch(url,{headers:modernHeaders,redirect:"error",signal:AbortSignal.timeout(10000)});
+    response=await fetch(url,{headers:modernHeaders,redirect: "manual",signal:AbortSignal.timeout(10000)});
   }
   if (!response.ok) throw new Error(`Remote server returned HTTP ${response.status}`);
   const type = (response.headers.get("content-type") || "").toLowerCase();
@@ -1707,7 +1707,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       const privateKeyPem=await decrypt(job.private_key_encrypted);
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
       if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
-      let response = await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+      let response = await fetch(inbox,{method:"POST",redirect: "manual",signal:AbortSignal.timeout(15000),
         headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
       if(response.status===400||response.status===401){
@@ -1715,7 +1715,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
         // Mastodon servers that reject the older signature format.
         const modern=await signHttpMessageRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
         if(!modern.contentDigest)throw new Error("RFC9421 POST signature is missing Content-Digest");
-        response=await fetch(inbox,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+        response=await fetch(inbox,{method:"POST",redirect: "manual",signal:AbortSignal.timeout(15000),
           headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"content-digest":modern.contentDigest,"signature-input":modern.signatureInput,"signature":modern.signature},
           body:job.payload_json});
       }
