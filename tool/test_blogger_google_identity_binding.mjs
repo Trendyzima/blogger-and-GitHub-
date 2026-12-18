@@ -67,6 +67,14 @@ test("legacy Blogger grants require a fresh post-migration identity proof before
   assert.match(worker, /const gmailAuthorized=!!grant&&isSameVerifiedGoogleIdentity/);
 });
 
+test("account modal explains identity mismatch and never sends existing-blog users straight to create", () => {
+  assert.match(app, /bloggerOnboarding\.last_error_code===\"google_account_mismatch\"/);
+  assert.match(app, /blocked this Blogger connection because it could not verify that it belongs to the same Google identity/);
+  assert.match(app, /Check my existing Blogger blogs/);
+  assert.match(app, /Create a Blogger blog only if you do not already own one/);
+  assert.doesNotMatch(app, /Create your Blogger blog with that account, then return here/);
+});
+
 test("settings never advertises cross-account Blogger connections", () => {
   assert.match(settings, /same verified Google account/);
   assert.doesNotMatch(settings, /can be different Google accounts/);
