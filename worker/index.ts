@@ -960,7 +960,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
      const blogs=await listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken);
      await persistConnectedBloggerBlogs(e,pending.user_id,blogs);
      await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,await encrypt(refreshToken,e)).run();
-     const connected=blogs.some(blog=>isWritableBloggerRole(blog.role)&&String(blog.id||"")!==platformBloggerBlogId(e));
+     const connected=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(pending.user_id,platformBloggerBlogId(e)).first();
      await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,connected?"connected":"blogger_setup_required",identity.sub,identity.email.toLowerCase()).run();
      if(connected&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,pending.user_id).catch(error=>console.warn("Mobile Blogger sync deferred",error instanceof Error?error.name:"unknown")));
      if(!connected)await notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required");
