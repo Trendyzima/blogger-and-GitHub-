@@ -931,7 +931,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const pending=await e.DB.prepare("SELECT user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions WHERE state_hash=?").bind(await digest(mobileBloggerState)).first<{user_id:string;encrypted_code_verifier:string;expires_at:number}>();
    if(pending){
     const code=u.searchParams.get("code")||"",providerError=u.searchParams.get("error")||"";
-    const callback=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
+    const callback=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/callback?flow=blogger&state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
     await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=?").bind(await digest(mobileBloggerState)).run();
     if(pending.expires_at<=Math.floor(Date.now()/1000)||providerError||!code){
      await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code='authorization_cancelled',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(pending.user_id).run();
@@ -1397,6 +1397,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned});
  }
