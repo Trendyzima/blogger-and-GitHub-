@@ -11,12 +11,15 @@ const errorCopy:Record<string,string>={
   refresh_token_missing:"Google did not provide durable offline access. Please retry and approve the requested Blogger access.",
   google_account_invalid:"Google could not verify the selected Blogger account. Please try again.",
   google_identity_reverification_failed:"Testagram could not re-verify the saved Blogger authorization. Reconnect the Google account that owns your Blogger blogs.",
+  legacy_identity_reverified_refresh_pending:"Google verified the Blogger account. Testagram is refreshing its blog list; check again shortly.",
   token_exchange_failed:"Google could not complete authorization. Please try again.",
 };
 
 export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiBase:string;status:BloggerStatus;blogs:ConnectedBlog[];onRefresh:()=>Promise<void>}){
  const [busy,setBusy]=React.useState(false),[message,setMessage]=React.useState("");
  const refresh=async()=>{if(busy)return;setBusy(true);setMessage("");try{await onRefresh();setMessage("Your Blogger blog list is up to date.")}catch(error){setMessage(error instanceof Error?error.message:"Blogger could not be refreshed. Please try again.")}finally{setBusy(false)}};
+ const diagnostic=status.last_error_code||"";
+ const diagnosticCopy=diagnostic.startsWith("Invalid redirect value")?"Blogger connection handling has been updated. Retry discovery; reconnect Google authorization if the issue continues.":diagnostic;
  const connected=status.status==="connected"&&blogs.length>0;
  return <section id="settings-blogger-connection" className="page-create-form blogger-connection-settings" aria-labelledby="blogger-connection-title">
   <div className="blogger-connection-heading"><span className="blogger-connection-mark" aria-hidden="true">B</span><div><h3 id="blogger-connection-title">Connect your Blogger account</h3><p>Connect the Google account that owns your Blogger blogs. It can be different from your Testagram sign-in.</p></div></div>
@@ -25,8 +28,8 @@ export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiB
    {status.googleEmail&&<span>Google account: {status.googleEmail}</span>}
    {connected&&<span>{blogs.length} {blogs.length===1?"blog":"blogs"} available to Testagram</span>}
   </div>
-  {errorCopy[status.last_error_code||""]&&<p className="blogger-connection-message" role="alert">{errorCopy[status.last_error_code||""]}</p>}
-  {status.last_error_code&&!errorCopy[status.last_error_code]&&<p className="blogger-connection-message" role="status">Google/Blogger diagnostic: {status.last_error_code}</p>}
+  {errorCopy[diagnostic]&&<p className="blogger-connection-message" role="alert">{errorCopy[diagnostic]}</p>}
+  {diagnostic&&!errorCopy[diagnostic]&&<p className="blogger-connection-message" role="status">Google/Blogger diagnostic: {diagnosticCopy}</p>}
   {connected?<><ul className="blogger-connected-list">{blogs.map(blog=><li key={blog.blog_id}><a href={blog.url||"https://www.blogger.com/"} target="_blank" rel="noopener noreferrer">{blog.name||"My Blogger blog"}</a><small>{blog.role||"author"}</small></li>)}</ul><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"Refresh my Blogger blogs"}</button></>
   :status.status==="discovering"?<><p>Testagram is checking the connected Google account for every Blogger blog where you have publishing access. You do not need to create another blog.</p><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"Check again"}</button></>
   :status.status==="blogger_setup_required"?<><p>Testagram checked this Google account and found no Blogger blogs where it has publishing access. If you already own blogs, refresh authorization and check that you connected the Google account that owns them.</p><button type="button" className="settings-action" onClick={()=>void refresh()} disabled={busy}>{busy?"Checking…":"Check my existing Blogger blogs"}</button><a className="blogger-connection-link" href={apiBase+"/auth/blogger/start"}>Reconnect Blogger access</a><a className="blogger-connection-link" href="https://www.blogger.com/" target="_blank" rel="noopener noreferrer">Open Blogger</a><a className="settings-action" href="https://www.blogger.com/" target="_blank" rel="noopener noreferrer">Create a Blogger blog</a></>
