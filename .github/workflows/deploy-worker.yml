@@ -11,6 +11,8 @@ on:
       - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/deploy-worker.yml"
+      # Contract-pin changes must run the same D1/runtime compatibility release gate.
+      - ".github/workflows/testagram-ci.yml"
   workflow_dispatch:
     inputs:
       apply_d1_migrations:
