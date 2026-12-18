@@ -25,6 +25,9 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
+  const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
+  assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
 });
 
 test("YouTube source integration remains external and policy-bounded", () => {
