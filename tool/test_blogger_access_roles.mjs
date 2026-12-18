@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isWritableBloggerRole, normalizeBloggerBlogUrl } from "../worker/blogger-access.ts";
+import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogUrl } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
@@ -22,6 +22,28 @@ test("Blogger blog discovery accepts HTTP URLs and safely normalizes Blogger-hos
   assert.equal(normalizeBloggerBlogUrl("https://user:pass@creator.example/blog"), null);
 });
 
+
+
+test("Blogger fetchUserInfo response maps nested blog_user_info roles onto matching blog resources", () => {
+  const blogs = [
+    { id: "1234567890123456789", name: "Owner blog", url: "https://owner.blogspot.com/" },
+    { id: "2234567890123456789", name: "Author blog", url: "https://author.blogspot.com/" },
+    { id: "3234567890123456789", name: "Reader blog", url: "https://reader.blogspot.com/" },
+    { id: "4234567890123456789", name: "No role blog", url: "https://unknown.blogspot.com/" },
+  ];
+  const response = [
+    { blog: { id: "1234567890123456789" }, blog_user_info: { blogId: "1234567890123456789", role: "ADMIN", hasAdminAccess: true } },
+    { blog: { id: "2234567890123456789" }, blog_user_info: { blogId: "2234567890123456789", role: "AUTHOR", hasAdminAccess: false } },
+    { blog: { id: "3234567890123456789" }, blog_user_info: { blogId: "3234567890123456789", role: "READER", hasAdminAccess: false } },
+    { blog: { id: "4234567890123456789" }, blog_user_info: { blogId: "4234567890123456789", hasAdminAccess: false } },
+  ];
+  const mapped = applyBloggerUserInfoRoles(blogs, response);
+  assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR", "READER", ""]);
+  assert.deepEqual(mapped.filter(blog => isWritableBloggerRole(blog.role)).map(blog => blog.id), [
+    "1234567890123456789", "2234567890123456789",
+  ]);
+  assert.equal(applyBloggerUserInfoRoles([{id:"5"}], [{blog:{id:"5"},blog_user_info:{role:"AUTHOR"}}])[0].role, "AUTHOR");
+});
 
 test("Blogger account discovery follows every page and rejects broken pagination", async () => {
   const { collectBloggerPages } = await import("../worker/blogger-access.ts");
