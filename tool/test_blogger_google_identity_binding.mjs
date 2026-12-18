@@ -91,6 +91,8 @@ test("account modal explains identity mismatch and never sends existing-blog use
 
 test("settings explains that the linked Blogger account may differ from Testagram sign-in", () => {
   assert.match(settings, /can be different from your Testagram sign-in/);
+  assert.match(settings, /legacy_identity_reverified_refresh_pending/);
+  assert.match(settings, /Invalid redirect value/);
   assert.match(app, /Reconnect the Google account that owns my blogs/);
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
   assert.match(mailSettings, /Gmail account that should send photos to this Blogger blog/);
