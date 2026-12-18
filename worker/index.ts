@@ -350,6 +350,13 @@ async function notifyBloggerOnboarding(e:Env,userId:string,kind:"blogger_onboard
   e.DB.prepare("INSERT OR IGNORE INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,NULL,?,?)").bind(eventId,userId,kind,entityKey)
  ]);
 }
+async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"connected"|"blogger_setup_required"){
+ const kinds=status==="connected"?["blogger_onboarding","blogger_setup_required"]:["blogger_onboarding"];
+ await e.DB.batch(kinds.flatMap(kind=>[
+  e.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND kind=? AND entity_key='blogger_onboarding' AND read_at IS NULL").bind(userId,kind),
+  e.DB.prepare("UPDATE notification_aggregates SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND kind=? AND entity_key='blogger_onboarding' AND read_at IS NULL").bind(userId,kind)
+ ]));
+}
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
@@ -962,6 +969,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
      await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,await encrypt(refreshToken,e)).run();
      const connected=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(pending.user_id,platformBloggerBlogId(e)).first();
      await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,connected?"connected":"blogger_setup_required",identity.sub,identity.email.toLowerCase()).run();
+     const onboardingStatus=connected?"connected":"blogger_setup_required";
+     await resolveBloggerOnboardingNotices(e,pending.user_id,onboardingStatus);
      if(connected&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,pending.user_id).catch(error=>console.warn("Mobile Blogger sync deferred",error instanceof Error?error.name:"unknown")));
      if(!connected)await notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required");
      return finish(connected?"connected":"blogger_setup_required");
@@ -1038,6 +1047,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+   if(status==="connected"||status==="blogger_setup_required")await resolveBloggerOnboardingNotices(e,me.id,status);
    if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
    try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
    if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
@@ -1399,6 +1409,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+  await resolveBloggerOnboardingNotices(e,me.id,status);
+  if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned});
  }
