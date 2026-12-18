@@ -16,6 +16,23 @@ test("existing Blogger grants are actively synchronized during account bootstrap
   assert.match(bootstrap, /applyBlogs\(Array\.isArray\(result\.blogs\)\?result\.blogs:\[\]/);
 });
 
+
+test("first Blogger post synchronization exposes readiness and refreshes web feeds only after indexing", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/sync-status"&&r.method==="GET")');
+  const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
+  assert.ok(start >= 0 && end > start, "authenticated Blogger sync status route must exist");
+  const route = worker.slice(start, end);
+  assert.match(route, /blogger_video_sync_state/);
+  assert.match(route, /s\.completed=1 OR s\.page_token IS NOT NULL/);
+  assert.match(route, /pendingBlogs>0/);
+  assert.match(route, /indexedPosts/);
+  assert.match(app, /async function waitForBloggerSync/);
+  assert.match(app, /\/api\/blogs\/sync-status/);
+  assert.match(app, /if\(result\.syncQueued\)\{const sync=await waitForBloggerSync\(API_BASE\)/);
+  assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
+  assert.match(app, /\[refresh,page,bloggerSyncRevision\]/);
+});
+
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
