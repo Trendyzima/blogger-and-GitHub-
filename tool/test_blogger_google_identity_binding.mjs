@@ -89,6 +89,7 @@ test("settings explains that the linked Blogger account may differ from Testagra
   assert.doesNotMatch(app, /separateGoogleAccountAvailable/);
   assert.match(mailSettings, /same verified Google account and email used for your Testagram sign-in and connected Blogger blog/);
   assert.match(worker, /verifyGoogleIdToken\(tok\.id_token,oauthClientId\(e\)\)/);
+  assert.match(worker, /googleEmail:bloggerOnboarding\?\.google_identity_verified_at\?bloggerOnboarding\.google_email\|\|null:null/);
   assert.doesNotMatch(worker, /tokeninfo\?id_token=/);
 });
 
