@@ -56,7 +56,7 @@ export async function verifyBloggerNativeVideoEmbed(
   if(!url)throw new TypeError("Media must use a valid HTTPS Blogger-native video player URL");
   let response:Response;
   try {
-    response=await fetcher(url.href,{method:"GET",headers:{accept:"text/html,application/xhtml+xml"},redirect:"error",signal:AbortSignal.timeout(8000)} as RequestInit);
+    response=await fetcher(url.href,{method:"GET",headers:{accept:"text/html,application/xhtml+xml"},redirect: "manual",signal:AbortSignal.timeout(8000)} as RequestInit);
   } catch { throw new Error("Blogger native video player could not be reached without redirects"); }
   if(response.status!==200) { await response.body?.cancel(); throw new Error("Blogger native video player did not return HTTP 200"); }
   const actualUrl=response.url?parseBloggerNativeVideoEmbedUrl(response.url):url;
@@ -103,7 +103,7 @@ export async function verifyBloggerMediaReference(
   if(expectedBytes!==undefined&&expectedBytes!==null&&(!Number.isSafeInteger(expectedBytes)||expectedBytes<0||expectedBytes>2*1024*1024*1024))throw new TypeError("Invalid expected Blogger media size");
   let response:Response;
   try {
-    response=await fetcher(url.href,{method:"GET",headers:{accept,range:"bytes=0-63"},redirect:"error",signal:AbortSignal.timeout(8000),cf:{cacheTtl:0}} as RequestInit);
+    response=await fetcher(url.href,{method:"GET",headers:{accept,range:"bytes=0-63"},redirect: "manual",signal:AbortSignal.timeout(8000),cf:{cacheTtl:0}} as RequestInit);
   } catch { throw new Error("Blogger media URL could not be reached without redirects"); }
   if(response.status!==200&&response.status!==206){await response.body?.cancel();throw new Error("Blogger media URL did not return a readable media response");}
   if(kind==="video"&&response.status!==206){await response.body?.cancel();throw new Error("Blogger video must support byte-range streaming (HTTP 206)");}
