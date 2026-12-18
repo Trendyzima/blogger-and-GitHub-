@@ -650,10 +650,3 @@ test("Blogger connection permits an independently linked account while keeping O
  assert.ok(worker.includes("expectedUserId!==me.id"));
  assert.ok(worker.includes("verifyGoogleIdToken(tok.id_token,oauthClientId(e))"));
 });
-test("Blogger connection enforces the same Google account without a cross-account chooser",()=>{
- const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
- assert.ok(settings.includes("same verified Google account"));
- assert.ok(!settings.includes("separateGoogleAccountAvailable"));
- assert.ok(!ui.includes("bloggerAccountSelectionAvailable"));
- assert.ok(worker.includes("isSameVerifiedGoogleIdentity"));
-});
