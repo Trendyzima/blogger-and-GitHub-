@@ -18,8 +18,8 @@ test("allows only the configured production origins", () => {
   assert.equal(isAllowedOrigin("https://blueski.top/path", app), false);
 });
 
-test("preflight grants only requested supported methods and headers", () => {
-  const request = new Request("https://api.flixnet.testagram.site/api/posts", {
+test("preflight grants only the requested supported method and headers", () => {
+  const request = new Request("https://api.blueski.top/api/posts", {
     method: "OPTIONS",
     headers: {
       Origin: app,
@@ -33,6 +33,18 @@ test("preflight grants only requested supported methods and headers", () => {
   assert.equal(headers.get("access-control-allow-methods"), "POST");
   assert.equal(headers.get("access-control-allow-headers"), "content-type, x-csrf-token");
   assert.match(headers.get("vary") || "", /Origin/i);
+});
+
+test("preflight independently authorizes each supported method without widening it", () => {
+  for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]) {
+    const request = new Request("https://api.blueski.top/api", {
+      method: "OPTIONS",
+      headers: { Origin: app, "Access-Control-Request-Method": method },
+    });
+    const headers = corsHeaders(request, app);
+    assert.equal(headers.get("access-control-allow-origin"), app);
+    assert.equal(headers.get("access-control-allow-methods"), method);
+  }
 });
 
 test("rejects untrusted origins, methods, and requested headers", () => {
