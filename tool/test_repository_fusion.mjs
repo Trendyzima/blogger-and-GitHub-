@@ -30,13 +30,32 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
 });
 
-test("Pages release waits for the same-commit Worker deployment", () => {
+test("Pages release waits for a Worker only when runtime paths change", () => {
   const pagesWorkflow = read(".github/workflows/deploy.yml");
   const workerWorkflow = read(".github/workflows/deploy-worker.yml");
   const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
-  assert.match(gate, /"Deploy Testagram API"/, "Pages must wait for the same-commit API Worker deployment");
+  assert.match(pagesWorkflow, /Detect whether this commit changes the Worker release surface/);
+  assert.match(pagesWorkflow, /git diff --name-only/);
+  assert.match(pagesWorkflow, /WORKER_DEPLOY_REQUIRED/);
+  assert.doesNotMatch(gate, /"Deploy Testagram API"/, "frontend-only releases must not wait for a Worker workflow that was not triggered");
+  const workflowExpansion = String.fromCharCode(36) + "{required_workflows[@]}";
+  assert.ok(pagesWorkflow.includes('required_workflows=("Deploy Testagram API" "' + workflowExpansion + '")'), "runtime changes must wait for the same-commit Worker deployment");
+  assert.ok(pagesWorkflow.includes("wrangler\\.toml") && pagesWorkflow.includes("package\\.json") && pagesWorkflow.includes(".github/workflows/testagram-ci\\.yml"), "runtime path detection must match the Worker release surface");
   assert.match(workerWorkflow, /name: Deploy Testagram API/);
+  assert.match(workerWorkflow, /paths:[\s\S]*worker\/\*\*/);
   assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
+});
+
+test("main release gates are not cancelled by later pushes", () => {
+  const ci = read(".github/workflows/testagram-ci.yml");
+  const automation = read(".github/workflows/testagram-automation-tests.yml");
+  const pages = read(".github/workflows/deploy.yml");
+  const network = read(".github/workflows/service-network.yml");
+  assert.match(ci, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  assert.match(automation, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  assert.match(pages, /cancel-in-progress: false/);
+  assert.match(network, /group: testagram-service-network-[\s\S]*github\.ref/);
+  assert.match(network, /cancel-in-progress: false/);
 });
 
 test("YouTube source integration remains external and policy-bounded", () => {
