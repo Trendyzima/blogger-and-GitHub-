@@ -111,10 +111,12 @@ test("successful Blogger source synchronization selects verified media into the 
 test("Blogger draft listing and source sync refresh rejected Google access tokens once",()=>{
  assert.match(worker,/async function fetchBloggerApi\(url:URL,token:string,timeoutMs=20000\)/);
  assert.match(worker,/if\(response\.status<500\|\|attempt===1\)return response/);
- const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function mail2bloggerAccessToken"));
- assert.match(refresh,/fetchBloggerApi\(url,token\)/);
- assert.match(refresh,/response\.status!==401/);
+ const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function bloggerApiFailureHint"));
+ assert.match(refresh,/retryBloggerRequestAfterUnauthorized/);
+ assert.match(refresh,/currentToken=>fetchBloggerApi\(url,currentToken\)/);
  assert.match(refresh,/bloggerTokenCache\.delete\(userId\)/);
+ assert.match(access,/if \(response\.status !== 401\) return \{ response, token: initialToken \}/);
+ assert.match(access,/await response\.body\?\.cancel\(\)/);
  assert.match(worker,/fetchBloggerApiForUser\(api,me\.id,e\)/);
  assert.match(worker,/fetchBloggerApiForUser\(draftListUrl,me\.id,e,token\)/);
  assert.match(worker,/fetchBloggerApiForUser\(postUrl,me\.id,e,token\)/);
