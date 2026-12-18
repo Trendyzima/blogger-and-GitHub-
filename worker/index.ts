@@ -343,6 +343,13 @@ async function reconcileMail2BloggerUploads(e:Env){
  }
  return {checked,verified};
 }
+async function notifyBloggerOnboarding(e:Env,userId:string,kind:"blogger_onboarding"|"blogger_setup_required"){
+ const entityKey="blogger_onboarding",eventId=rnd(16);
+ await e.DB.batch([
+  e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) SELECT ?,?,NULL,?,? WHERE NOT EXISTS(SELECT 1 FROM notification_events WHERE user_id=? AND kind=? AND entity_key=?)").bind(eventId,userId,kind,entityKey,userId,kind,entityKey),
+  e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) SELECT ?,?,NULL,?,? WHERE NOT EXISTS(SELECT 1 FROM notifications WHERE user_id=? AND kind=? AND entity_key=?)").bind(eventId,userId,kind,entityKey,userId,kind,entityKey)
+ ]);
+}
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
@@ -991,6 +998,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
    const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
    try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
    if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
