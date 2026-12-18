@@ -1111,10 +1111,14 @@ jobs:
             const r = await request(path);
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
           }
-          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/media", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status", "/api/lists", "/api/starter-packs", "/api/polls", "/api/mutes", "/api/mutes/keywords", "/api/answers/comments"]) {
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status", "/api/lists", "/api/starter-packs", "/api/polls", "/api/mutes", "/api/mutes/keywords", "/api/answers/comments"]) {
             const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
             if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
           }
+          // Direct media URL registration is intentionally retired; keep its
+          // explicit 410 contract separate from authenticated write endpoints.
+          const retiredMediaRegistration = await request("/api/media", { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
+          if (retiredMediaRegistration.status !== 410) throw new Error("Retired direct Blogger media registration must return HTTP 410; got " + retiredMediaRegistration.status);
           const moderationWrite = await request("/api/moderation/reports", { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
           if (moderationWrite.status !== 403) throw new Error("Moderation review writes must deny non-moderators with HTTP 403");
           const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "PATCH", "Access-Control-Request-Headers": "content-type,x-csrf-token" } });
