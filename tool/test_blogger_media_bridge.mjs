@@ -581,15 +581,16 @@ test("Mail2Blogger reconciliation has one exact-provider-post fast path",()=>{
 });
 
 
-test("Blogger OAuth requires the same verified Google account and pins an existing verified link",()=>{
+test("Blogger OAuth binds the external account to the signed-in member and pins an existing verified link",()=>{
  const start=worker.indexOf('if(p==="/auth/blogger/start"){');
  const startEnd=worker.indexOf('if(p==="/auth/blogger/mail2blogger/start"){',start);
  const startRoute=worker.slice(start,startEnd);
  assert.match(startRoute,/prompt:"select_account consent"/,"users can deliberately choose the Google account that owns their Blogger blog");
- const callback=worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'),worker.indexOf('const [saved,verifier]=(getCookie(r,"flixnet_oauth")'));
+ const callback=worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'),worker.indexOf('if(p==="/auth/youtube/start"'));
  assert.ok(callback.includes("identity.sub"),"the selected Google identity must be verified");
- assert.ok(callback.includes("isSameVerifiedGoogleIdentity"),"a first Blogger connection must use the same verified Google identity as Testagram sign-in");
- assert.ok(callback.includes("existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&linkedGoogleSub&&linkedGoogleSub!==identity.sub"),"an existing Blogger grant must not be silently replaced by a different Google account");
+ assert.ok(callback.includes("expectedUserId!==me.id"),"the OAuth state must remain bound to the signed-in Testagram member");
+ assert.ok(!callback.includes("isSameVerifiedGoogleIdentity"),"the linked Blogger account may differ from Testagram sign-in");
+ assert.ok(callback.includes("existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&existingBloggerLink.google_sub&&existingBloggerLink.google_sub!==identity.sub"),"an existing verified Blogger grant must not be silently replaced by a different Google account");
  assert.ok(callback.includes('grantedScopes.includes("https://www.googleapis.com/auth/blogger")'),"the granted Blogger scope must be verified before saving");
  assert.ok(callback.includes("if(!refreshToken)"),"offline access must be available before declaring a durable connection");
  assert.ok(callback.includes("google_email"),"the connected Google account identity must be saved for clear user feedback");
@@ -602,16 +603,15 @@ test("Blogger account identity is returned to the signed-in member settings",()=
 });
 
 
-test("Blogger connection settings make account ownership and next steps clear",()=>{
+test("Blogger connection settings explain external account ownership and next steps",()=>{
  const connectionUi=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
- assert.ok(connectionUi.includes("same verified Google account") && connectionUi.includes("owns your Blogger blog"),"Blogger ownership must be tied to the verified Testagram sign-in account");
+ assert.ok(connectionUi.includes("can be different from your Testagram sign-in") && connectionUi.includes("owns your Blogger blogs"),"the linked Blogger identity must be clear and independent from Testagram sign-in");
  assert.ok(connectionUi.includes("Continue with Google to connect Blogger"));
- assert.ok(connectionUi.includes("Testagram is checking the connected Google account for every Blogger blog"));
  assert.ok(connectionUi.includes("Check my existing Blogger blogs"));
  assert.ok(connectionUi.indexOf('status.status==="discovering"?') < connectionUi.indexOf("Create a Blogger blog"),"create CTA must be behind completed discovery");
- assert.ok(connectionUi.includes("googleEmail"),"show which Google account owns the Blogger authorization");
+ assert.ok(connectionUi.includes("googleEmail"),"show only the verified Google account that owns the Blogger authorization");
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
- assert.ok(connectionUi.includes("Use the same verified Google account and email you use to sign in to Testagram and that owns your Blogger blog."));
+ assert.ok(connectionUi.includes("Choose the Google account that owns the Blogger blogs you want to connect."));
 });
 
 
@@ -625,8 +625,8 @@ test("Blogger linked Google identity migration preserves legacy account ownershi
 });
 
 
-test("Blogger publishing instructions do not confuse Testagram sign-in with Blogger authorization",()=>{
- assert.ok(ui.includes("Use the same verified Google account connected to Testagram and the selected blog."));
+test("Blogger publishing instructions distinguish linked Blogger ownership from Testagram sign-in",()=>{
+ assert.ok(ui.includes("Use the Google account that owns the selected Blogger blog."));
  
 });
 
@@ -642,6 +642,14 @@ test("manual Worker release applies and verifies Blogger linked identity schema"
 });
 
 
+test("Blogger connection permits an independently linked account while keeping OAuth session-bound",()=>{
+ const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
+ assert.ok(settings.includes("can be different from your Testagram sign-in"));
+ assert.ok(!settings.includes("separateGoogleAccountAvailable"));
+ assert.ok(!ui.includes("bloggerAccountSelectionAvailable"));
+ assert.ok(worker.includes("expectedUserId!==me.id"));
+ assert.ok(worker.includes("verifyGoogleIdToken(tok.id_token,oauthClientId(e))"));
+});
 test("Blogger connection enforces the same Google account without a cross-account chooser",()=>{
  const settings=readFileSync("src/BloggerConnectionSettings.tsx","utf8");
  assert.ok(settings.includes("same verified Google account"));
