@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isWritableBloggerRole } from "../worker/blogger-access.ts";
+import { isWritableBloggerRole, normalizeBloggerBlogUrl } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 
@@ -10,8 +10,20 @@ test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () 
   for (const role of ["READER", "reader", "", null, undefined, "OWNER", "EDITOR", "unknown"]) assert.equal(isWritableBloggerRole(role), false, String(role));
 });
 
+
+test("Blogger blog discovery accepts HTTP URLs and safely normalizes Blogger-hosted blogs", () => {
+  assert.equal(normalizeBloggerBlogUrl("http://legacy-example.blogspot.com/"), "https://legacy-example.blogspot.com/");
+  assert.equal(normalizeBloggerBlogUrl("http://buzz.blogger.com/"), "https://buzz.blogger.com/");
+  assert.equal(normalizeBloggerBlogUrl("https://creator.example/blog"), "https://creator.example/blog");
+  assert.equal(normalizeBloggerBlogUrl("http://creator.example/blog"), "http://creator.example/blog");
+  assert.equal(normalizeBloggerBlogUrl("javascript:alert(1)"), null);
+  assert.equal(normalizeBloggerBlogUrl("ftp://creator.example/blog"), null);
+  assert.equal(normalizeBloggerBlogUrl("https://user:pass@creator.example/blog"), null);
+});
+
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
   assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 3);
+  assert.equal((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length, 3, "OAuth callback, legacy recovery and manual refresh must accept legitimate HTTP Blogger blog URLs");
   assert.equal((worker.match(/e\.DB\.batch\(\[e\.DB\.prepare\("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?"\)/g) || []).length, 3, "OAuth, legacy recovery and manual refresh must atomically revoke stale roles without deleting linked metadata");
   assert.doesNotMatch(worker, /DELETE FROM connected_blogs WHERE user_id=\?/,"Blogger refresh must not cascade-delete media or publishing history");
   const identityGuard = worker.slice(worker.indexOf("async function enforceBloggerIdentityBinding"), worker.indexOf("async function accessToken"));
