@@ -66,3 +66,10 @@ assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfil
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
+
+
+test("Testagram-native posts resolve their own owners for likes, replies and repost notifications", () => {
+  const ownerResolver = worker.slice(worker.indexOf("async function notifyPostOwner"), worker.indexOf("async function communityQuestionVisibleTo"));
+  assert.match(ownerResolver, /FROM blogger_post_owners WHERE post_key=\? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=\? AND status='published'/);
+  assert.match(ownerResolver, /notifyUser\(e,owner\.owner_id,actorId,kind,entityKey\)/);
+});
