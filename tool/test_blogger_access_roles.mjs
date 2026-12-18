@@ -48,6 +48,8 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(identityGuard, /e\.DB\.batch\(\[/);
   assert.match(identityGuard, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
   assert.match(worker, /collectBloggerPages<BloggerBlogRecord>/, "all account pages must be collected before existing links are changed");
+  const persistence = worker.slice(worker.indexOf("async function persistConnectedBloggerBlogs"), worker.indexOf("async function rateLimited"));
+  assert.ok(persistence.indexOf("for(let offset=0;") < persistence.indexOf("UPDATE connected_blogs SET role='REVOKED'"), "all discovered blog upsert batches must succeed before stale links are revoked");
   assert.match(access, /blog_list_pagination_loop/);
   assert.match(access, /blog_list_page_limit_exceeded/);
   assert.match(worker, /String\(blog\.role\)\.trim\(\)\.toUpperCase\(\)/);
