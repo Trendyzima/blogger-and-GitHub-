@@ -73,20 +73,20 @@ test("WebFinger handle domain is derived from the configured federation origin",
   const apiOrigin = "https://api.blueski.top";
   assert.equal(parseLocalWebFingerResource("acct:alice@api.blueski.top", apiOrigin), "alice", "controlled API alias remains supported");
   assert.equal(parseLocalWebFingerResource("acct:alice@API.BLUESKI.TOP", apiOrigin), "alice");
-  assert.equal(parseLocalWebFingerResource("acct:alice@blueski.top", apiOrigin), "alice", "Blueski public handle remains canonical until WebFinger route handoff");
-  assert.equal(parseLocalWebFingerResource("acct:alice@blueski.top", apiOrigin, "https://blueski.top"), "alice", "public Blueski Fediverse handle resolves through the API Worker");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin), "alice", "legacy public handle remains canonical until WebFinger route handoff");
+  assert.equal(parseLocalWebFingerResource("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), "alice", "public Fediverse handle resolves through the API Worker");
   assert.deepEqual(parseLocalWebFingerTarget("acct:alice@api.blueski.top", apiOrigin), {
     username: "alice", host: "api.blueski.top", handle: "alice@api.blueski.top"
   });
-  assert.deepEqual(parseLocalWebFingerTarget("acct:alice@blueski.top", apiOrigin, "https://blueski.top"), {
-    username: "alice", host: "blueski.top", handle: "alice@blueski.top"
+  assert.deepEqual(parseLocalWebFingerTarget("acct:alice@testagram.site", apiOrigin, "https://testagram.site"), {
+    username: "alice", host: "testagram.site", handle: "alice@testagram.site"
   });
   assert.equal(parseLocalWebFingerTarget("acct:alice@evil.example", apiOrigin), null);
-  assert.equal(parseLocalWebFingerResource("acct:alice@api.blueski.top", apiOrigin, "https://blueski.top"), "alice", "controlled API host remains resolvable alongside the public handle origin");
+  assert.equal(parseLocalWebFingerResource("acct:alice@api.blueski.top", apiOrigin, "https://testagram.site"), "alice", "controlled API host remains resolvable alongside the public handle origin");
   const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
   assert.ok(federationRuntime.includes("parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env))"));
   assert.ok(federationRuntime.includes('const handle = profile.username + "@" + target.host'));
-  assert.equal(parseLocalWebFingerResource("acct:alice@www.blueski.top", apiOrigin, "https://blueski.top"), null, "www is not a second canonical public handle domain");
+  assert.equal(parseLocalWebFingerResource("acct:alice@www.testagram.site", apiOrigin, "https://testagram.site"), null, "www is not a second canonical legacy handle domain");
   assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:../admin@api.blueski.top", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("not-an-acct-resource", apiOrigin), null);
