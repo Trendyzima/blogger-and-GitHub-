@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { isWritableBloggerRole, normalizeBloggerBlogUrl } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
+const access = readFileSync("worker/blogger-access.ts", "utf8");
 
 test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () => {
   for (const role of ["ADMIN", "AUTHOR", "admin", " author "]) assert.equal(isWritableBloggerRole(role), true, role);
@@ -46,8 +47,8 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(identityGuard, /e\.DB\.batch\(\[/);
   assert.match(identityGuard, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
   assert.match(worker, /collectBloggerPages<BloggerBlogRecord>/, "all account pages must be collected before existing links are changed");
-  assert.match(worker, /blog_list_pagination_loop/);
-  assert.match(worker, /blog_list_page_limit_exceeded/);
+  assert.match(access, /blog_list_pagination_loop/);
+  assert.match(access, /blog_list_page_limit_exceeded/);
   assert.match(worker, /String\(blog\.role\)\.trim\(\)\.toUpperCase\(\)/);
 });
 
