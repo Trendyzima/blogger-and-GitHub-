@@ -35,7 +35,8 @@ test("Blogger account discovery follows every page and rejects broken pagination
   assert.deepEqual(calls, ["", "page-2", "page-3"]);
   assert.deepEqual(pages.map(item => item.id), ["1", "2", "3", "4"]);
   await assert.rejects(() => collectBloggerPages(async token => ({items:[],nextPageToken:token ? "repeat" : "repeat"})), /pagination_loop/);
-  await assert.rejects(() => collectBloggerPages(async () => ({items:[],nextPageToken:"next"}), 2), /page_limit_exceeded/);
+  let page = 0;
+  await assert.rejects(() => collectBloggerPages(async () => ({items:[],nextPageToken:"next-" + (++page)}), 2), /page_limit_exceeded/);
 });
 
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
