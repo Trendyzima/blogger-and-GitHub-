@@ -17,8 +17,8 @@ const workerModules = [
 ].join("\\n");
 
 test("all Cloudflare Worker modules avoid unsupported redirect:error mode", () => {
-  assert.doesNotMatch(workerModules, /redirect\\s*:\\s*"error"/);
-  assert.ok((workerModules.match(/redirect\\s*:\\s*"manual"/g)||[]).length >= 20, "Blogger, federation, media, Web Push and YouTube fetches use supported manual redirect handling");
+  assert.doesNotMatch(workerModules, /redirect\s*:\s*"error"/);
+  assert.ok((workerModules.match(/redirect\s*:\s*"manual"/g)||[]).length >= 20, "Blogger, federation, media, Web Push and YouTube fetches use supported manual redirect handling");
 });
 
 test("Blogger API fetch uses Workers-supported manual redirects without forwarding OAuth tokens", () => {
