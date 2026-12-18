@@ -1,13 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isWritableBloggerRole } from "../worker/blogger-access.ts";
+import { isWritableBloggerRole, normalizeBloggerBlogUrl } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 
 test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () => {
   for (const role of ["ADMIN", "AUTHOR", "admin", " author "]) assert.equal(isWritableBloggerRole(role), true, role);
   for (const role of ["READER", "reader", "", null, undefined, "OWNER", "EDITOR", "unknown"]) assert.equal(isWritableBloggerRole(role), false, String(role));
+});
+
+
+test("Blogger blog discovery accepts HTTP URLs and safely normalizes Blogger-hosted blogs", () => {
+  assert.equal(normalizeBloggerBlogUrl("http://legacy-example.blogspot.com/"), "https://legacy-example.blogspot.com/");
+  assert.equal(normalizeBloggerBlogUrl("http://buzz.blogger.com/"), "https://buzz.blogger.com/");
+  assert.equal(normalizeBloggerBlogUrl("https://creator.example/blog"), "https://creator.example/blog");
+  assert.equal(normalizeBloggerBlogUrl("http://creator.example/blog"), "http://creator.example/blog");
+  assert.equal(normalizeBloggerBlogUrl("javascript:alert(1)"), null);
+  assert.equal(normalizeBloggerBlogUrl("ftp://creator.example/blog"), null);
+  assert.equal(normalizeBloggerBlogUrl("https://user:pass@creator.example/blog"), null);
 });
 
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
