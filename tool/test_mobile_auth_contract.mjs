@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,migration,workflow] = await Promise.all([
+const [worker,schema,migration,bloggerMigration,workflow] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261216_mobile_auth.sql", import.meta.url), "utf8"),
+  readFile(new URL("../worker/migrations/20261218_mobile_blogger_oauth_transactions.sql", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
 ]);
 
@@ -55,3 +56,16 @@ test("production deploy requires the D1 migration to be explicitly applied and v
 
 assert.match(worker, /bearerRequest=\/\^Bearer \/i.test\(r.headers.get\("Authorization"\)\|\|""\)/);
 assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
+
+
+test("native Blogger authorization is bearer-bound and persists a short-lived PKCE transaction", () => {
+  assert.match(worker, /api\\/mobile\\/blogger\\/authorization\\/start/);
+  assert.match(worker, /mobile_blogger_oauth_transactions/);
+  assert.match(worker, /DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=\\? AND expires_at>\\? RETURNING user_id,encrypted_code_verifier/);
+  assert.match(worker, /testagram:\/\/oauth\/blogger\/callback/);
+  assert.match(migration, /state_hash TEXT PRIMARY KEY/);
+  assert.match(migration, /encrypted_code_verifier TEXT NOT NULL/);
+  assert.match(bloggerMigration, /CREATE TABLE IF NOT EXISTS mobile_blogger_oauth_transactions/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS mobile_blogger_oauth_transactions/);
+  assert.match(workflow, /20261218_mobile_blogger_oauth_transactions\\.sql/);
+});
