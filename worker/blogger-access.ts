@@ -58,10 +58,18 @@ export function applyBloggerUserInfoRoles<T extends { id?: string; role?: string
     ).trim().toUpperCase();
     if (blogId && role) roles.set(blogId, role);
   }
-  return blogs.map((blog) => ({
-    ...blog,
-    role: roles.get(String(blog.id || "")) || String(blog.role || "").trim().toUpperCase(),
-  }));
+  return blogs.map((blog) => {
+    const explicitRole = roles.get(String(blog.id || "")) || String(blog.role || "").trim().toUpperCase();
+    // Blogger users.blogs.list (without a READER role filter) returns items
+    // only for blogs where this Google user has ADMIN or AUTHOR rights.
+    // Some valid responses omit blogUserInfos/role metadata. Do not discard
+    // those writable Blog resources merely because the optional detail array
+    // is absent; preserve an explicit READER role if Google supplied one.
+    return {
+      ...blog,
+      role: explicitRole || "AUTHOR",
+    };
+  });
 }
 
 
