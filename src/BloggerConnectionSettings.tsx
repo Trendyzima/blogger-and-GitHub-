@@ -10,6 +10,7 @@ const errorCopy:Record<string,string>={
   blogger_scope_missing:"Google did not grant Blogger access. Please reconnect and approve the Blogger permission.",
   refresh_token_missing:"Google did not provide durable offline access. Please retry and approve the requested Blogger access.",
   google_account_invalid:"Google could not verify the selected Blogger account. Please try again.",
+  google_identity_reverification_failed:"Testagram could not safely re-verify the saved Blogger authorization. Reconnect using the same verified Google account you use for Testagram.",
   token_exchange_failed:"Google could not complete authorization. Please try again.",
 };
 
