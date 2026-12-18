@@ -52,7 +52,7 @@ assert.ok(worker.includes('const existingUser=await e.DB.prepare("SELECT id FROM
 assert.ok(app.includes('needsBloggerPrompt=onboardingReturn.searchParams.get("welcome")==="1"||onboardingReturn.searchParams.has("blogger")')&&app.includes("setAccountOpen(true)")&&app.includes('onboardingReturn.searchParams.delete("welcome")'),"first-login members and members returning from Blogger OAuth are prompted without interrupting existing signed-in members");
 assert.ok(app.includes("Connect my Blogger account")&&app.includes("Create my Blogger blog")&&app.includes('/api/blogs/refresh'),"Blogger onboarding must authorize and discover the member's blogs, guide members with no blog through Blogger setup, then re-discover the owned blog");
 assert.ok(app.includes("Testagram never publishes through a central platform blog"),"first-login onboarding must explicitly preserve per-member Blogger ownership");
-assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,3,"OAuth callback, legacy grant refresh and explicit blog refresh must exclude the platform Blogger blog");
+assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,1,"the shared account-blog persistence filter must exclude the platform Blogger blog for OAuth, recovery and refresh");
 assert.ok(ownedDestinationChecks>=10,"publishing, media upload, draft synchronization and Blogger settings must re-check user ownership and reject the platform blog");
 assert.ok(creatorSync.includes("cb.blog_id<>?")&&creatorSync.includes("PARTITION BY cb.user_id")&&creatorSync.includes("creator_rank<=4")&&creatorSync.includes("LIMIT 12")&&creatorSync.includes("onlyUserId||null"),"scheduled shared ingestion must fairly process up to four blogs per creator and twelve globally per tick, with an immediate member-scoped refresh path, while excluding the platform Blogger account");
 assert.ok(worker.includes("syncPublicCreatorContent(e,me.id)")&&worker.includes("syncQueued:!!owned"),"successful Blogger authorization and explicit blog refresh must queue immediate ingestion for that member instead of waiting for the next global cron tick");
@@ -66,3 +66,17 @@ assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfil
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
+
+
+test("Testagram-native posts resolve their own owners for likes, replies and repost notifications", () => {
+  const ownerResolver = worker.slice(worker.indexOf("async function notifyPostOwner"), worker.indexOf("async function communityQuestionVisibleTo"));
+  assert.match(ownerResolver, /FROM blogger_post_owners WHERE post_key=\? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=\? AND status='published'/);
+  assert.match(ownerResolver, /notifyUser\(e,owner\.owner_id,actorId,kind,entityKey\)/);
+});
+
+
+test("Following timelines include Testagram-native members without Blogger profile URLs", () => {
+  const followsRoute = worker.slice(worker.indexOf('if(p==="/api/follows"&&r.method==="GET")'), worker.indexOf('if(p==="/api/follows"&&(r.method==="POST"||r.method==="DELETE"))'));
+  assert.match(followsRoute, /FROM follows f LEFT JOIN social_profiles sp ON sp.user_id=f.followed_id/);
+  assert.match(followsRoute, /COALESCE\(sp\.blogger_profile_url,\? \|\| '\/#\/profile\?author=' \|\| f\.followed_id\)/);
+});
