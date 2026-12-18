@@ -58,18 +58,52 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
+      - name: Checkout source for release-path detection
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Detect whether this commit changes the Worker release surface
+        id: worker-changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=false
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            before=$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")
+            if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
+              required=true
+            else
+              if git cat-file -e "$before^{commit}" 2>/dev/null; then
+                changed=$(git diff --name-only "$before" "$GITHUB_SHA")
+              else
+                git fetch --no-tags origin "$before"
+                changed=$(git diff --name-only "$before" "$GITHUB_SHA")
+              fi
+              if grep -Eq '^(worker/|wrangler\\.toml$|package\\.json$|package-lock\\.json$|scripts/|\\.github/workflows/deploy-worker\\.yml$|\\.github/workflows/testagram-ci\\.yml$)' <<<"$changed"; then
+                required=true
+              fi
+            fi
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "Worker deployment required for this commit: $required"
       - name: Wait for same-commit Testagram quality gates
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKER_DEPLOY_REQUIRED: ${{ steps.worker-changes.outputs.required }}
         run: |
           set -euo pipefail
           required_workflows=(
-            "Deploy Testagram API"
             "Testagram CI"
             "Testagram Automation Tests"
             "Testagram distributed service network"
           )
+          if [[ "$WORKER_DEPLOY_REQUIRED" == "true" ]]; then
+            required_workflows=("Deploy Testagram API" "${required_workflows[@]}")
+          else
+            echo "No Worker release-surface changes; checking the existing API without redeploying the Worker."
+          fi
           deadline=$((SECONDS + 3600))
           while (( SECONDS < deadline )); do
             runs=$(curl -fsSL \
@@ -103,7 +137,7 @@ jobs:
             if (( waiting == 0 )); then
               # Pages must not switch its compiled API origin until the new
               # Worker custom domain and its shared D1-backed creator feed are
-              # live. The Worker remains a separately approved manual release.
+              # live. Runtime changes are deployed first; frontend-only releases reuse the healthy Worker.
               API_HEALTH=$(curl --fail --silent --show-error --max-time 15 https://api.blueski.top/health 2>/dev/null || true)
               if ! jq -e '.ok == true and .service == "flixnet-api"' <<<"$API_HEALTH" >/dev/null 2>&1; then
                 echo "WAIT: api.blueski.top Worker is not healthy yet; Pages cutover remains safely blocked."
