@@ -83,7 +83,7 @@ async function main() {
   const DB = new SQLiteD1(schema);
   const previousFetch = globalThis.fetch;
   const apiOrigin = "https://api.testagram.social";
-  const publicOrigin = "https://blueski.top";
+  const publicOrigin = "https://testagram.site";
   const localUserId = "localuser123";
   const localActorUrl = apiOrigin + "/ap/actors/" + localUserId;
   const localInboxUrl = localActorUrl + "/inbox";
