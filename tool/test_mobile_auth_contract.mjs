@@ -79,6 +79,10 @@ test("new web and native accounts receive Blogger onboarding inbox notifications
   assert.ok(worker.includes('notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required")'));
   assert.ok(worker.includes("INSERT OR IGNORE INTO notification_events"));
   assert.ok(worker.includes("INSERT OR IGNORE INTO notifications"));
+  assert.ok(worker.includes("async function resolveBloggerOnboardingNotices"));
+  assert.ok(worker.includes("await resolveBloggerOnboardingNotices(e,pending.user_id,onboardingStatus)"));
+  assert.ok(worker.includes("await resolveBloggerOnboardingNotices(e,me.id,status)"),
+    "web OAuth and refresh must resolve stale Blogger onboarding notices after discovery");
 });
 
 test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth", () => {
