@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,migration,bloggerMigration,workflow] = await Promise.all([
+const [worker,schema,migration,bloggerMigration,workflow,packageManifest] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261216_mobile_auth.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261218_mobile_blogger_oauth_transactions.sql", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
+  readFile(new URL("../package.json", import.meta.url), "utf8"),
 ]);
 
 test("mobile OAuth uses the single registered application redirect and PKCE", () => {
@@ -69,6 +70,8 @@ test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived"
   ]) assert.ok(worker.includes(contract), `missing Worker contract: ${contract}`);
   assert.ok(bloggerMigration.includes("state_hash TEXT PRIMARY KEY"));
   assert.ok(bloggerMigration.includes("encrypted_code_verifier TEXT NOT NULL"));
+  assert.ok(JSON.parse(packageManifest).scripts["db:init"].includes("20261218_mobile_blogger_oauth_transactions.sql"));
+  assert.ok(JSON.parse(packageManifest).scripts["db:migrate-mobile-blogger-oauth"].includes("20261218_mobile_blogger_oauth_transactions.sql"));
 });
 
 test("new web and native accounts receive Blogger onboarding inbox notifications", () => {
