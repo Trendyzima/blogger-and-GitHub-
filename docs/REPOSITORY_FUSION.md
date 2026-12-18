@@ -97,7 +97,7 @@ Explore now supports owner-scoped saved searches. Members can name, save, rerun 
 
 ## Six-repository Blogger-first integration (Actions Rank v91)
 
-Main CI pins the read-only Actions Rank v91 contract at `05bd4133965c7651566018741c9e9cf32a689e9d`. The contract is version 90 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
+Main CI pins the read-only Actions Rank v91 contract at `05bd4133965c7651566018741c9e9cf32a689e9d`. The contract is version 91 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
 
 
 ## Stories implementation boundary
