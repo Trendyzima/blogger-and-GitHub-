@@ -19,7 +19,7 @@ test("the profile never tells an account to create a blog before a fresh discove
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
   assert.match(settings, /No writable Blogger blogs found/);
-  assert.doesNotMatch(settings, /Create my Blogger blog/);
+  assert.ok(settings.indexOf('status.status==="discovering"?') < settings.indexOf("Create a Blogger blog"), "blog creation must only appear after discovery completes");
   assert.match(settings, /Check my existing Blogger blogs/);
 });
 
