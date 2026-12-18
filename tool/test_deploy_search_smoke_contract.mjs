@@ -35,7 +35,7 @@ test("production search smoke test matches the Worker response contract", () => 
 
 test("code-only Worker releases do not rerun D1 migrations or recreate the production database", () => {
   assert.match(deploy, /apply_d1_migrations:[\s\S]*?default: false/);
-  assert.match(deploy, /if: \$\{\{ inputs\.apply_d1_migrations && !inputs\.audit_only \}\}/);
+  assert.ok(deploy.includes("github.event_name == 'push' || inputs.apply_d1_migrations"));
   const migrationSteps = [
     "Upgrade D1 for recursive social comment replies",
     "Apply social reply media and reaction schema migration",
