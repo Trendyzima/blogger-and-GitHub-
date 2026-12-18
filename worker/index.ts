@@ -467,44 +467,40 @@ async function hasCommunityPermission(e:Env,communityId:string,userId:string,per
 function isModerator(user:User,e:Env){return (e.TESTAGRAM_MODERATOR_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean).includes(user.email.toLowerCase())}
 function platformBloggerBlogId(e:Env){return String(e.BLOGGER_BLOG_ID||"").trim()}
 async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolean>{
- const row=await e.DB.prepare("SELECT u.google_sub AS testagram_google_sub,u.email AS testagram_email,u.email_verified AS testagram_email_verified,b.google_sub AS blogger_google_sub,b.google_email AS blogger_email,b.google_identity_verified_at AS blogger_identity_verified_at,oc.encrypted_refresh_token FROM users u LEFT JOIN blogger_onboarding b ON b.user_id=u.id LEFT JOIN oauth_credentials oc ON oc.user_id=u.id WHERE u.id=?").bind(userId).first<{testagram_google_sub:string;testagram_email:string;testagram_email_verified:number;blogger_google_sub:string|null;blogger_email:string|null;blogger_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
+ const row=await e.DB.prepare("SELECT b.google_sub AS blogger_google_sub,b.google_email AS blogger_email,b.google_identity_verified_at AS blogger_identity_verified_at,oc.encrypted_refresh_token FROM users u LEFT JOIN blogger_onboarding b ON b.user_id=u.id LEFT JOIN oauth_credentials oc ON oc.user_id=u.id WHERE u.id=?").bind(userId).first<{blogger_google_sub:string|null;blogger_email:string|null;blogger_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
  if(!row?.encrypted_refresh_token)return true;
- const testagramIdentity={sub:row.testagram_google_sub,email:row.testagram_email,emailVerified:Number(row.testagram_email_verified)===1};
- let matches=!!row.blogger_identity_verified_at&&isSameVerifiedGoogleIdentity(testagramIdentity,{sub:row.blogger_google_sub,email:row.blogger_email,emailVerified:!!row.blogger_google_sub&&!!row.blogger_email});
- // Older Blogger grants predate persisted Google-subject proof. Re-verify those
- // grants against Google's live OIDC userinfo endpoint before forcing members
- // through consent again. Email alone is never sufficient: the immutable sub,
- // exact verified email and Testagram sign-in identity must all match.
+ // Blogger is an explicitly linked external account. Its Google identity is
+ // bound to this authenticated Testagram user by the session-bound OAuth state,
+ // not required to equal the Google identity used to sign in to Testagram.
+ if(row.blogger_identity_verified_at&&row.blogger_google_sub&&row.blogger_email)return true;
  let reverifyError:string|null=null;
- if(!row.blogger_identity_verified_at){
-  try{
-   const refreshToken=await decrypt(row.encrypted_refresh_token,e);
-   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refreshToken,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
-   const tokenData=await tokenResponse.json() as {access_token?:string;expires_in?:number;error?:string};
-   if(!tokenResponse.ok||!tokenData.access_token)throw Error(tokenData.error||"google_token_refresh_failed");
-   const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
-   const identity=await identityResponse.json() as {sub?:string;email?:string;email_verified?:boolean};
-   if(!identityResponse.ok||typeof identity.sub!=="string"||typeof identity.email!=="string")throw Error("google_userinfo_unavailable");
-   matches=isSameVerifiedGoogleIdentity(testagramIdentity,{sub:identity.sub,email:identity.email,emailVerified:identity.email_verified===true});
-   if(matches){
-    await e.DB.prepare("UPDATE blogger_onboarding SET google_sub=?,google_email=?,google_identity_verified_at=CURRENT_TIMESTAMP,status='discovery_error',last_error_code='legacy_identity_reverified_refresh_pending',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(identity.sub,identity.email.toLowerCase(),userId).run();
-    const lifetime=Math.max(60,Math.min(Number(tokenData.expires_in)||3600,3600));
-    bloggerTokenCache.set(userId,{value:tokenData.access_token,expiresAt:Date.now()+lifetime*1000});
-    return true;
-   }
-  }catch(error){reverifyError=(error instanceof Error?error.message:"google_identity_reverification_failed").slice(0,80)}
- }
- if(matches)return true;
+ // Legacy grants were backfilled with the Testagram identity before the linked
+ // Blogger identity was captured. Never trust that backfill: verify the refresh
+ // token against Google's live OIDC userinfo and replace it with the real owner.
+ try{
+  const refreshToken=await decrypt(row.encrypted_refresh_token,e);
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refreshToken,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
+  const tokenData=await tokenResponse.json() as {access_token?:string;expires_in?:number;error?:string};
+  if(!tokenResponse.ok||!tokenData.access_token)throw Error(tokenData.error||"google_token_refresh_failed");
+  const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/json"},signal:AbortSignal.timeout(10000)});
+  const identity=await identityResponse.json() as {sub?:string;email?:string;email_verified?:boolean};
+  if(!identityResponse.ok||typeof identity.sub!=="string"||!identity.sub||typeof identity.email!=="string"||!identity.email||identity.email_verified!==true)throw Error("google_userinfo_unverified");
+  await e.DB.prepare("UPDATE blogger_onboarding SET google_sub=?,google_email=?,google_identity_verified_at=CURRENT_TIMESTAMP,status='discovery_error',last_error_code='legacy_identity_reverified_refresh_pending',updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(identity.sub,identity.email.toLowerCase(),userId).run();
+  const lifetime=Math.max(60,Math.min(Number(tokenData.expires_in)||3600,3600));
+  bloggerTokenCache.set(userId,{value:tokenData.access_token,expiresAt:Date.now()+lifetime*1000});
+  return true;
+ }catch(error){reverifyError=(error instanceof Error?error.message:"google_identity_reverification_failed").slice(0,80)}
  bloggerTokenCache.delete(userId);
- const errorCode=reverifyError?"google_identity_reverification_failed":"google_account_mismatch";
+ const errorCode="google_identity_reverification_failed";
  await e.DB.batch([
   e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=?").bind(userId),
   e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(userId,errorCode)
  ]);
+ console.warn("Legacy Blogger identity re-verification failed",reverifyError||"unknown");
  return false;
 }
 async function accessToken(userId:string,e:Env){
- if(!await enforceBloggerIdentityBinding(userId,e))throw Error("Connect Blogger with the same verified Google account and email used to sign in to Testagram.");
+ if(!await enforceBloggerIdentityBinding(userId,e))throw Error("Reconnect the Google account that owns your Blogger blogs.");
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=bloggerTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
@@ -961,14 +957,11 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_invalid',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_invalid',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_mismatch","set-cookie":clearCookie}});
    }
-   if(!isSameVerifiedGoogleIdentity({sub:me.google_sub,email:me.email,emailVerified:Number(me.email_verified)===1},{sub:identity.sub,email:identity.email,emailVerified:identity.email_verified})){
-    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','google_account_mismatch',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='google_account_mismatch',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
-    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_mismatch","set-cookie":clearCookie}});
-   }
+   // The OAuth state cookie is bound to the signed-in Testagram user. The
+   // selected, verified Google account is the member's linked Blogger account
+   // and may legitimately differ from the Testagram sign-in identity.
    const existingBloggerLink=await e.DB.prepare("SELECT b.google_sub,b.google_identity_verified_at,c.encrypted_refresh_token FROM blogger_onboarding b LEFT JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=?").bind(me.id).first<{google_sub:string|null;google_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
-   const legacyGrant=existingBloggerLink?.encrypted_refresh_token?await e.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(me.id).first<{google_sub:string}>():null;
-   const linkedGoogleSub=existingBloggerLink?.google_sub||legacyGrant?.google_sub||null;
-   if(existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&linkedGoogleSub&&linkedGoogleSub!==identity.sub){
+   if(existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&existingBloggerLink.google_sub&&existingBloggerLink.google_sub!==identity.sub){
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','blogger_account_already_linked',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='blogger_account_already_linked',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=account_already_linked","set-cookie":clearCookie}});
    }
@@ -1332,8 +1325,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(await rateLimited(r,e,"blogger:refresh",10,60,me.id))return json({error:"Blogger refresh is temporarily rate limited. Try again shortly."},429);
   const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
   if(!grant)return json({error:"Connect Blogger to discover your blogs",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409);
-  let token:string;try{token=await accessToken(me.id,e)}catch{return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409)}
-  let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error"},502)}
+  let token:string;try{token=await accessToken(me.id,e)}catch{const onboarding=await e.DB.prepare("SELECT last_error_code FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{last_error_code:string|null}>();return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",lastErrorCode:onboarding?.last_error_code||null,connectUrl:"/auth/blogger/start"},409)}
+  let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error",lastErrorCode:reason},502)}
   await persistConnectedBloggerBlogs(e,me.id,discovered);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
