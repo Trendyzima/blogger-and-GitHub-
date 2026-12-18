@@ -344,10 +344,10 @@ async function reconcileMail2BloggerUploads(e:Env){
  return {checked,verified};
 }
 async function notifyBloggerOnboarding(e:Env,userId:string,kind:"blogger_onboarding"|"blogger_setup_required"){
- const entityKey="blogger_onboarding",eventId=rnd(16);
+ const entityKey="blogger_onboarding",eventId="ntf_"+kind+"_"+userId;
  await e.DB.batch([
-  e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) SELECT ?,?,NULL,?,? WHERE NOT EXISTS(SELECT 1 FROM notification_events WHERE user_id=? AND kind=? AND entity_key=?)").bind(eventId,userId,kind,entityKey,userId,kind,entityKey),
-  e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) SELECT ?,?,NULL,?,? WHERE NOT EXISTS(SELECT 1 FROM notifications WHERE user_id=? AND kind=? AND entity_key=?)").bind(eventId,userId,kind,entityKey,userId,kind,entityKey)
+  e.DB.prepare("INSERT OR IGNORE INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,NULL,?,?)").bind(eventId,userId,kind,entityKey),
+  e.DB.prepare("INSERT OR IGNORE INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,NULL,?,?)").bind(eventId,userId,kind,entityKey)
  ]);
 }
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
@@ -927,7 +927,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p==="/auth/google/callback"){
   const mobileBloggerState=u.searchParams.get("state")||"";
-  if(mobileBloggerState){
+  if(mobileBloggerState.startsWith("tb1_")){
    const now=Math.floor(Date.now()/1000);
    const pending=await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING user_id,encrypted_code_verifier").bind(await digest(mobileBloggerState),now).first<{user_id:string;encrypted_code_verifier:string}>();
    const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
@@ -952,7 +952,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
      if(existing?.encrypted_refresh_token&&existing.google_identity_verified_at&&existing.google_sub&&existing.google_sub!==identity.sub)throw Error("blogger_account_already_linked");
      const infoResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tok.access_token),{signal:AbortSignal.timeout(8000)});
      const info=infoResponse.ok?await infoResponse.json() as {scope?:string}:null;
-     const scopes=String(info?.scope||tok.scope||"").split(/\\s+/).filter(Boolean);
+     const scopes=String(info?.scope||tok.scope||"").split(/\s+/).filter(Boolean);
      if(!scopes.includes("https://www.googleapis.com/auth/blogger"))throw Error("blogger_scope_missing");
      let refreshToken=tok.refresh_token;
      if(!refreshToken&&existing?.encrypted_refresh_token&&existing.google_identity_verified_at)refreshToken=await decrypt(existing.encrypted_refresh_token,e);
