@@ -609,7 +609,13 @@ React.useEffect(()=>{if(page!=="home"||view!=="latest")return;const root=documen
    fetch(API_BASE+"/api/blogs/refresh",{method:"POST",credentials:"include"}).then(async response=>{
     const data=await response.json();
     if(!active)return;
-    if(!response.ok){if(data.onboardingStatus)setBloggerOnboarding({status:data.onboardingStatus});return}
+    if(!response.ok){
+     if(data.onboardingStatus)setBloggerOnboarding({status:data.onboardingStatus});
+     if(response.status===409&&data.onboardingStatus==="authorization_required"){
+      window.location.assign(API_BASE+"/auth/blogger/start");
+     }
+     return
+    }
     const blogs=data.blogs||[];setConnectedBlogs(blogs);setBloggerOnboarding({status:data.onboardingStatus||"connected"});
     if(blogs.length){const preferred=blogs[0].blog_id;setDraftBlogId((value:string)=>value||preferred)}
    }).catch(()=>{});
