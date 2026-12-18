@@ -272,8 +272,11 @@ async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBl
 
 async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlogRecord[]){
  const platformBlogId=platformBloggerBlogId(e),discovered=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&isWritableBloggerRole(blog.role));
- await e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=?").bind(userId).run();
+ // Upsert the complete discovered set first. Only revoke stale links after every
+ // bounded write batch succeeds, so a transient D1 failure cannot disconnect
+ // a previously working account.
  for(let offset=0;offset<discovered.length;offset+=80){const batch=discovered.slice(offset,offset+80);await e.DB.batch(batch.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,userId,String(blog.name||"My blog").slice(0,200),normalizeBloggerBlogUrl(blog.url)!,String(blog.role).trim().toUpperCase().slice(0,40))))}
+ await e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).run();
  return discovered.length;
 }
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
