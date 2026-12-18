@@ -11,12 +11,14 @@ const feedStart=worker.indexOf('if(p==="/api/public/videos"');
 const feedEnd=worker.indexOf('if(p==="/api/public/blogger-video"',feedStart);
 assert.ok(syncStart>=0&&feedStart>syncStart&&feedEnd>feedStart,"authenticated sync and public Blogger-only video feed routes must exist");
 const sync=worker.slice(syncStart,feedStart),feed=worker.slice(feedStart,feedEnd);
+const scheduled=worker.slice(worker.indexOf("async function syncPublicCreatorContent"),worker.indexOf("export default"));
 const repairStart=worker.indexOf("function schedulePublicVideoIndexRepair");
 const repairEnd=worker.indexOf("type CachedPollCounts",repairStart);
 const repair=worker.slice(repairStart,repairEnd);
-for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','status","live','blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(sync.includes(token),`sync contract: ${token}`);
-assert.ok(sync.includes('postsIndexed')&&sync.includes('if(hasVideo)indexed++'),"creator sync must index every public post while separately counting Blogger videos");
-assert.ok(sync.includes('blogger_video_sync_state')&&sync.includes('syncState?.page_token')&&sync.includes('completed=excluded.completed')&&sync.includes('LIMIT 5')&&sync.includes('for(let page=0;page<2;page++)')&&sync.includes('pagination cursor did not advance')&&sync.includes('page_token=NULL,completed=excluded.completed'),"sync must persist pagination cursors across bounded runs");
+for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','syncPublicCreatorContent(e,me.id)'])assert.ok(sync.includes(token),`manual sync contract: ${token}`);
+for(const token of ['blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(scheduled.includes(token),`shared ingestion contract: ${token}`);
+assert.ok(scheduled.includes('postsIndexed')&&scheduled.includes('if(hasVideo)indexed++'),"shared creator sync must index every public post while separately counting Blogger videos");
+assert.ok(scheduled.includes('blogger_video_sync_state')&&scheduled.includes('state?.page_token')&&scheduled.includes('page_token=NULL,completed=0')&&scheduled.includes('continueFullCrawl?0:1')&&scheduled.includes('creator_rank<=4')&&scheduled.includes('LIMIT 12')&&scheduled.includes('pagination cursor did not advance')&&scheduled.includes('lease_expires_at')&&scheduled.includes('retry_after'),"shared sync must persist fair paginated cursors, leases and retry backoff across bounded runs");
 assert.ok(worker.includes('import { isBloggerVideoPost } from "./video-classification"')&&worker.includes('has_video=excluded.has_video')&&worker.includes('has_video,updated_at'),"all video index writes must persist one shared ingestion-time classification");
 assert.ok(feed.includes("FROM blogger_public_posts")&&feed.includes("provider:\"blogger\"")&&feed.includes("blogger.googleusercontent.com")&&feed.includes("bp.blogspot.com"),"native video feed must serialize only verified Blogger-origin posts");
 assert.ok(!feed.includes("youtube_public_videos")&&!feed.includes("'youtube' AS provider")&&!feed.includes("https://www.youtube.com/embed/"),"YouTube is not a storage, upload or playback dependency for the native video feed");
@@ -58,7 +60,7 @@ assert.ok(app.includes("videoFeedCursor")&&app.includes("Load more videos"),"Ree
 
 const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
 const scheduledEnd=worker.indexOf("\nexport default",scheduledStart);
-const scheduled=worker.slice(scheduledStart,scheduledEnd);
+const scheduledEngine=worker.slice(scheduledStart,scheduledEnd);
 assert.ok(scheduledStart>=0&&scheduledEnd>scheduledStart&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorContent(e)"),"scheduled indexing must reconcile all connected creators");
 assert.ok(scheduled.includes('endpoint.searchParams.set("status","live")')&&scheduled.includes('endpoint.searchParams.set("maxResults","250")')&&scheduled.includes("blogger_public_posts")&&scheduled.includes("blogger_post_owners"),"scheduled ingestion must index live public Blogger posts");
 assert.ok(scheduled.includes("postsIndexed++")&&scheduled.includes("has_video")&&scheduled.includes("source_updated_at")&&scheduled.includes("blogInfo.isPrivate===true"),"scheduled indexing must preserve video classification and privacy");

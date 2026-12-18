@@ -1217,44 +1217,12 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  if(await rateLimited(r,e,"blogger:video-sync",3,300,me.id))return json({error:"Video discovery is refreshing too quickly. Try again shortly."},429);
  const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<{is_private:number}>();
  if(privacy?.is_private)return json({error:"Make your Testagram profile public before contributing videos to community discovery."},403);
- const blogs=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY COALESCE((SELECT last_synced_at FROM blogger_video_sync_state WHERE user_id=connected_blogs.user_id AND blog_id=connected_blogs.blog_id),'') ASC,blog_id LIMIT 5").bind(me.id,platformBloggerBlogId(e)).all<{blog_id:string}>();
- if(!(blogs.results||[]).length)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
- let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
- for(const blog of blogs.results||[]){
-  try{
-   const token=await accessToken(me.id,e);
-   const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),me.id),me.id,e,token);
-   if(!blogResponse.ok)throw Error("Blogger blog metadata HTTP "+blogResponse.status);
-   const blogInfo=await blogResponse.json() as any;if(blogInfo.isPrivate===true){const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(me.id,blog.blog_id).run();await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run();continue}
-   const syncState=await e.DB.prepare("SELECT page_token,completed FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(me.id,blog.blog_id).first<{page_token:string|null;completed:number}>();
-   const incrementalRun=!!syncState?.completed;
-   let pageToken=String(syncState?.page_token||"");
-   for(let page=0;page<2;page++){
-    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",me.id);
-    endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
-    const {response}=await fetchBloggerApiForUser(endpoint,me.id,e,token);
-    if(!response.ok){if(pageToken&&(response.status===400||response.status===410))await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,incrementalRun?1:0).run();throw Error("Blogger live posts HTTP "+response.status)}
-    const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];
-    scanned+=items.length;
-    const statements=[];
-    for(const post of items){
-     const html=String(post.content||"");
-     const hasVideo=isBloggerVideoPost(post);
-     if(!post.id||!post.url||!post.published||post.status==="DRAFT")continue;
-     const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];const firstImage=Array.isArray(post.images)?post.images[0]:null;const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-     const key=String(post.url);
-     statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title WHERE blogger_post_owners.owner_id=excluded.owner_id AND blogger_post_owners.blog_id=excluded.blog_id").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||"")));
-     statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,thumbnail_url=excluded.thumbnail_url,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id").bind(key,me.id,blog.blog_id,String(post.id),String(post.title||""),html,JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,hasVideo?1:0));
-     postsIndexed++;if(hasVideo)indexed++;
-    }
-    for(let offset=0;offset<statements.length;offset+=80)await e.DB.batch(statements.slice(offset,offset+80));
-    const nextPageToken=String(payload.nextPageToken||"");if(nextPageToken&&nextPageToken===pageToken)throw Error("Blogger pagination cursor did not advance");pageToken=nextPageToken;const continuePaging=!!pageToken&&!!items.length;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id,continuePaging?pageToken:null,incrementalRun?1:continuePaging?0:1).run();if(!continuePaging)break;
-   }
-  }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP").bind(me.id,blog.blog_id).run().catch(()=>{});console.warn("Creator video sync failed",error instanceof Error?error.name:"unknown")}
- }
- const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-videos";cacheUrl.search="";await caches.default.delete(new Request(cacheUrl.toString(),{method:"GET"}));
- await invalidateBloggerPublicPostsCache(r);
- return json({ok:true,scanned,indexed,postsIndexed,failed,blogs:(blogs.results||[]).length});
+ const owned=await e.DB.prepare("SELECT 1 AS connected FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
+ if(!owned)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
+ // Manual refresh and the five-minute scheduler share one lease-aware ingestion engine.
+ // This prevents the UI-triggered path from racing the scheduled page cursor.
+ const result=await syncPublicCreatorContent(e,me.id);
+ return json({ok:true,...result,syncQueued:result.blogs>0});
 }
 if(p==="/api/public/videos"&&r.method==="GET"){
  // Return indexed videos immediately; reconcile older member-owned rows after the response.
@@ -3823,15 +3791,18 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
 
 /** Incrementally reconcile every eligible connected Blogger blog. The queue is globally fair; never restrict a creator to one blog per tick. */
 async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
- const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day'))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null).all<{user_id:string;blog_id:string}>();
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now')) AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now')) AND ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day'))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null).all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of due.results||[]){
+  const leaseToken=rnd(18);
+  const claim=await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL,?,datetime('now','+4 minutes'),NULL,0,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE (blogger_video_sync_state.lease_expires_at IS NULL OR datetime(blogger_video_sync_state.lease_expires_at)<=datetime('now')) AND (blogger_video_sync_state.retry_after IS NULL OR datetime(blogger_video_sync_state.retry_after)<=datetime('now'))").bind(blog.user_id,blog.blog_id,leaseToken).run();
+  if(Number(claim.meta?.changes||0)!==1)continue;
   try{
    const privacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(blog.user_id).first<{is_private:number}>();
    if(privacy?.is_private){
     const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();
-    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
+    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL,lease_token=NULL,lease_expires_at=NULL,retry_after=NULL,failure_count=0,last_error_code=NULL WHERE blogger_video_sync_state.lease_token=?").bind(blog.user_id,blog.blog_id,leaseToken).run();continue;
    }
    const token=await accessToken(blog.user_id,e);
    const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id),blog.user_id),blog.user_id,e,token);
@@ -3840,7 +3811,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
    if(blogInfo.isPrivate===true){
     const removed=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();removedPosts+=Number(removed.meta?.changes||0);
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).run();
-    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run();continue;
+    await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,1,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=1,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL,lease_token=NULL,lease_expires_at=NULL,retry_after=NULL,failure_count=0,last_error_code=NULL WHERE blogger_video_sync_state.lease_token=?").bind(blog.user_id,blog.blog_id,leaseToken).run();continue;
    }
    const state=await e.DB.prepare("SELECT page_token,completed,crawl_started_at,CASE WHEN completed=0 OR page_token IS NOT NULL OR crawl_started_at IS NULL OR datetime(crawl_started_at)<datetime('now','-1 day') THEN 1 ELSE 0 END AS full_crawl_due FROM blogger_video_sync_state WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{page_token:string|null;completed:number;crawl_started_at:string|null;full_crawl_due:number}>();
    // Poll the newest updated Blogger posts every five-minute Cron tick. Run a full
@@ -3878,8 +3849,8 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string){
    // updated 250 posts); they never advance a full-crawl cursor or delete older rows.
    const continueFullCrawl=!incrementalPoll&&!!nextToken;
    const storedFullCrawlAt=incrementalPoll?lastFullCrawlAt:crawlStartedAt;
-   await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=excluded.page_token,completed=excluded.completed,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,continueFullCrawl?nextToken:null,continueFullCrawl?0:1,storedFullCrawlAt).run();
-  }catch(error){failed++;await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=0,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=NULL").bind(blog.user_id,blog.blog_id).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
+   const saved=await e.DB.prepare("UPDATE blogger_video_sync_state SET page_token=?,completed=?,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=?,lease_token=NULL,lease_expires_at=NULL,retry_after=NULL,failure_count=0,last_error_code=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(continueFullCrawl?nextToken:null,continueFullCrawl?0:1,storedFullCrawlAt,blog.user_id,blog.blog_id,leaseToken).run();if(Number(saved.meta?.changes||0)!==1)throw Error("blogger_sync_lease_lost");
+  }catch(error){failed++;const errorText=error instanceof Error?error.message:"";const status=errorText.match(/HTTP (\d{3})/);const errorCode=status?"blogger_http_"+status[1]:errorText.includes("pagination cursor")?"pagination_cursor":"sync_failed";await e.DB.prepare("UPDATE blogger_video_sync_state SET failure_count=MIN(failure_count+1,10),retry_after=datetime('now','+'||MIN(900,15*(1 << MIN(failure_count,6)))||' seconds'),last_error_code=?,last_synced_at=CURRENT_TIMESTAMP,lease_token=NULL,lease_expires_at=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(errorCode,blog.user_id,blog.blog_id,leaseToken).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
  }
  if(postsIndexed||removedPosts){
   const videoCacheUrl=new URL("https://blueski.top/__testagram_cache/public-videos");await caches.default.delete(new Request(videoCacheUrl.toString(),{method:"GET"}));
