@@ -259,7 +259,8 @@ async function fetchBloggerApi(url:URL,token:string,timeoutMs=20000):Promise<Res
 
 
 type BloggerBlogRecord={id?:string;name?:string;url?:string;role?:string};
-/** Blogger's account blog list is paginated. Never treat page one as the whole account. */
+/** Blogger's account blog list is paginated. Never treat page one as the whole account.
+ * A 100-page bound prevents a malformed provider cursor from monopolizing a Worker invocation. */
 async function listAllBloggerBlogs(userId:string,token:string):Promise<BloggerBlogRecord[]>{
  const url=bloggerApiUrl("users/self/blogs",userId);url.searchParams.set("maxResults","100");
  const pages=await collectBloggerPages<BloggerBlogRecord>(async pageToken=>{
