@@ -80,7 +80,7 @@ test("Worker scopes Gmail sending to the authenticated member and encrypts both 
   assert.match(worker, /https:\/\/www\.googleapis\.com\/auth\/gmail\.send/);
   assert.match(worker, /isSameVerifiedGoogleIdentity/);
   assert.match(worker, /encrypt\(refreshToken,e\)/);
-  assert.match(worker, /m\.google_sub,m\.google_email,u\.google_sub AS testagram_google_sub/);
+  assert.match(worker, /SELECT encrypted_refresh_token,granted_scopes,google_sub,google_email FROM blogger_mail_credentials/);\n  assert.match(worker, /identity\.sub!==linkedGoogleSub/);\n  assert.match(worker, /openidconnect\.googleapis\.com\/v1\/userinfo/);
   assert.match(worker, /google_sub=excluded\.google_sub,google_email=excluded\.google_email/);
   assert.match(worker, /encrypt\(address,e\)/);
   assert.match(worker, /DELETE FROM blogger_mail_credentials WHERE user_id=\?/);
