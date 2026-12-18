@@ -69,7 +69,7 @@ function normalizedMime(value: unknown): string {
 /**
  * Only accept ordinary public DNS hostnames over HTTPS. Reject IP literals,
  * credentials, nonstandard ports and local/reserved host suffixes. Callers
- * must additionally use redirect:"error"; never follow a remote redirect.
+ * must additionally use redirect: "manual"; never follow a remote redirect.
  */
 export function validateFederatedMediaUrl(value: unknown): string {
   if (typeof value !== "string" || !value.trim() || value.length > 4096) {
@@ -216,7 +216,7 @@ export async function fetchBloggerImportImage(
   const response = await fetcher(url, {
     method: "GET",
     headers: { accept: attachment.mediaType },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000)
   });
   if (!response.ok) {
