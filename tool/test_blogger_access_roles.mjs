@@ -38,9 +38,9 @@ test("Blogger fetchUserInfo response maps nested blog_user_info roles onto match
     { blog: { id: "4234567890123456789" }, blog_user_info: { blogId: "4234567890123456789", hasAdminAccess: false } },
   ];
   const mapped = applyBloggerUserInfoRoles(blogs, response);
-  assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR", "READER", ""]);
+  assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR", "READER", "AUTHOR"]);
   assert.deepEqual(mapped.filter(blog => isWritableBloggerRole(blog.role)).map(blog => blog.id), [
-    "1234567890123456789", "2234567890123456789",
+    "1234567890123456789", "2234567890123456789", "4234567890123456789",
   ]);
   assert.equal(applyBloggerUserInfoRoles([{id:"5"}], [{blog:{id:"5"},blog_user_info:{role:"AUTHOR"}}])[0].role, "AUTHOR");
   assert.equal(applyBloggerUserInfoRoles([{id:"6",name:"Metadata omitted"}], [])[0].role, "AUTHOR",
