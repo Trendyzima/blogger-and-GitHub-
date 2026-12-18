@@ -57,6 +57,34 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("blogger.googleusercontent.com", route)
         self.assertIn("bp.blogspot.com", route)
 
+    def test_blogger_sync_uses_atomic_leases_and_bounded_retry_backoff(self):
+        migration = (ROOT / "worker/migrations/20261218_blogger_sync_lease_retry.sql").read_text(encoding="utf-8")
+        for column in ("lease_token", "lease_expires_at", "retry_after", "failure_count", "last_error_code"):
+            self.assertIn("ADD COLUMN " + column, migration)
+            self.assertIn(column, self.worker)
+        self.assertIn("blogger_video_sync_state.lease_token=excluded.lease_token", self.worker)
+        self.assertIn("blogger_video_sync_state.retry_after IS NULL", self.worker)
+        self.assertIn("blogger_sync_lease_lost", self.worker)
+        self.assertIn("MIN(900,15*(1 << MIN(failure_count,6)))", self.worker)
+        self.assertIn("WHERE user_id=? AND blog_id=? AND lease_token=?", self.worker)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("""CREATE TABLE blogger_video_sync_state(
+            user_id TEXT NOT NULL, blog_id TEXT NOT NULL, page_token TEXT,
+            completed INTEGER NOT NULL DEFAULT 0, last_synced_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            crawl_started_at TEXT, PRIMARY KEY(user_id, blog_id))""")
+        db.executescript(migration)
+        claim = """INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code)
+            VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL,?,datetime('now','+4 minutes'),NULL,0,NULL)
+            ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at
+            WHERE (blogger_video_sync_state.lease_expires_at IS NULL OR datetime(blogger_video_sync_state.lease_expires_at)<=datetime('now'))
+            AND (blogger_video_sync_state.retry_after IS NULL OR datetime(blogger_video_sync_state.retry_after)<=datetime('now'))"""
+        self.assertEqual(db.execute(claim, ("member", "blog-1", "lease-a")).rowcount, 1)
+        self.assertEqual(db.execute(claim, ("member", "blog-1", "lease-b")).rowcount, 0)
+        db.execute("UPDATE blogger_video_sync_state SET lease_token=NULL,lease_expires_at=NULL,retry_after=datetime('now','+60 seconds') WHERE user_id='member' AND blog_id='blog-1'")
+        self.assertEqual(db.execute(claim, ("member", "blog-1", "lease-c")).rowcount, 0)
+        db.close()
+
     def test_private_profiles_are_excluded_from_public_post_feed(self):
         self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)
 
