@@ -75,5 +75,5 @@ test("production Blogger sync inventory stays within D1 compound-select limits",
   const queries = inventory.split("\n").filter(line => line.includes("npx wrangler d1 execute") && line.includes("SELECT"));
   assert.equal(queries.length, 3, "two four-metric inventory queries and one onboarding summary query are expected");
   for (const query of queries) assert.ok((query.match(/UNION ALL/g) || []).length <= 3, "D1 inventory query must contain at most four SELECT terms");
-  assert.doesNotMatch(inventory, /SELECT\\s+(?:user_id|email|blog_name|access_token)/i, "diagnostics must never emit member identifiers or tokens");
+  assert.doesNotMatch(inventory, /SELECT\s+(?:user_id|email|blog_name|access_token)/i, "diagnostics must never emit member identifiers or tokens");
 });
