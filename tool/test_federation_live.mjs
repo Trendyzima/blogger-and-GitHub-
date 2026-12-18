@@ -46,23 +46,37 @@ async function verifyRemoteInstance(handle, domain) {
     redirect: "follow",
     headers: { accept: 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams"' }
   });
-  await expectStatus(actorResponse, 200, domain + " actor document");
-  assert.match(actorResponse.headers.get("content-type") || "", /json/i);
-  const actor = await jsonBody(actorResponse, domain + " actor document");
-  assert.equal(actor.id, self.href);
-  assert.ok(typeof actor.inbox === "string" && actor.inbox.startsWith("https://"));
-  const keys = Array.isArray(actor.publicKey) ? actor.publicKey : actor.publicKey ? [actor.publicKey] : [];
-  assert.ok(keys.some(key => key.owner === actor.id && typeof key.id === "string" && typeof key.publicKeyPem === "string"),
-    domain + " actor must publish a public key owned by its actor ID");
+  let actor = null;
+  if (actorResponse.status === 200) {
+    assert.match(actorResponse.headers.get("content-type") || "", /json/i);
+    actor = await jsonBody(actorResponse, domain + " actor document");
+    assert.equal(actor.id, self.href);
+    assert.ok(typeof actor.inbox === "string" && actor.inbox.startsWith("https://"));
+    const keys = Array.isArray(actor.publicKey) ? actor.publicKey : actor.publicKey ? [actor.publicKey] : [];
+    assert.ok(keys.some(key => key.owner === actor.id && typeof key.id === "string" && typeof key.publicKeyPem === "string"),
+      domain + " actor must publish a public key owned by its actor ID");
+  } else {
+    const body = (await actorResponse.clone().text()).slice(0, 240);
+    assert.equal(actorResponse.status, 401, domain + " protected actor document must either be public or require an HTTP signature");
+    assert.match(body, /request not signed/i, domain + " must identify its Authorized Fetch requirement");
+    process.stdout.write("PASS Authorized Fetch policy: " + resource + " requires a signed actor-document request.\n");
+  }
 
+  const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
+  if (actorResponse.status === 401 && !smokeToken) {
+    process.stdout.write("SKIP anonymous Testagram resolver for " + resource + ": no dedicated signed-fetch smoke identity is configured.\n");
+    return;
+  }
   const resolverUrl = new URL("/api/federation/resolve", apiOrigin);
   resolverUrl.searchParams.set("handle", handle);
-  const resolverResponse = await request(resolverUrl);
+  const resolverResponse = await request(resolverUrl, {
+    headers: smokeToken ? { authorization: "Bearer " + smokeToken } : {}
+  });
   await expectStatus(resolverResponse, 200, "Testagram resolver for " + resource);
   const resolved = await jsonBody(resolverResponse, "Testagram resolver for " + resource);
-  assert.equal(resolved.actorUrl, actor.id, "Testagram must resolve the same canonical actor ID as remote WebFinger");
+  assert.equal(resolved.actorUrl, actor?.id || self.href, "Testagram must resolve the same canonical actor ID as remote WebFinger");
   assert.ok(resolved.profileUrl.startsWith("https://"));
-  process.stdout.write("PASS live resolver: " + resource + " -> " + actor.id + "\n");
+  process.stdout.write("PASS live resolver: " + resource + " -> " + resolved.actorUrl + "\n");
 }
 
 async function main() {
