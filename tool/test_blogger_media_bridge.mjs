@@ -6,6 +6,7 @@ import { extractBloggerNativeVideoEmbedUrl } from "../worker/blogger-media.ts";
 import { extractBloggerMediaReferences } from "../worker/publishing.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
+const access = readFileSync("worker/blogger-access.ts", "utf8");
 const ui = readFileSync("src/main.tsx", "utf8");
 const orchestrator = readFileSync("src/media-upload-orchestrator.ts", "utf8");
 const styles = readFileSync("src/quality-polish.css", "utf8");
@@ -184,11 +185,14 @@ test("Blogger media listing and synchronization refresh an invalid cached OAuth 
   const helperEnd=worker.indexOf("async function mail2bloggerAccessToken(",helperStart);
   assert.ok(helperStart>=0&&helperEnd>helperStart,"authenticated Blogger API helper must exist");
   const helper=worker.slice(helperStart,helperEnd);
-  assert.match(helper,/response\.status!==401/,"only an authentication failure may trigger token refresh");
+  assert.match(helper,/retryBloggerRequestAfterUnauthorized/,"authenticated Blogger reads must use the tested one-retry helper");
   assert.match(helper,/bloggerTokenCache\.get\(userId\)\?\.value===token/,"only evict the exact rejected cached token");
   assert.match(helper,/bloggerTokenCache\.delete\(userId\)/);
-  assert.match(helper,/token=await accessToken\(userId,e\)/,"retry must use a newly exchanged refresh token");
-  assert.equal((helper.match(/fetchBloggerApi\(url,token\)/g)||[]).length,2,"make at most one retry");
+  assert.match(helper,/return await accessToken\(userId,e\)/,"existing grants must refresh through the identity-bound token provider");
+  assert.match(access,/if \(response\.status !== 401\) return \{ response, token: initialToken \}/,"only HTTP 401 may trigger token refresh");
+  assert.match(access,/await response\.body\?\.cancel\(\)/,"discard the rejected response before retrying");
+  assert.match(access,/const token = await refresh\(\)/);
+  assert.match(access,/response = await request\(token\)/,"make at most one retry");
   const listStart=worker.indexOf('if(p==="/api/media/blogger-drafts"&&r.method==="GET"){');
   const listEnd=worker.indexOf('if(p==="/api/media/draft-sync"&&r.method==="POST"){',listStart);
   assert.ok(worker.slice(listStart,listEnd).includes("fetchBloggerApiForUser(api,me.id,e)"));
