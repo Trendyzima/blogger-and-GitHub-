@@ -33,7 +33,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
 test("Pages release waits for a same-commit Worker only when runtime paths change", () => {
   const pagesWorkflow = read(".github/workflows/deploy.yml");
   const workerWorkflow = read(".github/workflows/deploy-worker.yml");
-  const gate = pagesWorkflow.match(/required_workflows=\\([\\s\\S]*?\\)/)?.[0] || "";
+  const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
   assert.match(pagesWorkflow, /Detect whether this commit changes the Worker release surface/);
   assert.match(pagesWorkflow, /git diff --name-only/);
   assert.match(pagesWorkflow, /WORKER_DEPLOY_REQUIRED/);
@@ -41,8 +41,8 @@ test("Pages release waits for a same-commit Worker only when runtime paths chang
   assert.ok(pagesWorkflow.includes('required_workflows=("Deploy Testagram API" "${required_workflows[@]}")'), "Worker deployment is required conditionally for runtime changes");
   assert.ok(pagesWorkflow.includes("wrangler\\.toml") && pagesWorkflow.includes("package\\.json") && pagesWorkflow.includes(".github/workflows/testagram-ci\\.yml"), "Pages gate path detection must mirror the Worker workflow trigger surface");
   assert.match(workerWorkflow, /name: Deploy Testagram API/);
-  assert.match(workerWorkflow, /paths:[\\s\\S]*worker\\/\\*\\*/);
-  assert.match(workerWorkflow, /required_workflows=\\([\\s\\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
+  assert.match(workerWorkflow, /paths:[\s\S]*worker\/\*\*/);
+  assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
 });
 test("YouTube source integration remains external and policy-bounded", () => {
   const adapter = read("worker/youtube.ts");
