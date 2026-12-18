@@ -745,7 +745,7 @@ export function parseLocalWebFingerTarget(
 export function parseLocalWebFingerResource(
   resource: string,
   federationOrigin: string,
-  publicHandleOrigin = "https://blueski.top"
+  publicHandleOrigin = "https://testagram.site"
 ): string | null {
   return parseLocalWebFingerTarget(resource, federationOrigin, publicHandleOrigin)?.username ?? null;
 }
