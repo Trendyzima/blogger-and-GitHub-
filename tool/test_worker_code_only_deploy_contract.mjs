@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const workflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 
 test("Worker deployment preserves existing Cloudflare secrets by default", () => {
   assert.match(workflow, /sync_worker_secrets:[\s\S]*?default:\s*false/);
@@ -82,4 +83,8 @@ test("Worker deployment runs only for runtime, dependency or deployment-configur
   assert.ok(workflow.includes('      - "package.json"'));
   assert.ok(workflow.includes('      - "package-lock.json"'));
   assert.ok(workflow.includes('      - ".github/workflows/deploy-worker.yml"'));
+});
+
+test("preserve the legacy public handle origin until a coordinated WebFinger handoff", () => {
+  assert.match(wrangler, /PUBLIC_HANDLE_ORIGIN\\s*=\\s*"https:\\/\\/testagram\\.site"/);
 });
