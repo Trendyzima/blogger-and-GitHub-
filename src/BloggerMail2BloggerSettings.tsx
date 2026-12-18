@@ -114,7 +114,7 @@ export function BloggerMail2BloggerSettings({ apiBase, blogs }: { apiBase: strin
           {validBlogs.map(blog => <option key={blog.blog_id} value={blog.blog_id}>{blog.name || "Connected Blogger blog"} · {blog.blog_id}</option>)}
         </select>
       </label>
-      <p>Authorize Gmail using the same verified Google account and email used for your Testagram sign-in and connected Blogger blog.</p>
+      <p>Authorize the Gmail account that should send photos to this Blogger blog. It can be different from your Testagram sign-in and linked Blogger account.</p>
       <div className="blogger-mail2blogger-status" role="status">
         <span>{status.gmailAuthorized ? "Gmail sending authorized" : "Gmail authorization required"}</span>
         <span>{status.configured ? "Blogger email-to-post configured" : "Blogger email-to-post not configured"}</span>
