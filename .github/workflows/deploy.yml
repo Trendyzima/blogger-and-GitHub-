@@ -80,7 +80,7 @@ jobs:
                 git fetch --no-tags origin "$before"
                 changed=$(git diff --name-only "$before" "$GITHUB_SHA")
               fi
-              if grep -Eq '^(worker/|wrangler\\.toml$|package\\.json$|package-lock\\.json$|scripts/|\\.github/workflows/deploy-worker\\.yml$|\\.github/workflows/testagram-ci\\.yml$)' <<<"$changed"; then
+              if grep -Eq '^(worker/|wrangler\.toml$|package\.json$|package-lock\.json$|scripts/|\.github/workflows/deploy-worker\.yml$|\.github/workflows/testagram-ci\.yml$)' <<<"$changed"; then
                 required=true
               fi
             fi
