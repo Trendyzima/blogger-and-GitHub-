@@ -131,7 +131,7 @@ assert.match(worker, /revokedBlogCount:reconciliation\.revokedBlogCount/, "the r
   assert.match(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\?/);
   assert.doesNotMatch(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(route, /knownBlogCount:Number\(knownBlogState\?\.total\|\|0\)/);
-  assert.match(route, /revokedBlogCount:Number\(knownBlogState\?\.revoked\|\|0\)/);
+  assert.match(route, /revokedBlogCount:reconciliation\.revokedBlogCount/);
   assert.match(app, /Number\(data\.revokedBlogCount\|\|0\)>0&&blogs\.length===0/);
   assert.doesNotMatch(app, /Create a Blogger blog only if you do not already own one/);
   assert.match(app, /Do not create another blog while recovering existing Blogger access/);
