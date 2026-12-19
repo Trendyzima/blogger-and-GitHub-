@@ -57,9 +57,16 @@ export function normalizeBloggerBlogListPage<T extends { id?: string; role?: str
 ): { items: T[]; blogUserInfos: NonNullable<typeof payload.blogUserInfos>; nextPageToken?: string } {
   const userInfos = Array.isArray(payload.blogUserInfos) ? payload.blogUserInfos : [];
   const nestedBlogs = userInfos.map(info => info?.blog).filter((blog): blog is T => !!blog);
-  const items = Array.isArray(payload.items) && payload.items.length > 0
-    ? payload.items
-    : nestedBlogs.length > 0 ? nestedBlogs : (Array.isArray(payload.items) ? payload.items : []);
+  // Merge both representations instead of treating them as mutually exclusive:
+  // some responses may populate only one collection or return a partial overlap.
+  const candidates = [...(Array.isArray(payload.items) ? payload.items : []), ...nestedBlogs];
+  const seen = new Set<string>();
+  const items = candidates.filter(blog => {
+    const id = String(blog?.id || "").trim();
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
   return { items, blogUserInfos: userInfos, nextPageToken: payload.nextPageToken };
 }
 
