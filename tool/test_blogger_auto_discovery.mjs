@@ -118,3 +118,11 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
   assert.match(route, /onboardingStatus:status/);
 });
+
+
+test("Blogger discovery errors retry safely and retain the linked Blogger identity", () => {
+  assert.match(app, /bloggerOnboarding\.status!==\"discovery_error\"/);
+  assert.match(app, /setInterval\(\(\)=>void retryDiscovery\(\),5\*60\*1000\)/);
+  assert.match(app, /googleEmail:bloggerOnboarding\.googleEmail\|\|null/);
+  assert.doesNotMatch(app, /googleEmail:accountUser\.email\|\|null/);
+});
