@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const main = read('src/main.tsx'), detail = read('src/product-experience.tsx'), curation = read('src/curation.tsx'), federation = read('src/federation.tsx');
+const main = read('src/main.tsx'), settings = read('src/BloggerConnectionSettings.tsx'), detail = read('src/product-experience.tsx'), curation = read('src/curation.tsx'), federation = read('src/federation.tsx');
 test('feed story, post title, menu and media open in Testagram', () => {
  assert.match(main,/const openPostDetail=\(post:SocialPost\)=>\{[^}]*setPage\("post"\)/);
  assert.match(main,/<h3 className="post-title-link">/);
@@ -56,8 +56,8 @@ test('member profile posts and Blogger profile destinations stay inside Testagra
  assert.doesNotMatch(member,/href=\{p\.url\}/);
  assert.doesNotMatch(member,/href=\{member\.profile_url\}/);
  assert.match(main,/onOpenPostByKey=\{\(key\)=>void openPostByKey\(key\)\}/);
- assert.equal(main.split('href="https://www.blogger.com/').length-1,1);
- assert.doesNotMatch(main,/href="https:\/\/www\.blogger\.com\/mediamanager"/);
+ assert.equal(settings.split('href="https://www.blogger.com/').length-1,1);
+ assert.doesNotMatch(settings,/href="https:\/\/www\.blogger\.com\/mediamanager"/);
  assert.doesNotMatch(main,/Create a Blogger blog only if you do not already own one/);
  assert.match(main,/Do not create another blog while recovering existing Blogger access/);
  assert.equal(main.includes('window.open("https://www.blogger.com'),false);

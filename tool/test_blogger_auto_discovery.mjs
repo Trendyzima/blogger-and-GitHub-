@@ -122,6 +122,8 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
 assert.match(worker, /restoredRevokedConnections:Number\(revoked\?\.count\|\|0\)/, "a successful full discovery must report previously revoked links it safely reactivates");
 assert.match(worker, /restoredRevokedConnections:reconciliation\.restoredRevokedConnections/, "the refresh response must expose only the aggregate recovery count");
+assert.match(worker, /revokedBlogCount:Number\(revokedCount\?\.count\|\|0\)/, "refresh must report the aggregate count of links still awaiting permission recovery");
+assert.match(worker, /revokedBlogCount:reconciliation\.revokedBlogCount/, "the refresh response must expose only the aggregate revoked-link count");
   assert.match(route, /discoveryWarning:reconciliation\.preservedExistingConnections/);
   assert.match(route, /discoveredBlogCount:reconciliation\.discoveredCount/);
   assert.match(route, /connectedBlogCount:\(ownedBlogs\.results\|\|\[\]\)\.length/);

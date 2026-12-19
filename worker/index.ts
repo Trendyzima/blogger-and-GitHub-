@@ -304,14 +304,15 @@ async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlo
  // linked account has lost every blog. Preserve the last verified links and
  // their feed ownership until a non-empty authoritative discovery reconciles
  // them. This prevents response-shape/API anomalies from hiding history.
- if(preserveExisting)return {discoveredCount:0,preservedExistingConnections:true,restoredRevokedConnections:0};
+ if(preserveExisting){const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();return {discoveredCount:0,preservedExistingConnections:true,restoredRevokedConnections:0,revokedBlogCount:Number(revokedCount?.count||0)}}
  // Upsert the complete discovered set first. Only revoke stale links after every
  // bounded write batch succeeds, so a transient D1 failure cannot disconnect
  // a previously working account.
  const revoked=discovered.length?await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED' AND blog_id IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).first<{count:number}>():null;
  for(let offset=0;offset<discovered.length;offset+=80){const batch=discovered.slice(offset,offset+80);await e.DB.batch(batch.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,userId,String(blog.name||"My blog").slice(0,200),normalizeBloggerBlogUrl(blog.url)!,String(blog.role).trim().toUpperCase().slice(0,40))))}
  await e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).run();
- return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0)};
+ const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();
+ return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0),revokedBlogCount:Number(revokedCount?.count||0)};
 }
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
@@ -1439,7 +1440,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   await resolveBloggerOnboardingNotices(e,me.id,status);
   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
-  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:Number(knownBlogState?.revoked||0),preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
+  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:Number(knownBlogState?.revoked||0),preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,revokedBlogCount:reconciliation.revokedBlogCount,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
  }
  if(p==="/api/blogs/sync-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);

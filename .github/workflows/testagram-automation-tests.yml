@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: testagram-automation-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: testagram-automation-tests-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   automation-tests:
     runs-on: ubuntu-latest

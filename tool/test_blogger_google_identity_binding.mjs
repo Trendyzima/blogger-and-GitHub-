@@ -85,7 +85,8 @@ test("account modal explains identity mismatch and never sends existing-blog use
   assert.match(app, /bloggerOnboarding\.last_error_code===\"google_account_mismatch\"/);
   assert.match(app, /Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in/);
   assert.match(app, /Check my existing Blogger blogs/);
-  assert.match(app, /Create a Blogger blog only if you do not already own one/);
+  assert.match(settings, /Do not create another blog if you already own one/);
+  assert.doesNotMatch(settings, /Create a Blogger blog/);
   assert.doesNotMatch(app, /Create your Blogger blog with that account, then return here/);
 });
 
