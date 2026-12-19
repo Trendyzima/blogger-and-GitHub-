@@ -92,7 +92,7 @@
     "db:migrate-mobile-blogger-oauth": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/7020bc4e1185d978b1ad7419e9f64d0c0b974585.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b9edb345fbe577519bee1c5f4380b424e7629375.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
