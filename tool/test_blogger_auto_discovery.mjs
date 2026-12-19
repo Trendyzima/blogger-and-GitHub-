@@ -216,3 +216,12 @@ test("Blogger API failure hints collapse disabled-service details into a safe di
   assert.match(hint, /accessNotConfigured/);
   assert.doesNotMatch(hint, /return\s+providerMessage/);
 });
+
+
+test("Blogger profile never renders an unrecorded diagnostic while discovery is recovering", () => {
+  const callback = app.slice(app.indexOf('const url=new URL(window.location.href),result=url.searchParams.get("blogger")'), app.indexOf('const validConnectedBlogs=', app.indexOf('const url=new URL(window.location.href),result=url.searchParams.get("blogger")')));
+  assert.match(callback, /last_error_code:diagnostic\|\|current\.last_error_code\|\|"blog_list_refresh_pending"/);
+  assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
+  assert.match(app, /blog_list_refresh_pending/);
+  assert.match(app, /preserving your existing connections while it retries discovery/);
+});
