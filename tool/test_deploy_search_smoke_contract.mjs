@@ -91,3 +91,12 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
     }
   }
 });
+
+
+test("production Blogger inventory separates raw index rows from ownership-eligible feed rows", () => {
+  assert.match(deploy, /eligible_indexed_blogger_posts/);
+  assert.match(deploy, /indexed_blogger_posts_without_writable_blog/);
+  assert.match(deploy, /accounts_with_oauth_no_writable_blogs/);
+  assert.match(deploy, /linked_blogger_accounts_different_from_testagram_signin/);
+  assert.doesNotMatch(deploy, /subject_mismatches/);
+});
