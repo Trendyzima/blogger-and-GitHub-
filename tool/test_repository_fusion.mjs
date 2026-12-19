@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
-const federationCommit = "7020bc4e1185d978b1ad7419e9f64d0c0b974585";
+const federationCommit = "b9edb345fbe577519bee1c5f4380b424e7629375";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -450,6 +450,7 @@ test("production federation serializers receive immutable Testagram actor URLs d
   assert.ok(runtime.includes("actorUrl: profile.actor_url"), "Actor documents must be built with the stored immutable actor URL");
   assert.ok(runtime.includes("actorUrl: account.actor_url, postId:"), "published Notes must be attributed by the protocol builder to the stored immutable actor URL");
   assert.ok(runtime.includes('buildCreate({ origin: origin(env), username: account.username, actorUrl: account.actor_url'), "Create must receive the same immutable actor URL directly");
+  assert.ok(runtime.includes("buildUpdate({"), "Actor and public Note updates must use the shared protocol builder");
   assert.ok(runtime.includes('buildFollow({ origin:origin(env),username:account.username,actorUrl:account.actor_url'), "Follow must receive the same immutable actor URL directly");
   assert.doesNotMatch(runtime, /bindStableActorIdentity/, "production must not mutate protocol objects after serialization");
 });
@@ -465,11 +466,12 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.match(readme, /actions-rank/i);
   const protocol = read("federation-protocol/src/index.js");
   assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
+  assert.ok(protocol.includes("Only explicitly public content can be federated"), "followers-only Notes must fail closed at the protocol boundary");
   assert.ok(protocol.includes("export async function signHttpMessageRequest"), "RFC9421 signing must be included in the pinned protocol library");
   assert.ok(protocol.includes("export function getSignatureKeyId"), "RFC9421 key discovery must be included in the pinned protocol library");
   assert.ok(protocol.includes("function resolveActorId(base, username, actorUrl)"), "the pinned protocol library must support immutable Testagram actor URLs");
   for (const symbol of [
-    "buildActor", "buildNote", "buildCreate", "buildFollow",
+    "buildActor", "buildNote", "buildCreate", "buildUpdate", "buildFollow",
     "buildAcceptFollow", "validateInboundActivity", "verifyHttpSignature"
   ]) assert.ok(protocol.includes(`export function ${symbol}`) || protocol.includes(`export async function ${symbol}`), symbol);
 });
