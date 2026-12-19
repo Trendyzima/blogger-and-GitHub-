@@ -89,7 +89,8 @@
     "test:actions-rank-dispatch": "node --experimental-strip-types --test tool/test_actions_rank_dispatch.mjs",
     "test:service-worker-cache": "node --test tool/test-service-worker-cache.mjs",
     "db:migrate-blogger-sync-leases": "wrangler d1 execute flixnet-social --remote --command=\"SELECT lease_token,retry_after FROM blogger_video_sync_state LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql",
-    "db:migrate-mobile-blogger-oauth": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql"
+    "db:migrate-mobile-blogger-oauth": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql",
+    "test:scale-readiness": "node --test tool/test_scale_readiness.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b9edb345fbe577519bee1c5f4380b424e7629375.tar.gz",
