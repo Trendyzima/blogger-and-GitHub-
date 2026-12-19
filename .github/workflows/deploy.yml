@@ -64,8 +64,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Worker deployment is separately approved and manually dispatched.
+          # The live Worker health and Blogger feed probes below remain mandatory.
           required_workflows=(
-            "Deploy Testagram API"
             "Testagram CI"
             "Testagram Automation Tests"
             "Testagram distributed service network"
