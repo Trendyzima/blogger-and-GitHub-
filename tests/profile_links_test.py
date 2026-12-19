@@ -54,6 +54,16 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("member-cover-image", member_ui)
         self.assertIn("onError={()=>setFailed(true)}", member_ui)
 
+    def test_profile_posts_use_the_same_connected_blog_ownership_as_profile_counts(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        route = worker[worker.index('if(p==="/api/members/posts"'):worker.index('if(p==="/api/members/activity"')]
+        blogger_query = route[route.index("WITH profile_posts"):route.index("UNION ALL")]
+        self.assertIn("FROM blogger_public_posts p JOIN connected_blogs cb", blogger_query)
+        self.assertIn("cb.user_id=p.owner_id AND cb.blog_id=p.blog_id", blogger_query)
+        self.assertIn("upper(cb.role) IN ('ADMIN','AUTHOR')", blogger_query)
+        self.assertNotIn("JOIN blogger_post_owners", blogger_query,
+                         "a secondary owner index must not hide posts already counted from the member's connected Blogger blog")
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
