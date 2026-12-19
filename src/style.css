@@ -3045,3 +3045,30 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .post-action-views .post-action-label {
   font-size: .78rem;
 }
+
+/* Account and authentication experience: consistent, scroll-safe mobile layout. */
+.modal-backdrop{box-sizing:border-box;min-height:100dvh;padding:12px;align-items:center}
+.account-modal{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:30px clamp(18px,5vw,28px) 24px;text-align:center}
+.account-modal>p{max-width:38ch;font-size:13px;line-height:1.65;color:#475467}
+.account-modal .account-connected{min-height:48px;box-sizing:border-box}
+.account-modal .account-status-connected{background:#eaf7ef;border:1px solid #ccebd8;color:#176b43}
+.account-modal .account-status-discovery_error,
+.account-modal .account-status-authorization_required{background:#fff4ed;border:1px solid #f4c7b5;color:#9a3412}
+.account-modal .account-status-blogger_setup_required{background:#fff8e8;border:1px solid #f1dfb2;color:#805b12}
+.account-modal .account-status-discovering{background:#edf5ff;border:1px solid #d2e5ff;color:#245c9c}
+.account-modal .account-status-not-connected{background:#f3f5f8;border:1px solid #e1e6ee;color:#475467}
+.account-modal .account-footnote[role="alert"]{padding:13px 14px;border:1px solid #f0c7b8;border-radius:12px;background:#fff7f3;color:#8f3217;text-align:left;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.account-modal .account-option{box-sizing:border-box;min-height:48px;padding:13px 15px;font-size:13px;line-height:1.35;cursor:pointer;text-align:center}
+.account-modal .account-option span{font-size:11px;line-height:1.45;color:#667085}
+.account-modal .account-option:focus-visible,.account-modal .modal-close:focus-visible{outline:3px solid #1d9bf0;outline-offset:3px}
+.account-modal .account-options{display:grid;gap:8px}
+.account-modal .account-option{margin:0}
+.account-modal .account-footnote{font-size:11px;line-height:1.6}
+@media(max-width:600px){
+ .modal-backdrop{padding:10px;place-items:center}
+ .account-modal{width:100%;max-height:calc(100dvh - 20px);padding:28px 18px 20px;border-radius:20px}
+ .account-modal h2{font-size:22px;line-height:1.2}
+ .account-modal>p{font-size:13px}
+ .account-modal .account-option{min-height:50px}
+}
+@media(prefers-reduced-motion:reduce){.account-modal *{scroll-behavior:auto!important;transition:none!important}}
