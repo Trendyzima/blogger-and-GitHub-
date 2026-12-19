@@ -1235,7 +1235,7 @@ jobs:
           [[ "$CF_STATUS" != "HIT" ]] || { echo "Cloudflare unexpectedly served a cached shared public posts response."; exit 1; }
           [[ "$ALLOW_ORIGIN" == "$ORIGIN" ]] || { echo "Shared public posts CORS origin mismatch (received: $ALLOW_ORIGIN)."; exit 1; }
           ENTRIES=$(jq -r '.feed.entry // [] | length' /tmp/testagram-feed-3.json)
-          TOTAL=$(jq -r '.feed["openSearch$totalResults"].$t // "unknown"' /tmp/testagram-feed-3.json)
+          TOTAL=$(jq -r '.feed["openSearch$totalResults"]["$t"] // "unknown"' /tmp/testagram-feed-3.json)
           echo "Shared public posts no-store verification passed: entries=$ENTRIES total=$TOTAL CF=$CF_STATUS Testagram=$APP_STATUS."
       - name: Verify live federation interoperability after Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
