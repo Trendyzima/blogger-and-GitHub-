@@ -40,7 +40,7 @@ test("profile studio supports member-owned Blogger avatar and cover uploads end 
  assert.match(app,/accountUser\?\.customAvatarUrl\]\)/,"profile editor must resync when the canonical custom avatar changes even if the Google fallback URL is unchanged");
  assert.match(app,/setProfileAvatarCleared\(true\)/);
  assert.match(app,/setProfileCoverCleared\(true\)/);
- assert.match(worker,/member_profile_details\(user_id,website,location,cover_url\)/);
+ assert.match(worker,/member_profile_details\(user_id,website,location,cover_url,headline,pronouns,profile_category,profile_fields_json,social_links_json\)/);
 });
 
 
