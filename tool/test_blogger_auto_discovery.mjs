@@ -182,3 +182,24 @@ test("Blogger OAuth diagnostics distinguish disabled APIs, consent, redirect and
   assert.match(worker, /blogger=discovery_error&diagnostic=/);
   assert.match(worker, /Unhandled Testagram API error/);
 });
+
+
+test("Blogger settings translate safe provider diagnostics into actionable guidance", () => {
+  for (const code of [
+    "blogger_api_not_enabled",
+    "google_redirect_uri_mismatch",
+    "google_oauth_client_configuration",
+    "google_oauth_scope_invalid",
+    "google_consent_denied",
+    "google_invalid_grant",
+    "blogger_scope_or_permission_denied",
+    "blogger_api_quota_exceeded",
+    "blogger_api_unauthorized",
+    "blogger_api_forbidden",
+    "provider_timeout",
+    "provider_network_error",
+    "persistence_error",
+  ]) assert.ok(settings.includes(code + ":"), "Blogger settings need actionable copy for " + code);
+  assert.match(settings, /Your existing blogs and posts are unchanged/);
+  assert.match(settings, /existing blog connections remain unchanged/);
+});
