@@ -180,7 +180,7 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         route = worker[start:end]
         self.assertIn('u.searchParams.get("postKey")', route)
         self.assertIn('["likes","reposts","quotes"]', route)
-        self.assertIn("COALESCE(mc.is_private,0)=0 OR u.id=?", route)
+        self.assertIn("COALESCE(pc.is_private,0)=0 OR u.id=?", route)
         self.assertIn("EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)", route)
         self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks b", route)
         self.assertIn("FROM reactions r JOIN users u", route)
