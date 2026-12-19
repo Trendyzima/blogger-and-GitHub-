@@ -1,5 +1,5 @@
 import { isGeneralAudienceContentAllowed } from "./content-safety";
-import { hasBloggerNativeVideoMarkup, isBloggerNativeVideoUrl } from "./blogger-video";
+import { isBloggerNativeVideoUrl } from "./blogger-video";
 
 const TESTAGRAM_HOME = "https://blueski.top/";
 
@@ -22,8 +22,6 @@ function safeLink(entry:BloggerEntry,rel:string){return entry.link?.find(item=>i
 function bloggerVideoDeliveryUrl(value:string|undefined,_apiBase:string):string|undefined{if(!value)return undefined;try{const url=new URL(value),host=url.hostname.toLowerCase(),safe=url.protocol==="https:"&&!url.username&&!url.password&&!url.port;if(!safe)return undefined;const direct=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");const native=host==="www.blogger.com"&&url.pathname==="/video.g"&&!!url.searchParams.get("token");if(direct||native)return url.href;return undefined}catch{return undefined}}
 function isBloggerDirectVideoUrl(value:string|undefined):boolean{if(!value)return false;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");return url.protocol==="https:"&&allowed&&!url.username&&!url.password&&!url.port&&!url.hash&&(/\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname)||url.pathname.toLowerCase().includes("/video/"))}catch{return false}}
 function isBloggerHostedVideoUrl(value:string|undefined):boolean{return isBloggerNativeVideoUrl(value)||isBloggerDirectVideoUrl(value)}
-function hasBloggerDirectVideoMarkup(html:string):boolean{const matches=html.matchAll(/(?:src|href|data|value)\s*=\s*["']([^"']+)["']/gi);for(const match of matches)if(isBloggerDirectVideoUrl(match[1]))return true;return false}
-function hasBloggerVideoMarkup(html:string):boolean{return hasBloggerNativeVideoMarkup(html)||hasBloggerDirectVideoMarkup(html)}
 async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=12000):Promise<{response:Response;data:T}>{
  const controller=new AbortController();
  const timeout=window.setTimeout(()=>controller.abort(),timeoutMs);
@@ -46,7 +44,7 @@ async function parseFeedEntries(entries:BloggerEntry[],apiBase:string,resolveVid
  if(!apiBase||!resolveVideoSources)return posts;
  for(let offset=0;offset<posts.length;offset+=4){
   await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
-  if(!hasBloggerVideoMarkup(post.html)||isBloggerHostedVideoUrl(post.video))return;
+  if(isBloggerHostedVideoUrl(post.video))return;
   try{
    const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string;provider?:string;resolved?:boolean;playerMode?:string;rangeVerified?:boolean}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
    if(!response.ok||data.provider!=="blogger"||data.resolved!==true)return;

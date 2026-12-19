@@ -7,6 +7,7 @@ const migration = readFileSync(new URL("../worker/migrations/20261213_youtube_so
 const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const blogger = readFileSync(new URL("../src/blogger.ts", import.meta.url), "utf8");
+const classification = readFileSync(new URL("../worker/video-classification.ts", import.meta.url), "utf8");
 
 const video = (id, extra = {}) => ({
   id,
@@ -107,8 +108,10 @@ test("native public video feed is Blogger-only while read-only YouTube discovery
   const nativeFeed=worker.slice(start,end);
   assert.ok(nativeFeed.includes("FROM blogger_public_posts"));
   assert.ok(nativeFeed.includes("'blogger' AS provider"));
-  assert.ok(nativeFeed.includes("blogger.googleusercontent.com"));
-  assert.ok(nativeFeed.includes("bp.blogspot.com"));
+  assert.ok(nativeFeed.includes("p.has_video=1"));
+  assert.ok(!nativeFeed.includes("instr(lower(p.content_html)"));
+  assert.ok(worker.includes('import { isBloggerVideoPost } from "./video-classification"'));
+  assert.ok(classification.includes("blogger.googleusercontent.com") && classification.includes("bp.blogspot.com"));
   assert.ok(!nativeFeed.includes("youtube_public_videos"));
   assert.ok(!nativeFeed.includes("'youtube' AS provider"));
   assert.ok(!nativeFeed.includes('src="https://www.youtube.com/embed/'));

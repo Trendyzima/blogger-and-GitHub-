@@ -119,7 +119,7 @@ test("cross-origin Blogger embeds expose loading, timeout recovery and a retry w
 test("Blogger videos are rendered through the shared visibility-aware native player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
  assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
- assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("hasBloggerNativeVideoMarkup")&&blogger.includes("isBloggerNativeVideoUrl"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
+ assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("isBloggerNativeVideoUrl")&&blogger.includes("isBloggerDirectVideoUrl")&&blogger.includes("resolveVideoSources"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
  assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
 });

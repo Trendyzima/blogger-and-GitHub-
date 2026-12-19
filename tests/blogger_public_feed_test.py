@@ -53,9 +53,9 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("ORDER BY p.published_at DESC,p.post_key DESC", route)
         self.assertIn("upper(cb.role) IN ('ADMIN','AUTHOR')", route)
         self.assertGreaterEqual(route.count("EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id"), 2)
-        self.assertIn("AND p.has_video=1 AND (instr(lower(p.content_html)", route)
-        self.assertIn("blogger.googleusercontent.com", route)
-        self.assertIn("bp.blogspot.com", route)
+        self.assertIn("p.has_video=1", route)
+        self.assertNotIn("instr(lower(p.content_html)", route)
+        self.assertIn("isBloggerVideoPost(post)", self.worker)
 
     def test_blogger_sync_uses_atomic_leases_and_bounded_retry_backoff(self):
         migration = (ROOT / "worker/migrations/20261218_blogger_sync_lease_retry.sql").read_text(encoding="utf-8")

@@ -62,7 +62,9 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.match(feed, /loadTestagramPostsPage/);
   assert.match(feed, /\/api\/public\/posts/);
   assert.doesNotMatch(feed, /youtube-nocookie\.com|youtube\.com\/embed/);
-  assert.match(feed, /hasBloggerNativeVideoMarkup/);
+  assert.match(feed, /isBloggerNativeVideoUrl/);
+  assert.match(feed, /isBloggerDirectVideoUrl/);
+  assert.match(feed, /resolveVideoSources/);
   assert.match(feed, /parseFeedEntries/);
 
   assert.doesNotMatch(adapter, /googlevideo\.com|videoplayback|\.mp4/);

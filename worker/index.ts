@@ -1331,8 +1331,8 @@ if(p==="/api/public/videos"&&r.method==="GET"){
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
  
   const [rows,count]=await Promise.all([
-   e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'blogger' AS provider FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND (instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
-   e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND (instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))").first<{total:number}>()
+   e.DB.prepare("SELECT p.post_key,p.title,p.content_html,p.labels_json,p.published_at,p.source_updated_at,p.thumbnail_url,p.owner_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,sp.blogger_profile_url,'blogger' AS provider FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(maxResults,startIndex-1).all<any>(),
+   e.DB.prepare("SELECT COUNT(*) AS total FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND p.has_video=1 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))").first<{total:number}>()
   ]);
   const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://blueski.top").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},provider:"blogger",title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};}); return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60","cloudflare-cdn-cache-control":"public, max-age=60","x-content-type-options":"nosniff"}});
 }
@@ -1354,9 +1354,27 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
   // Resolve only a still-public, currently connected Blogger-owned source post.
   // Validate its canonical blog origin before any upstream fetch to prevent a
   // poisoned index row from turning this endpoint into an arbitrary URL fetcher.
-  const indexed=await e.DB.prepare("SELECT p.post_key,p.content_html,cb.url AS blog_url FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 LIMIT 1").bind(postUrl.href).first<{post_key:string;content_html:string;blog_url:string}>();
-  if(!indexed||!isBloggerVideoPost({content_html:indexed.content_html||""}))return json({error:"No indexed public Blogger-native video is available for this post"},404);
-   const directCandidates=discoverBloggerDraftMedia(indexed.content_html||"",[]).directVideoUrls;
+  const indexed=await e.DB.prepare("SELECT p.post_key,p.owner_id,p.blog_id,p.blogger_post_id,p.content_html,p.has_video,cb.url AS blog_url FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 AND p.has_video=1 LIMIT 1").bind(postUrl.href).first<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string;content_html:string;has_video:number;blog_url:string}>();
+  if(!indexed)return json({error:"No indexed public Blogger-native video is available for this post"},404);
+  let blogUrl:URL;try{blogUrl=new URL(indexed.blog_url)}catch{return json({error:"The connected Blogger source is invalid"},404)}
+  if(blogUrl.protocol!=="https:"||blogUrl.origin!==postUrl.origin)return json({error:"The post does not belong to its connected Blogger source"},404);
+  // Re-read the exact public Blogger post with its owner's own grant. The index
+  // may classify a video from Blogger attachment metadata even when its HTML
+  // contains no player URL; never trust a stale classification alone for playback.
+  const token=await accessToken(indexed.owner_id,e);
+  const {response:blogResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(indexed.blog_id),indexed.owner_id),indexed.owner_id,e,token);
+  if(!blogResponse.ok)return json({error:"The connected Blogger source could not be verified"},502);
+  const blogInfo=await blogResponse.json() as any;
+  if(String(blogInfo?.id||"")!==indexed.blog_id||blogInfo?.isPrivate===true)return json({error:"The Blogger source is no longer public"},404);
+  const {response:postResponse}=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(indexed.blog_id)+"/posts/"+encodeURIComponent(indexed.blogger_post_id),indexed.owner_id),indexed.owner_id,e,token);
+  if(!postResponse.ok)return json({error:"The published Blogger video could not be verified"},502);
+  const sourcePost=await postResponse.json() as any;
+  if(String(sourcePost?.id||"")!==indexed.blogger_post_id||String(sourcePost?.url||"")!==indexed.post_key||!sourcePost?.published||sourcePost?.status==="DRAFT"||!isBloggerVideoPost(sourcePost))return json({error:"The source post is no longer an eligible public Blogger video"},404);
+  const sourceHtml=String(sourcePost.content||indexed.content_html||"");
+  const metadataVideoCandidates:string[]=[];
+  const collectVideoCandidates=(value:any)=>{if(typeof value==="string"){metadataVideoCandidates.push(value);return}if(Array.isArray(value)){for(const item of value.slice(0,20))collectVideoCandidates(item);return}if(value&&typeof value==="object"){for(const key of ["url","src","content","href"])if(typeof value[key]==="string")metadataVideoCandidates.push(value[key])}};
+  for(const candidate of [sourcePost.video,sourcePost.mediaContent,sourcePost["media$content"],sourcePost.attachments,sourcePost.media])collectVideoCandidates(candidate);
+  const directCandidates=[...discoverBloggerDraftMedia(sourceHtml,[]).directVideoUrls,...metadataVideoCandidates];
    for(const candidate of directCandidates.slice(0,5)){
     try{
      const verified=await verifyBloggerMediaReference(candidate,"video","auto",null);
@@ -1364,8 +1382,6 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
      return new Response(JSON.stringify({videoUrl:verified.url,provider:"blogger",resolved:true,playerMode:"native",mimeType:verified.mimeType,rangeVerified:verified.rangeVerified}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
     }catch(error){console.warn("Direct Blogger video candidate was not range-playable",error instanceof Error?error.name:"unknown")}
    }
-  let blogUrl:URL;try{blogUrl=new URL(indexed.blog_url)}catch{return json({error:"The connected Blogger source is invalid"},404)}
-  if(blogUrl.protocol!=="https:"||blogUrl.origin!==postUrl.origin)return json({error:"The post does not belong to its connected Blogger source"},404);
   let upstream:Response;try{upstream=await fetch(postUrl.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"manual",signal:AbortSignal.timeout(10000)})}catch(error){console.warn("Blogger native video page lookup failed",error instanceof Error?error.name:"unknown");return json({error:"The published Blogger video player could not be resolved. Retry shortly."},502)}
   if(!upstream.ok){await upstream.body?.cancel();return json({error:"The published Blogger post could not be reached",upstreamStatus:upstream.status},502)}
   let html="";try{html=new TextDecoder().decode(await readBoundedResponseBytes(upstream,3*1024*1024))}catch{return json({error:"The Blogger post page exceeded the safe video lookup limit"},502)}
