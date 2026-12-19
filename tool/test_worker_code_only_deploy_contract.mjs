@@ -66,23 +66,15 @@ test("post-deploy Cloudflare checks reuse the normalized token from preflight", 
   }
 });
 
-test("automatic Worker release waits only for quality workflows guaranteed on every main push", () => {
-  const start = workflow.indexOf("Wait for same-commit release quality gates");
-  const end = workflow.indexOf("Reject unsafe audit-only D1 mutation combination", start);
-  assert.ok(start >= 0 && end > start, "main release gate must be present");
-  const gate = workflow.slice(start, end);
-  for (const required of ["Testagram CI", "Testagram Automation Tests", "Testagram distributed service network"]) {
-    assert.ok(gate.includes('"' + required + '"'), required + " must gate production releases");
+test("production Worker releases require explicit manual dispatch and never run on main pushes", () => {
+  const trigger = workflow.split("permissions:", 1)[0];
+  assert.ok(trigger.includes("workflow_dispatch:"), "Worker release must remain manually dispatchable");
+  assert.doesNotMatch(trigger, /\\bpush:/, "normal main pushes must never deploy the Worker or apply D1 migrations");
+  assert.doesNotMatch(workflow, /Wait for same-commit release quality gates/,
+    "manual Worker release must not depend on a same-commit push workflow gate");
+  for (const input of ["apply_d1_migrations:", "audit_only:", "sync_worker_secrets:"]) {
+    assert.ok(trigger.includes(input), input + " must remain an explicit operator-controlled input");
   }
-  assert.doesNotMatch(gate, /Main mobile OAuth contract/, "path-filtered mobile workflow must not block commits where it is intentionally skipped; its contract remains covered by Testagram CI");
-});
-
-test("Worker deployment runs only for runtime, dependency or deployment-configuration changes", () => {
-  assert.ok(workflow.includes('      - "worker/**"'));
-  assert.ok(workflow.includes('      - "wrangler.toml"'));
-  assert.ok(workflow.includes('      - "package.json"'));
-  assert.ok(workflow.includes('      - "package-lock.json"'));
-  assert.ok(workflow.includes('      - ".github/workflows/deploy-worker.yml"'));
 });
 
 test("preserve the legacy public handle origin until a coordinated WebFinger handoff", () => {
