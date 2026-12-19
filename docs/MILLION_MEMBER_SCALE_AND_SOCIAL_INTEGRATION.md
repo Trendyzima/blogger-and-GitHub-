@@ -80,3 +80,21 @@ These are product capabilities inspired by familiar interaction patterns, not cl
 ## Release gates
 
 No capacity claim or social integration is complete because a route returns HTTP 200. Acceptance requires the whole user journey, persisted data, authorization/visibility, retries, notifications, moderation, deletion, pagination, Flutter/web parity and automated contract tests. No production migrations or binding changes are applied by this document alone.
+
+## Repository-backed social feature audit
+
+The following implementation surfaces are present in the current six-repository source tree and are the starting points for end-to-end acceptance. Presence of a screen or module alone is not a production-complete claim.
+
+| Product pattern | Main implementation surfaces | Flutter implementation surfaces | Existing regression coverage |
+|---|---|---|---|
+| X-style conversations | `src/x-social-experience.css`, `src/x-social-refresh.css`, `src/social-feed-ranking.ts`, `src/polls.tsx`, post engagement and conversation handlers | `lib/features/threads/threads_screen.dart`, `lib/features/feed/feed_screen.dart`, `lib/features/posts/post_detail_screen.dart` | social engagement, post views, Home hierarchy, Social Desk and conversation persistence suites |
+| Quora-style knowledge | question/answer discovery, community knowledge and discussion modules | `lib/features/knowledge/knowledge_hub_screen.dart` | question-answer discovery, answer sorting, knowledge network and community discussion suites |
+| Mastodon/Elk-style federation | `src/federation.tsx`, `worker/federation.ts`, stable actor/WebFinger and inbox/outbox handlers | `lib/features/federation/federation_settings_screen.dart`, `remote_author_subscriptions_panel.dart`, `remote_post_detail_screen.dart` | federation identity, signature, inbox, delivery reliability, media and runtime integration suites |
+| Facebook-inspired communities/pages/events | `src/community-events.tsx`, `src/member-pages.tsx`, `src/marketplace.tsx`, `src/community-intelligence.ts` | community/knowledge, profile, discovery and events journeys | community governance, discussions, events, roles, submissions, marketplace and moderation suites |
+| Bluesky-specific protocol | No AT Protocol adapter is present in the approved Federation contract | No Bluesky ATProto identity/session flow is claimed | Must remain marked unsupported until a separately designed adapter and conformance suite exist |
+
+## End-to-end definition of done
+
+For every social feature, CI and device/browser acceptance must trace: route/deep link → screen state → authenticated Main API call → server authorization and audience check → durable D1 write → feed/profile/search visibility → engagement/notification side effects → pagination and retry behavior → moderation/block/delete propagation. Cross-device tests must confirm the same canonical member/post IDs and no duplicate records.
+
+For remote federation, additionally verify signature authentication, actor ownership, audience preservation, deduplication, bounded delivery retries and remote outage isolation. For native social interactions, no external platform login or scraping is implied; Testagram owns its own data and member consent.
