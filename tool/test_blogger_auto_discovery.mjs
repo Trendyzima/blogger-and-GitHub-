@@ -85,7 +85,7 @@ test("the profile exposes the stored Blogger discovery diagnostic instead of hid
   assert.match(app, /preserving your existing connections while it retries discovery/);
   assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
   assert.match(app, /Retry Blogger discovery/);
-  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Retry Blogger discovery/);
+  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\} disabled=\{bloggerRefreshBusy\}>Retry Blogger discovery/);
   assert.match(app, /bloggerOnboarding\.status==="discovering"/);
   assert.match(app, /disabled=\{bloggerRefreshBusy\}/);
   assert.match(app, /setBloggerRefreshBusy\(true\)/);
@@ -168,8 +168,8 @@ test("manual Blogger refresh waits for indexing, refreshes the unified feed and 
   assert.match(app, /if\(data\.syncQueued\)\{const sync=await waitForBloggerSync\(API_BASE\)/);
   assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
   assert.match(app, /connectedBlogs\.map\(blog=><a key=\{blog\.blog_id\}/);
-  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Check my existing Blogger blogs/);
-  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Refresh my Blogger blogs/);
+  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\} disabled=\{bloggerRefreshBusy\}>Check my existing Blogger blogs/);
+  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\} disabled=\{bloggerRefreshBusy\}>Refresh my Blogger blogs/);
 });
 
 
