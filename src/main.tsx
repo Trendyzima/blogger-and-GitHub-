@@ -832,7 +832,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  }),[videoTimelinePosts,label,query,view,followingProfiles,mutedUsers,mutedKeywords,activeCustomFeed]);
  const federatedFeedBase=visibleFederatedDiscoveryPosts.filter(post=>{
   const rules=activeCustomFeed?.rules;
-  if(!((view==="latest"||(view==="following"&&post.personalized)||view==="federated"&&(label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&[post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase())))return false;
+  if(!((view==="latest"||(view==="following"&&post.personalized)||view==="federated")&&(label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&[post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase())))return false;
   if(!rules)return true;
   const includeTopics=rules.includeTopics||[],includeKeywords=rules.includeKeywords||[],excludeKeywords=rules.excludeKeywords||[];
   const topicMatch=!includeTopics.length||post.labels.some((label:string)=>includeTopics.some((topic:string)=>label.toLowerCase()===topic.toLowerCase()));
