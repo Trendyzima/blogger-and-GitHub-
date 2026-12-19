@@ -83,6 +83,8 @@ assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses mus
 assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
 assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
 assert.match(app,/setInterval\(\(\)=>\{if\(document\.visibilityState==="visible"\)void refresh\(\)\},15000\)/,"A visible empty Home/Posts feed must recheck background Blogger indexing without manual refresh.");
+assert.match(app,/The public feed index contains <b>\{total\.toLocaleString\(\)\}<\/b> posts/,"An empty rendered feed with a nonzero API total must disclose that entries were filtered after indexing.");
+assert.match(app,/No public posts are indexed yet\. Testagram is checking again/,"A genuinely empty public index must explain the automatic background retry.");
 
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
 
