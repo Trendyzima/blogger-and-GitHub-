@@ -1111,11 +1111,22 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};if(!tok.access_token||!tok.id_token)return json({error:"Google token exchange failed: "+(tok.error||"missing token")},401);
    const info=await verifyGoogleIdToken(tok.id_token,oauthClientId(e)).catch(()=>null);
    if(!info?.sub||!info.email||info.email_verified!==true)return json({error:"Google identity or verified email check failed"},401);
-  const id="usr_"+await digest(info.sub),now=Math.floor(Date.now()/1000);
+  const now=Math.floor(Date.now()/1000);
+  const googleUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first<{id:string}>();
+  const passwordUser=await e.DB.prepare("SELECT u.id,c.status FROM users u JOIN email_auth_credentials c ON c.user_id=u.id WHERE lower(c.email)=? LIMIT 1").bind(info.email.toLowerCase()).first<{id:string;status:string}>();
+  if(googleUser&&passwordUser&&googleUser.id!==passwordUser.id)return json({error:"This verified email is already linked to a different Testagram identity. Sign in with the original account or contact support."},409);
+  if(passwordUser?.status==="disabled")return json({error:"This Testagram account is disabled. Contact support to recover access."},403);
+  const id=googleUser?.id||passwordUser?.id||"usr_"+await digest(info.sub);
+  const existingUser=Boolean(googleUser||passwordUser);
   const emailOwner=await e.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE").bind(info.email).first<{user_id:string}>();
-  const existingUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first<{id:string}>();
   if(emailOwner&&emailOwner.user_id!==id)return json({error:"This verified email is already linked to another Testagram identity. Sign in with the original account or contact support."},409);
-  await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,display_name=excluded.display_name,avatar_url=excluded.avatar_url,locale=excluded.locale,updated_at=CURRENT_TIMESTAMP").bind(id,info.sub,info.email,info.email_verified===true?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
+  if(passwordUser&&!googleUser){
+   await e.DB.prepare("UPDATE users SET google_sub=?,email=?,email_verified=1,display_name=?,avatar_url=?,locale=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND google_sub LIKE 'local:%'").bind(info.sub,info.email,info.name||info.email,info.picture||null,info.locale||null,id).run();
+   await e.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?").bind(now,id).run();
+   await e.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL").bind(now,id).run();
+  }else{
+   await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,display_name=excluded.display_name,avatar_url=excluded.avatar_url,locale=excluded.locale,updated_at=CURRENT_TIMESTAMP").bind(id,info.sub,info.email,info.email_verified===true?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
+  }
   await e.DB.batch([
    e.DB.prepare("UPDATE testagram_email_identities SET is_primary=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(id),
    e.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'google_oidc') ON CONFLICT(email) DO UPDATE SET is_primary=1,verified_at=CURRENT_TIMESTAMP,source='google_oidc',updated_at=CURRENT_TIMESTAMP WHERE user_id=excluded.user_id").bind("eid_"+await digest(info.email.toLowerCase()),id,info.email),
