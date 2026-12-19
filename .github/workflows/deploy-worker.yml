@@ -448,6 +448,9 @@ jobs:
       - name: Apply D1 schema
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Apply qualified social post views migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_social_post_views.sql
       - name: Apply encrypted Mail2Blogger credential and address tables
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
