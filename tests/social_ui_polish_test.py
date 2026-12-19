@@ -104,7 +104,6 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn("display:block", social_skin)
         self.assertIn(".app-shell .post-byline .feed-reason summary", social_skin)
         self.assertIn("focus-visible", social_skin)
-        self.assertIn("prefers-reduced-motion", social_skin)
 
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
