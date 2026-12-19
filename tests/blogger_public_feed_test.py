@@ -91,6 +91,7 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_public_feed_returns_member_identity_and_deduplicates_before_pagination(self):
         route = self.worker.split('if(p==="/api/public/posts"&&r.method==="GET"){', 1)[1].split('if(p==="/api/public/feed"', 1)[0]
         self.assertIn("u.display_name,COALESCE(NULLIF(pb.avatar_url,''),u.avatar_url) AS avatar_url,sp.blogger_profile_url", route)
+        self.assertIn("LEFT JOIN member_profile_branding pb ON pb.user_id=u.id", route)
         self.assertIn("ROW_NUMBER() OVER(PARTITION BY post_key", route)
         self.assertIn("WHERE feed_rank=1 ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?", route)
         self.assertIn("COUNT(DISTINCT p.post_key)", route)
