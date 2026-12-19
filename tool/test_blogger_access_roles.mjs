@@ -140,6 +140,9 @@ console.log("Blogger role and ownership boundaries passed.");
 
 test("Blogger fetchUserInfo nested blogUserInfos response still discovers writable blogs", () => {
   const nestedOnlyResponse = {
+    // Some fetchUserInfo responses include an empty ordinary list while the
+    // per-user Blog resources are populated.
+    items: [],
     blogUserInfos: [
       {
         blog: { id: "1234567890123456789", name: "Owner blog", url: "https://owner.blogspot.com/" },
