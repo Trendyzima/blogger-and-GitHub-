@@ -1754,7 +1754,9 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    recorded++;
   }
   await e.DB.prepare("DELETE FROM post_view_dedup WHERE view_day<date('now','-2 days')").run();
-  return json({recorded});
+  const totals=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();
+  const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of totals.results||[])views[row.post_key]=Number(row.count||0);
+  return json({recorded,views});
  }
  if(p==="/api/feed/engagement"&&r.method==="GET"){
    const keys=Array.from(new Set((u.searchParams.get("postKeys")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100).sort();
