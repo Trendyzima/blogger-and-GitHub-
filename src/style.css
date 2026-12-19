@@ -3048,3 +3048,22 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .post-action-views .post-action-label {
   font-size: .78rem;
 }
+
+/* Authentication refresh: clear identity hierarchy and accessible Google entry */
+.account-modal{border-radius:24px;padding-top:34px}
+.account-modal:before{content:"";position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(90deg,#2f63df,#66a6ff,#2f63df)}
+.account-auth-intro{margin:14px auto 20px;padding:16px 17px;border:1px solid #e5ecf8;border-radius:16px;background:linear-gradient(145deg,#f7faff,#fff);text-align:left}
+.account-auth-eyebrow{display:block;color:#4267c6;font-size:10px;font-weight:900;letter-spacing:1.3px}
+.account-auth-intro p,.account-auth-prompt{margin:8px 0 12px;color:#596982;font-size:14px;line-height:1.55}
+.account-auth-benefits{display:flex;flex-wrap:wrap;gap:8px 13px}
+.account-auth-benefits span{font-size:11px;color:#52627c;font-weight:650}
+.account-auth-benefits b{color:#278456;margin-right:3px}
+.account-auth-prompt{max-width:420px;margin:0 auto 16px}
+.account-google-primary{display:flex;align-items:center;justify-content:center;gap:12px;min-height:62px;padding:12px 16px;background:#fff;border-color:#cfd9eb;box-shadow:0 5px 18px rgba(39,75,145,.08);text-decoration:none}
+.account-google-primary:hover{border-color:#7f9fe8;background:#f8fbff}
+.account-google-mark{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border:1px solid #e1e6ef;border-radius:50%;background:#fff;color:#4285f4;font:800 18px Arial,sans-serif}
+.account-google-copy{display:block;text-align:left}
+.account-google-copy small{display:block;margin-top:4px;color:#77859b;font-size:11px;font-weight:500}
+.account-modal :focus-visible{outline:3px solid #6d94f5;outline-offset:3px}
+@media(max-width:600px){.account-modal{padding:29px 17px 22px}.account-auth-intro{padding:14px}.account-auth-benefits{gap:7px 10px}.account-google-primary{justify-content:flex-start}.account-google-copy{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.account-modal *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
