@@ -142,6 +142,25 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("profile_fields:canSeeBloggerIds?profileFields:{}", route)
         self.assertIn("social_links:canSeeBloggerIds?socialLinks:{}", route)
 
+    def test_canonical_post_detail_unifies_sources_and_enforces_owner_visibility(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('if(p==="/api/posts"&&r.method==="GET")')
+        end = worker.index('if(p==="/api/posts"&&r.method==="POST")', start)
+        route = worker[start:end]
+        self.assertIn('u.searchParams.get("postKey")', route)
+        self.assertIn("FROM blogger_public_posts p", route)
+        self.assertIn("JOIN blogger_post_owners b", route)
+        self.assertIn("JOIN connected_blogs cb", route)
+        self.assertIn("FROM testagram_native_posts p", route)
+        self.assertIn("p.status='published'", route)
+        self.assertIn("FROM youtube_public_videos p", route)
+        self.assertIn("p.privacy_status='public' AND p.embeddable=1", route)
+        self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", route)
+        self.assertIn("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?", route)
+        self.assertIn("profiles:{id:row.owner_id", route)
+        self.assertIn("media_urls:", route)
+        self.assertIn("Post not found", route)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
