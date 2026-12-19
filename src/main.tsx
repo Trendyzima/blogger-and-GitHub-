@@ -606,7 +606,7 @@ React.useEffect(()=>{if(page!=="home"||view!=="latest")return;const root=documen
   const active=new Map<Element,number>(),sent=new Set<string>(),timers=new Map<Element,number>();
   const sendView=async(node:Element)=>{
    const id=(node as HTMLElement).dataset.testagramPost||"",post=posts.find(item=>item.id===id);if(!post?.url)return;
-   const day=new Date().toISOString().slice(0,10),key="testagram:view:"+day+":"+post.url;
+   const day=new Date().toISOString().slice(0,10),key="testagram:view:"+day+":"+(accountUser?.id||"anonymous")+":"+post.url;
    try{if(sessionStorage.getItem(key))return}catch{}
    if(sent.has(post.url))return;sent.add(post.url);
    try{
