@@ -33,12 +33,12 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
   const pagesWorkflow = read(".github/workflows/deploy.yml");
   const workerWorkflow = read(".github/workflows/deploy-worker.yml");
-  const gate = pagesWorkflow.match(/required_workflows=\\([\\s\\S]*?\\)/)?.[0] || "";
+  const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
   assert.doesNotMatch(gate, /"Deploy Testagram API"/,
     "Pages must not wait for a manual Worker workflow on ordinary pushes");
-  assert.match(pagesWorkflow, /https:\\/\\/api\\.blueski\\.top\\/health/,
+  assert.match(pagesWorkflow, /https:\/\/api\.blueski\.top\/health/,
     "Pages still requires the live Worker health check");
-  assert.match(pagesWorkflow, /\\/api\\/public\\/posts\\?maxResults=1&startIndex=1/,
+  assert.match(pagesWorkflow, /\/api\/public\/posts\?maxResults=1&startIndex=1/,
     "Pages still requires the live public Blogger feed contract");
   assert.match(workerWorkflow, /workflow_dispatch:/,
     "Worker deployment must remain manually dispatchable");
