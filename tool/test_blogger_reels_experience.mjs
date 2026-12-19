@@ -40,3 +40,9 @@ test("the Reels route is named consistently in desktop, mobile and startup navig
   assert.match(main, /TESTAGRAM REELS/);
   assert.match(html, /#\/videos\">Reels<\/a>/);
 });
+
+test("Reels Follow uses member IDs when a Blogger profile URL is unavailable", () => {
+  const main = read("../src/main.tsx");
+  assert.match(main, /const authorId=new URLSearchParams\(hashQuery\)\.get\("author"\)/);
+  assert.match(main, /const target=authorId\?\{userId:authorId\}:\{profileUrl\}/);
+});
