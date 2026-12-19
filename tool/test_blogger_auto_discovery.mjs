@@ -116,7 +116,7 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(discovery, /applyBloggerUserInfoRoles\(normalized\.items,normalized\.blogUserInfos\)/);
   assert.match(access, /blog_user_info\?\.blogId/);
   assert.match(access, /roles\.get\(String\(blog\.id/);
-  assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
+  assert.match(worker, /isWritableBloggerRole\(blog\.role\)/);
   assert.match(route, /persistConnectedBloggerBlogs\(e,me\.id,discovered\)/);
   assert.match(worker, /shouldPreserveExistingBloggerLinks\(discovered\.length,Number\(existing\?\.count\|\|0\)\)/);
   assert.ok(worker.includes("if(preserveExisting){") && worker.includes("preservedExistingConnections:true,restoredRevokedConnections:0,revokedBlogCount:Number(revokedCount?.count||0)"), "empty discovery preserves existing links and returns aggregate revoked-link diagnostics");
