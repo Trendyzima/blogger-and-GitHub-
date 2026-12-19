@@ -30,6 +30,11 @@ export function normalizeBloggerBlogUrl(value: unknown): string | null {
 }
 
 
+/** Do not revoke previously verified Blogger links when a discovery pass unexpectedly returns an empty set. */
+export function shouldPreserveExistingBloggerLinks(discoveredCount: number, existingWritableCount: number): boolean {
+  return discoveredCount === 0 && existingWritableCount > 0;
+}
+
 /** Collect every cursor page from an account discovery API, rejecting loops and runaway pagination. */
 export async function collectBloggerPages<T>(fetchPage:(pageToken:string)=>Promise<{items:T[];nextPageToken?:string}>,maxPages=100):Promise<T[]>{
  const items:T[]=[],seen=new Set<string>();let token="";
