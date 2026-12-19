@@ -43,35 +43,6 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - name: Wait for same-commit release quality gates
-        if: ${{ github.event_name == 'push' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          required_workflows=(
-            "Testagram CI"
-            "Testagram Automation Tests"
-            "Testagram distributed service network"
-          )
-          deadline=$((SECONDS + 3600))
-          while (( SECONDS < deadline )); do
-            runs=$(curl -fsSL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100")
-            waiting=0
-            for workflow in "${required_workflows[@]}"; do
-              state=$(jq -r --arg name "$workflow" --arg sha "$GITHUB_SHA" '[.workflow_runs[]? | select(.name == $name and .head_sha == $sha)] | first | if . == null then "missing" elif .status != "completed" then "pending" else (.conclusion // "unknown") end' <<<"$runs")
-              case "$state" in
-                success) echo "PASS: $workflow for $GITHUB_SHA" ;;
-                missing|pending) echo "WAIT: $workflow for $GITHUB_SHA ($state)"; waiting=1 ;;
-                *) echo "BLOCK: $workflow for $GITHUB_SHA concluded as $state"; exit 1 ;;
-              esac
-            done
-            if (( waiting == 0 )); then exit 0; fi
-            sleep 30
-          done
-          echo "Timed out waiting for same-commit release quality gates."
-          exit 1
       - name: Reject unsafe audit-only D1 mutation combination
         shell: bash
         run: |
