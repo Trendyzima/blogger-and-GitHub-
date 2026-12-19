@@ -217,3 +217,27 @@ assert.equal(explicitProviderLimited.slice(0, 6).filter(post => post.sourceKey =
 assert.equal(explicitProviderLimited.slice(0, 6).filter(post => post.sourceKey === "federation").length, 3,
   "an explicit provider quota is symmetric across providers");
 assert.equal(explicitProviderLimited.length, 18, "source quotas defer lower-ranked items rather than deleting them");
+
+
+// Discovery opportunity is based on exposure scarcity, not creator popularity
+// or provider. It gives genuinely under-seen creators a modest route into For You.
+const discoveryPool = [
+  { id: "familiar", title: "Familiar creator post", labels: ["Community"], authorKey: "creator-familiar", published: ago(1) },
+  { id: "new-creator", title: "New creator post", labels: ["Community"], authorKey: "creator-new", published: ago(1) },
+  { id: "new-creator-two", title: "Another new creator post", labels: ["Community"], authorKey: "creator-new-two", published: ago(1) },
+];
+const discoveryRanked = rankSocialFeed(discoveryPool, {
+  now,
+  recentAuthorCounts: { "creator-familiar": 8 },
+});
+assert.equal(discoveryRanked[0].id, "new-creator", "under-exposed creators receive a bounded discovery opportunity");
+assert.ok(discoveryRanked.findIndex(item => item.id === "familiar") > 0, "exposure history reduces repeated creator advantage without excluding the creator");
+assert.equal(discoveryRanked.length, discoveryPool.length, "creator discovery never deletes eligible posts");
+
+// Distinct participants carry more weight than raw reply volume. A noisy
+// one-author reply burst must not outrank a conversation with many voices.
+const conversationRanked = rankSocialFeed([
+  { id: "reply-spike", title: "A noisy reply spike", labels: ["Community"], authorKey: "spike", published: ago(1), replies: 1000, recentReplies: 500, uniqueParticipants: 1 },
+  { id: "many-voices", title: "A discussion with many distinct voices", labels: ["Community"], authorKey: "many", published: ago(1), replies: 18, recentReplies: 8, uniqueParticipants: 14 },
+], { now });
+assert.equal(conversationRanked[0].id, "many-voices", "conversation quality values distinct participation over raw reply volume");
