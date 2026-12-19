@@ -154,9 +154,10 @@ test("Blogger fetchUserInfo nested blogUserInfos response still discovers writab
       },
     ],
   };
-  const listedBlogs = Array.isArray(nestedOnlyResponse.items)
+  const nestedBlogs = nestedOnlyResponse.blogUserInfos.map(info => info.blog).filter(Boolean);
+  const listedBlogs = Array.isArray(nestedOnlyResponse.items) && nestedOnlyResponse.items.length > 0
     ? nestedOnlyResponse.items
-    : nestedOnlyResponse.blogUserInfos.map(info => info.blog).filter(Boolean);
+    : nestedBlogs.length > 0 ? nestedBlogs : (nestedOnlyResponse.items || []);
   const mapped = applyBloggerUserInfoRoles(listedBlogs, nestedOnlyResponse.blogUserInfos);
   assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR"]);
   assert.deepEqual(mapped.map(blog => blog.id), ["1234567890123456789", "2234567890123456789"]);
