@@ -30,20 +30,20 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
 });
 
-test("Pages release waits for same-commit quality gates and conditionally requires Worker deployment", () => {
+test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
   const pagesWorkflow = read(".github/workflows/deploy.yml");
   const workerWorkflow = read(".github/workflows/deploy-worker.yml");
-  const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
-  assert.match(gate, /"Testagram CI"/);
-  assert.match(gate, /"Testagram Automation Tests"/);
-  assert.match(gate, /"Testagram distributed service network"/);
-  assert.doesNotMatch(gate, /"Deploy Testagram API"/, "Frontend-only commits must not wait for a Worker deployment that was never triggered");
-  assert.match(pagesWorkflow, /worker_state=\$\(jq -r[\s\S]*?Deploy Testagram API/);
-  assert.match(pagesWorkflow, /does not change Worker-owned files/);
-  assert.match(pagesWorkflow, /api\.blueski\.top\/health/);
-  assert.match(pagesWorkflow, /api\.blueski\.top\/api\/public\/posts/);
-  assert.match(workerWorkflow, /name: Deploy Testagram API/);
-  assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
+  const gate = pagesWorkflow.match(/required_workflows=\\([\\s\\S]*?\\)/)?.[0] || "";
+  assert.doesNotMatch(gate, /"Deploy Testagram API"/,
+    "Pages must not wait for a manual Worker workflow on ordinary pushes");
+  assert.match(pagesWorkflow, /https:\\/\\/api\\.blueski\\.top\\/health/,
+    "Pages still requires the live Worker health check");
+  assert.match(pagesWorkflow, /\\/api\\/public\\/posts\\?maxResults=1&startIndex=1/,
+    "Pages still requires the live public Blogger feed contract");
+  assert.match(workerWorkflow, /workflow_dispatch:/,
+    "Worker deployment must remain manually dispatchable");
+  assert.doesNotMatch(workerWorkflow.split("permissions:", 1)[0], /\\bpush:/,
+    "A main push must never automatically deploy the Worker or apply D1 migrations");
 });
 
 test("YouTube source integration remains external and policy-bounded", () => {
@@ -541,7 +541,10 @@ test("production Worker deployment is gated by the local signed lifecycle and pu
     assert.ok(deploy.includes(required), required);
   }
   assert.match(deploy, /workflow_dispatch/);
-  assert.match(deploy, /on:\s*\n\s*push:\s*\n\s*branches: \[main\]/);
+  const trigger = deploy.split("permissions:", 1)[0];
+  assert.match(trigger, /workflow_dispatch/);
+  assert.doesNotMatch(trigger, /\\bpush:/,
+    "production Worker deployment and D1 migrations must never run automatically on main pushes");
 });
 
 test("federated discovery is authenticated, bounded and moderation-aware", () => {
