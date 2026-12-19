@@ -140,7 +140,6 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       }
       if (mode === "forgot") {
         await request("/api/auth/forgot-password", { email: email.trim().toLowerCase() });
-        setMode("reset");
         setNotice("If a password account exists for this email, a reset link has been sent. Check your inbox and spam folder.");
         return;
       }
@@ -185,11 +184,11 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
         <label>Your name<input autoComplete="name" maxLength={80} value={displayName} onChange={event => setDisplayName(event.target.value)} required /></label>
         <label>Username<input autoComplete="username" maxLength={24} value={username} onChange={event => setUsername(event.target.value.toLowerCase())} required /></label>
       </>}
-      {(mode === "signin" || mode === "signup" || mode === "verify" || mode === "forgot") && <label>Email address<input type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required /></label>}
+      {(mode === "signin" || mode === "signup" || mode === "forgot" || (mode === "verify" && (!token || /^\\d{6}$/.test(token.trim())))) && <label>Email address<input type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required /></label>}
       {(mode === "signin" || mode === "signup" || mode === "reset") && <label>{mode === "signin" ? "Password" : mode === "signup" ? "Create password" : "New password"}<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signin" ? 1 : 12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} required /></label>}
       {(mode === "signup" || mode === "reset") && <label>Confirm password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required /></label>}
       {mode === "verify" && <label>Verification code or link token<input inputMode="text" autoComplete="one-time-code" maxLength={256} value={token} onChange={event => setToken(event.target.value)} required /></label>}
-      {mode === "reset" && <label>Reset link token<input type="text" autoComplete="off" maxLength={256} value={token} onChange={event => setToken(event.target.value)} required /></label>}
+      {mode === "reset" && !token && <label>Reset link token<input type="text" autoComplete="off" maxLength={256} value={token} onChange={event => setToken(event.target.value)} required /></label>}
       {mode === "signup" && <div className="auth-panel__consents">
         <label><input type="checkbox" checked={ageConfirmed} onChange={event => setAgeConfirmed(event.target.checked)} /> I confirm that I am at least 18 years old.</label>
         <label><input type="checkbox" checked={termsAccepted} onChange={event => setTermsAccepted(event.target.checked)} /> I accept the <a href="/terms/" target="_blank" rel="noreferrer">Terms of Service</a>.</label>
@@ -214,6 +213,5 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
     {mode !== "signin" && <div className="auth-panel__links">
       <button type="button" onClick={() => { clearFeedback(); setMode("signin"); }}>Back to sign in</button>
     </div>}
-    <p className="auth-panel__footnote">Google identity verification and Blogger publishing permission are separate. Testagram never receives your Google password.</p>
   </section>;
 }
