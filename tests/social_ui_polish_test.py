@@ -99,7 +99,7 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .search-quick-topics", STYLE)
 
     def test_feed_ranking_explanations_are_visible_and_accessible(self):
-        social_skin = (ROOT / "src" / "x-social-experience.css").read_text()
+        social_skin = (ROOT / "src" / "x-social-refresh.css").read_text()
         self.assertIn(".app-shell .post-byline .feed-reason{", social_skin)
         self.assertIn("display:block", social_skin)
         self.assertIn(".app-shell .post-byline .feed-reason summary", social_skin)
