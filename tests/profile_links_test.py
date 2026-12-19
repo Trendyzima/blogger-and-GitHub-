@@ -129,6 +129,15 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("DELETE FROM profile_follows", route)
         self.assertIn("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?", route)
 
+    def test_private_member_profiles_hide_social_and_custom_details_from_unaccepted_viewers(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('p==="/api/members"&&r.method==="GET"')
+        end = worker.index('p==="/api/members/posts"&&r.method==="GET"', start)
+        route = worker[start:end]
+        self.assertIn("targetUserId===me?.id||!member.is_private||!!member.is_following", route)
+        self.assertIn("profile_fields:canSeeBloggerIds?profileFields:{}", route)
+        self.assertIn("social_links:canSeeBloggerIds?socialLinks:{}", route)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
