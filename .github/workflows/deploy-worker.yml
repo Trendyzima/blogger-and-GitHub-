@@ -4,7 +4,6 @@ name: Deploy Testagram API
 on:
   workflow_dispatch:
     inputs:
-    inputs:
       apply_d1_migrations:
         description: "Apply D1 schema and migration steps. Leave false for code-only releases when the deployed schema is already verified."
         required: false
