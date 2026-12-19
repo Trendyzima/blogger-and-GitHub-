@@ -102,9 +102,9 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
 test("new web accounts enter Testagram without mandatory Blogger authorization", () => {
   assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"'));
   assert.ok(!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
-  assert.ok(frontend.includes("Sign in or create your Testagram profile securely. New members are registered automatically."));
+  assert.ok(frontend.includes("Secure sign-in · New members are registered automatically"));
   assert.ok(!frontend.includes("Create account with Google"), "the same Google OAuth route must not be presented as two separate actions");
-  assert.ok(frontend.includes("Blogger is optional and can be connected later"));
+  assert.ok(frontend.includes("Your Blogger account is a separate, optional connection"));
   assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
   assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
   assert.ok(frontend.includes('if(!leftTestagram||!active)return'));
@@ -130,7 +130,7 @@ test("web authentication presents one Google entry with clear identity and Blogg
   assert.match(frontend, /ONE SECURE ACCOUNT/);
   assert.match(frontend, /Your Blogger account is a separate, optional connection/);
   assert.match(frontend, /account-google-mark/);
-  assert.match(frontend, /Sign in or create your Testagram profile securely/);
+  assert.match(frontend, /Continue with Google/);
   assert.match(frontend, /Blogger access is requested separately/);
   assert.match(styles, /account-auth-intro/);
   assert.match(styles, /account-google-primary/);
