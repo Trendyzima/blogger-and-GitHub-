@@ -985,7 +985,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(mobileBloggerState.startsWith("testagram_mobile_blogger_v1_")){
    const now=Math.floor(Date.now()/1000);
    const pending=await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING user_id,encrypted_code_verifier").bind(await digest(mobileBloggerState),now).first<{user_id:string;encrypted_code_verifier:string}>();
-   const finish=(status:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)}});
+   const finish=(status:string,diagnosticCode?:string)=>new Response(null,{status:302,headers:{location:"testagram://oauth/blogger/callback?state="+encodeURIComponent(mobileBloggerState)+"&status="+encodeURIComponent(status)+(diagnosticCode?"&diagnostic="+encodeURIComponent(diagnosticCode):"")}});
    if(!pending){
     await e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE state_hash=?").bind(await digest(mobileBloggerState)).run();
     return finish("authorization_expired");
@@ -1025,7 +1025,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     }catch(error){
      const reason=safeDiagnosticCode(error);console.warn("Mobile Blogger OAuth callback failed",JSON.stringify({stage:"blogger_authorization_or_discovery",diagnosticCode:reason}));
      await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(reason,pending.user_id).run();
-     return finish("authorization_failed");
+     return finish("authorization_failed",reason);
     }
    }
   }
