@@ -243,7 +243,7 @@ const conversationRanked = rankSocialFeed([
 assert.equal(conversationRanked[0].id, "many-voices", "conversation quality values distinct participation over raw reply volume");
 
 
-const scaleCandidates = Array.from({ length: 2500 }, (_, index) => ({
+const scaleCandidates = Array.from({ length: 10000 }, (_, index) => ({
   id: "scale-post-" + index,
   title: "Independent creator insight " + index + " about subject " + index,
   labels: ["scale-topic-" + index],
@@ -255,5 +255,5 @@ const scaleStart = performance.now();
 const scaleRanked = rankSocialFeed(scaleCandidates, { now, maxPerAuthor: 2, maxPerTopic: 4 });
 const scaleDurationMs = performance.now() - scaleStart;
 assert.equal(scaleRanked.length, scaleCandidates.length, "large bounded candidate batches retain all independent eligible items");
-assert.ok(scaleDurationMs < 5000, "indexed duplicate candidate selection should stay within the five-second CI budget for 2,500 independent candidates");
+assert.ok(scaleDurationMs < 5000, "indexed duplicate candidate selection should stay within the five-second CI budget for 10,000 independent candidates");
 console.log("Indexed feed de-duplication scale regression passed:", JSON.stringify({ candidates: scaleCandidates.length, durationMs: Math.round(scaleDurationMs) }));
