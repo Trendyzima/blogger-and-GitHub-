@@ -298,7 +298,7 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
 
 async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlogRecord[]){
  const platformBlogId=platformBloggerBlogId(e),discovered=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&isWritableBloggerRole(blog.role));
- const existing=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(userId,platformBlogId).first<{count:number}>();
+ const existing=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id<>?").bind(userId,platformBlogId).first<{count:number}>();
  const preserveExisting=shouldPreserveExistingBloggerLinks(discovered.length,Number(existing?.count||0));
  // An empty successful response is not sufficient evidence that a previously
  // linked account has lost every blog. Preserve the last verified links and
@@ -1432,12 +1432,13 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const reconciliation=await persistConnectedBloggerBlogs(e,me.id,discovered);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
+  const knownBlogState=await e.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN upper(role)='REVOKED' THEN 1 ELSE 0 END),0) AS revoked FROM connected_blogs WHERE user_id=? AND blog_id<>?").bind(me.id,platformBloggerBlogId(e)).first<{total:number;revoked:number}>();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
   await resolveBloggerOnboardingNotices(e,me.id,status);
   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
-  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,preservedExistingConnections:reconciliation.preservedExistingConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
+  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:Number(knownBlogState?.revoked||0),preservedExistingConnections:reconciliation.preservedExistingConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
  }
  if(p==="/api/blogs/sync-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
