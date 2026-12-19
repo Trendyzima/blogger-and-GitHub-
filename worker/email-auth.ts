@@ -20,8 +20,10 @@ const MOBILE_REFRESH_TTL = 30 * 24 * 60 * 60;
 
 const b64 = (value: Uint8Array) =>
   btoa(String.fromCharCode(...value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const un64 = (value: string) =>
-  Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), char => char.charCodeAt(0));
+const un64 = (value: string) => {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));
+};
 const randomToken = (size = 32) => {
   const bytes = crypto.getRandomValues(new Uint8Array(size));
   return b64(bytes);
@@ -56,7 +58,7 @@ async function passwordHash(password: string, saltValue: string, iterations = EM
   return derivePassword(password, un64(saltValue), iterations);
 }
 
-function validEmail(value: string) {
+function constantTimeEqual(left: string, right: string) {\n  if (left.length !== right.length) return false;\n  let difference = 0;\n  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);\n  return difference === 0;\n}\n\nfunction validEmail(value: string) {
   return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 function validPassword(value: string) {
@@ -266,7 +268,7 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
     "SELECT t.id,t.user_id,t.email FROM email_auth_tokens t JOIN email_auth_credentials c ON c.user_id=t.user_id WHERE t.purpose='verify_email' AND t.consumed_at IS NULL AND t.expires_at>? AND ((?<>'' AND t.token_hash=?) OR (?<>'' AND t.code_hash=? AND lower(t.email)=?)) ORDER BY t.created_at DESC LIMIT 1",
   ).bind(now, tokenHash, tokenHash, codeHash, codeHash, email).first<{ id: string; user_id: string; email: string }>();
   if (!pending) return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
-  const user = await env.DB.prepare("SELECT display_name FROM users WHERE id=?").bind(pending.user_id).first<{ display_name: string }>();
+  const emailOwner = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE LIMIT 1").bind(pending.email).first<{ user_id: string }>();\n  if (emailOwner && emailOwner.user_id !== pending.user_id) return failure("EMAIL_ALREADY_LINKED", "This email is already linked to another Testagram account. Contact support to recover access.", 409);\n  const user = await env.DB.prepare("SELECT display_name FROM users WHERE id=?").bind(pending.user_id).first<{ display_name: string }>();
   await env.DB.batch([
     env.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now, pending.id),
     env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(pending.user_id),
@@ -372,7 +374,7 @@ async function handleLogin(request: Request, env: EmailAuthEnv) {
     return failure("AUTH_RATE_LIMITED", "Too many sign-in attempts. Wait before trying again.", 429);
   }
   const candidate = await passwordHash(password, row.password_salt, row.password_iterations);
-  if (candidate !== row.password_hash) {
+  if (!constantTimeEqual(candidate, row.password_hash)) {
     const attempts = Number(row.failed_attempts || 0) + 1;
     await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=?,locked_until=?,updated_at=? WHERE user_id=?")
       .bind(attempts >= 10 ? 0 : attempts, attempts >= 10 ? now + 900 : null, now, row.id).run();
