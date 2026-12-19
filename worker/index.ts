@@ -1440,7 +1440,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   await resolveBloggerOnboardingNotices(e,me.id,status);
   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
-  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:Number(knownBlogState?.revoked||0),preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,revokedBlogCount:reconciliation.revokedBlogCount,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
+  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:reconciliation.revokedBlogCount,preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
  }
  if(p==="/api/blogs/sync-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
