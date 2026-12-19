@@ -203,3 +203,16 @@ test("Blogger settings translate safe provider diagnostics into actionable guida
   assert.match(settings, /Your existing blogs and posts are unchanged/);
   assert.match(settings, /existing blog connections remain unchanged/);
 });
+
+
+test("Blogger API failure hints collapse disabled-service details into a safe diagnostic token", () => {
+  const start = worker.indexOf("async function bloggerApiFailureHint");
+  const end = worker.indexOf("async function mail2bloggerAccessToken", start);
+  assert.ok(start >= 0 && end > start, "Blogger API failures must use the shared safe hint parser");
+  const hint = worker.slice(start, end);
+  assert.match(hint, /accessnotconfigured/);
+  assert.match(hint, /service_disabled/);
+  assert.match(hint, /has not been used in project/);
+  assert.match(hint, /accessNotConfigured/);
+  assert.doesNotMatch(hint, /return\s+providerMessage/);
+});
