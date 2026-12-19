@@ -287,9 +287,10 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
   // while others return the per-user records with the Blog nested under
   // blogUserInfos[].blog. Normalize both forms before role mapping so a valid
   // account is never misclassified as having zero writable blogs.
-  const listedBlogs=Array.isArray(payload.items)
-   ?payload.items
-   :(Array.isArray(payload.blogUserInfos)?payload.blogUserInfos.map(info=>info?.blog).filter((blog):blog is BloggerBlogRecord=>!!blog):[]);
+  const nestedBlogs=Array.isArray(payload.blogUserInfos)?payload.blogUserInfos.map(info=>info?.blog).filter((blog):blog is BloggerBlogRecord=>!!blog):[];
+  // Prefer the ordinary list when populated; an empty items array must not
+  // mask non-empty per-user Blog records returned by fetchUserInfo.
+  const listedBlogs=Array.isArray(payload.items)&&payload.items.length>0?payload.items:nestedBlogs.length>0?nestedBlogs:(payload.items||[]);
   return {
    items:applyBloggerUserInfoRoles(listedBlogs,payload.blogUserInfos||[]),
    nextPageToken:payload.nextPageToken,
