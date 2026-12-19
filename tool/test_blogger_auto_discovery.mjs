@@ -83,6 +83,7 @@ test("the profile exposes the stored Blogger discovery diagnostic instead of hid
   assert.match(app, /bloggerOnboarding\.last_error_code\|\|"blog_list_refresh_pending"/);
   assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
   assert.match(app, /preserving your existing connections while it retries discovery/);
+  assert.match(app, /Retry Blogger discovery/);
   assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
 });
 
