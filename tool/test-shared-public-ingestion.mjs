@@ -81,6 +81,8 @@ assert.match(publicPostsRoute,/"cache-control":"no-store"/,"The Worker must proh
 assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain stale empty feed pages.");
 assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses must expose cache-bypass diagnostics.");
 assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
+assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
+assert.match(app,/setInterval\(\(\)=>\{if\(document\.visibilityState==="visible"\)void refresh\(\)\},15000\)/,"A visible empty Home/Posts feed must recheck background Blogger indexing without manual refresh.");
 
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
 
