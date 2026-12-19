@@ -158,3 +158,61 @@ test("manual Blogger refresh waits for indexing, refreshes the unified feed and 
   assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Check my existing Blogger blogs/);
   assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Refresh my Blogger blogs/);
 });
+
+
+test("Blogger OAuth diagnostics distinguish disabled APIs, consent, redirect and client configuration failures", () => {
+  const start = worker.indexOf("function safeDiagnosticCode");
+  const end = worker.indexOf("export default", start);
+  assert.ok(start >= 0 && end > start, "the Worker must expose one bounded diagnostic classifier");
+  const classifier = worker.slice(start, end);
+  for (const code of [
+    "blogger_api_not_enabled",
+    "google_redirect_uri_mismatch",
+    "google_oauth_client_configuration",
+    "google_oauth_scope_invalid",
+    "google_consent_denied",
+    "google_invalid_grant",
+    "blogger_scope_or_permission_denied",
+    "blogger_api_forbidden",
+    "provider_network_error",
+    "persistence_error",
+  ]) assert.ok(classifier.includes(code), "missing safe diagnostic category: " + code);
+  assert.doesNotMatch(classifier, /return\s+message\s*;/, "raw Google/Blogger error messages must never be returned to clients");
+  assert.match(worker, /Blogger OAuth discovery failed/);
+  assert.match(worker, /blogger=discovery_error&diagnostic=/);
+  assert.match(worker, /Unhandled Testagram API error/);
+});
+
+
+test("Blogger settings translate safe provider diagnostics into actionable guidance", () => {
+  for (const code of [
+    "blogger_api_not_enabled",
+    "google_redirect_uri_mismatch",
+    "google_oauth_client_configuration",
+    "google_oauth_scope_invalid",
+    "google_consent_denied",
+    "google_invalid_grant",
+    "blogger_scope_or_permission_denied",
+    "blogger_api_quota_exceeded",
+    "blogger_api_unauthorized",
+    "blogger_api_forbidden",
+    "provider_timeout",
+    "provider_network_error",
+    "persistence_error",
+  ]) assert.ok(settings.includes(code + ":"), "Blogger settings need actionable copy for " + code);
+  assert.match(settings, /Your existing blogs and posts are unchanged/);
+  assert.match(settings, /existing blog connections remain unchanged/);
+});
+
+
+test("Blogger API failure hints collapse disabled-service details into a safe diagnostic token", () => {
+  const start = worker.indexOf("async function bloggerApiFailureHint");
+  const end = worker.indexOf("async function mail2bloggerAccessToken", start);
+  assert.ok(start >= 0 && end > start, "Blogger API failures must use the shared safe hint parser");
+  const hint = worker.slice(start, end);
+  assert.match(hint, /accessnotconfigured/);
+  assert.match(hint, /service_disabled/);
+  assert.match(hint, /has not been used in project/);
+  assert.match(hint, /accessNotConfigured/);
+  assert.doesNotMatch(hint, /return\s+providerMessage/);
+});
