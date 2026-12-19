@@ -41,6 +41,23 @@ export async function collectBloggerPages<T>(fetchPage:(pageToken:string)=>Promi
 }
 
 
+
+/** Normalize both Blogger blogs.list response representations into Blog resources. */
+export function normalizeBloggerBlogListPage<T extends { id?: string; role?: string }>(
+  payload: {
+    items?: T[];
+    blogUserInfos?: Array<{ blog?: T; blog_user_info?: { blogId?: string; role?: string; hasAdminAccess?: boolean } }>;
+    nextPageToken?: string;
+  },
+): { items: T[]; blogUserInfos: NonNullable<typeof payload.blogUserInfos>; nextPageToken?: string } {
+  const userInfos = Array.isArray(payload.blogUserInfos) ? payload.blogUserInfos : [];
+  const nestedBlogs = userInfos.map(info => info?.blog).filter((blog): blog is T => !!blog);
+  const items = Array.isArray(payload.items) && payload.items.length > 0
+    ? payload.items
+    : nestedBlogs.length > 0 ? nestedBlogs : (Array.isArray(payload.items) ? payload.items : []);
+  return { items, blogUserInfos: userInfos, nextPageToken: payload.nextPageToken };
+}
+
 /** Attach the caller's role from Blogger's documented fetchUserInfo payload. */
 export function applyBloggerUserInfoRoles<T extends { id?: string; role?: string }>(
   blogs: T[],
