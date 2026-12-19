@@ -74,7 +74,7 @@ test("historical Blogger synchronization is lease-protected and idempotent by ca
   assert.match(worker, /WHERE blogger_post_owners\\.owner_id=excluded\\.owner_id AND blogger_post_owners\\.blog_id=excluded\\.blog_id/);
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /incrementalPoll/);
-  assert.match(worker, /Reconcile deletions\\/unpublishes only after a complete, successful full crawl/);
+  assert.ok(worker.includes("Reconcile deletions/unpublishes only after a complete, successful full crawl"));
   assert.match(worker, /invalidateBloggerPublicPostsCache/);
 });
 
