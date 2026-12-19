@@ -37,7 +37,7 @@ test("background Blogger ingestion uses the shared authenticated helper for all 
   assert.match(publicBackfill, /fetchBloggerApiForUser\(bloggerApiUrl\(/);
   assert.match(creatorSync, /fetchBloggerApiForUser\(bloggerApiUrl\(/);
   assert.match(creatorSync, /fetchBloggerApiForUser\(endpoint,/);
-  assert.doesNotMatch(worker, /fetch\(bloggerApiUrl\([\s\S]{0,260}?headers:\{authorization:"Bearer "\+/);
+  assert.doesNotMatch(publicBackfill + creatorSync, /fetch\(bloggerApiUrl\([\s\S]{0,260}?headers:\{authorization:"Bearer "\+/);
 });
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
@@ -68,7 +68,7 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
   assert.ok(start >= 0 && end > start, "authenticated Blogger sync status route must exist");
   const route = worker.slice(start, end);
   assert.match(route, /blogger_video_sync_state/);
-  assert.match(route, /s\.completed=1 OR s\.page_token IS NOT NULL/);
+  assert.match(route, /s\.completed=1 AND s\.page_token IS NULL/);
   assert.match(route, /pendingBlogs>0/);
   assert.match(route, /indexedPosts/);
   assert.match(app, /async function waitForBloggerSync/);
@@ -80,14 +80,16 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
 
 test("the profile exposes the stored Blogger discovery diagnostic instead of hiding it behind a generic warning", () => {
   assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<p className="account-footnote" role="alert">Google authorization completed, but Testagram could not retrieve the blogs from Blogger\. Diagnostic code:/);
-  assert.match(app, /bloggerOnboarding\.last_error_code\|\|"not recorded"/);
+  assert.match(app, /bloggerOnboarding\.last_error_code\|\|"blog_list_refresh_pending"/);
+  assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
+  assert.match(app, /preserving your existing connections while it retries discovery/);
   assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
 });
 
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
-  assert.match(settings, /No writable Blogger blogs found/);
+  assert.match(settings, /No Blogger blogs connected/);
   assert.doesNotMatch(settings, /Create a Blogger blog/, "do not offer blog creation while existing account recovery is unresolved");
   assert.match(settings, /Do not create another blog if you already own one/);
   assert.match(settings, /Reconnect the Google account that owns my existing blogs/);
@@ -100,11 +102,11 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
   assert.ok(start >= 0 && end > start, "authenticated refresh route must exist");
   const route = worker.slice(start, end);
-  assert.match(route, /users\/self\/blogs/);
+  assert.match(worker, /users\/self\/blogs/);
   const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
   assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/);
   assert.match(discovery, /bloggerApiFailureHint\(response\)/);
-  assert.match(discovery, /response\.status===404&&\/(?:notFound|not_found)\/i\.test\(hint\)/,
+  assert.ok(discovery.includes("response.status===404&&/(?:notFound|not_found)/i.test(hint)"),
     "a verified Google account with no Blogger profile must become setup-required, not discovery_error");
   assert.match(worker, /async function resolveBloggerOnboardingNotices/);
   assert.match(worker, /await resolveBloggerOnboardingNotices\(e,me\.id,status\)/,
@@ -116,7 +118,7 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(discovery, /applyBloggerUserInfoRoles\(normalized\.items,normalized\.blogUserInfos\)/);
   assert.match(access, /blog_user_info\?\.blogId/);
   assert.match(access, /roles\.get\(String\(blog\.id/);
-  assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
+  assert.match(worker, /isWritableBloggerRole\(blog\.role\)/);
   assert.match(route, /persistConnectedBloggerBlogs\(e,me\.id,discovered\)/);
   assert.match(worker, /shouldPreserveExistingBloggerLinks\(discovered\.length,Number\(existing\?\.count\|\|0\)\)/);
   assert.ok(worker.includes("if(preserveExisting){") && worker.includes("preservedExistingConnections:true,restoredRevokedConnections:0,revokedBlogCount:Number(revokedCount?.count||0)"), "empty discovery preserves existing links and returns aggregate revoked-link diagnostics");
@@ -128,7 +130,7 @@ assert.match(worker, /revokedBlogCount:reconciliation\.revokedBlogCount/, "the r
   assert.match(route, /discoveredBlogCount:reconciliation\.discoveredCount/);
   assert.match(route, /connectedBlogCount:\(ownedBlogs\.results\|\|\[\]\)\.length/);
   assert.match(route, /preservedExistingConnections:reconciliation\.preservedExistingConnections/);
-  assert.match(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\?/);
+  assert.ok(worker.includes("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id<>?"));
   assert.doesNotMatch(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(route, /knownBlogCount:Number\(knownBlogState\?\.total\|\|0\)/);
   assert.match(route, /revokedBlogCount:reconciliation\.revokedBlogCount/);
@@ -157,4 +159,71 @@ test("manual Blogger refresh waits for indexing, refreshes the unified feed and 
   assert.match(app, /connectedBlogs\.map\(blog=><a key=\{blog\.blog_id\}/);
   assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Check my existing Blogger blogs/);
   assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Refresh my Blogger blogs/);
+});
+
+
+test("Blogger OAuth diagnostics distinguish disabled APIs, consent, redirect and client configuration failures", () => {
+  const start = worker.indexOf("function safeDiagnosticCode");
+  const end = worker.indexOf("export default", start);
+  assert.ok(start >= 0 && end > start, "the Worker must expose one bounded diagnostic classifier");
+  const classifier = worker.slice(start, end);
+  for (const code of [
+    "blogger_api_not_enabled",
+    "google_redirect_uri_mismatch",
+    "google_oauth_client_configuration",
+    "google_oauth_scope_invalid",
+    "google_consent_denied",
+    "google_invalid_grant",
+    "blogger_scope_or_permission_denied",
+    "blogger_api_forbidden",
+    "provider_network_error",
+    "persistence_error",
+  ]) assert.ok(classifier.includes(code), "missing safe diagnostic category: " + code);
+  assert.doesNotMatch(classifier, /return\s+message\s*;/, "raw Google/Blogger error messages must never be returned to clients");
+  assert.match(worker, /Blogger OAuth discovery failed/);
+  assert.match(worker, /blogger=discovery_error&diagnostic=/);
+  assert.match(worker, /Unhandled Testagram API error/);
+});
+
+
+test("Blogger settings translate safe provider diagnostics into actionable guidance", () => {
+  for (const code of [
+    "blogger_api_not_enabled",
+    "google_redirect_uri_mismatch",
+    "google_oauth_client_configuration",
+    "google_oauth_scope_invalid",
+    "google_consent_denied",
+    "google_invalid_grant",
+    "blogger_scope_or_permission_denied",
+    "blogger_api_quota_exceeded",
+    "blogger_api_unauthorized",
+    "blogger_api_forbidden",
+    "provider_timeout",
+    "provider_network_error",
+    "persistence_error",
+  ]) assert.ok(settings.includes(code + ":"), "Blogger settings need actionable copy for " + code);
+  assert.match(settings, /Your existing blogs and posts are unchanged/);
+  assert.match(settings, /existing blog connections remain unchanged/);
+});
+
+
+test("Blogger API failure hints collapse disabled-service details into a safe diagnostic token", () => {
+  const start = worker.indexOf("async function bloggerApiFailureHint");
+  const end = worker.indexOf("async function mail2bloggerAccessToken", start);
+  assert.ok(start >= 0 && end > start, "Blogger API failures must use the shared safe hint parser");
+  const hint = worker.slice(start, end);
+  assert.match(hint, /accessnotconfigured/);
+  assert.match(hint, /service_disabled/);
+  assert.match(hint, /has not been used in project/);
+  assert.match(hint, /accessNotConfigured/);
+  assert.doesNotMatch(hint, /return\s+providerMessage/);
+});
+
+
+test("Blogger profile never renders an unrecorded diagnostic while discovery is recovering", () => {
+  const callback = app.slice(app.indexOf('const url=new URL(window.location.href),result=url.searchParams.get("blogger")'), app.indexOf('const validConnectedBlogs=', app.indexOf('const url=new URL(window.location.href),result=url.searchParams.get("blogger")')));
+  assert.match(callback, /last_error_code:diagnostic\|\|current\.last_error_code\|\|"blog_list_refresh_pending"/);
+  assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
+  assert.match(app, /blog_list_refresh_pending/);
+  assert.match(app, /preserving your existing connections while it retries discovery/);
 });

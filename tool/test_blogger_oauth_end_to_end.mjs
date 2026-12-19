@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const worker = read("worker/index.ts");
+const access = read("worker/blogger-access.ts");
+const app = read("src/main.tsx");
+const settings = read("src/BloggerConnectionSettings.tsx");
+const schema = read("worker/schema.sql");
+const deploy = read(".github/workflows/deploy-worker.yml");
+
+test("Blogger OAuth entry points validate configuration before authenticated work", () => {
+  assert.ok(worker.includes("function bloggerOAuthConfigDiagnostic(env:Env):string|null"));
+  for (const token of ["blogger_oauth_client_id_missing", "blogger_oauth_client_id_invalid", "blogger_oauth_client_secret_missing", "google_redirect_uri_missing", "google_redirect_uri_invalid", "app_crypto_secret_missing"]) {
+    assert.ok(worker.includes(token), "missing explicit runtime diagnostic: " + token);
+  }
+  const webStart = worker.indexOf('if(p==="/auth/blogger/start")');
+  const webConfig = worker.indexOf("bloggerOAuthConfigDiagnostic(e)", webStart);
+  const webCurrent = worker.indexOf("current(r,e)", webStart);
+  assert.ok(webStart >= 0 && webConfig > webStart && webCurrent > webConfig);
+  const mobileStart = worker.indexOf('if(p==="/api/mobile/blogger/authorization/start"');
+  const mobileConfig = worker.indexOf("bloggerOAuthConfigDiagnostic(e)", mobileStart);
+  const mobileCurrent = worker.indexOf("current(r,e)", mobileStart);
+  assert.ok(mobileStart >= 0 && mobileConfig > mobileStart && mobileCurrent > mobileConfig);
+  assert.match(worker, /diagnosticCode:safeDiagnosticCode/);
+  assert.match(worker, /crypto_configuration_error/);
+});
+
+test("Google OAuth callback validates identity, discovers member-owned blogs and returns safe native diagnostics", () => {
+  for (const token of [
+    'if(p==="/auth/google/callback"',
+    'if(p==="/auth/youtube/callback"',
+    "oauth2.googleapis.com/token",
+    "verifyGoogleIdToken",
+    "identity.email_verified!==true",
+    "blogger_scope_missing",
+    "refresh_token_missing",
+    "listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken)",
+    "persistConnectedBloggerBlogs(e,pending.user_id,blogs)",
+    "INSERT INTO oauth_credentials",
+    "encrypt(refreshToken,e)",
+    "google_identity_verified_at",
+    "syncPublicCreatorContent(e,pending.user_id)",
+    "diagnosticCode?:string",
+    '&diagnostic="+encodeURIComponent(diagnosticCode)',
+    'finish("authorization_failed",reason)',
+  ]) assert.ok(worker.includes(token), "OAuth callback is missing stage: " + token);
+  assert.ok(worker.includes("expectedUserId!==me.id"));
+  assert.match(worker, /saved!==state/);
+});
+
+test("blog discovery handles pagination, role metadata and preserves prior connections on anomalous empty results", () => {
+  const start = worker.indexOf("async function listAllBloggerBlogs");
+  const end = worker.indexOf("async function persistConnectedBloggerBlogs", start);
+  const discovery = worker.slice(start, end);
+  assert.match(discovery, /collectBloggerPages/);
+  assert.match(discovery, /fetchUserInfo/);
+  assert.match(discovery, /normalizeBloggerBlogListPage/);
+  assert.match(discovery, /applyBloggerUserInfoRoles/);
+  assert.match(discovery, /new Set<string>/);
+  assert.match(access, /blog_user_info/);
+  assert.match(access, /isWritableBloggerRole/);
+  assert.match(worker, /shouldPreserveExistingBloggerLinks/);
+  assert.match(worker, /preservedExistingConnections:true/);
+});
+
+test("historical Blogger synchronization is lease-protected and idempotent by canonical post URL", () => {
+  assert.match(worker, /async function syncPublicCreatorContent/);
+  assert.match(worker, /lease_token/);
+  assert.match(worker, /lease_expires_at/);
+  assert.ok(worker.includes("ON CONFLICT(post_key) DO UPDATE"));
+  assert.ok(worker.includes("WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id"));
+  assert.ok(worker.includes("WHERE blogger_post_owners.owner_id=excluded.owner_id AND blogger_post_owners.blog_id=excluded.blog_id"));
+  assert.match(worker, /nextPageToken/);
+  assert.match(worker, /incrementalPoll/);
+  assert.ok(worker.includes("Reconcile deletions/unpublishes only after a complete, successful full crawl"));
+  assert.match(worker, /invalidateBloggerPublicPostsCache/);
+});
+
+test("member feeds and profiles read imported posts under the original Blogger owner", () => {
+  assert.match(worker, /FROM blogger_public_posts p JOIN users u ON u\.id=p\.owner_id/);
+  assert.match(worker, /cb\.user_id=p\.owner_id AND cb\.blog_id=p\.blog_id/);
+  assert.match(app, /\/api\/blogs\/refresh/);
+  assert.match(app, /\/api\/blogs\/sync-status/);
+  assert.match(app, /waitForBloggerSync/);
+  assert.match(app, /bloggerSyncRevision/);
+  assert.match(app, /connectedBlogs\.map/);
+  assert.match(settings, /Testagram never asks for your Google password/);
+  assert.match(settings, /It will not publish through a shared Testagram blog/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS connected_blogs\(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL/);
+  for (const migration of ["20261209_google_login_blogger_onboarding.sql", "20261213_blogger_connected_google_identity.sql", "20261215_blogger_google_identity_reverification.sql", "20261218_mobile_blogger_oauth_transactions.sql"]) {
+    assert.ok(deploy.includes(migration), "deployment must apply required Blogger migration " + migration);
+  }
+});
+
+test("provider failures become safe, actionable diagnostics without leaking raw Google payloads", () => {
+  for (const code of ["blogger_api_not_enabled", "google_redirect_uri_mismatch", "google_oauth_client_configuration", "provider_network_error", "persistence_error", "crypto_configuration_error"]) {
+    assert.ok(worker.includes(code), "missing Worker diagnostic " + code);
+    assert.ok(settings.includes(code + ":"), "missing user-facing guidance " + code);
+  }
+  const classifier = worker.slice(worker.indexOf("function safeDiagnosticCode"), worker.indexOf("export default"));
+  assert.doesNotMatch(classifier, /return\s+message\s*;/);
+});

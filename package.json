@@ -81,7 +81,7 @@
     "test:starter-pack-feed-bundles": "node --test tool/test_starter_pack_feed_bundles.mjs",
     "test:social-desk": "node --test tool/test_social_desk.mjs",
     "test:social-desk-sync": "node tool/test_social_desk_sync.mjs",
-    "test:blogger-access": "node --experimental-strip-types --test tool/test_blogger_access_roles.mjs tool/test_blogger_google_identity_binding.mjs tool/test_google_identity_jwks.mjs",
+    "test:blogger-access": "node --experimental-strip-types --test tool/test_blogger_access_roles.mjs tool/test_blogger_google_identity_binding.mjs tool/test_google_identity_jwks.mjs && node tool/test_blogger_auto_discovery.mjs && node tool/test_blogger_oauth_end_to_end.mjs",
     "test:cloudflare-free-tier": "node --experimental-strip-types --test tool/test_cloudflare_free_tier_budget.mjs",
     "test:unified-media-pipeline": "node --experimental-strip-types --test tool/test_unified_media_pipeline_contract.mjs && npm run test:composer-media-studio && npm run test:blogger-media-bridge && npm run test:media-upload-orchestrator",
     "test:mobile-auth": "node --experimental-strip-types tool/test_mobile_auth_contract.mjs",

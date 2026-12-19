@@ -13,6 +13,20 @@ const errorCopy:Record<string,string>={
   google_identity_reverification_failed:"Testagram could not re-verify the saved Blogger authorization. Reconnect the Google account that owns your Blogger blogs.",
   legacy_identity_reverified_refresh_pending:"Google verified the Blogger account. Testagram is refreshing its blog list; check again shortly.",
   token_exchange_failed:"Google could not complete authorization. Please try again.",
+  blogger_api_not_enabled:"The Blogger API is not enabled for the Google Cloud project used by Testagram. The project administrator must enable Blogger API v3, then you can retry. Your existing blogs and posts are unchanged.",
+  google_redirect_uri_mismatch:"Google rejected the callback address configured for Blogger authorization. The Testagram operator must align the Google OAuth redirect URI with the production callback.",
+  google_oauth_client_configuration:"Google rejected the OAuth client credentials configured for Testagram. The Testagram operator must correct the OAuth client ID/secret pair.",
+  google_oauth_scope_invalid:"Google rejected the requested Blogger permission. Reauthorize with the Blogger API scope enabled.",
+  google_consent_denied:"Google authorization was declined. Retry and approve Blogger access if you want to connect your existing blogs.",
+  google_invalid_grant:"Google rejected the saved authorization grant. Reconnect the Google account that owns your existing Blogger blogs.",
+  blogger_scope_or_permission_denied:"The selected Google account does not have the required Blogger permission. Confirm the correct account and its blog access, then reconnect.",
+  blogger_api_quota_exceeded:"Google temporarily limited Blogger API requests. Wait before retrying; your existing blog connections remain unchanged.",
+  blogger_api_unauthorized:"Google did not accept the Blogger access token. Reconnect the Google account that owns your blogs.",
+  blogger_api_forbidden:"Google denied access to the Blogger API. Confirm Blogger API access and the selected account's permissions.",
+  provider_timeout:"Google or Blogger did not respond in time. Retry the connection; existing blog data is preserved.",
+  provider_network_error:"Testagram could not reach Google or Blogger. Retry when the connection is stable.",
+  persistence_error:"Testagram could not safely save the Blogger connection state. Existing blog records and posts were preserved.",
+  crypto_configuration_error:"Testagram's secure session configuration is unavailable. Please contact Testagram support; do not reconnect or recreate your blog.",
 };
 
 export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiBase:string;status:BloggerStatus;blogs:ConnectedBlog[];onRefresh:()=>Promise<void>}){
