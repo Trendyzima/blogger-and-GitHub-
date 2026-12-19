@@ -78,7 +78,7 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
-  deploy:
+  release-gate:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-latest
@@ -188,10 +188,10 @@ jobs:
       # cannot be granted through workflow-level permissions. Configure the
       # domain once in Settings > Pages; this workflow only deploys the site.
   verify-https:
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs['release-gate'].result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [deploy]
+    needs: [release-gate]
     steps:
       - name: Verify GitHub Pages certificate and both HTTPS hostnames
         shell: bash
