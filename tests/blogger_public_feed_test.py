@@ -88,6 +88,21 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_private_profiles_are_excluded_from_public_post_feed(self):
         self.assertGreaterEqual(self.worker.count("COALESCE(c.is_private,0)=0"), 2)
 
+    def test_public_feed_returns_member_identity_and_deduplicates_before_pagination(self):
+        route = self.worker.split('if(p==="/api/public/posts"&&r.method==="GET"){', 1)[1].split('if(p==="/api/public/feed"', 1)[0]
+        self.assertIn("u.display_name,u.avatar_url,sp.blogger_profile_url", route)
+        self.assertIn("ROW_NUMBER() OVER(PARTITION BY post_key", route)
+        self.assertIn("WHERE feed_rank=1 ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?", route)
+        self.assertIn("COUNT(DISTINCT p.post_key)", route)
+        self.assertIn("COALESCE(c.is_private,0)=0", route)
+        self.assertIn("upper(cb.role) IN ('ADMIN','AUTHOR')", route)
+
+    def test_home_feed_cursor_matches_the_twelve_post_refresh_page(self):
+        self.assertIn("const [feedCursor,setFeedCursor]=React.useState(13)", self.app)
+        refresh = self.app.split("const refresh=React.useCallback", 1)[1].split("const loadMoreFeed=", 1)[0]
+        self.assertIn("loadBloggerFeedBatch(12,1,API_BASE)", refresh)
+        self.assertIn("setFeedHasMore(r.hasMore)", refresh)
+
     def test_home_and_deep_links_use_the_backend_owned_all_creator_index(self):
         self.assertIn('"/api/public/posts?maxResults="', self.frontend)
         self.assertIn("loadTestagramPostsPage(pageSize,startIndex,apiBase)", self.frontend)
