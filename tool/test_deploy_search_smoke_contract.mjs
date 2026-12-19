@@ -118,11 +118,10 @@ test("Pages waits for a Worker deploy only when that same commit requested one",
   assert.match(requiredGate[1], /Testagram Automation Tests/);
   assert.match(requiredGate[1], /Testagram distributed service network/);
   assert.doesNotMatch(requiredGate[1], /Deploy Testagram API/);
-  assert.match(pagesDeploy, /worker_deploy_required:/);
-  assert.match(pagesDeploy, /Detect Worker release scope for this commit/);
-  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED:/);
-  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED.*true/);
-  assert.match(pagesDeploy, /No Worker deployment was requested|does not change Worker-owned files/);
+  assert.doesNotMatch(pagesDeploy, /worker_deploy_required|WORKER_DEPLOY_REQUIRED|Detect Worker release scope/,
+    "Pages must not wait for a Worker deployment that requires separate operator approval");
+  assert.doesNotMatch(pagesDeploy, /worker_state|Deploy Testagram API/,
+    "Pages must validate the live Worker, not a push-triggered Worker run");
   assert.match(pagesDeploy, /api\.blueski\.top\/health/);
   assert.match(pagesDeploy, /api\.blueski\.top\/api\/public\/posts/);
   assert.match(pagesDeploy, /PUBLIC_FEED_CACHE/);
