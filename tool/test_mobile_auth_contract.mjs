@@ -101,7 +101,7 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
 test("new web accounts enter Testagram without mandatory Blogger authorization", () => {
   assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"'));
   assert.ok(!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
-  assert.ok(frontend.includes("Create account with Google"));
+  assert.ok(frontend.includes("Continue with Google <span>Existing members sign in; new members get a Testagram profile automatically.</span>"));\n  assert.ok(!frontend.includes("Create account with Google"));
   assert.ok(frontend.includes("Blogger is optional and can be connected later"));
   assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
   assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
