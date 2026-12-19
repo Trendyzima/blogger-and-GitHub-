@@ -314,7 +314,11 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn("SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0", deploy[end:])
         self.assertIn("SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0", deploy[end:])
         self.assertIn("for attempt in 1 2 3; do", deploy)
-        self.assertIn("LAST_ATTEMPT=3", deploy)
+        self.assertIn("Verify shared creator-owned public posts no-store behavior", deploy)
+        self.assertIn('[[ "$CACHE_CONTROL" == *no-store* ]]', deploy)
+        self.assertIn('[[ "$APP_STATUS" == "BYPASS" ]]', deploy)
+        self.assertIn('[[ "$CF_STATUS" != "HIT" ]]', deploy)
+        self.assertNotIn("CACHE_REUSED=false", deploy)
 
 
 if __name__ == "__main__":
