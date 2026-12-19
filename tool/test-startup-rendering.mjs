@@ -89,10 +89,10 @@ test("initial shared-feed requests and optional Blogger video enrichment cannot 
 });
 
 
-test("the initial community feed is deliberately small and may use the short public browser cache", () => {
+test("the initial community feed is deliberately small and bypasses caches while the shared index is mutable", () => {
   assert.match(main, /loadBloggerFeedBatch\(12,1,API_BASE\)/, "Home should request a small first page to reduce initial transfer and DOM work");
-  assert.match(blogger, /cache:"default"/, "The anonymous public feed may use its short-lived HTTP cache");
-  assert.match(blogger, /credentials:"omit"/, "Public feed caching must not include member cookies");
+  assert.match(blogger, /cache:"no-store"/, "The mutable shared public feed must bypass the browser HTTP cache");
+  assert.match(blogger, /credentials:"omit"/, "The public feed remains anonymous and must not include member cookies");
 });
 
 test("Blogger publishing and account media tools load only when their UI is opened", () => {
