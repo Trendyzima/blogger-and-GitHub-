@@ -98,6 +98,7 @@ test("production Blogger inventory separates raw index rows from ownership-eligi
   assert.match(deploy, /eligible_indexed_blogger_posts/);
   assert.match(deploy, /COALESCE\(c\.is_private,0\)=0/);
   assert.match(deploy, /indexed_blogger_posts_without_writable_blog/);
+  assert.match(deploy, /indexed_posts_with_owner_mapping_mismatch/);
   assert.match(deploy, /accounts_with_oauth_no_writable_blogs/);
   assert.match(deploy, /linked_blogger_accounts_different_from_testagram_signin/);
   assert.doesNotMatch(deploy, /subject_mismatches/);
