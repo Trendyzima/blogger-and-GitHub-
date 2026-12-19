@@ -49,7 +49,7 @@ class FederationUpdateInteropTests(unittest.TestCase):
 
     def test_outbound_edit_preserves_object_id_and_sends_update(self):
         self.assertIn('note.id = existing.object_id', self.runtime)
-        self.assertIn('type:"Update", actor:account.actor_url', self.runtime)
+        self.assertIn('buildUpdate({ origin:origin(env), username:account.username, actorUrl:account.actor_url, activityId:id("update"), object:note })', self.runtime)
         self.assertIn('await deliverToFollowers(env,user.id,activity)', self.runtime)
 
     def test_mastodon_authorized_fetch_uses_the_actual_local_recipient_key(self):
