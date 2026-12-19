@@ -58,7 +58,14 @@ async function passwordHash(password: string, saltValue: string, iterations = EM
   return derivePassword(password, un64(saltValue), iterations);
 }
 
-function constantTimeEqual(left: string, right: string) {\n  if (left.length !== right.length) return false;\n  let difference = 0;\n  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);\n  return difference === 0;\n}\n\nfunction validEmail(value: string) {
+function constantTimeEqual(left: string, right: string) {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
+function validEmail(value: string) {
   return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 function validPassword(value: string) {
@@ -268,7 +275,9 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
     "SELECT t.id,t.user_id,t.email FROM email_auth_tokens t JOIN email_auth_credentials c ON c.user_id=t.user_id WHERE t.purpose='verify_email' AND t.consumed_at IS NULL AND t.expires_at>? AND ((?<>'' AND t.token_hash=?) OR (?<>'' AND t.code_hash=? AND lower(t.email)=?)) ORDER BY t.created_at DESC LIMIT 1",
   ).bind(now, tokenHash, tokenHash, codeHash, codeHash, email).first<{ id: string; user_id: string; email: string }>();
   if (!pending) return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
-  const emailOwner = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE LIMIT 1").bind(pending.email).first<{ user_id: string }>();\n  if (emailOwner && emailOwner.user_id !== pending.user_id) return failure("EMAIL_ALREADY_LINKED", "This email is already linked to another Testagram account. Contact support to recover access.", 409);\n  const user = await env.DB.prepare("SELECT display_name FROM users WHERE id=?").bind(pending.user_id).first<{ display_name: string }>();
+  const emailOwner = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE LIMIT 1").bind(pending.email).first<{ user_id: string }>();
+  if (emailOwner && emailOwner.user_id !== pending.user_id) return failure("EMAIL_ALREADY_LINKED", "This email is already linked to another Testagram account. Contact support to recover access.", 409);
+  const user = await env.DB.prepare("SELECT display_name FROM users WHERE id=?").bind(pending.user_id).first<{ display_name: string }>();
   await env.DB.batch([
     env.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now, pending.id),
     env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(pending.user_id),
