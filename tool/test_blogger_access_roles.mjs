@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "../worker/blogger-access.ts";
+import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
@@ -137,3 +137,51 @@ test("publishing, media, profile identity, video sync and public ingestion enfor
 
 console.log("Blogger role and ownership boundaries passed.");
 
+
+test("Blogger fetchUserInfo nested blogUserInfos response still discovers writable blogs", () => {
+  const nestedOnlyResponse = {
+    // Some fetchUserInfo responses include an empty ordinary list while the
+    // per-user Blog resources are populated.
+    items: [],
+    blogUserInfos: [
+      {
+        blog: { id: "1234567890123456789", name: "Owner blog", url: "https://owner.blogspot.com/" },
+        blog_user_info: { blogId: "1234567890123456789", role: "ADMIN", hasAdminAccess: true },
+      },
+      {
+        blog: { id: "2234567890123456789", name: "Author blog", url: "https://author.blogspot.com/" },
+        blog_user_info: { blogId: "2234567890123456789", role: "AUTHOR", hasAdminAccess: false },
+      },
+    ],
+  };
+  const normalized = normalizeBloggerBlogListPage(nestedOnlyResponse);
+  const mapped = applyBloggerUserInfoRoles(normalized.items, normalized.blogUserInfos);
+  assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR"]);
+  assert.deepEqual(mapped.map(blog => blog.id), ["1234567890123456789", "2234567890123456789"]);
+
+  const ordinaryResponse = normalizeBloggerBlogListPage({
+    items: [{ id: "3234567890123456789", name: "Ordinary blog" }],
+    blogUserInfos: [],
+    nextPageToken: "page-2",
+  });
+  assert.deepEqual(ordinaryResponse.items.map(blog => blog.id), ["3234567890123456789"]);
+  assert.equal(ordinaryResponse.nextPageToken, "page-2");
+
+  const mixedResponse = normalizeBloggerBlogListPage({
+    items: [{ id: "4234567890123456789", name: "Top-level blog" }],
+    blogUserInfos: [
+      { blog: { id: "4234567890123456789", name: "Duplicate nested record" }, blog_user_info: { blogId: "4234567890123456789", role: "ADMIN" } },
+      { blog: { id: "5234567890123456789", name: "Nested-only additional blog" }, blog_user_info: { blogId: "5234567890123456789", role: "AUTHOR" } },
+    ],
+  });
+  assert.deepEqual(mixedResponse.items.map(blog => blog.id), ["4234567890123456789", "5234567890123456789"]);
+});
+
+test("empty Blogger discovery never revokes previously verified writable blog links", () => {
+  assert.equal(shouldPreserveExistingBloggerLinks(0, 3), true);
+  assert.equal(shouldPreserveExistingBloggerLinks(0, 0), false);
+  assert.equal(shouldPreserveExistingBloggerLinks(2, 3), false);
+  const worker = readFileSync("worker/index.ts", "utf8");
+  assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
+  assert.match(worker, /discoveryWarning:reconciliation\.preservedExistingConnections/);
+});

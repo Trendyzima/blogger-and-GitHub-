@@ -110,11 +110,15 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(worker, /listAllBloggerBlogs\(me\.id,tok\.access_token,e,refreshToken\)/);
   assert.match(worker, /url\.searchParams\.set\("fetchUserInfo","true"\)/);
   assert.match(worker, /blogUserInfos/);
-  assert.match(worker, /applyBloggerUserInfoRoles\(payload\.items\|\|\[\],payload\.blogUserInfos\|\|\[\]\)/);
+  assert.match(discovery, /normalizeBloggerBlogListPage<BloggerBlogRecord>\(payload\)/);
+  assert.match(discovery, /applyBloggerUserInfoRoles\(normalized\.items,normalized\.blogUserInfos\)/);
   assert.match(access, /blog_user_info\?\.blogId/);
   assert.match(access, /roles\.get\(String\(blog\.id/);
   assert.match(route, /isWritableBloggerRole\(blog\.role\)/);
-  assert.match(route, /discovered\.map\(blog=>e\.DB\.prepare\("INSERT INTO connected_blogs/);
+  assert.match(route, /persistConnectedBloggerBlogs\(e,me\.id,discovered\)/);
+  assert.match(worker, /shouldPreserveExistingBloggerLinks\(discovered\.length,Number\(existing\?\.count\|\|0\)\)/);
+  assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
+  assert.match(route, /discoveryWarning:reconciliation\.preservedExistingConnections/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
   assert.match(route, /onboardingStatus:status/);
 });

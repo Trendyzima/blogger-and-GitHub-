@@ -30,6 +30,11 @@ export function normalizeBloggerBlogUrl(value: unknown): string | null {
 }
 
 
+/** Do not revoke previously verified Blogger links when a discovery pass unexpectedly returns an empty set. */
+export function shouldPreserveExistingBloggerLinks(discoveredCount: number, existingWritableCount: number): boolean {
+  return discoveredCount === 0 && existingWritableCount > 0;
+}
+
 /** Collect every cursor page from an account discovery API, rejecting loops and runaway pagination. */
 export async function collectBloggerPages<T>(fetchPage:(pageToken:string)=>Promise<{items:T[];nextPageToken?:string}>,maxPages=100):Promise<T[]>{
  const items:T[]=[],seen=new Set<string>();let token="";
@@ -40,6 +45,30 @@ export async function collectBloggerPages<T>(fetchPage:(pageToken:string)=>Promi
  throw Error("blog_list_page_limit_exceeded");
 }
 
+
+
+/** Normalize both Blogger blogs.list response representations into Blog resources. */
+export function normalizeBloggerBlogListPage<T extends { id?: string; role?: string }>(
+  payload: {
+    items?: T[];
+    blogUserInfos?: Array<{ blog?: T; blog_user_info?: { blogId?: string; role?: string; hasAdminAccess?: boolean } }>;
+    nextPageToken?: string;
+  },
+): { items: T[]; blogUserInfos: NonNullable<typeof payload.blogUserInfos>; nextPageToken?: string } {
+  const userInfos = Array.isArray(payload.blogUserInfos) ? payload.blogUserInfos : [];
+  const nestedBlogs = userInfos.map(info => info?.blog).filter((blog): blog is T => !!blog);
+  // Merge both representations instead of treating them as mutually exclusive:
+  // some responses may populate only one collection or return a partial overlap.
+  const candidates = [...(Array.isArray(payload.items) ? payload.items : []), ...nestedBlogs];
+  const seen = new Set<string>();
+  const items = candidates.filter(blog => {
+    const id = String(blog?.id || "").trim();
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  return { items, blogUserInfos: userInfos, nextPageToken: payload.nextPageToken };
+}
 
 /** Attach the caller's role from Blogger's documented fetchUserInfo payload. */
 export function applyBloggerUserInfoRoles<T extends { id?: string; role?: string }>(

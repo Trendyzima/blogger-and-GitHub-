@@ -15,7 +15,7 @@ import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./bl
 import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
-import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "./blogger-access";
+import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
@@ -279,12 +279,18 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
    }
   const payload=await response.json() as {
    items?:BloggerBlogRecord[];
-   blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
+   blogUserInfos?:Array<{blog?:BloggerBlogRecord;blog_user_info?:{blogId?:string;role?:string;hasAdminAccess?:boolean}}>;
    nextPageToken?:string;
   };
+  // Blogger's fetchUserInfo response shape is version/provider-dependent:
+  // some responses include the ordinary items array alongside blogUserInfos,
+  // while others return the per-user records with the Blog nested under
+  // blogUserInfos[].blog. Normalize both forms before role mapping so a valid
+  // account is never misclassified as having zero writable blogs.
+  const normalized=normalizeBloggerBlogListPage<BloggerBlogRecord>(payload);
   return {
-   items:applyBloggerUserInfoRoles(payload.items||[],payload.blogUserInfos||[]),
-   nextPageToken:payload.nextPageToken,
+   items:applyBloggerUserInfoRoles(normalized.items,normalized.blogUserInfos),
+   nextPageToken:normalized.nextPageToken,
   };
  });
  const seen=new Set<string>();return pages.filter(blog=>{const id=String(blog?.id||"");if(!id||seen.has(id))return false;seen.add(id);return true});
@@ -292,12 +298,19 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
 
 async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlogRecord[]){
  const platformBlogId=platformBloggerBlogId(e),discovered=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&isWritableBloggerRole(blog.role));
+ const existing=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(userId,platformBlogId).first<{count:number}>();
+ const preserveExisting=shouldPreserveExistingBloggerLinks(discovered.length,Number(existing?.count||0));
+ // An empty successful response is not sufficient evidence that a previously
+ // linked account has lost every blog. Preserve the last verified links and
+ // their feed ownership until a non-empty authoritative discovery reconciles
+ // them. This prevents response-shape/API anomalies from hiding history.
+ if(preserveExisting)return {discoveredCount:0,preservedExistingConnections:true};
  // Upsert the complete discovered set first. Only revoke stale links after every
  // bounded write batch succeeds, so a transient D1 failure cannot disconnect
  // a previously working account.
  for(let offset=0;offset<discovered.length;offset+=80){const batch=discovered.slice(offset,offset+80);await e.DB.batch(batch.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,userId,String(blog.name||"My blog").slice(0,200),normalizeBloggerBlogUrl(blog.url)!,String(blog.role).trim().toUpperCase().slice(0,40))))}
  await e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).run();
- return discovered.length;
+ return {discoveredCount:discovered.length,preservedExistingConnections:false};
 }
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
@@ -1415,7 +1428,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(!grant)return json({error:"Connect Blogger to discover your blogs",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409);
   let token:string;try{token=await accessToken(me.id,e)}catch{const onboarding=await e.DB.prepare("SELECT last_error_code FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{last_error_code:string|null}>();return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",lastErrorCode:onboarding?.last_error_code||null,connectUrl:"/auth/blogger/start"},409)}
   let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error",lastErrorCode:reason},502)}
-  await persistConnectedBloggerBlogs(e,me.id,discovered);
+  const reconciliation=await persistConnectedBloggerBlogs(e,me.id,discovered);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
   const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
   const status=owned?"connected":"blogger_setup_required";
@@ -1423,7 +1436,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   await resolveBloggerOnboardingNotices(e,me.id,status);
   if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
-  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned});
+  return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
  }
  if(p==="/api/blogs/sync-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
