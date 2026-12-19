@@ -525,7 +525,7 @@ async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolea
   const lifetime=Math.max(60,Math.min(Number(tokenData.expires_in)||3600,3600));
   bloggerTokenCache.set(userId,{value:tokenData.access_token,expiresAt:Date.now()+lifetime*1000});
   return true;
- }catch(error){reverifyError=(error instanceof Error?error.message:"google_identity_reverification_failed").slice(0,80)}
+ }catch(error){reverifyError=safeDiagnosticCode(error)}
  bloggerTokenCache.delete(userId);
  const errorCode="google_identity_reverification_failed";
  await e.DB.batch([
@@ -1003,7 +1003,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
      if(!connected)await notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required");
      return finish(connected?"connected":"blogger_setup_required");
     }catch(error){
-     const reason=(error instanceof Error?error.message:"blogger_authorization_failed").slice(0,80);
+     const reason=safeDiagnosticCode(error);console.warn("Mobile Blogger OAuth callback failed",JSON.stringify({stage:"blogger_authorization_or_discovery",diagnosticCode:reason}));
      await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(reason,pending.user_id).run();
      return finish("authorization_failed");
     }
@@ -1068,7 +1068,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required','refresh_token_missing',CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code='refresh_token_missing',updated_at=CURRENT_TIMESTAMP").bind(me.id).run();
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=refresh_token_missing","set-cookie":clearCookie}});
    }
-   let blogs:BloggerBlogRecord[];try{blogs=await listAllBloggerBlogs(me.id,tok.access_token,e,refreshToken);await persistConnectedBloggerBlogs(e,me.id,blogs)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error","set-cookie":clearCookie}})}
+   let blogs:BloggerBlogRecord[];try{blogs=await listAllBloggerBlogs(me.id,tok.access_token,e,refreshToken);await persistConnectedBloggerBlogs(e,me.id,blogs)}catch(error){const reason=safeDiagnosticCode(error);console.warn("Blogger OAuth discovery failed",JSON.stringify({stage:"blog_list_or_connection_persistence",diagnosticCode:reason}));await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}})}
    await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e)).run();
    // Never let a newly linked Blogger account inherit the previous account's cached access token.
    bloggerTokenCache.delete(me.id);
@@ -1447,7 +1447,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
   if(!grant)return json({error:"Connect Blogger to discover your blogs",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){const onboarding=await e.DB.prepare("SELECT last_error_code FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{last_error_code:string|null}>();const diagnosticCode=safeDiagnosticCode(error);return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",lastErrorCode:onboarding?.last_error_code||diagnosticCode,diagnosticCode,connectUrl:"/auth/blogger/start"},409)}
-  let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=(error instanceof Error?error.message:"blog_list_failed").slice(0,80);await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run();return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error",lastErrorCode:reason},502)}
+  let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=safeDiagnosticCode(error);console.warn("Blogger refresh discovery failed",JSON.stringify({stage:"blog_list",diagnosticCode:reason}));await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error",lastErrorCode:reason,diagnosticCode:reason},502)}
   // Return only aggregate reconciliation diagnostics; never expose OAuth tokens or raw Blogger account payloads. Empty discovery preserves all known links, including revoked records; successful full discovery reactivates verified writable links.
   const reconciliation=await persistConnectedBloggerBlogs(e,me.id,discovered);
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
