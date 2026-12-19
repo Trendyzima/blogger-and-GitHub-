@@ -79,8 +79,8 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
 });
 
 test("the profile exposes the stored Blogger discovery diagnostic instead of hiding it behind a generic warning", () => {
-  assert.match(app, /bloggerOnboarding\\.status==="discovery_error"&&<>\\s*<p className="account-footnote" role="alert">Google authorization completed, but Testagram could not retrieve your Blogger blogs\\. Error reference:/);
-  assert.match(app, /bloggerOnboarding\\.last_error_code\\|\\|"BLOGGER_DISCOVERY_FAILED"/);
+  assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<>\s*<p className="account-footnote" role="alert">Google authorization completed, but Testagram could not retrieve your Blogger blogs\. Error reference:/);
+  assert.match(app, /bloggerOnboarding\.last_error_code\|\|"BLOGGER_DISCOVERY_FAILED"/);
   assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
   assert.match(app, /preserving your existing connections while it retries discovery/);
   assert.match(app, /Retry Blogger discovery/);
