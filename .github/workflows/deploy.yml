@@ -78,7 +78,7 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
-  release-gate:
+  deploy:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-latest
