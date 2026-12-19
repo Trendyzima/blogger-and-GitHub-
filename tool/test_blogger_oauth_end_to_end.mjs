@@ -11,7 +11,7 @@ const schema = read("worker/schema.sql");
 const deploy = read(".github/workflows/deploy-worker.yml");
 
 test("Blogger OAuth entry points validate configuration before authenticated work", () => {
-  assert.match(worker, /function bloggerOAuthConfigDiagnostic\\(env:Env\\):string\\|null/);
+  assert.ok(worker.includes("function bloggerOAuthConfigDiagnostic(env:Env):string|null"));
   for (const token of ["blogger_oauth_client_id_missing", "blogger_oauth_client_id_invalid", "blogger_oauth_client_secret_missing", "google_redirect_uri_missing", "google_redirect_uri_invalid", "app_crypto_secret_missing"]) {
     assert.ok(worker.includes(token), "missing explicit runtime diagnostic: " + token);
   }
@@ -46,7 +46,7 @@ test("Google OAuth callback validates identity, discovers member-owned blogs and
     '&diagnostic="+encodeURIComponent(diagnosticCode)',
     'finish("authorization_failed",reason)',
   ]) assert.ok(worker.includes(token), "OAuth callback is missing stage: " + token);
-  assert.match(worker, /expectedUserId!==me\\.id/);
+  assert.ok(worker.includes("expectedUserId!==me.id"));
   assert.match(worker, /saved!==state/);
 });
 
@@ -69,9 +69,9 @@ test("historical Blogger synchronization is lease-protected and idempotent by ca
   assert.match(worker, /async function syncPublicCreatorContent/);
   assert.match(worker, /lease_token/);
   assert.match(worker, /lease_expires_at/);
-  assert.match(worker, /ON CONFLICT\\(post_key\\) DO UPDATE/);
-  assert.match(worker, /WHERE blogger_public_posts\\.owner_id=excluded\\.owner_id AND blogger_public_posts\\.blog_id=excluded\\.blog_id/);
-  assert.match(worker, /WHERE blogger_post_owners\\.owner_id=excluded\\.owner_id AND blogger_post_owners\\.blog_id=excluded\\.blog_id/);
+  assert.ok(worker.includes("ON CONFLICT(post_key) DO UPDATE"));
+  assert.ok(worker.includes("WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id"));
+  assert.ok(worker.includes("WHERE blogger_post_owners.owner_id=excluded.owner_id AND blogger_post_owners.blog_id=excluded.blog_id"));
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /incrementalPoll/);
   assert.ok(worker.includes("Reconcile deletions/unpublishes only after a complete, successful full crawl"));
