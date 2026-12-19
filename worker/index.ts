@@ -279,11 +279,19 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
    }
   const payload=await response.json() as {
    items?:BloggerBlogRecord[];
-   blogUserInfos?:Array<{blog?:{id?:string};blog_user_info?:{blogId?:string;role?:string}}>;
+   blogUserInfos?:Array<{blog?:BloggerBlogRecord;blog_user_info?:{blogId?:string;role?:string;hasAdminAccess?:boolean}}>;
    nextPageToken?:string;
   };
+  // Blogger's fetchUserInfo response shape is version/provider-dependent:
+  // some responses include the ordinary items array alongside blogUserInfos,
+  // while others return the per-user records with the Blog nested under
+  // blogUserInfos[].blog. Normalize both forms before role mapping so a valid
+  // account is never misclassified as having zero writable blogs.
+  const listedBlogs=Array.isArray(payload.items)
+   ?payload.items
+   :(Array.isArray(payload.blogUserInfos)?payload.blogUserInfos.map(info=>info?.blog).filter((blog):blog is BloggerBlogRecord=>!!blog):[]);
   return {
-   items:applyBloggerUserInfoRoles(payload.items||[],payload.blogUserInfos||[]),
+   items:applyBloggerUserInfoRoles(listedBlogs,payload.blogUserInfos||[]),
    nextPageToken:payload.nextPageToken,
   };
  });
