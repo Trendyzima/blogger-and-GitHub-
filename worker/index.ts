@@ -1,5 +1,6 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
+import { handleEmailAuthRequest } from "./email-auth";
 import { isDailyMaintenanceWindow } from "./schedule-budget";
 import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
 
@@ -20,7 +21,7 @@ import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
- APP_ORIGIN:string; APP_BASE_PATH:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
+ APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
@@ -940,10 +941,11 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
- if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||"");if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
+ if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
  if((p==="/auth/google/start"||p==="/auth/google/mobile/start")&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
+ const emailAuthResponse=await handleEmailAuthRequest(r,e);if(emailAuthResponse)return emailAuthResponse;
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api"})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
  if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
