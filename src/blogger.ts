@@ -83,7 +83,7 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
  return isGeneralAudienceContentAllowed(textContent);
 }
 async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string,resolveVideoSources=false):Promise<{posts:SocialPost[];total:number}>{
- const {response,data:payload}=await fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"default"},12000);
+ const {response,data:payload}=await fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
  if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
  const feed=payload.feed;
  return {posts:await parseFeedEntries(feed?.entry||[],apiBase,resolveVideoSources),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};

@@ -1373,11 +1373,11 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- const cacheUrl=new URL(r.url);cacheUrl.pathname="/__testagram_cache/public-posts";cacheUrl.searchParams.set("__testagram_public_posts","v3");
- const cacheKey=new Request(cacheUrl.toString(),{method:"GET"}),cache=caches.default;
- const cached=await cache.match(cacheKey);
- if(cached){const headers=new Headers(cached.headers);headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers})}
- // Repair legacy public posts after returning the currently indexed feed.
+ // The unified feed is backed by mutable D1 indexes. Do not cache this response
+ // in the Worker Cache API or browser/CDN caches: Blogger synchronization and
+ // publishing can update D1 independently of this request, and cache-key
+ // invalidation cannot enumerate every maxResults/startIndex combination.
+ // A stale empty page here masks successfully indexed posts from every client.
  schedulePublicPostsBackfill(r,e,ctx);
  const [rows,count]=await Promise.all([
   e.DB.prepare("SELECT * FROM (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,NULL AS blog_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)) p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))) ORDER BY p.published_at DESC,p.post_key DESC LIMIT ? OFFSET ?").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
@@ -1389,9 +1389,7 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const externalWatchUrl="https://www.youtube.com/watch?v="+encodeURIComponent(videoId);const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<p><a href="'+externalWatchUrl+'" rel="noopener noreferrer">Open external video source</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
- const response=new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30, stale-while-revalidate=60","cloudflare-cdn-cache-control":"public, max-age=60, stale-while-revalidate=300","x-content-type-options":"nosniff"}});
- await cache.put(cacheKey,response.clone());
- return response;
+ return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"BYPASS","x-content-type-options":"nosniff"}});
 }
 
 if(p==="/api/public/feed"&&r.method==="GET"){
