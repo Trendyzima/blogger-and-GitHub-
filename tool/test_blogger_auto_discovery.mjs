@@ -88,7 +88,9 @@ test("the profile never tells an account to create a blog before a fresh discove
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
   assert.match(settings, /No writable Blogger blogs found/);
-  assert.ok(settings.indexOf('status.status==="discovering"?') < settings.indexOf("Create a Blogger blog"), "blog creation must only appear after discovery completes");
+  assert.doesNotMatch(settings, /Create a Blogger blog/, "do not offer blog creation while existing account recovery is unresolved");
+  assert.match(settings, /Do not create another blog if you already own one/);
+  assert.match(settings, /Reconnect the Google account that owns my existing blogs/);
   assert.match(settings, /Check my existing Blogger blogs/);
   assert.match(settings, /Google\/Blogger diagnostic/);
 });
