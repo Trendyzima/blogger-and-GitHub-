@@ -152,9 +152,9 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     // Conversation quality rewards distinct voices more than raw reply volume.
     // This limits the advantage of reply spam or one-sided engagement spikes.
     const conversationQuality = Math.min(0.95,
-      0.32 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))) +
-      0.18 * Math.log1p(Math.max(0, Number(item.recentReplies || 0))) +
-      0.08 * Math.log1p(Math.max(0, Number(item.replies || 0)))
+      0.30 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))) +
+      0.08 * Math.log1p(Math.max(0, Number(item.recentReplies || 0))) +
+      0.025 * Math.log1p(Math.max(0, Number(item.replies || 0)))
     );
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
     return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + savedAuthorAffinity + topicAffinity + savedTopicAffinity + localTopicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + creatorDiscovery + conversationQuality - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
