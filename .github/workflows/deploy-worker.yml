@@ -1,19 +1,9 @@
 name: Deploy Testagram API
-# Production releases follow the protected main-branch quality gates.
-# Main pushes apply schema upgrades and deploy the Worker; secret synchronization remains opt-in.
+# Production Worker deployments and D1 migrations require a separate explicit
+# operator approval. A normal main push must never mutate production.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "worker/**"
-      - "wrangler.toml"
-      - "package.json"
-      - "package-lock.json"
-      - "scripts/**"
-      - ".github/workflows/deploy-worker.yml"
-      # Contract-pin changes must run the same D1/runtime compatibility release gate.
-      - ".github/workflows/testagram-ci.yml"
   workflow_dispatch:
+    inputs:
     inputs:
       apply_d1_migrations:
         description: "Apply D1 schema and migration steps. Leave false for code-only releases when the deployed schema is already verified."
