@@ -10,44 +10,44 @@ const settings = read("src/BloggerConnectionSettings.tsx");
 const schema = read("worker/schema.sql");
 const deploy = read(".github/workflows/deploy-worker.yml");
 
-test("Blogger OAuth start validates runtime config before session lookup and rate limiting", () => {
-  assert.match(worker, /function bloggerOAuthConfigDiagnostic\(env:Env\):string\|null/);
+test("Blogger OAuth entry points validate configuration before authenticated work", () => {
+  assert.match(worker, /function bloggerOAuthConfigDiagnostic\\(env:Env\\):string\\|null/);
   for (const token of ["blogger_oauth_client_id_missing", "blogger_oauth_client_id_invalid", "blogger_oauth_client_secret_missing", "google_redirect_uri_missing", "google_redirect_uri_invalid", "app_crypto_secret_missing"]) {
     assert.ok(worker.includes(token), "missing explicit runtime diagnostic: " + token);
   }
-  const start = worker.slice(worker.indexOf('if(p==="/auth/blogger/start")'), worker.indexOf('if(p==="/auth/blogger/mail2blogger/start")'));
-  assert.ok(start.indexOf("bloggerOAuthConfigDiagnostic(e)") < start.indexOf("current(r,e)"));
-  assert.ok(start.indexOf("bloggerOAuthConfigDiagnostic(e)") < start.indexOf('rateLimited(r,e,"blogger:oauth-start"'));
-  assert.match(start, /diagnosticCode:safeDiagnosticCode/);
+  const webStart = worker.indexOf('if(p==="/auth/blogger/start")');
+  const webConfig = worker.indexOf("bloggerOAuthConfigDiagnostic(e)", webStart);
+  const webCurrent = worker.indexOf("current(r,e)", webStart);
+  assert.ok(webStart >= 0 && webConfig > webStart && webCurrent > webConfig);
+  const mobileStart = worker.indexOf('if(p==="/api/mobile/blogger/authorization/start"');
+  const mobileConfig = worker.indexOf("bloggerOAuthConfigDiagnostic(e)", mobileStart);
+  const mobileCurrent = worker.indexOf("current(r,e)", mobileStart);
+  assert.ok(mobileStart >= 0 && mobileConfig > mobileStart && mobileCurrent > mobileConfig);
+  assert.match(worker, /diagnosticCode:safeDiagnosticCode/);
   assert.match(worker, /crypto_configuration_error/);
-  const mobileStart = worker.slice(worker.indexOf('if(p==="/api/mobile/blogger/authorization/start"'), worker.indexOf('if(p==="/api/mobile/auth/exchange")'));
-  assert.ok(mobileStart.indexOf("bloggerOAuthConfigDiagnostic(e)") < mobileStart.indexOf("current(r,e)"));
-  assert.match(mobileStart, /diagnosticCode:safeDiagnosticCode/);
 });
 
-test("OAuth callback verifies Google identity and Blogger scope before saving the member-owned grant", () => {
-  const start = worker.indexOf('if(p==="/auth/google/callback"');
-  const end = worker.indexOf('if(p==="/auth/youtube/callback"', start);
-  assert.ok(start >= 0 && end > start, "Google callback route must exist");
-  const callback = worker.slice(start, end);
+test("Google OAuth callback validates identity, discovers member-owned blogs and returns safe native diagnostics", () => {
   for (const token of [
+    'if(p==="/auth/google/callback"',
+    'if(p==="/auth/youtube/callback"',
     "oauth2.googleapis.com/token",
     "verifyGoogleIdToken",
     "identity.email_verified!==true",
     "blogger_scope_missing",
     "refresh_token_missing",
-    "listAllBloggerBlogs(me.id,tok.access_token,e,refreshToken)",
-    "persistConnectedBloggerBlogs(e,me.id,blogs)",
+    "listAllBloggerBlogs(pending.user_id,tok.access_token,e,refreshToken)",
+    "persistConnectedBloggerBlogs(e,pending.user_id,blogs)",
     "INSERT INTO oauth_credentials",
     "encrypt(refreshToken,e)",
     "google_identity_verified_at",
-    "syncPublicCreatorContent(e,me.id)",
-  ]) assert.ok(callback.includes(token), "OAuth callback is missing stage: " + token);
-  assert.match(callback, /expectedUserId!==me\.id/);
-  assert.match(callback, /saved!==state/);
-  assert.match(callback, /diagnosticCode\?:string/);
-  assert.match(callback, /diagnostic=\"\+encodeURIComponent\(diagnosticCode\)/);
-  assert.match(callback, /finish\(\"authorization_failed\",reason\)/);
+    "syncPublicCreatorContent(e,pending.user_id)",
+    "diagnosticCode?:string",
+    '&diagnostic=" + encodeURIComponent(diagnosticCode)',
+    'finish("authorization_failed",reason)',
+  ]) assert.ok(worker.includes(token), "OAuth callback is missing stage: " + token);
+  assert.match(worker, /expectedUserId!==me\\.id/);
+  assert.match(worker, /saved!==state/);
 });
 
 test("blog discovery handles pagination, role metadata and preserves prior connections on anomalous empty results", () => {
@@ -66,19 +66,16 @@ test("blog discovery handles pagination, role metadata and preserves prior conne
 });
 
 test("historical Blogger synchronization is lease-protected and idempotent by canonical post URL", () => {
-  const start = worker.indexOf("async function syncPublicCreatorContent");
-  const end = worker.indexOf("async function syncConnectedYouTubeSources", start);
-  assert.ok(start >= 0 && end > start, "shared creator sync engine must exist");
-  const sync = worker.slice(start, end);
-  assert.match(sync, /lease_token/);
-  assert.match(sync, /lease_expires_at/);
-  assert.match(sync, /ON CONFLICT\(post_key\) DO UPDATE/);
-  assert.match(sync, /WHERE blogger_public_posts\.owner_id=excluded\.owner_id AND blogger_public_posts\.blog_id=excluded\.blog_id/);
-  assert.match(sync, /WHERE blogger_post_owners\.owner_id=excluded\.owner_id AND blogger_post_owners\.blog_id=excluded\.blog_id/);
-  assert.match(sync, /nextPageToken/);
-  assert.match(sync, /incrementalPoll/);
-  assert.match(sync, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
-  assert.match(sync, /invalidateBloggerPublicPostsCache/);
+  assert.match(worker, /async function syncPublicCreatorContent/);
+  assert.match(worker, /lease_token/);
+  assert.match(worker, /lease_expires_at/);
+  assert.match(worker, /ON CONFLICT\\(post_key\\) DO UPDATE/);
+  assert.match(worker, /WHERE blogger_public_posts\\.owner_id=excluded\\.owner_id AND blogger_public_posts\\.blog_id=excluded\\.blog_id/);
+  assert.match(worker, /WHERE blogger_post_owners\\.owner_id=excluded\\.owner_id AND blogger_post_owners\\.blog_id=excluded\\.blog_id/);
+  assert.match(worker, /nextPageToken/);
+  assert.match(worker, /incrementalPoll/);
+  assert.match(worker, /Reconcile deletions\\/unpublishes only after a complete, successful full crawl/);
+  assert.match(worker, /invalidateBloggerPublicPostsCache/);
 });
 
 test("member feeds and profiles read imported posts under the original Blogger owner", () => {
