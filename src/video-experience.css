@@ -184,3 +184,8 @@
 .video-player-loading:before{content:"";width:13px;height:13px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:testagram-video-spin .8s linear infinite}
 @keyframes testagram-video-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.video-player-loading:before{animation:none;border-top-color:#fff}}
+
+/* Reels creator follow control: a distinct, accessible action beside the creator identity. */
+.short-video-follow{display:inline-flex;align-items:center;justify-content:center;min-height:30px;margin:4px 0 0 48px;padding:0 11px;border:1px solid #ffffffb8;border-radius:999px;background:#ffffffed;color:#101827;font-size:11px;font-weight:900;box-shadow:0 2px 10px #0005}
+.short-video-follow.is-following{border-color:#ffffff70;background:#07111dcc;color:#fff}
+.short-video-follow:focus-visible{outline:2px solid #fff;outline-offset:3px}
