@@ -100,3 +100,9 @@ test("production Blogger inventory separates raw index rows from ownership-eligi
   assert.match(deploy, /linked_blogger_accounts_different_from_testagram_signin/);
   assert.doesNotMatch(deploy, /subject_mismatches/);
 });
+
+
+test("public feed smoke test reads Blogger openSearch total using a literal JSON key", () => {
+  assert.match(deploy, /\.feed\["openSearch\$totalResults"\]\["\$t"\]/);
+  assert.doesNotMatch(deploy, /\.feed\["openSearch\$totalResults"\]\.\$t/);
+});
