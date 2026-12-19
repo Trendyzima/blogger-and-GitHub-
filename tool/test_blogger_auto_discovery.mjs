@@ -83,7 +83,7 @@ test("the profile exposes the stored Blogger discovery diagnostic instead of hid
   assert.match(app, /bloggerOnboarding\.last_error_code\|\|"BLOGGER_DISCOVERY_FAILED"/);
   assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
   assert.match(app, /preserving your existing connections while it retries discovery/);
-  assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
+  assert.match(app, /Your existing Blogger blogs and posts have not been changed/);\n  assert.match(app, /Retry Blogger discovery/);\n  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Retry Blogger discovery/);
 });
 
 test("web authentication has one Google entry for both existing and new members", () => {
