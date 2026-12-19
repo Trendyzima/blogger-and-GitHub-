@@ -304,7 +304,9 @@ async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlo
  // linked account has lost every blog. Preserve the last verified links and
  // their feed ownership until a non-empty authoritative discovery reconciles
  // them. This prevents response-shape/API anomalies from hiding history.
- if(preserveExisting){const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();return {discoveredCount:0,preservedExistingConnections:true,restoredRevokedConnections:0,revokedBlogCount:Number(revokedCount?.count||0)}}
+ if(preserveExisting){// Keep revoked historical links visible to recovery diagnostics without treating
+ // a successful empty provider response as permission to erase member history.
+const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();return {discoveredCount:0,preservedExistingConnections:true,restoredRevokedConnections:0,revokedBlogCount:Number(revokedCount?.count||0)}}
  // Upsert the complete discovered set first. Only revoke stale links after every
  // bounded write batch succeeds, so a transient D1 failure cannot disconnect
  // a previously working account.
