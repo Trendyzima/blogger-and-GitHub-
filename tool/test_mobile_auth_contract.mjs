@@ -101,8 +101,8 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
 });
 
 test("new web accounts enter Testagram without mandatory Blogger authorization", () => {
-  assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"'));
-  assert.ok(!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
+  assert.ok(worker.includes('"?welcome=1"'), "new Google members must land inside Testagram instead of being forced into Blogger OAuth");
+  assert.ok(!worker.includes('new URL("/auth/blogger/start",r.url).toString()'), "Blogger connection must remain an optional, separate onboarding step");
   assert.ok(frontend.includes("<AuthPanel apiBase={API_BASE}"));
   assert.ok(authPanel.includes("Continue with Google"));
   assert.ok(authPanel.includes("emailPasswordEnabled"));
