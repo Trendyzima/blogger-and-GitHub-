@@ -1691,28 +1691,30 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    if(profileOwner)return json({error:"That Blogger profile is already linked to another Testagram member."},409);
   }
   const existingBranding=await e.DB.prepare("SELECT avatar_url FROM member_profile_branding WHERE user_id=?").bind(me.id).first<{avatar_url:string}>();
-  const existingDetails=await e.DB.prepare("SELECT cover_url FROM member_profile_details WHERE user_id=?").bind(me.id).first<{cover_url:string}>();
+  const existingDetails=await e.DB.prepare("SELECT website,location,cover_url,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details WHERE user_id=?").bind(me.id).first<{website:string;location:string;cover_url:string;headline:string;pronouns:string;profile_category:string;profile_fields_json:string;social_links_json:string}>();
   const resolveOwnedProfileImage=async(assetId?:string,legacyUrl?:string,previousUrl?:string)=>{
    return await resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl||previousUrl||undefined);
   };
   if((b.clearAvatar&&(b.avatarMediaAssetId||b.avatarUrl))||(b.clearCover&&(b.coverMediaAssetId||b.coverUrl)))return json({error:"Choose a profile image or clear it, not both."},400);
   const avatarAsset=b.clearAvatar?null:await resolveOwnedProfileImage(b.avatarMediaAssetId,b.avatarUrl,existingBranding?.avatar_url),coverAsset=b.clearCover?null:await resolveOwnedProfileImage(b.coverMediaAssetId,b.coverUrl,existingDetails?.cover_url);
   if((b.avatarMediaAssetId&&!avatarAsset)||(b.coverMediaAssetId&&!coverAsset)||(b.avatarUrl&&!avatarAsset)||(b.coverUrl&&!coverAsset))return json({error:"Profile photos and covers must be selected from your verified Blogger image library."},403);
-  const avatarUrl=avatarAsset?.media_url||"",bio=(b.bio||"").trim().slice(0,280);
+  const avatarUrl=avatarAsset?.media_url||"",bio=(b.bio===undefined?currentProfile.bio||"":b.bio).trim().slice(0,280);
   let website="";
-  if(b.website?.trim()){try{const x=new URL(b.website.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password||x.port)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}
-  const location=(b.location||"").trim().slice(0,80),coverUrl=coverAsset?.media_url||"";
+  const websiteInput=b.website===undefined?existingDetails?.website||"":b.website;
+  if(websiteInput.trim()){try{const x=new URL(websiteInput.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password||x.port)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}
+  const location=(b.location===undefined?existingDetails?.location||"":b.location).trim().slice(0,80),coverUrl=coverAsset?.media_url||"";
   const displayName=typeof b.displayName==="string"?b.displayName.trim().slice(0,80):"";
   if(b.displayName!==undefined&&!displayName)return json({error:"Enter a display name."},400);
-  const headline=(b.headline||"").trim().slice(0,120),pronouns=(b.pronouns||"").trim().slice(0,40),profileCategory=(b.profileCategory||"").trim().slice(0,40);
-  const profileFields:Record<string,string>={};
+  const headline=(b.headline===undefined?existingDetails?.headline||"":b.headline).trim().slice(0,120),pronouns=(b.pronouns===undefined?existingDetails?.pronouns||"":b.pronouns).trim().slice(0,40),profileCategory=(b.profileCategory===undefined?existingDetails?.profile_category||"":b.profileCategory).trim().slice(0,40);
+  const parseProfileObject=(value:string|undefined):Record<string,string>=>{try{const parsed=JSON.parse(value||"{}");return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:{}}catch{return {}}};
+  const profileFields:Record<string,string>=b.profileFields===undefined?parseProfileObject(existingDetails?.profile_fields_json):{};
   if(b.profileFields!==undefined&&(!b.profileFields||typeof b.profileFields!=="object"||Array.isArray(b.profileFields)||Object.keys(b.profileFields).length>4))return json({error:"Profile details support up to four custom fields."},400);
   for(const [rawLabel,rawValue] of Object.entries(b.profileFields||{})){
    const label=rawLabel.trim().slice(0,40),value=String(rawValue||"").trim().slice(0,120);
    if(!label||!value)return json({error:"Custom profile fields need both a label and a value."},400);
    profileFields[label]=value;
   }
-  const socialLinks:Record<string,string>={};
+  const socialLinks:Record<string,string>=b.socialLinks===undefined?parseProfileObject(existingDetails?.social_links_json):{};
   const allowedSocialNetworks=new Set(["x","mastodon","bluesky","instagram","linkedin","facebook"]);
   if(b.socialLinks!==undefined&&(!b.socialLinks||typeof b.socialLinks!=="object"||Array.isArray(b.socialLinks)||Object.keys(b.socialLinks).length>6))return json({error:"Unsupported social profile links."},400);
   for(const [network,rawValue] of Object.entries(b.socialLinks||{})){
