@@ -46,7 +46,7 @@ assert.ok(client.includes('post.provider==="blogger"&&isBloggerHostedVideoUrl(po
 
 const cacheInvalidation=worker.slice(worker.indexOf("async function invalidateBloggerPublicPostsCache"),worker.indexOf("type CachedPollCounts"));
 const publicPostsRoute=worker.slice(worker.indexOf('if(p==="/api/public/posts"'),worker.indexOf('if(p==="/api/public/feed"'));
-assert.ok(cacheInvalidation.includes('"__testagram_public_posts","v3"')&&publicPostsRoute.includes('"__testagram_public_posts","v3"'),"shared public-post sync must invalidate the exact cache generation consumed by the public feed");
+assert.ok(cacheInvalidation.includes('"__testagram_public_posts","v3"')&&!publicPostsRoute.includes("cache.match(")&&!publicPostsRoute.includes("cache.put(")&&publicPostsRoute.includes('"cache-control":"no-store"')&&publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'),"the mutable D1 public feed must bypass cached generations entirely; the invalidator remains only to clean legacy cache entries");
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 const migration=readFileSync(new URL("../worker/migrations/20261211_indexed_public_video_classification.sql",import.meta.url),"utf8");
 assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includes('source_updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')&&migration.includes('ADD COLUMN has_video')&&migration.includes('UPDATE blogger_public_posts')&&migration.includes('idx_blogger_public_posts_video_feed'),"fresh and existing D1 databases must receive indexed video classification");
