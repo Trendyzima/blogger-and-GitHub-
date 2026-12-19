@@ -43,7 +43,7 @@ test("Google OAuth callback validates identity, discovers member-owned blogs and
     "google_identity_verified_at",
     "syncPublicCreatorContent(e,pending.user_id)",
     "diagnosticCode?:string",
-    '&diagnostic=" + encodeURIComponent(diagnosticCode)',
+    '&diagnostic="+encodeURIComponent(diagnosticCode)',
     'finish("authorization_failed",reason)',
   ]) assert.ok(worker.includes(token), "OAuth callback is missing stage: " + token);
   assert.match(worker, /expectedUserId!==me\\.id/);
