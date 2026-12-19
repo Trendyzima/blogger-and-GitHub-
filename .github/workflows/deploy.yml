@@ -128,7 +128,6 @@ jobs:
             done
             if [[ "$WORKER_DEPLOY_REQUIRED" == "true" ]]; then
               worker_state=$(jq -r --arg sha "$GITHUB_SHA" '
-                [.workflow_runs[]? | select(.name == "Deploy Testagram API" and .head_sha == $sha)] |
                 first |
                 if . == null then "missing"
                 elif .status != "completed" then "pending"
