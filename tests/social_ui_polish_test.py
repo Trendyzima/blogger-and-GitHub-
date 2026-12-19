@@ -98,6 +98,13 @@ class SocialUiPolishTests(unittest.TestCase):
         self.assertIn(".app-shell .search-field-wrap", STYLE)
         self.assertIn(".app-shell .search-quick-topics", STYLE)
 
+    def test_feed_ranking_explanations_are_visible_and_accessible(self):
+        social_skin = (ROOT / "src" / "x-social-refresh.css").read_text()
+        self.assertIn(".app-shell .post-byline .feed-reason{", social_skin)
+        self.assertIn("display:block", social_skin)
+        self.assertIn(".app-shell .post-byline .feed-reason summary", social_skin)
+        self.assertIn("focus-visible", social_skin)
+
     def test_global_layout_guards_prevent_common_horizontal_overflow(self):
         self.assertIn("overflow-x:clip", STYLE)
         self.assertIn("max-width:100%", STYLE)

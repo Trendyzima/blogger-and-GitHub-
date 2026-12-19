@@ -1002,3 +1002,59 @@ body{color:var(--tg-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system
  .app-shell .post-detail-actions .post-action-icon{width:18px!important;height:18px!important;flex-basis:18px!important}
 }
 @media(prefers-reduced-motion:reduce){.app-shell .post-detail-actions>button{transition:none!important}}
+
+
+/* Feed transparency: keep ranking explanations visible in every timeline skin. */
+.app-shell .post-byline .feed-reason{
+  display:block;
+  flex:0 1 auto;
+  min-width:0;
+  max-width:100%;
+  margin:5px 0 0;
+  color:var(--tg-muted,#536471);
+  font-size:12px;
+  line-height:1.45;
+}
+.app-shell .post-byline .feed-reason summary{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-height:32px;
+  padding:4px 10px;
+  border:1px solid #d8e5ee;
+  border-radius:999px;
+  background:#f7fbfd;
+  color:#28627f;
+  cursor:pointer;
+  font-size:11px;
+  font-weight:700;
+  list-style:none;
+}
+.app-shell .post-byline .feed-reason summary::-webkit-details-marker{display:none}
+.app-shell .post-byline .feed-reason summary::before{content:"ⓘ";font-size:13px}
+.app-shell .post-byline .feed-reason[open] summary{
+  border-color:#9bcce2;
+  background:#edf8fc;
+}
+.app-shell .post-byline .feed-reason ul{
+  display:grid;
+  gap:5px;
+  max-width:min(440px,calc(100vw - 48px));
+  margin:7px 0 4px;
+  padding:10px 12px 10px 28px;
+  border:1px solid #e1eaf0;
+  border-radius:12px;
+  background:#f8fbfd;
+  color:#405361;
+  font-size:11px;
+  line-height:1.55;
+}
+.app-shell .post-byline .feed-reason li{padding-left:2px}
+.app-shell .post-byline .feed-reason :where(summary,button):focus-visible{
+  outline:2px solid var(--tg-blue,#1d9bf0);
+  outline-offset:3px;
+}
+@media(max-width:620px){
+  .app-shell .post-byline .feed-reason{width:100%;margin-top:4px}
+  .app-shell .post-byline .feed-reason ul{max-width:100%}
+}
