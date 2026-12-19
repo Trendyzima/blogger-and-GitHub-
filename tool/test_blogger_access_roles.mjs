@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "../worker/blogger-access.ts";
+import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
@@ -154,15 +154,16 @@ test("Blogger fetchUserInfo nested blogUserInfos response still discovers writab
       },
     ],
   };
-  const nestedBlogs = nestedOnlyResponse.blogUserInfos.map(info => info.blog).filter(Boolean);
-  const listedBlogs = Array.isArray(nestedOnlyResponse.items) && nestedOnlyResponse.items.length > 0
-    ? nestedOnlyResponse.items
-    : nestedBlogs.length > 0 ? nestedBlogs : (nestedOnlyResponse.items || []);
-  const mapped = applyBloggerUserInfoRoles(listedBlogs, nestedOnlyResponse.blogUserInfos);
+  const normalized = normalizeBloggerBlogListPage(nestedOnlyResponse);
+  const mapped = applyBloggerUserInfoRoles(normalized.items, normalized.blogUserInfos);
   assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR"]);
   assert.deepEqual(mapped.map(blog => blog.id), ["1234567890123456789", "2234567890123456789"]);
 
-  const worker = readFileSync("worker/index.ts", "utf8");
-  assert.match(worker, /payload\.blogUserInfos\.map\(info=>info\?\.blog\)/,
-    "discovery must extract nested Blog resources when Blogger omits the top-level items array");
+  const ordinaryResponse = normalizeBloggerBlogListPage({
+    items: [{ id: "3234567890123456789", name: "Ordinary blog" }],
+    blogUserInfos: [],
+    nextPageToken: "page-2",
+  });
+  assert.deepEqual(ordinaryResponse.items.map(blog => blog.id), ["3234567890123456789"]);
+  assert.equal(ordinaryResponse.nextPageToken, "page-2");
 });
