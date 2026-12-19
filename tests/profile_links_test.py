@@ -96,8 +96,10 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         route = worker[worker.index('if(p==="/api/members/activity"'):worker.index('if((p==="/api/followers"')]
         self.assertIn("WITH profile_posts AS", route)
         self.assertIn("JOIN connected_blogs cb", route)
-        self.assertIn("FROM testagram_native_posts p WHERE p.status='published'", route)
-        self.assertIn("FROM youtube_public_videos p WHERE p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1", route)
+        self.assertIn("FROM testagram_native_posts p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.status='published'", route)
+        self.assertIn("FROM youtube_public_videos p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id", route)
+        self.assertEqual(route.count("access.follower_id=? AND access.followed_id=p.owner_id"), 3)
+        self.assertIn(".bind(viewerId,viewerId,viewerId,targetId,viewerId,viewerId,limit+1,offset)", route)
         self.assertIn("JOIN profile_posts p ON p.post_key=c.post_key", route)
         self.assertIn("JOIN profile_posts p ON p.post_key=r.post_key", route)
         self.assertIn("c.status='visible'", route)
