@@ -265,6 +265,8 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
   const token = String(body.token || "").trim();
   const email = String(body.email || "").trim().toLowerCase();
   const isCode = /^\d{6}$/.test(token);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (await rateLimited(env, "email-auth-verify-ip", ip, 20, 900) || (isCode && await rateLimited(env, "email-auth-verify-email", email, 8, 900))) return failure("AUTH_RATE_LIMITED", "Too many verification attempts. Request a fresh code and try again later.", 429);
   if ((!isCode && token.length < 32) || (isCode && !validEmail(email))) {
     return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
   }
@@ -338,6 +340,8 @@ async function handleReset(request: Request, env: EmailAuthEnv) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const token = String(body?.token || "").trim();
   const password = String(body?.password || "");
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (await rateLimited(env, "email-auth-reset-complete-ip", ip, 10, 900)) return failure("AUTH_RATE_LIMITED", "Too many password reset attempts. Try again later.", 429);
   if (token.length < 32 || !validPassword(password)) {
     return failure("RESET_INVALID", "The reset link is invalid or expired, or the new password does not meet the requirements.", 400);
   }
