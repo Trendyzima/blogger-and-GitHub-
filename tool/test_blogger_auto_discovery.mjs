@@ -86,6 +86,12 @@ test("the profile exposes the stored Blogger discovery diagnostic instead of hid
   assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
 });
 
+test("web authentication has one Google entry for both existing and new members", () => {
+  assert.match(app, /Continue with Google <span>Existing members sign in; new members get a Testagram profile automatically\.<\/span>/);
+  assert.doesNotMatch(app, /Create account with Google/);
+  assert.match(worker, /existingUser\?e\.APP_ORIGIN\+e\.APP_BASE_PATH\+\"\?connected=1\":e\.APP_ORIGIN\+e\.APP_BASE_PATH\+\"\?welcome=1\"/);
+});
+
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
