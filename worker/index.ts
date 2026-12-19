@@ -2167,7 +2167,25 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const items=rows.results||[];
   return json({members:items.slice(0,limit),hasMore:items.length>limit,limit,offset});
  }
- if(p==="/api/blocks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {userId?:string};if(!b.userId||b.userId===me.id)return json({error:"Valid userId required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO user_blocks(blocker_id,blocked_id) VALUES(?,?)").bind(me.id,b.userId).run();else await e.DB.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?").bind(me.id,b.userId).run();return json({blocked:r.method==="POST"})}
+ if(p==="/api/blocks"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {userId?:string};
+  const targetId=(b.userId||"").trim();
+  if(!targetId||targetId.length>128||targetId===me.id)return json({error:"Valid userId required"},400);
+  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first();
+  if(!target)return json({error:"Member not found"},404);
+  if(r.method==="POST"){
+   await e.DB.batch([
+    e.DB.prepare("INSERT OR IGNORE INTO user_blocks(blocker_id,blocked_id) VALUES(?,?)").bind(me.id,targetId),
+    e.DB.prepare("DELETE FROM follows WHERE (follower_id=? AND followed_id=?) OR (follower_id=? AND followed_id=?)").bind(me.id,targetId,targetId,me.id),
+    e.DB.prepare("DELETE FROM follow_requests WHERE (requester_id=? AND target_id=?) OR (requester_id=? AND target_id=?)").bind(me.id,targetId,targetId,me.id),
+    e.DB.prepare("DELETE FROM profile_follows WHERE (follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?)) OR (follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?))").bind(me.id,targetId,targetId,me.id),
+   ]);
+  }else{
+   await e.DB.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?").bind(me.id,targetId).run();
+  }
+  return json({blocked:r.method==="POST"});
+ }
  if(p==="/api/pages/follow"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT page_id FROM page_follows WHERE user_id=?").bind(me.id).all<{page_id:string}>();return json({following:(rows.results||[]).map(x=>x.page_id)})}
  if(p==="/api/pages"&&r.method==="GET"){const me=await current(r,e),slug=(u.searchParams.get("slug")||"").trim().slice(0,80);const rows=await e.DB.prepare("SELECT p.id,p.owner_id,p.name,p.slug,p.description,p.category,p.avatar_url,p.cover_url,p.created_at,u.display_name AS owner_name,(SELECT COUNT(*) FROM page_follows f WHERE f.page_id=p.id) AS followers,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM page_follows f WHERE f.page_id=p.id AND f.user_id=?) THEN 1 ELSE 0 END AS is_following,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM page_members m WHERE m.page_id=p.id AND m.user_id=? AND m.role IN ('owner','admin','editor')) THEN 1 ELSE 0 END AS can_post FROM social_pages p JOIN users u ON u.id=p.owner_id WHERE p.status='active' AND (?='' OR p.slug=?) ORDER BY is_following DESC,followers DESC,p.created_at DESC LIMIT 100").bind(me?.id||null,me?.id||null,me?.id||null,me?.id||null,slug,slug).all();return json({pages:rows.results||[]})}
  if(p==="/api/pages"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {name?:string;description?:string;category?:string;avatarUrl?:string;coverUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string};const name=(b.name||"").trim();if(name.length<2||name.length>80)return json({error:"Page name must be 2–80 characters"},400);const resolveOwnedPageImage=async(assetId?:string,legacyUrl?:string)=>{const asset=await resolveOwnedBloggerImageAsset(e.DB,me.id,assetId,legacyUrl);return asset?.media_url||null};const avatarUrl=await resolveOwnedPageImage(b.avatarMediaAssetId,b.avatarUrl),coverUrl=await resolveOwnedPageImage(b.coverMediaAssetId,b.coverUrl);if((b.avatarMediaAssetId&&!avatarUrl)||(b.coverMediaAssetId&&!coverUrl)||(b.avatarUrl&&!avatarUrl)||(b.coverUrl&&!coverUrl))return json({error:"Page branding images must be selected from your own verified Blogger media library."},403);const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+"-"+rnd(4).toLowerCase();const id=rnd(16);await e.DB.prepare("INSERT INTO social_pages(id,owner_id,name,slug,description,category,avatar_url,cover_url) VALUES(?,?,?,?,?,?,?,?)").bind(id,me.id,name,slug,(b.description||"").slice(0,500), (b.category||"Community").slice(0,40),avatarUrl,coverUrl).run();await e.DB.prepare("INSERT INTO page_members(page_id,user_id,role) VALUES(?,?,'owner')").bind(id,me.id).run();return json({page:{id,name,slug,description:b.description||"",category:b.category||"Community",owner_id:me.id,owner_name:me.display_name,followers:0,is_following:0,can_post:1,avatar_url:avatarUrl,cover_url:coverUrl},created:true},201)}
