@@ -5,6 +5,7 @@ import {
   buildActor,
   buildNote,
   buildCreate,
+  buildUpdate,
   buildFollow,
   signHttpRequest,
   signHttpMessageRequest,
@@ -586,15 +587,7 @@ export async function publishLocalActorProfileUpdate(env: FederationEnv, userId:
   const profile = await localProfileById(env,userId);
   if (!profile || !profile.enabled || profile.is_private || !profile.actor_url) return { queued:0, skipped:true };
   const actor = await actorDocument(env,profile);
-  const activity = {
-    "@context":"https://www.w3.org/ns/activitystreams",
-    id:origin(env)+"/ap/activities/"+id("update"),
-    type:"Update",
-    actor:profile.actor_url,
-    object:actor,
-    to:[PUBLIC],
-    cc:[profile.actor_url+"/followers"]
-  };
+  const activity = buildUpdate({ origin:origin(env), username:profile.username, actorUrl:profile.actor_url, activityId:id("update"), object:actor });
   const queued = await deliverToFollowers(env,userId,activity);
   if (typeof caches !== "undefined") {
     const request = new Request(profile.actor_url,{method:"GET"});
@@ -985,12 +978,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
     note.cc = [account.actor_url + "/followers"];
     note.id = existing.object_id;
     note.updated = new Date().toISOString();
-    const activity = {
-      "@context":"https://www.w3.org/ns/activitystreams",
-      id:origin(env)+"/ap/activities/"+id("update"),
-      type:"Update", actor:account.actor_url, to:[PUBLIC],
-      cc:[account.actor_url+"/followers"], object:note
-    };
+    const activity = buildUpdate({ origin:origin(env), username:account.username, actorUrl:account.actor_url, activityId:id("update"), object:note });
     await env.DB.prepare("UPDATE federation_local_objects SET content_html=?,canonical_url=?,activity_json=? WHERE user_id=? AND post_key=? AND object_id=?")
       .bind(html,canonicalUrl,JSON.stringify(activity),user.id,postKey,existing.object_id).run();
     const recipientsQueued = await deliverToFollowers(env,user.id,activity);
@@ -1413,7 +1401,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
       const profile=await localProfileById(env,user.id);
       if(profile){
         const actor=await actorDocument(env,profile);
-        const activity={"@context":"https://www.w3.org/ns/activitystreams",id:origin(env)+"/ap/activities/"+id("update"),type:"Update",actor:updated.actor_url,object:actor,to:[PUBLIC]};
+        const activity=buildUpdate({origin:origin(env),username:updated.username,actorUrl:updated.actor_url,activityId:id("update"),object:actor});
         actorUpdateQueued=await deliverToFollowers(env,user.id,activity);
       }
     } catch { actorUpdateQueued=0; }

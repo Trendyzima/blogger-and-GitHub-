@@ -96,8 +96,8 @@ test("profile save queues a current ActivityPub actor Update without changing ac
  assert.match(worker,/publishLocalActorProfileUpdate\(e,me\.id\)/);
  assert.match(worker,/federationActorUpdateQueued/);
  const federation=readFileSync(new URL("../worker/federation.ts",import.meta.url),"utf8");
- assert.match(federation,/type:"Update",[\s\S]*?object:actor/);
- assert.match(federation,/cc:\[profile\.actor_url\+"\/followers"\]/);
+ assert.match(federation,/buildUpdate\(\{ origin:origin\(env\), username:profile\.username, actorUrl:profile\.actor_url, activityId:id\("update"\), object:actor \}\)/);
+ assert.match(federation,/buildUpdate\(\{ origin:origin\(env\), username:profile\.username, actorUrl:profile\.actor_url/);
  assert.match(federation,/caches\.default\.delete\(publicDiscoveryCacheKey/);
 });
 

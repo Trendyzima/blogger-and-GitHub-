@@ -29,14 +29,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: 7020bc4e1185d978b1ad7419e9f64d0c0b974585
+          ref: b9edb345fbe577519bee1c5f4380b424e7629375
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/actions-rank
-          ref: 05bd4133965c7651566018741c9e9cf32a689e9d
+          ref: 9a2d16a0ba07ac33b9393e9fb572b702dc351813
           path: actions-rank-contract
           persist-credentials: false
       - name: Audit central API contracts and six-repository ownership
