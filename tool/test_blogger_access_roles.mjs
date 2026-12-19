@@ -166,6 +166,15 @@ test("Blogger fetchUserInfo nested blogUserInfos response still discovers writab
   });
   assert.deepEqual(ordinaryResponse.items.map(blog => blog.id), ["3234567890123456789"]);
   assert.equal(ordinaryResponse.nextPageToken, "page-2");
+
+  const mixedResponse = normalizeBloggerBlogListPage({
+    items: [{ id: "4234567890123456789", name: "Top-level blog" }],
+    blogUserInfos: [
+      { blog: { id: "4234567890123456789", name: "Duplicate nested record" }, blog_user_info: { blogId: "4234567890123456789", role: "ADMIN" } },
+      { blog: { id: "5234567890123456789", name: "Nested-only additional blog" }, blog_user_info: { blogId: "5234567890123456789", role: "AUTHOR" } },
+    ],
+  });
+  assert.deepEqual(mixedResponse.items.map(blog => blog.id), ["4234567890123456789", "5234567890123456789"]);
 });
 
 test("empty Blogger discovery never revokes previously verified writable blog links", () => {
