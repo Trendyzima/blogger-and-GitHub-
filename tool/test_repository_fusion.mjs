@@ -30,11 +30,18 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
 });
 
-test("Pages release waits for the same-commit Worker deployment", () => {
+test("Pages release waits for same-commit quality gates and conditionally requires Worker deployment", () => {
   const pagesWorkflow = read(".github/workflows/deploy.yml");
   const workerWorkflow = read(".github/workflows/deploy-worker.yml");
   const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
-  assert.match(gate, /"Deploy Testagram API"/, "Pages must wait for the same-commit API Worker deployment");
+  assert.match(gate, /"Testagram CI"/);
+  assert.match(gate, /"Testagram Automation Tests"/);
+  assert.match(gate, /"Testagram distributed service network"/);
+  assert.doesNotMatch(gate, /"Deploy Testagram API"/, "Frontend-only commits must not wait for a Worker deployment that was never triggered");
+  assert.match(pagesWorkflow, /worker_state=\$\(jq -r[\s\S]*?Deploy Testagram API/);
+  assert.match(pagesWorkflow, /does not change Worker-owned files/);
+  assert.match(pagesWorkflow, /api\.blueski\.top\/health/);
+  assert.match(pagesWorkflow, /api\.blueski\.top\/api\/public\/posts/);
   assert.match(workerWorkflow, /name: Deploy Testagram API/);
   assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
 });

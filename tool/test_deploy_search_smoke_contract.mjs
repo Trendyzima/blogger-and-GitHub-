@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const deploy = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+const pagesDeploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
 
 test("production search smoke test matches the Worker response contract", () => {
   const routeStart = worker.indexOf('if(p==="/api/search"&&r.method==="GET"){');
@@ -90,4 +91,42 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
       assert.ok(count === 1, currentStep + " must not define duplicate step-level if keys");
     }
   }
+});
+
+
+test("production Blogger inventory separates raw index rows from ownership-eligible feed rows", () => {
+  assert.match(deploy, /eligible_indexed_blogger_posts/);
+  assert.match(deploy, /COALESCE\(c\.is_private,0\)=0/);
+  assert.match(deploy, /indexed_blogger_posts_without_writable_blog/);
+  assert.match(deploy, /accounts_with_oauth_no_writable_blogs/);
+  assert.match(deploy, /linked_blogger_accounts_different_from_testagram_signin/);
+  assert.doesNotMatch(deploy, /subject_mismatches/);
+});
+
+
+test("public feed smoke test reads Blogger openSearch total using a literal JSON key", () => {
+  assert.match(deploy, /\.feed\["openSearch\$totalResults"\]\["\$t"\]/);
+  assert.doesNotMatch(deploy, /\.feed\["openSearch\$totalResults"\]\.\$t/);
+});
+
+
+test("Pages waits for a Worker deploy only when that same commit requested one", () => {
+  const requiredGate = pagesDeploy.match(/required_workflows=\(([\s\S]*?)\)/);
+  assert.ok(requiredGate, "Pages release gate must declare same-commit quality workflows");
+  assert.match(requiredGate[1], /Testagram CI/);
+  assert.match(requiredGate[1], /Testagram Automation Tests/);
+  assert.match(requiredGate[1], /Testagram distributed service network/);
+  assert.doesNotMatch(requiredGate[1], /Deploy Testagram API/);
+  assert.match(pagesDeploy, /worker_deploy_required:/);
+  assert.match(pagesDeploy, /Detect Worker release scope for this commit/);
+  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED:/);
+  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED.*true/);
+  assert.match(pagesDeploy, /No Worker deployment was requested|does not change Worker-owned files/);
+  assert.match(pagesDeploy, /api\.blueski\.top\/health/);
+  assert.match(pagesDeploy, /api\.blueski\.top\/api\/public\/posts/);
+  assert.match(pagesDeploy, /PUBLIC_FEED_CACHE/);
+  assert.match(pagesDeploy, /PUBLIC_FEED_MARKER/);
+  assert.match(pagesDeploy, /PUBLIC_FEED_ORIGIN/);
+  assert.match(pagesDeploy, /no-store/);
+  assert.match(pagesDeploy, /BYPASS/);
 });

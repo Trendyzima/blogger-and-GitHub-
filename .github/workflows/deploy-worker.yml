@@ -851,13 +851,16 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'revoked_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role)='REVOKED'"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'sync_state_rows' AS metric,COUNT(*) AS value FROM blogger_video_sync_state"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_public_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'eligible_indexed_blogger_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_blogger_posts_without_writable_blog' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'accounts_with_oauth_no_writable_blogs' AS metric,COUNT(*) AS value FROM oauth_credentials oc WHERE NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=oc.user_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'post_owner_rows' AS metric,COUNT(*) AS value FROM blogger_post_owners"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_never_synced' AS metric,COUNT(*) AS value FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_with_pending_cursor' AS metric,COUNT(*) AS value FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT status,last_error_code,COUNT(*) AS value FROM blogger_onboarding GROUP BY status,last_error_code"
-          # Compare Google account bindings using aggregate counts only; never emit identity values.
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NULL THEN 1 ELSE 0 END) AS missing_identity_proof,SUM(CASE WHEN b.google_sub=u.google_sub THEN 1 ELSE 0 END) AS subject_matches,SUM(CASE WHEN lower(b.google_email)=lower(u.email) THEN 1 ELSE 0 END) AS email_matches,SUM(CASE WHEN b.google_sub=u.google_sub AND lower(b.google_email)<>lower(u.email) THEN 1 ELSE 0 END) AS same_subject_email_changed,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS subject_mismatches FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
-          echo "Reported aggregate Blogger authorization, connected-blog, sync-state and public-index counts only; no user IDs, emails, blog names or tokens are emitted."
+          # A linked Blogger Google account may differ from the Testagram sign-in account. Report proof completeness and aggregate identity separation; do not label different Google identities as an authorization mismatch.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NOT NULL AND b.google_sub IS NOT NULL AND b.google_email IS NOT NULL THEN 1 ELSE 0 END) AS verified_linked_blogger_identities,SUM(CASE WHEN b.google_identity_verified_at IS NULL OR b.google_sub IS NULL OR b.google_email IS NULL THEN 1 ELSE 0 END) AS missing_linked_blogger_identity_proof,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS linked_blogger_accounts_different_from_testagram_signin FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
+          echo "Reported aggregate Blogger authorization, identity-proof, eligible-index, connected-blog and sync-state counts only; no user IDs, emails, blog names or tokens are emitted."
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
@@ -1232,7 +1235,7 @@ jobs:
           [[ "$CF_STATUS" != "HIT" ]] || { echo "Cloudflare unexpectedly served a cached shared public posts response."; exit 1; }
           [[ "$ALLOW_ORIGIN" == "$ORIGIN" ]] || { echo "Shared public posts CORS origin mismatch (received: $ALLOW_ORIGIN)."; exit 1; }
           ENTRIES=$(jq -r '.feed.entry // [] | length' /tmp/testagram-feed-3.json)
-          TOTAL=$(jq -r '.feed["openSearch$totalResults"].$t // "unknown"' /tmp/testagram-feed-3.json)
+          TOTAL=$(jq -r '.feed["openSearch$totalResults"]["$t"] // "unknown"' /tmp/testagram-feed-3.json)
           echo "Shared public posts no-store verification passed: entries=$ENTRIES total=$TOTAL CF=$CF_STATUS Testagram=$APP_STATUS."
       - name: Verify live federation interoperability after Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
