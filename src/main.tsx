@@ -365,7 +365,7 @@ function App(){
  window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
 },[]);
 React.useEffect(()=>{
- const url=new URL(window.location.href),result=url.searchParams.get("blogger"),diagnostic=(url.searchParams.get("diagnostic")||"").trim();
+ const url=new URL(window.location.href),result=url.searchParams.get("blogger"),rawDiagnostic=(url.searchParams.get("diagnostic")||"").trim(),diagnostic=/^[A-Za-z0-9_.-]{1,80}$/.test(rawDiagnostic)?rawDiagnostic:"";
  if(!result)return;
  const messages:Record<string,string>={
   connected:"Your Blogger account is connected. Choose one of your own blogs when publishing.",
@@ -379,7 +379,7 @@ React.useEffect(()=>{
  };
  const baseMessage=messages[result]||"Blogger connection needs attention. Open Settings to review the next step.";
  if(result==="discovery_error"){
-  setBloggerOnboarding(current=>({...current,status:"discovery_error",last_error_code:diagnostic||current.last_error_code||"blog_list_refresh_pending"}));
+  setBloggerOnboarding(current=>({...current,status:"discovery_error",last_error_code:diagnostic||current.last_error_code||"BLOGGER_DISCOVERY_FAILED"}));
  }
  setNotice(diagnostic?baseMessage+" Diagnostic code: "+diagnostic:baseMessage);
  setAccountOpen(true);
