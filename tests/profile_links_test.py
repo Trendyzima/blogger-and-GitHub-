@@ -161,6 +161,22 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("media_urls:", route)
         self.assertIn("Post not found", route)
 
+    def test_post_interaction_directory_filters_private_members_and_blocks(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('if(p==="/api/post-interactions"&&r.method==="GET")')
+        end = worker.index('if(p==="/api/reactions"&&r.method==="GET")', start)
+        route = worker[start:end]
+        self.assertIn('u.searchParams.get("postKey")', route)
+        self.assertIn('["likes","reposts","quotes"]', route)
+        self.assertIn("COALESCE(mc.is_private,0)=0 OR u.id=?", route)
+        self.assertIn("EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)", route)
+        self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks b", route)
+        self.assertIn("FROM reactions r JOIN users u", route)
+        self.assertIn("FROM reposts r JOIN users u", route)
+        self.assertIn("FROM quote_posts q JOIN users u", route)
+        self.assertIn("LIMIT ? OFFSET ?", route)
+        self.assertIn("hasMore:", route)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
