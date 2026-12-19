@@ -129,4 +129,6 @@ test("Pages waits for a Worker deploy only when that same commit requested one",
   assert.match(pagesDeploy, /PUBLIC_FEED_ORIGIN/);
   assert.match(pagesDeploy, /no-store/);
   assert.match(pagesDeploy, /BYPASS/);
+  assert.match(pagesDeploy, /needs:\\s*\\[release-gate\\]/);
+  assert.doesNotMatch(pagesDeploy, /needs:\\s*\\[deploy\\]|needs\\.deploy/);
 });
