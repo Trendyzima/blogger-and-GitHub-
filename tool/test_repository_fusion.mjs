@@ -39,7 +39,7 @@ test("Pages release waits for same-commit quality gates and conditionally requir
   assert.match(gate, /"Testagram distributed service network"/);
   assert.doesNotMatch(gate, /"Deploy Testagram API"/, "Frontend-only commits must not wait for a Worker deployment that was never triggered");
   assert.match(pagesWorkflow, /worker_state=\$\(jq -r[\s\S]*?Deploy Testagram API/);
-  assert.match(pagesWorkflow, /No Worker deployment was requested for this commit/);
+  assert.match(pagesWorkflow, /does not change Worker-owned files/);
   assert.match(pagesWorkflow, /api\.blueski\.top\/health/);
   assert.match(pagesWorkflow, /api\.blueski\.top\/api\/public\/posts/);
   assert.match(workerWorkflow, /name: Deploy Testagram API/);
