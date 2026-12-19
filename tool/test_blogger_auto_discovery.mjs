@@ -128,7 +128,7 @@ assert.match(worker, /revokedBlogCount:reconciliation\.revokedBlogCount/, "the r
   assert.match(route, /discoveredBlogCount:reconciliation\.discoveredCount/);
   assert.match(route, /connectedBlogCount:\(ownedBlogs\.results\|\|\[\]\)\.length/);
   assert.match(route, /preservedExistingConnections:reconciliation\.preservedExistingConnections/);
-  assert.match(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\?/);
+  assert.ok(worker.includes("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id<>?"));
   assert.doesNotMatch(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(route, /knownBlogCount:Number\(knownBlogState\?\.total\|\|0\)/);
   assert.match(route, /revokedBlogCount:reconciliation\.revokedBlogCount/);
