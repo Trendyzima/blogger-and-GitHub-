@@ -129,7 +129,7 @@ async function createEmailToken(
 ) {
   const token = randomToken(32);
   const code = purpose === "verify_email"
-    ? String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0")
+    ? String((crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) % 1000000).padStart(6, "0")
     : null;
   const now = Math.floor(Date.now() / 1000);
   const expiresAt = now + (purpose === "verify_email" ? VERIFY_TTL : RESET_TTL);
