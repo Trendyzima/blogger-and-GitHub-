@@ -122,6 +122,11 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(route, /discoveredBlogCount:reconciliation\.discoveredCount/);
   assert.match(route, /connectedBlogCount:\(ownedBlogs\.results\|\|\[\]\)\.length/);
   assert.match(route, /preservedExistingConnections:reconciliation\.preservedExistingConnections/);
+  assert.match(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\?/);
+  assert.doesNotMatch(worker, /SELECT COUNT\(\) AS count FROM connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(route, /knownBlogCount:Number\(knownBlogState\?\.total\|\|0\)/);
+  assert.match(route, /revokedBlogCount:Number\(knownBlogState\?\.revoked\|\|0\)/);
+  assert.match(app, /Number\(data\.revokedBlogCount\|\|0\)>0&&blogs\.length===0/);
   assert.match(app, /data\.preservedExistingConnections===true/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
   assert.match(route, /onboardingStatus:status/);
