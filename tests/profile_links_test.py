@@ -14,6 +14,41 @@ class ProfileLinksSchemaTest(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def test_profile_details_persist_headline_pronouns_category_social_links_and_custom_fields(self):
+        self.db.execute(
+            "INSERT INTO member_profile_details(user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json) VALUES(?,?,?,?,?,?)",
+            ("profile-owner", "Engineer", "they/them", "Creator",
+             '{"role":"Builder"}', '{"x":"https://x.com/member"}'),
+        )
+        row = self.db.execute(
+            "SELECT headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details WHERE user_id=?",
+            ("profile-owner",),
+        ).fetchone()
+        self.assertEqual(row, (
+            "Engineer", "they/them", "Creator",
+            '{"role":"Builder"}', '{"x":"https://x.com/member"}',
+        ))
+
+    def test_profile_update_route_validates_and_persists_complete_profile_fields(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('p==="/api/profiles/link"&&r.method==="POST"')
+        end = worker.index('if(p==="/api/profiles/lookup"', start)
+        route = worker[start:end]
+        for token in (
+            "displayName?:string",
+            "headline?:string",
+            "pronouns?:string",
+            "profileCategory?:string",
+            "profileFields?:Record<string,string>",
+            "socialLinks?:Record<string,string>",
+            "profile_fields_json",
+            "social_links_json",
+            "UPDATE users SET display_name=?",
+            "avatarMediaAssetId",
+            "coverMediaAssetId",
+        ):
+            self.assertIn(token, route)
+
     def test_profile_links_keep_order_and_enforce_unique_urls_and_positions(self):
         self.db.executemany("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", [
             ("link-one", "profile-owner", "Portfolio", "https://example.com/portfolio", 0),
