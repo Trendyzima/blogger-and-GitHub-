@@ -31,7 +31,7 @@ export const MOBILE_NAV_ITEMS = [
   { page: "home", label: "Home", icon: "⌂" },
   { page: "explore", label: "Explore", icon: "✦" },
   { page: "search", label: "Search", icon: "⌕" },
-  { page: "videos", label: "Videos", icon: "▷" },
+  { page: "videos", label: "Reels", icon: "▷" },
   { page: "notifications", label: "Alerts", icon: "♧" },
   { page: "profile", label: "Profile", icon: "◉" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string }[];

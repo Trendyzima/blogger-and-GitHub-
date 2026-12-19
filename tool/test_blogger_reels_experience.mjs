@@ -36,6 +36,7 @@ test("the Reels route is named consistently in desktop, mobile and startup navig
   const main = read("../src/main.tsx");
   const html = read("../index.html");
   assert.match(nav, /page: \"videos\", label: \"Reels\"/);
+  assert.doesNotMatch(nav, /page: \\"videos\\", label: \\"Videos\\"/, "every navigation surface must use the Reels label");
   assert.match(main, /page===\"videos\"\?\"Reels\"/);
   assert.match(main, /TESTAGRAM REELS/);
   assert.match(html, /#\/videos\">Reels<\/a>/);
