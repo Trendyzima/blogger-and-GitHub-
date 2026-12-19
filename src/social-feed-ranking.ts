@@ -144,9 +144,20 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
     const realEngagement = Math.min(1.6, 0.22 * Math.log1p(Math.max(0, Number(item.likes || 0)) * 2 + Math.max(0, Number(item.reposts || 0)) * 3));
     // Recent conversation growth and distinct voices are useful discovery signals,
     // but their combined contribution is deliberately capped below explicit follows.
-    const communityActivity = Math.min(0.8, 0.22 * Math.log1p(Math.max(0, Number(item.recentReplies || 0)))) + Math.min(0.6, 0.12 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))));
+    // Discovery opportunity is inversely related to recent exposure, not creator size,
+    // follower count or provider. It is deliberately small and fades quickly as a
+    // creator receives impressions, so it opens doors without becoming a quota.
+    const creatorExposure = author ? Math.max(0, Number(recentAuthorCounts[author] || 0)) : 0;
+    const creatorDiscovery = author ? 0.85 / (1 + creatorExposure * 0.8) : 0;
+    // Conversation quality rewards distinct voices more than raw reply volume.
+    // This limits the advantage of reply spam or one-sided engagement spikes.
+    const conversationQuality = Math.min(0.95,
+      0.32 * Math.log1p(Math.max(0, Number(item.uniqueParticipants || 0))) +
+      0.18 * Math.log1p(Math.max(0, Number(item.recentReplies || 0))) +
+      0.08 * Math.log1p(Math.max(0, Number(item.replies || 0)))
+    );
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
-    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + savedAuthorAffinity + topicAffinity + savedTopicAffinity + localTopicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + communityActivity - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
+    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + savedAuthorAffinity + topicAffinity + savedTopicAffinity + localTopicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + creatorDiscovery + conversationQuality - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
   }).filter((entry) => !entry.excluded);
   // Sort by relevance first so the strongest representative survives each
   // duplicate cluster, then calculate fresh inventory after duplicate removal.
