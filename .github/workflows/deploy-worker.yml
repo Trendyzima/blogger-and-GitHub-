@@ -78,6 +78,7 @@ jobs:
           npm test --prefix federation-protocol
           npm run test:native-post-publishing
           npm run test:mobile-auth
+          npm run test:email-auth
           npm run typecheck
           npm run build
       - name: Verify read-only external video metadata wiring
@@ -548,6 +549,15 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash,user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
+      - name: Apply Main-owned email/password authentication schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261220_email_password_auth.sql
+      - name: Verify email/password authentication schema before Worker deployment
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        run: |
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,email,password_hash,password_salt,password_iterations,status,failed_attempts,locked_until FROM email_auth_credentials LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,user_id,email,purpose,token_hash,code_hash,expires_at,consumed_at FROM email_auth_tokens LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,terms_version,privacy_version,age_confirmed_at FROM email_auth_consents LIMIT 0"
       - name: Verify mobile OAuth schema before Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         run: |
