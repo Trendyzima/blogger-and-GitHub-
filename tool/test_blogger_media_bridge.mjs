@@ -609,7 +609,7 @@ test("Blogger connection settings explain external account ownership and next st
  assert.ok(connectionUi.includes("can be different from your Testagram sign-in") && connectionUi.includes("owns your Blogger blogs"),"the linked Blogger identity must be clear and independent from Testagram sign-in");
  assert.ok(connectionUi.includes("Continue with Google to connect Blogger"));
  assert.ok(connectionUi.includes("Check my existing Blogger blogs"));
- assert.ok(connectionUi.indexOf('status.status==="discovering"?') < connectionUi.indexOf("Create a Blogger blog"),"create CTA must be behind completed discovery");
+ assert.ok(connectionUi.indexOf('status.status==="discovering"?') < connectionUi.indexOf(':status.status==="blogger_setup_required"?') && !connectionUi.includes("Create a Blogger blog") && connectionUi.includes("Check Blogger for existing blogs"),"existing-blog recovery must be available without prompting duplicate blog creation");
  assert.ok(connectionUi.includes("googleEmail"),"show only the verified Google account that owns the Blogger authorization");
  assert.ok(connectionUi.includes("Refresh my Blogger blogs"));
  assert.ok(connectionUi.includes("Choose the Google account that owns the Blogger blogs you want to connect."));
