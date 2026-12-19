@@ -243,6 +243,21 @@ const te=new TextEncoder();
 // The deployment workflow also normalizes the OAuth secret before installation.
 // APP_CRYPTO_SECRET is the persistent root for sessions and encrypted tokens; keep it stable across OAuth rotations.
 function oauthClientId(env:Env){return env.BLOGGER_CLIENT_ID.trim()}
+function bloggerOAuthConfigDiagnostic(env:Env):string|null{
+ const clientId=String(env.BLOGGER_CLIENT_ID||"").trim();
+ if(!clientId)return "blogger_oauth_client_id_missing";
+ if(!/^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$/.test(clientId))return "blogger_oauth_client_id_invalid";
+ const redirectUri=String(env.GOOGLE_REDIRECT_URI||"").trim();
+ if(!redirectUri)return "google_redirect_uri_missing";
+ try{
+  const redirect=new URL(redirectUri);
+  const localDevelopment=redirect.hostname==="localhost"||redirect.hostname==="127.0.0.1";
+  if((redirect.protocol!=="https:"&&!(localDevelopment&&redirect.protocol==="http:"))||redirect.pathname!=="/auth/google/callback")return "google_redirect_uri_invalid";
+ }catch{return "google_redirect_uri_invalid"}
+ if(!String(env.BLOGGER_CLIENT_SECRET||"").trim())return "blogger_oauth_client_secret_missing";
+ if(!String(env.APP_CRYPTO_SECRET||"").trim())return "app_crypto_secret_missing";
+ return null;
+}
 function bloggerApiUrl(path:string,userId:string){const url=new URL("https://www.googleapis.com/blogger/v3/"+(path.startsWith("/")?path.slice(1):path));url.searchParams.set("quotaUser",userId.slice(0,40));return url}
 async function fetchBloggerApi(url:URL,token:string,timeoutMs=20000):Promise<Response>{
  let lastError:unknown;
@@ -584,7 +599,10 @@ async function bloggerApiFailureHint(response:Response):Promise<string>{
  try{
   const payload=await response.clone().json() as any;
   const error=payload?.error;
-  const candidate=typeof error?.errors?.[0]?.reason==="string"?error.errors[0].reason:
+  const providerMessage=String(error?.message||"").toLowerCase();
+  const apiDisabled=/accessnotconfigured|service_disabled|has not been used in project|api.{0,40}(not enabled|not been used)/.test(providerMessage);
+  const candidate=apiDisabled?"accessNotConfigured":
+   typeof error?.errors?.[0]?.reason==="string"?error.errors[0].reason:
    typeof error?.status==="string"?error.status:"";
   if(/^[A-Za-z0-9_.-]{1,80}$/.test(candidate))reason=candidate;
  }catch{}
@@ -945,6 +963,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`]]});
  }
  if(p==="/auth/blogger/start"){
+  const configDiagnostic=bloggerOAuthConfigDiagnostic(e);
+  if(configDiagnostic)return json({error:"Blogger authorization is not configured. Contact Testagram support; existing blogs and posts have not been changed.",diagnosticCode:safeDiagnosticCode(new Error(configDiagnostic))},503);
   const me=await current(r,e);if(!me)return json({error:"Sign in to Testagram before connecting Blogger"},401);
   if(await rateLimited(r,e,"blogger:oauth-start",8,600,me.id))return json({error:"Blogger connection is temporarily rate limited. Try again shortly."},429);
   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
@@ -4155,5 +4175,5 @@ async function syncConnectedYouTubeSources(e:Env,purgeExpiredMetadata:boolean){
   return {accounts:(due.results||[]).length,synced,failed,discovered:discoveredCount,removed:removedCount,retentionRemoved};
 }
 
-function safeDiagnosticCode(error:unknown){const message=error instanceof Error?error.message.toLowerCase():"";const known:Array<[RegExp,string]>=[[/invalid_grant|invalid refresh token/,"google_invalid_grant"],[/insufficient.*(scope|permission)|scope.*missing|permission.*denied/,"blogger_scope_or_permission_denied"],[/quota|rate.?limit/,"blogger_api_quota_exceeded"],[/\b401\b|unauthorized/,"blogger_api_unauthorized"],[/\b403\b|forbidden/,"blogger_api_forbidden"],[/\b404\b|not found/,"blogger_api_not_found"],[/timeout|timed out/,"provider_timeout"],[/fetch failed|network|connection reset|dns/,"provider_network_error"],[/database|\bd1\b|sql|constraint/,"persistence_error"]];for(const [pattern,code] of known)if(pattern.test(message))return code;return error instanceof DOMException&&["AbortError","TimeoutError","NetworkError","NotFoundError","SecurityError"].includes(error.name)?error.name.toLowerCase():"unexpected_error"}
+function safeDiagnosticCode(error:unknown){const message=error instanceof Error?error.message.toLowerCase():"";const known:Array<[RegExp,string]>=[[/accessnotconfigured|service_disabled|api has not been enabled|has not been used in project/,"blogger_api_not_enabled"],[/redirect_uri_mismatch|google_redirect_uri_(missing|invalid)/,"google_redirect_uri_mismatch"],[/invalid_client|unauthorized_client|blogger_oauth_client_(id|secret)_(missing|invalid)/,"google_oauth_client_configuration"],[/invalid_scope|scope.*invalid/,"google_oauth_scope_invalid"],[/access_denied|consent.*denied/,"google_consent_denied"],[/token_exchange_failed/,"token_exchange_failed"],[/invalid_grant|invalid refresh token/,"google_invalid_grant"],[/insufficient.*(scope|permission)|scope.*missing|permission.*denied/,"blogger_scope_or_permission_denied"],[/quota|rate.?limit/,"blogger_api_quota_exceeded"],[/\\b401\\b|unauthorized/,"blogger_api_unauthorized"],[/\\b403\\b|forbidden/,"blogger_api_forbidden"],[/\\b404\\b|not found/,"blogger_api_not_found"],[/timeout|timed out/,"provider_timeout"],[/fetch failed|network|connection reset|dns/,"provider_network_error"],[/database|\\bd1\\b|sql|constraint/,"persistence_error"],[/app_crypto_secret|crypto secret/,"crypto_configuration_error"]];for(const [pattern,code] of known)if(pattern.test(message))return code;return error instanceof DOMException&&["AbortError","TimeoutError","NetworkError","NotFoundError","SecurityError"].includes(error.name)?error.name.toLowerCase():"unexpected_error"}
 export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){const diagnosticCode=safeDiagnosticCode(err),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Unhandled Testagram API error",JSON.stringify({requestId,method:r.method,path:new URL(r.url).pathname,diagnosticCode}));return response(json({error:"Internal server error",diagnosticCode,requestId},500),r,e)}},async scheduled(controller:ScheduledController,e:Env,ctx:ExecutionContext){const now=Math.floor(controller.scheduledTime/1000);ctx.waitUntil(e.DB.batch([e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE expires_at<=?").bind(now),e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now)]).catch(err=>console.warn("Expired mobile OAuth transaction cleanup failed",err instanceof Error?err.name:"unknown")));const dailyMaintenance=isDailyMaintenanceWindow(controller.scheduledTime);ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
