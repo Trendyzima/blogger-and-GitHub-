@@ -84,7 +84,7 @@ test("the profile exposes the stored Blogger discovery diagnostic instead of hid
   assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
   assert.match(app, /preserving your existing connections while it retries discovery/);
   assert.match(app, /Retry Blogger discovery/);
-  assert.match(app, /Your existing Blogger blogs and posts have not been changed/);
+  assert.match(app, /Your existing member-owned blogs and posts have not been changed/);
 });
 
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
