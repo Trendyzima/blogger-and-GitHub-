@@ -70,7 +70,7 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
   assert.match(deploy, /audit_only:[\s\S]*?default: false/);
   assert.match(deploy, /if: \$\{\{ inputs\.audit_only \}\}/);
   assert.match(deploy, /- name: Verify callback token exchange accepts the OAuth client\n\s+if: \$\{\{ !inputs\.audit_only && steps\.config_validation\.outputs\.oauth_client_valid == 'true' \}\}/, "callback verification must preserve both safety conditions in one valid step guard");
-  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Smoke test public and protected API boundaries", "Verify shared creator-owned public posts cache behavior"]) {
+  for (const name of ["Deploy Cloudflare Worker", "Verify native publishing capability is deployed", "Verify Worker health and OAuth start redirect", "Smoke test public and protected API boundaries", "Verify shared creator-owned public posts no-store behavior"]) {
     const escaped = name.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
     const start = deploy.indexOf("- name: " + name);
     const end = deploy.indexOf("\n      - name:", start);
