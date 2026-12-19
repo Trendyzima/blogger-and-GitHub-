@@ -26,6 +26,7 @@ const errorCopy:Record<string,string>={
   provider_timeout:"Google or Blogger did not respond in time. Retry the connection; existing blog data is preserved.",
   provider_network_error:"Testagram could not reach Google or Blogger. Retry when the connection is stable.",
   persistence_error:"Testagram could not safely save the Blogger connection state. Existing blog records and posts were preserved.",
+  crypto_configuration_error:"Testagram's secure session configuration is unavailable. Please contact Testagram support; do not reconnect or recreate your blog.",
 };
 
 export function BloggerConnectionSettings({apiBase,status,blogs,onRefresh}:{apiBase:string;status:BloggerStatus;blogs:ConnectedBlog[];onRefresh:()=>Promise<void>}){
