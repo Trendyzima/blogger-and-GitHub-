@@ -1530,7 +1530,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
   }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
-  let quoteTitle=b.quoteOfTitle,quoteAuthor=b.quoteOfAuthor;
+  let quoteTitle=b.quoteOfTitle||"",quoteAuthor=b.quoteOfAuthor||"";
   if(b.quoteOf){
    const visibilitySql=" AND (COALESCE(pc.is_private,0)=0 OR u.id=? OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) AND NOT EXISTS(SELECT 1 FROM user_blocks blocked WHERE (blocked.blocker_id=? AND blocked.blocked_id=u.id) OR (blocked.blocker_id=u.id AND blocked.blocked_id=?))";
    const bloggerQuoteTarget=await e.DB.prepare("SELECT p.title,COALESCE(NULLIF(u.display_name,''),'Testagram member') AS author FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls pc ON pc.user_id=u.id WHERE p.post_key=?"+visibilitySql+" LIMIT 1").bind(b.quoteOf,me.id,me.id,me.id,me.id).first<{title:string;author:string}>();
