@@ -1741,12 +1741,12 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   const keys=Array.from(new Set(Array.isArray(body.postKeys)?body.postKeys.filter((key):key is string=>typeof key==="string"&&key.length>0&&key.length<=2048):[])).slice(0,20);
   if(!keys.length)return json({recorded:0});
   if(await rateLimited(r,e,"write:post-views",60,60))return json({error:"View tracking rate limit reached"},429);
-  const me=await current(r,e).catch(()=>null),day=new Date().toISOString().slice(0,10);
+  const me=await current(r,e),day=new Date().toISOString().slice(0,10);
   const ip=r.headers.get("CF-Connecting-IP")||"unknown",agent=(r.headers.get("User-Agent")||"").slice(0,300);
   const viewerHash=await digest("post-view|"+day+"|"+(me?"member:"+me.id:"ip:"+ip)+"|"+agent+"|"+e.APP_CRYPTO_SECRET);
   let recorded=0;
   for(const postKey of keys){
-   const owner=await e.DB.prepare("SELECT owner_id FROM blogger_public_posts WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published' UNION ALL SELECT owner_id FROM youtube_public_videos WHERE canonical_url=? AND excluded_at IS NULL AND privacy_status='public' LIMIT 1").bind(postKey,postKey,postKey).first<{owner_id:string}>();
+   const owner=await e.DB.prepare("SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.owner_id FROM testagram_native_posts p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND p.status='published' AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.owner_id FROM youtube_public_videos p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND COALESCE(c.is_private,0)=0 LIMIT 1").bind(postKey,postKey,postKey).first<{owner_id:string}>();
    if(!owner||me?.id===owner.owner_id)continue;
    const inserted=await e.DB.prepare("INSERT OR IGNORE INTO post_view_dedup(post_key,viewer_hash,view_day) VALUES(?,?,?)").bind(postKey,viewerHash,day).run();
    if(Number(inserted.meta?.changes||0)!==1)continue;
