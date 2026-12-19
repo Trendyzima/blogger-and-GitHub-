@@ -119,6 +119,10 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(worker, /shouldPreserveExistingBloggerLinks\(discovered\.length,Number\(existing\?\.count\|\|0\)\)/);
   assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
   assert.match(route, /discoveryWarning:reconciliation\.preservedExistingConnections/);
+  assert.match(route, /discoveredBlogCount:reconciliation\.discoveredCount/);
+  assert.match(route, /connectedBlogCount:\(ownedBlogs\.results\|\|\[\]\)\.length/);
+  assert.match(route, /preservedExistingConnections:reconciliation\.preservedExistingConnections/);
+  assert.match(app, /data\.preservedExistingConnections===true/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
   assert.match(route, /onboardingStatus:status/);
 });
