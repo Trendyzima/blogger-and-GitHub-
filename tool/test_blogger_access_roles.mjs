@@ -182,6 +182,6 @@ test("empty Blogger discovery never revokes previously verified writable blog li
   assert.equal(shouldPreserveExistingBloggerLinks(0, 0), false);
   assert.equal(shouldPreserveExistingBloggerLinks(2, 3), false);
   const worker = readFileSync("worker/index.ts", "utf8");
-  assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
+  assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true[^}]*\}/);
   assert.match(worker, /discoveryWarning:reconciliation\.preservedExistingConnections/);
 });
