@@ -48,8 +48,8 @@ const activityRouteEnd = worker.indexOf('if((p==="/api/followers"', activityRout
 assert.ok(activityRouteStart >= 0 && activityRouteEnd > activityRouteStart, "profile activity API route must be present");
 const activityRoute = worker.slice(activityRouteStart, activityRouteEnd);
 assert.match(activityRoute, /c.status='visible'/, "reply activity must exclude hidden comments");
-assert.match(activityRoute, /JOIN blogger_public_posts p ON p.post_key=c.post_key/, "replies must point only to indexed public posts");
-assert.match(activityRoute, /JOIN blogger_public_posts p ON p.post_key=r.post_key/, "reposts must point only to indexed public posts");
+assert.match(activityRoute, /JOIN profile_posts p ON p.post_key=c.post_key/, "replies must point only to indexed public posts");
+assert.match(activityRoute, /JOIN profile_posts p ON p.post_key=r.post_key/, "reposts must point only to indexed public posts");
 assert.match(activityRoute, /This account is private/, "private profiles must enforce accepted-follow access");
 assert.ok(activityRoute.includes("NOT EXISTS(SELECT 1 FROM user_blocks"), "activity must honor block relationships");
 assert.match(css, /member-activity-list/);
