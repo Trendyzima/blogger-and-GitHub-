@@ -103,6 +103,8 @@ jobs:
         run: node --test tool/test_internal_post_navigation.mjs
       - name: Test social engagement persistence and feed UI regressions
         run: node --test tool/test_social_engagement_ui.mjs
+      - name: Test member-owned Blogger quote publishing and server-verified attribution
+        run: npm run test:native-post-publishing
       - name: Test social-first Home and creator monetization safety
         run: |
           node tool/test_social_home_priority.mjs
