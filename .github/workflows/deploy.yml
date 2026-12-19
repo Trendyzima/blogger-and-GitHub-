@@ -41,6 +41,8 @@ jobs:
         run: npm run test:deep-links
       - name: Validate X.com-first Home timeline hierarchy
         run: npm run test:x-home-timeline
+      - name: Validate qualified social post views and creator analytics
+        run: node --test tool/test_social_post_views.mjs
       - name: Test safe service-worker registration and immutable asset caching
         run: npm run test:service-worker-cache
       - name: Test responsive startup shell and isolated lazy page boundaries

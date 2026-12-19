@@ -3015,3 +3015,33 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .profile-head-actions .profile-message-shortcut:hover{border-color:#b9c9ff;background:#eef3ff;color:#315ee7}
 .profile-head-actions .profile-message-shortcut:focus-visible{outline:3px solid #6c8cff;outline-offset:3px}
 .profile-head-actions .profile-message-shortcut svg{flex:none}
+
+
+/* X-style public view metric, visually aligned with the other post actions. */
+.post-action-views {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 8px;
+  color: var(--muted, #737b8c);
+  font-size: .82rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.post-action-views .post-action-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.post-action-views .post-action-count {
+  font-variant-numeric: tabular-nums;
+}
+.post-action-views .post-action-label {
+  font-size: .78rem;
+}

@@ -1736,10 +1736,34 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
  }
  if(p==="/api/reposts"&&r.method==="GET"){const me=await current(r,e);const keys=(u.searchParams.get("postKeys")||u.searchParams.get("postKey")||"").split(",").filter(Boolean).slice(0,100);if(!keys.length)return json({reposts:{}});const keyJson=JSON.stringify(keys),counts=await e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reposts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>();let reposted:string[]=[];if(me){const rows=await e.DB.prepare("SELECT post_key FROM reposts WHERE user_id=? AND post_key IN (SELECT value FROM json_each(?))").bind(me.id,keyJson).all<{post_key:string}>();reposted=(rows.results||[]).map(x=>x.post_key)}const reposts:Record<string,{count:number;reposted:boolean}>={};for(const key of keys)reposts[key]={count:0,reposted:reposted.includes(key)};for(const row of counts.results||[])reposts[row.post_key]={count:row.count,reposted:reposted.includes(row.post_key)};return json({reposts})}
  if(p==="/api/reposts"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM reposts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first();await e.DB.prepare("INSERT OR IGNORE INTO reposts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();if(!existed)await notifyPostOwner(e,me.id,b.postKey,"repost",b.postKey)}else await e.DB.prepare("DELETE FROM reposts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reposts WHERE post_key=?").bind(b.postKey).first<{count:number}>();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({reposted:r.method==="POST",count:count?.count||0})}
+ if(p==="/api/post-views"&&r.method==="POST"){
+  const body=await r.json().catch(()=>({})) as {postKeys?:unknown};
+  const keys=Array.from(new Set(Array.isArray(body.postKeys)?body.postKeys.filter((key):key is string=>typeof key==="string"&&key.length>0&&key.length<=2048):[])).slice(0,20);
+  if(!keys.length)return json({recorded:0});
+  if(await rateLimited(r,e,"write:post-views",60,60))return json({error:"View tracking rate limit reached"},429);
+  const me=await current(r,e),day=new Date().toISOString().slice(0,10);
+  const ip=r.headers.get("CF-Connecting-IP")||"unknown",agent=(r.headers.get("User-Agent")||"").slice(0,300);
+  const viewerHash=await digest("post-view|"+day+"|"+(me?"member:"+me.id:"ip:"+ip)+"|"+agent+"|"+e.APP_CRYPTO_SECRET);
+  let recorded=0;
+  for(const postKey of keys){
+   const owner=await e.DB.prepare("SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.owner_id FROM testagram_native_posts p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND p.status='published' AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.owner_id FROM youtube_public_videos p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND COALESCE(c.is_private,0)=0 LIMIT 1").bind(postKey,postKey,postKey).first<{owner_id:string}>();
+   if(!owner||me?.id===owner.owner_id)continue;
+   const inserted=await e.DB.prepare("INSERT OR IGNORE INTO post_view_dedup(post_key,viewer_hash,view_day) VALUES(?,?,?)").bind(postKey,viewerHash,day).run();
+   if(Number(inserted.meta?.changes||0)!==1)continue;
+   await e.DB.prepare("INSERT INTO post_view_daily_counts(post_key,view_day,views) VALUES(?,?,1) ON CONFLICT(post_key,view_day) DO UPDATE SET views=views+1").bind(postKey,day).run();
+   recorded++;
+  }
+  await e.DB.prepare("DELETE FROM post_view_dedup WHERE view_day<date('now','-2 days')").run();
+  const totals=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();
+  const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of totals.results||[])views[row.post_key]=Number(row.count||0);
+  return json({recorded,views});
+ }
  if(p==="/api/feed/engagement"&&r.method==="GET"){
    const keys=Array.from(new Set((u.searchParams.get("postKeys")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100).sort();
    if(!keys.length)return json({reactions:{},reposts:{},community:{},polls:{}});
    let cached:{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"};
+   const viewRows=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();
+   const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of viewRows.results||[])views[row.post_key]=Number(row.count||0);
    try{cached=await getCachedFeedEngagementCounts(e,r.url,keys,ctx)}catch(error){console.error("Feed engagement counts unavailable",error instanceof Error?error.message:"unknown");return json({error:"Feed engagement is temporarily unavailable."},503)}
    let me:User|null=null,stateAvailable=true;
    try{me=await current(r,e)}catch(error){stateAvailable=false;console.warn("Feed engagement session lookup unavailable",error instanceof Error?error.name:"unknown")}
@@ -1751,7 +1775,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    for(const key of keys){reactions[key]={count:Number(cached.data.reactions[key]||0),liked:liked.has(key)};repostsMap[key]={count:Number(cached.data.reposts[key]||0),reposted:reposted.has(key)}}
    const polls:Record<string,any>={};
    for(const [postKey,poll] of Object.entries(cached.data.polls)){const myVote=votes.get(poll.id)||null,ended=Number(poll.endsAt)<=Math.floor(Date.now()/1000),visible=!!myVote||ended;polls[postKey]={...poll,ended,myVote,totalVotes:visible?poll.totalVotes:0,options:poll.options.map(option=>({...option,votes:visible?option.votes:0}))}}
-   const result=json({reactions,reposts:repostsMap,comments:cached.data.comments||{},bookmarks:cached.data.bookmarks||{},quotes:cached.data.quotes||{},community:cached.data.community||{},polls,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
+   const result=json({reactions,reposts:repostsMap,comments:cached.data.comments||{},bookmarks:cached.data.bookmarks||{},quotes:cached.data.quotes||{},community:cached.data.community||{},polls,views,stateAvailable});result.headers.set("x-testagram-engagement-cache",cached.status.toUpperCase());return result;
   }
  if(p==="/api/comment-replies"&&r.method==="GET"){
   const parentCommentId=(u.searchParams.get("parentCommentId")||"").trim(),parentReplyId=(u.searchParams.get("parentReplyId")||"").trim();
@@ -1946,11 +1970,11 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  }
  if(p==="/api/creator/analytics"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const totals=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM blogger_post_owners WHERE owner_id=?) AS posts,(SELECT COUNT(*) FROM follows WHERE followed_id=?) AS followers,(SELECT COUNT(*) FROM follows WHERE follower_id=?) AS following,(SELECT COUNT(*) FROM reactions r JOIN blogger_post_owners b ON b.post_key=r.post_key WHERE b.owner_id=?) AS likes,(SELECT COUNT(*) FROM reposts r JOIN blogger_post_owners b ON b.post_key=r.post_key WHERE b.owner_id=?) AS reposts,(SELECT COUNT(*) FROM social_comments c JOIN blogger_post_owners b ON b.post_key=c.post_key WHERE b.owner_id=? AND c.status='visible') AS comments,(SELECT COUNT(*) FROM saved_posts s JOIN blogger_post_owners b ON b.post_key=s.post_key WHERE b.owner_id=?) AS bookmarks").bind(me.id,me.id,me.id,me.id,me.id,me.id,me.id).first();
-  const topPosts=await e.DB.prepare("SELECT * FROM (SELECT b.post_key,b.title,b.created_at,(SELECT COUNT(*) FROM reactions r WHERE r.post_key=b.post_key) AS likes,(SELECT COUNT(*) FROM reposts r WHERE r.post_key=b.post_key) AS reposts,(SELECT COUNT(*) FROM social_comments c WHERE c.post_key=b.post_key AND c.status='visible') AS comments FROM blogger_post_owners b WHERE b.owner_id=?) ORDER BY (likes+reposts+comments) DESC,created_at DESC LIMIT 5").bind(me.id).all();
+  const totals=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM blogger_post_owners WHERE owner_id=?) AS posts,(SELECT COUNT(*) FROM follows WHERE followed_id=?) AS followers,(SELECT COUNT(*) FROM follows WHERE follower_id=?) AS following,(SELECT COUNT(*) FROM reactions r JOIN blogger_post_owners b ON b.post_key=r.post_key WHERE b.owner_id=?) AS likes,(SELECT COUNT(*) FROM reposts r JOIN blogger_post_owners b ON b.post_key=r.post_key WHERE b.owner_id=?) AS reposts,(SELECT COUNT(*) FROM social_comments c JOIN blogger_post_owners b ON b.post_key=c.post_key WHERE b.owner_id=? AND c.status='visible') AS comments,(SELECT COUNT(*) FROM saved_posts s JOIN blogger_post_owners b ON b.post_key=s.post_key WHERE b.owner_id=?) AS bookmarks,(SELECT COALESCE(SUM(v.views),0) FROM post_view_daily_counts v JOIN blogger_post_owners b ON b.post_key=v.post_key WHERE b.owner_id=?) AS views").bind(me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id).first();
+  const topPosts=await e.DB.prepare("SELECT * FROM (SELECT b.post_key,b.title,b.created_at,(SELECT COUNT(*) FROM reactions r WHERE r.post_key=b.post_key) AS likes,(SELECT COUNT(*) FROM reposts r WHERE r.post_key=b.post_key) AS reposts,(SELECT COUNT(*) FROM social_comments c WHERE c.post_key=b.post_key AND c.status='visible') AS comments,(SELECT COALESCE(SUM(v.views),0) FROM post_view_daily_counts v WHERE v.post_key=b.post_key) AS views FROM blogger_post_owners b WHERE b.owner_id=?) ORDER BY (likes+reposts+comments+views) DESC,created_at DESC LIMIT 5").bind(me.id).all();
   const dailyPosts=await e.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS posts FROM blogger_post_owners WHERE owner_id=? AND created_at>=datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").bind(me.id).all();
   const dailyFollowers=await e.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS followers FROM follows WHERE followed_id=? AND created_at>=datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").bind(me.id).all();
-  return json({totals:totals||{posts:0,followers:0,following:0,likes:0,reposts:0,comments:0,bookmarks:0},topPosts:topPosts.results||[],dailyPosts:dailyPosts.results||[],dailyFollowers:dailyFollowers.results||[],measuredMetrics:["published posts","followers","likes","reposts","comments","bookmarks"]});
+  return json({totals:totals||{posts:0,followers:0,following:0,likes:0,reposts:0,comments:0,bookmarks:0,views:0},topPosts:topPosts.results||[],dailyPosts:dailyPosts.results||[],dailyFollowers:dailyFollowers.results||[],measuredMetrics:["published posts","followers","likes","reposts","comments","bookmarks","qualified views"]});
  }
  if(p==="/api/creator/offers"&&r.method==="GET"){
   const creatorId=(u.searchParams.get("creatorId")||"").trim();
