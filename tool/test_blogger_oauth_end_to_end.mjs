@@ -45,6 +45,9 @@ test("OAuth callback verifies Google identity and Blogger scope before saving th
   ]) assert.ok(callback.includes(token), "OAuth callback is missing stage: " + token);
   assert.match(callback, /expectedUserId!==me\.id/);
   assert.match(callback, /saved!==state/);
+  assert.match(callback, /diagnosticCode\?:string/);
+  assert.match(callback, /diagnostic=\"\+encodeURIComponent\(diagnosticCode\)/);
+  assert.match(callback, /finish\(\"authorization_failed\",reason\)/);
 });
 
 test("blog discovery handles pagination, role metadata and preserves prior connections on anomalous empty results", () => {
