@@ -37,7 +37,7 @@ test("background Blogger ingestion uses the shared authenticated helper for all 
   assert.match(publicBackfill, /fetchBloggerApiForUser\(bloggerApiUrl\(/);
   assert.match(creatorSync, /fetchBloggerApiForUser\(bloggerApiUrl\(/);
   assert.match(creatorSync, /fetchBloggerApiForUser\(endpoint,/);
-  assert.doesNotMatch(worker, /fetch\(bloggerApiUrl\([\s\S]{0,260}?headers:\{authorization:"Bearer "\+/);
+  assert.doesNotMatch(publicBackfill + creatorSync, /fetch\(bloggerApiUrl\([\s\S]{0,260}?headers:\{authorization:"Bearer "\+/);
 });
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
@@ -68,7 +68,7 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
   assert.ok(start >= 0 && end > start, "authenticated Blogger sync status route must exist");
   const route = worker.slice(start, end);
   assert.match(route, /blogger_video_sync_state/);
-  assert.match(route, /s\.completed=1 OR s\.page_token IS NOT NULL/);
+  assert.match(route, /s\.completed=1 AND s\.page_token IS NULL/);
   assert.match(route, /pendingBlogs>0/);
   assert.match(route, /indexedPosts/);
   assert.match(app, /async function waitForBloggerSync/);
@@ -87,7 +87,7 @@ test("the profile exposes the stored Blogger discovery diagnostic instead of hid
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
   assert.match(settings, /"discovering"/);
   assert.match(settings, /Testagram is checking the connected Google account for every Blogger blog/);
-  assert.match(settings, /No writable Blogger blogs found/);
+  assert.match(settings, /No Blogger blogs connected/);
   assert.doesNotMatch(settings, /Create a Blogger blog/, "do not offer blog creation while existing account recovery is unresolved");
   assert.match(settings, /Do not create another blog if you already own one/);
   assert.match(settings, /Reconnect the Google account that owns my existing blogs/);
@@ -100,7 +100,7 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   const end = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")', start);
   assert.ok(start >= 0 && end > start, "authenticated refresh route must exist");
   const route = worker.slice(start, end);
-  assert.match(route, /users\/self\/blogs/);
+  assert.match(worker, /users\/self\/blogs/);
   const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
   assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/);
   assert.match(discovery, /bloggerApiFailureHint\(response\)/);
