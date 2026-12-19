@@ -5,6 +5,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const frontend = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261219_social_post_views.sql", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+const deploy = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 
 assert.match(migration, /post_view_daily_counts[\s\S]*PRIMARY KEY \(post_key, view_day\)/);
 assert.match(migration, /post_view_dedup[\s\S]*PRIMARY KEY \(post_key, viewer_hash, view_day\)/);
