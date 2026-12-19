@@ -81,6 +81,19 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", route)
         self.assertIn("This account keeps its connections private", route)
 
+    def test_blocking_removes_both_follow_edges_and_pending_profile_requests(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('if(p==="/api/blocks"')
+        end = worker.index('if(p==="/api/pages/follow"', start)
+        route = worker[start:end]
+        self.assertIn("SELECT id FROM users WHERE id=?", route)
+        self.assertIn("await e.DB.batch([", route)
+        self.assertIn("INSERT OR IGNORE INTO user_blocks", route)
+        self.assertIn("DELETE FROM follows WHERE (follower_id=? AND followed_id=?) OR (follower_id=? AND followed_id=?)", route)
+        self.assertIn("DELETE FROM follow_requests WHERE (requester_id=? AND target_id=?) OR (requester_id=? AND target_id=?)", route)
+        self.assertIn("DELETE FROM profile_follows", route)
+        self.assertIn("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?", route)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
