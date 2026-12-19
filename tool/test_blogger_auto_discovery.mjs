@@ -120,6 +120,8 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(route, /persistConnectedBloggerBlogs\(e,me\.id,discovered\)/);
   assert.match(worker, /shouldPreserveExistingBloggerLinks\(discovered\.length,Number\(existing\?\.count\|\|0\)\)/);
   assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
+assert.match(worker, /restoredRevokedConnections:Number\(revoked\?\.count\|\|0\)/, "a successful full discovery must report previously revoked links it safely reactivates");
+assert.match(worker, /restoredRevokedConnections:reconciliation\.restoredRevokedConnections/, "the refresh response must expose only the aggregate recovery count");
   assert.match(route, /discoveryWarning:reconciliation\.preservedExistingConnections/);
   assert.match(route, /discoveredBlogCount:reconciliation\.discoveredCount/);
   assert.match(route, /connectedBlogCount:\(ownedBlogs\.results\|\|\[\]\)\.length/);

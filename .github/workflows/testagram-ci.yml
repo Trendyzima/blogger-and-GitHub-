@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: testagram-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: testagram-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   validate:
     name: Typecheck, build and validate D1 schema
