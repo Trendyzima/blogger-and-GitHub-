@@ -23,7 +23,6 @@ function bloggerVideoDeliveryUrl(value:string|undefined,_apiBase:string):string|
 function isBloggerDirectVideoUrl(value:string|undefined):boolean{if(!value)return false;try{const url=new URL(value),host=url.hostname.toLowerCase(),allowed=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");return url.protocol==="https:"&&allowed&&!url.username&&!url.password&&!url.port&&!url.hash&&(/\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname)||url.pathname.toLowerCase().includes("/video/"))}catch{return false}}
 function isBloggerHostedVideoUrl(value:string|undefined):boolean{return isBloggerNativeVideoUrl(value)||isBloggerDirectVideoUrl(value)}
 function hasBloggerDirectVideoMarkup(html:string):boolean{const matches=html.matchAll(/(?:src|href|data|value)\s*=\s*["']([^"']+)["']/gi);for(const match of matches)if(isBloggerDirectVideoUrl(match[1]))return true;return false}
-function hasBloggerVideoMarkup(html:string):boolean{return hasBloggerNativeVideoMarkup(html)||hasBloggerDirectVideoMarkup(html)}
 async function fetchJsonWithTimeout<T>(url:string,init:RequestInit={},timeoutMs=12000):Promise<{response:Response;data:T}>{
  const controller=new AbortController();
  const timeout=window.setTimeout(()=>controller.abort(),timeoutMs);
