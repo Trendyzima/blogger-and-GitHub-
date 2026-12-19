@@ -123,4 +123,9 @@ test("Pages waits for a Worker deploy only when that same commit requested one",
   assert.match(pagesDeploy, /No Worker deployment was requested|does not change Worker-owned files/);
   assert.match(pagesDeploy, /api\.blueski\.top\/health/);
   assert.match(pagesDeploy, /api\.blueski\.top\/api\/public\/posts/);
+  assert.match(pagesDeploy, /PUBLIC_FEED_CACHE/);
+  assert.match(pagesDeploy, /PUBLIC_FEED_MARKER/);
+  assert.match(pagesDeploy, /PUBLIC_FEED_ORIGIN/);
+  assert.match(pagesDeploy, /no-store/);
+  assert.match(pagesDeploy, /BYPASS/);
 });
