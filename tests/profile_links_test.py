@@ -187,7 +187,9 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("FROM reposts r JOIN users u", route)
         self.assertIn("FROM quote_posts q JOIN users u", route)
         self.assertIn("LIMIT ? OFFSET ?", route)
-        self.assertIn("hasMore:", route)
+        self.assertEqual(route.count("limit+1,offset"), 3)
+        self.assertIn("items.slice(0,limit)", route)
+        self.assertIn("hasMore:items.length>limit", route)
 
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
