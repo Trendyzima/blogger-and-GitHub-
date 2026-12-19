@@ -73,6 +73,15 @@ const publicBackfill=worker.slice(worker.indexOf("const publicPostsBackfills=new
 assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfill.includes("ctx.waitUntil(task)")&&publicBackfill.includes("accessToken(row.owner_id,e)")&&publicBackfill.includes("undefined,8000"),"legacy per-member Blogger backfill remains bounded, coalesced and scheduled as background work");
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
+// The unified D1 feed is mutable independently of a page request. Its cache key
+// includes caller-selected pagination, so the bounded invalidator cannot safely
+// evict every variant. Both Worker and browser must therefore bypass stale caches.
+assert.doesNotMatch(publicPostsRoute,/cache\.match\(|cache\.put\(/,"The shared D1 feed route must not serve or persist stale cached pages.");
+assert.match(publicPostsRoute,/"cache-control":"no-store"/,"The Worker must prohibit browser/proxy caching of mutable feed pages.");
+assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain stale empty feed pages.");
+assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses must expose cache-bypass diagnostics.");
+assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
+
 console.log("PASS: shared incremental ingestion, per-user Blogger ownership, central-account exclusion, cursor recovery, global topic aggregation, and consistent Home/Posts/Explore/Reels ranking contracts");
 
 
