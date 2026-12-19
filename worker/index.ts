@@ -1673,7 +1673,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
  }
 if(p==="/api/profiles/link"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;bio?:string;website?:string;location?:string;coverUrl?:string;avatarUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string;clearAvatar?:boolean;clearCover?:boolean};
+  const b=await r.json() as {bloggerProfileUrl?:string;username?:string;displayName?:string;bio?:string;website?:string;location?:string;headline?:string;pronouns?:string;profileCategory?:string;profileFields?:Record<string,string>;socialLinks?:Record<string,string>;coverUrl?:string;avatarUrl?:string;avatarMediaAssetId?:string;coverMediaAssetId?:string;clearAvatar?:boolean;clearCover?:boolean};
   const currentProfile=await ensureTestagramProfile(e,me.id);
   const username=(b.username||currentProfile.handle).trim().replace(/^@/,"").toLowerCase();
   if(!/^[a-z0-9_]{3,24}$/.test(username))return json({error:"Your Testagram handle must contain 3–24 letters, numbers or underscores."},400);
@@ -1702,10 +1702,39 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   let website="";
   if(b.website?.trim()){try{const x=new URL(b.website.trim());if(!["https:","http:"].includes(x.protocol)||x.username||x.password||x.port)throw Error();website=x.href}catch{return json({error:"Enter a valid website URL"},400)}}
   const location=(b.location||"").trim().slice(0,80),coverUrl=coverAsset?.media_url||"";
+  const displayName=typeof b.displayName==="string"?b.displayName.trim().slice(0,80):"";
+  if(b.displayName!==undefined&&!displayName)return json({error:"Enter a display name."},400);
+  const headline=(b.headline||"").trim().slice(0,120),pronouns=(b.pronouns||"").trim().slice(0,40),profileCategory=(b.profileCategory||"").trim().slice(0,40);
+  const profileFields:Record<string,string>={};
+  if(b.profileFields!==undefined&&(!b.profileFields||typeof b.profileFields!=="object"||Array.isArray(b.profileFields)||Object.keys(b.profileFields).length>4))return json({error:"Profile details support up to four custom fields."},400);
+  for(const [rawLabel,rawValue] of Object.entries(b.profileFields||{})){
+   const label=rawLabel.trim().slice(0,40),value=String(rawValue||"").trim().slice(0,120);
+   if(!label||!value)return json({error:"Custom profile fields need both a label and a value."},400);
+   profileFields[label]=value;
+  }
+  const socialLinks:Record<string,string>={};
+  const allowedSocialNetworks=new Set(["x","mastodon","bluesky","instagram","linkedin","facebook"]);
+  if(b.socialLinks!==undefined&&(!b.socialLinks||typeof b.socialLinks!=="object"||Array.isArray(b.socialLinks)||Object.keys(b.socialLinks).length>6))return json({error:"Unsupported social profile links."},400);
+  for(const [network,rawValue] of Object.entries(b.socialLinks||{})){
+   if(!allowedSocialNetworks.has(network))return json({error:"Unsupported social profile network."},400);
+   const value=String(rawValue||"").trim();if(!value)continue;
+   try{
+    const url=new URL(value),host=url.hostname.toLowerCase();
+    const allowed=network==="x"?(host==="x.com"||host.endsWith(".x.com")||host==="twitter.com"||host.endsWith(".twitter.com"))
+     :network==="mastodon"?(host.includes(".")&&!host.startsWith(".")&&!host.endsWith("."))
+     :network==="bluesky"?host==="bsky.app"
+     :network==="instagram"?(host==="instagram.com"||host.endsWith(".instagram.com"))
+     :network==="linkedin"?(host==="linkedin.com"||host.endsWith(".linkedin.com"))
+     :(host==="facebook.com"||host.endsWith(".facebook.com")||host==="fb.com"||host.endsWith(".fb.com"));
+    if(url.protocol!=="https:"||url.username||url.password||url.port||!allowed||value.length>256)throw Error();
+    socialLinks[network]=url.href;
+   }catch{return json({error:"Enter a valid HTTPS profile URL for each social network."},400)}
+  }
   const statements:D1PreparedStatement[]=[
    e.DB.prepare("INSERT INTO testagram_profiles(user_id,handle,bio) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET handle=excluded.handle,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,username,bio),
-   e.DB.prepare("INSERT INTO member_profile_details(user_id,website,location,cover_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET website=excluded.website,location=excluded.location,cover_url=excluded.cover_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,website,location,coverUrl)
+   e.DB.prepare("INSERT INTO member_profile_details(user_id,website,location,cover_url,headline,pronouns,profile_category,profile_fields_json,social_links_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET website=excluded.website,location=excluded.location,cover_url=excluded.cover_url,headline=excluded.headline,pronouns=excluded.pronouns,profile_category=excluded.profile_category,profile_fields_json=excluded.profile_fields_json,social_links_json=excluded.social_links_json,updated_at=CURRENT_TIMESTAMP").bind(me.id,website,location,coverUrl,headline,pronouns,profileCategory,JSON.stringify(profileFields),JSON.stringify(socialLinks))
   ];
+  if(displayName)statements.push(e.DB.prepare("UPDATE users SET display_name=? WHERE id=?").bind(displayName,me.id));
   if(effectiveProfileUrl)statements.push(e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,username=excluded.username,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,effectiveProfileUrl,username,bio));
   if(avatarUrl)statements.push(e.DB.prepare("INSERT INTO member_profile_branding(user_id,avatar_url) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=CURRENT_TIMESTAMP").bind(me.id,avatarUrl));
   else statements.push(e.DB.prepare("DELETE FROM member_profile_branding WHERE user_id=?").bind(me.id));
@@ -1716,7 +1745,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   }
   let federationActorUpdateQueued=0;try{const update=await publishLocalActorProfileUpdate(e,me.id);federationActorUpdateQueued=update.queued}catch(error){console.warn("Federated profile update could not be queued",error instanceof Error?error.name:"unknown")}
   const googleIdentity=await e.DB.prepare("SELECT avatar_url FROM users WHERE id=?").bind(me.id).first<{avatar_url:string|null}>();
-  return json({linked:true,profileUrl:effectiveProfileUrl||null,username,handle:username,bio,website,location,coverUrl,customAvatarUrl:avatarUrl,avatarUrl:avatarUrl||googleIdentity?.avatar_url||"",federationActorUpdateQueued},201);
+  return json({linked:true,profileUrl:effectiveProfileUrl||null,username,handle:username,displayName:displayName||undefined,bio,website,location,headline,pronouns,profileCategory,profileFields,socialLinks,coverUrl,customAvatarUrl:avatarUrl,avatarUrl:avatarUrl||googleIdentity?.avatar_url||"",federationActorUpdateQueued},201);
  }
  if(p==="/api/profiles/lookup"&&r.method==="GET"){const profileUrl=u.searchParams.get("url")||"";const profile=await e.DB.prepare("SELECT p.user_id,p.blogger_profile_url,p.username,p.bio,u.display_name,COALESCE(b.avatar_url,u.avatar_url) AS avatar_url,(SELECT COUNT(*) FROM profile_follows f WHERE f.profile_url=p.blogger_profile_url) AS followers FROM testagram_member_profiles p JOIN users u ON u.id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=u.id WHERE p.blogger_profile_url=?").bind(profileUrl).first();return json({profile:profile||null})}
  if(p==="/api/follows"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const profileUrl=u.searchParams.get("profileUrl");if(profileUrl){const row=await e.DB.prepare("SELECT 1 AS following FROM profile_follows WHERE follower_id=? AND profile_url=?").bind(me.id,profileUrl).first();const target=await e.DB.prepare("SELECT user_id FROM social_profiles WHERE blogger_profile_url=?").bind(profileUrl).first<{user_id:string}>();const pending=target?await e.DB.prepare("SELECT 1 FROM follow_requests WHERE requester_id=? AND target_id=? AND status='pending'").bind(me.id,target.user_id).first():null;return json({following:!!row,pending:!!pending})}const appOrigin=new URL(e.APP_ORIGIN||"https://blueski.top").origin;const rows=await e.DB.prepare("SELECT profile_url,MAX(created_at) AS created_at FROM (SELECT profile_url,created_at FROM profile_follows WHERE follower_id=? UNION ALL SELECT COALESCE(sp.blogger_profile_url,? || '/#/profile?author=' || f.followed_id) AS profile_url,f.created_at FROM follows f LEFT JOIN social_profiles sp ON sp.user_id=f.followed_id WHERE f.follower_id=?) GROUP BY profile_url ORDER BY created_at DESC LIMIT 500").bind(me.id,appOrigin,me.id).all();return json({following:rows.results||[]})}
