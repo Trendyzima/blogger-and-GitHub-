@@ -64,8 +64,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Worker deployment is intentionally manual and separately approved.
+          # Do not wait for a same-SHA Worker workflow on ordinary pushes; the
+          # live health and public-feed probes below remain the release gate.
           required_workflows=(
-            "Deploy Testagram API"
             "Testagram CI"
             "Testagram Automation Tests"
             "Testagram distributed service network"
