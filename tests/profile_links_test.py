@@ -142,6 +142,18 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("profile_fields:canSeeBloggerIds?profileFields:{}", route)
         self.assertIn("social_links:canSeeBloggerIds?socialLinks:{}", route)
 
+    def test_member_profile_posts_expose_safe_blogger_media_references(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('p==="/api/members/posts"&&r.method==="GET"')
+        end = worker.index('if(p==="/api/members/activity"&&r.method==="GET")', start)
+        route = worker[start:end]
+        self.assertIn("extractBloggerMediaReferences(String(row.html||\"\")", route)
+        self.assertIn("parseBloggerMediaUrl(item.url)", route)
+        self.assertIn("media_urls:", route)
+        self.assertIn("'blogger' AS provider", route)
+        self.assertIn("'testagram' AS provider", route)
+        self.assertIn("'youtube' AS provider", route)
+
     def test_canonical_post_detail_unifies_sources_and_enforces_owner_visibility(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         start = worker.index('if(p==="/api/posts"&&r.method==="GET")')
