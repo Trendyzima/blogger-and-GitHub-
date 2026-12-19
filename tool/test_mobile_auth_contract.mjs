@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter] = await Promise.all([
+const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter,authPanel,emailAuth] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261216_mobile_auth.sql", import.meta.url), "utf8"),
@@ -11,6 +11,8 @@ const [worker,schema,migration,bloggerMigration,workflow,packageManifest,fronten
   readFile(new URL("../package.json", import.meta.url), "utf8"),
   readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
   readFile(new URL("../src/notification-center.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../src/auth-panel.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../worker/email-auth.ts", import.meta.url), "utf8"),
 ]);
 
 test("mobile OAuth uses the single registered application redirect and PKCE", () => {
@@ -101,9 +103,13 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
 test("new web accounts enter Testagram without mandatory Blogger authorization", () => {
   assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"'));
   assert.ok(!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
-  assert.ok(frontend.includes("Continue with Google <span>Existing members sign in; new members get a Testagram profile automatically.</span>"));
+  assert.ok(frontend.includes("<AuthPanel apiBase={API_BASE}"));
+  assert.ok(authPanel.includes("Continue with Google"));
+  assert.ok(authPanel.includes("emailPasswordEnabled"));
+  assert.ok(authPanel.includes("/api/auth/signup"));
+  assert.ok(emailAuth.includes('path === "/api/auth/capabilities"'));
   assert.ok(!frontend.includes("Create account with Google"));
-  assert.ok(frontend.includes("Blogger is optional and can be connected later"));
+  assert.ok(frontend.includes("Blogger access is requested separately"));
   assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
   assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
   assert.ok(frontend.includes('if(!leftTestagram||!active)return'));
