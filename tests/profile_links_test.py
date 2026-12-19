@@ -54,6 +54,18 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("member-cover-image", member_ui)
         self.assertIn("onError={()=>setFailed(true)}", member_ui)
 
+    def test_profile_activity_resolves_blogger_native_and_public_youtube_posts(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        route = worker[worker.index('if(p==="/api/members/activity"'):worker.index('if((p==="/api/followers"')]
+        self.assertIn("WITH profile_posts AS", route)
+        self.assertIn("JOIN connected_blogs cb", route)
+        self.assertIn("FROM testagram_native_posts p WHERE p.status='published'", route)
+        self.assertIn("FROM youtube_public_videos p WHERE p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1", route)
+        self.assertIn("JOIN profile_posts p ON p.post_key=c.post_key", route)
+        self.assertIn("JOIN profile_posts p ON p.post_key=r.post_key", route)
+        self.assertIn("c.status='visible'", route)
+        self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", route)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
