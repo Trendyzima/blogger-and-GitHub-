@@ -134,8 +134,8 @@ test("Blogger quote publication verifies the visible original and persists serve
  assert.ok(worker.includes("SELECT p.title,COALESCE(NULLIF(u.display_name,''),'Testagram member') AS author FROM blogger_public_posts p"));
  assert.ok(worker.includes("FROM testagram_native_posts p JOIN users u"));
  assert.ok(worker.includes("The original post is unavailable or not visible to you"));
- assert.ok(worker.includes("quoteTitle=(target.title||'').trim().slice(0,300)"));
- assert.ok(worker.includes("quoteAuthor=(target.author||'Testagram member').trim().slice(0,160)"));
+ assert.ok(worker.includes("quoteTitle=(target.title||"").trim().slice(0,300)"));
+ assert.ok(worker.includes("quoteAuthor=(target.author||"Testagram member").trim().slice(0,160)"));
  assert.ok(worker.includes("bind(result.url,me.id,b.quoteOf,quoteTitle,quoteAuthor)"));
  assert.ok(schema.includes("quote_post_key TEXT PRIMARY KEY REFERENCES blogger_post_owners(post_key)"));
 });
