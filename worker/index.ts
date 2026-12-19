@@ -15,7 +15,7 @@ import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./bl
 import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
-import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "./blogger-access";
+import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
@@ -287,13 +287,10 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
   // while others return the per-user records with the Blog nested under
   // blogUserInfos[].blog. Normalize both forms before role mapping so a valid
   // account is never misclassified as having zero writable blogs.
-  const nestedBlogs=Array.isArray(payload.blogUserInfos)?payload.blogUserInfos.map(info=>info?.blog).filter((blog):blog is BloggerBlogRecord=>!!blog):[];
-  // Prefer the ordinary list when populated; an empty items array must not
-  // mask non-empty per-user Blog records returned by fetchUserInfo.
-  const listedBlogs=Array.isArray(payload.items)&&payload.items.length>0?payload.items:nestedBlogs.length>0?nestedBlogs:(payload.items||[]);
+  const normalized=normalizeBloggerBlogListPage<BloggerBlogRecord>(payload);
   return {
-   items:applyBloggerUserInfoRoles(listedBlogs,payload.blogUserInfos||[]),
-   nextPageToken:payload.nextPageToken,
+   items:applyBloggerUserInfoRoles(normalized.items,normalized.blogUserInfos),
+   nextPageToken:normalized.nextPageToken,
   };
  });
  const seen=new Set<string>();return pages.filter(blog=>{const id=String(blog?.id||"");if(!id||seen.has(id))return false;seen.add(id);return true});
