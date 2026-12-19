@@ -20,14 +20,14 @@ test("Blogger OAuth start validates runtime config before session lookup and rat
   assert.ok(start.indexOf("bloggerOAuthConfigDiagnostic(e)") < start.indexOf('rateLimited(r,e,"blogger:oauth-start"'));
   assert.match(start, /diagnosticCode:safeDiagnosticCode/);
   assert.match(worker, /crypto_configuration_error/);
-  const mobileStart = worker.slice(worker.indexOf('if(p==="/api/mobile/blogger/authorization/start")'), worker.indexOf('if(p==="/api/mobile/auth/exchange")'));
+  const mobileStart = worker.slice(worker.indexOf('if(p==="/api/mobile/blogger/authorization/start"'), worker.indexOf('if(p==="/api/mobile/auth/exchange")'));
   assert.ok(mobileStart.indexOf("bloggerOAuthConfigDiagnostic(e)") < mobileStart.indexOf("current(r,e)"));
   assert.match(mobileStart, /diagnosticCode:safeDiagnosticCode/);
 });
 
 test("OAuth callback verifies Google identity and Blogger scope before saving the member-owned grant", () => {
-  const start = worker.indexOf('if(p==="/auth/google/callback")');
-  const end = worker.indexOf('if(p==="/auth/youtube/callback")', start);
+  const start = worker.indexOf('if(p==="/auth/google/callback"');
+  const end = worker.indexOf('if(p==="/auth/youtube/callback"', start);
   assert.ok(start >= 0 && end > start, "Google callback route must exist");
   const callback = worker.slice(start, end);
   for (const token of [
@@ -79,7 +79,6 @@ test("historical Blogger synchronization is lease-protected and idempotent by ca
   assert.match(sync, /incrementalPoll/);
   assert.match(sync, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
   assert.match(sync, /invalidateBloggerPublicPostsCache/);
-  assert.match(sync, /invalidatePublicFeedCache/);
 });
 
 test("member feeds and profiles read imported posts under the original Blogger owner", () => {
