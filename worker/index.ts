@@ -1254,6 +1254,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return json({ok:true,excluded:true});
  }
  if(p==="/api/mobile/blogger/authorization/start"&&r.method==="POST"){
+  const configDiagnostic=bloggerOAuthConfigDiagnostic(e);
+  if(configDiagnostic)return json({error:"Blogger authorization is not configured. Contact Testagram support; existing blogs and posts have not been changed.",diagnosticCode:safeDiagnosticCode(new Error(configDiagnostic))},503);
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"mobile:blogger-oauth-start",5,600,me.id))return json({error:"Blogger authorization is temporarily rate limited. Try again shortly."},429);
   let body:any;try{body=await r.json()}catch{return json({error:"Invalid Blogger authorization request"},400)}
