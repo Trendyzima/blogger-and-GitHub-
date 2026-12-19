@@ -116,7 +116,7 @@ test("Pages waits for a Worker deploy only when that same commit requested one",
   assert.match(requiredGate[1], /Testagram Automation Tests/);
   assert.match(requiredGate[1], /Testagram distributed service network/);
   assert.doesNotMatch(requiredGate[1], /Deploy Testagram API/);
-  assert.match(pagesDeploy, /worker_state=.*Deploy Testagram API/);
+  assert.match(pagesDeploy, /worker_state=\\$\\(jq -r[\\s\\S]*?Deploy Testagram API/);
   assert.match(pagesDeploy, /No Worker deployment was requested for this commit/);
   assert.match(pagesDeploy, /api\.blueski\.top\/health/);
   assert.match(pagesDeploy, /api\.blueski\.top\/api\/public\/posts/);
