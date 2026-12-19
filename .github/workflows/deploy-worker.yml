@@ -1192,7 +1192,10 @@ jobs:
           const publicPostEntries = publicPostsData.feed.entry || [];
           const publicPostTotal = Number(publicPostsData.feed["openSearch$totalResults"]?.$t ?? publicPostEntries.length);
           if (!Number.isFinite(publicPostTotal) || publicPostTotal < publicPostEntries.length) throw new Error("Shared public posts endpoint returned an invalid total.");
-          if (publicPosts.headers.get("access-control-allow-origin") !== origin || !(publicPosts.headers.get("cache-control") || "").includes("public")) throw new Error("Shared public posts must use trusted CORS and a public cache policy.");
+          const publicPostsCacheControl = publicPosts.headers.get("cache-control") || "";
+const publicPostsCacheMarker = publicPosts.headers.get("x-testagram-cache") || "";
+console.log("Shared public posts runtime diagnostics: " + JSON.stringify({ status: publicPosts.status, entries: publicPostEntries.length, total: publicPostTotal, cacheControl: publicPostsCacheControl, cacheMarker: publicPostsCacheMarker, allowOrigin: publicPosts.headers.get("access-control-allow-origin") }));
+if (publicPosts.headers.get("access-control-allow-origin") !== origin || !publicPostsCacheControl.toLowerCase().includes("no-store") || publicPostsCacheMarker !== "BYPASS") throw new Error("Shared public posts must use trusted CORS and the no-store cache-bypass contract.");
           for (const entry of publicPostEntries) {
             if (!entry.id?.$t || !entry.content?.$t || !entry.published?.$t || !entry.author?.[0]?.name?.$t) throw new Error("Every public post must include canonical ID, content, publication date and creator attribution.");
             if (Object.hasOwn(entry, "owner_id") || Object.hasOwn(entry, "access_token")) throw new Error("Public posts must not expose internal ownership or credential fields.");
