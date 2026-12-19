@@ -31,8 +31,8 @@ export function normalizeBloggerBlogUrl(value: unknown): string | null {
 
 
 /** Do not revoke previously verified Blogger links when a discovery pass unexpectedly returns an empty set. */
-export function shouldPreserveExistingBloggerLinks(discoveredCount: number, existingWritableCount: number): boolean {
-  return discoveredCount === 0 && existingWritableCount > 0;
+export function shouldPreserveExistingBloggerLinks(discoveredCount: number, existingLinkedBlogCount: number): boolean {
+  return discoveredCount === 0 && existingLinkedBlogCount > 0;
 }
 
 /** Collect every cursor page from an account discovery API, rejecting loops and runaway pagination. */
