@@ -20,6 +20,9 @@ test("Blogger OAuth start validates runtime config before session lookup and rat
   assert.ok(start.indexOf("bloggerOAuthConfigDiagnostic(e)") < start.indexOf('rateLimited(r,e,"blogger:oauth-start"'));
   assert.match(start, /diagnosticCode:safeDiagnosticCode/);
   assert.match(worker, /crypto_configuration_error/);
+  const mobileStart = worker.slice(worker.indexOf('if(p==="/api/mobile/blogger/authorization/start")'), worker.indexOf('if(p==="/api/mobile/auth/exchange")'));
+  assert.ok(mobileStart.indexOf("bloggerOAuthConfigDiagnostic(e)") < mobileStart.indexOf("current(r,e)"));
+  assert.match(mobileStart, /diagnosticCode:safeDiagnosticCode/);
 });
 
 test("OAuth callback verifies Google identity and Blogger scope before saving the member-owned grant", () => {
