@@ -45,6 +45,8 @@ test("registration records age and legal consent and does not activate before em
   assert.match(auth, /status='pending_verification'/);
   assert.match(auth, /email_verified=1/);
   assert.match(auth, /status='active'/);
+  assert.match(auth, /LEGAL_DOCUMENTS_UPDATED/);
+  assert.match(auth, /termsVersion !== "2026-11-28" \|\| privacyVersion !== "2026-11-28"/);
   assert.match(auth, /EMAIL_VERIFICATION_REQUIRED/);
 });
 
