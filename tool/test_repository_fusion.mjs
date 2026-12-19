@@ -30,13 +30,20 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
 });
 
-test("Pages release waits for the same-commit Worker deployment", () => {
+test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
   const pagesWorkflow = read(".github/workflows/deploy.yml");
   const workerWorkflow = read(".github/workflows/deploy-worker.yml");
-  const gate = pagesWorkflow.match(/required_workflows=\([\s\S]*?\)/)?.[0] || "";
-  assert.match(gate, /"Deploy Testagram API"/, "Pages must wait for the same-commit API Worker deployment");
-  assert.match(workerWorkflow, /name: Deploy Testagram API/);
-  assert.match(workerWorkflow, /required_workflows=\([\s\S]*?"Testagram CI"/, "Worker deployment must wait for same-commit CI");
+  const gate = pagesWorkflow.match(/required_workflows=\\([\\s\\S]*?\\)/)?.[0] || "";
+  assert.doesNotMatch(gate, /"Deploy Testagram API"/,
+    "Pages must not wait for a manual Worker workflow on ordinary pushes");
+  assert.match(pagesWorkflow, /https:\\/\\/api\\.blueski\\.top\\/health/,
+    "Pages still requires the live Worker health check");
+  assert.match(pagesWorkflow, /\\/api\\/public\\/posts\\?maxResults=1&startIndex=1/,
+    "Pages still requires the live public Blogger feed contract");
+  assert.match(workerWorkflow, /workflow_dispatch:/,
+    "Worker deployment must remain manually dispatchable");
+  assert.doesNotMatch(workerWorkflow.slice(0, workerWorkflow.indexOf("permissions:")), /push:/,
+    "A main push must never automatically deploy the Worker or apply D1 migrations");
 });
 
 test("YouTube source integration remains external and policy-bounded", () => {
