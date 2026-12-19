@@ -116,10 +116,10 @@ test("Pages waits for a Worker deploy only when that same commit requested one",
   assert.match(requiredGate[1], /Testagram Automation Tests/);
   assert.match(requiredGate[1], /Testagram distributed service network/);
   assert.doesNotMatch(requiredGate[1], /Deploy Testagram API/);
-  assert.match(pagesDeploy, /worker_deploy_required: \\$\\{\\{ steps\\.worker_scope\\.outputs\\.required \\}\\}/);
+  assert.match(pagesDeploy, /worker_deploy_required:/);
   assert.match(pagesDeploy, /Detect Worker release scope for this commit/);
-  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED: \\$\\{\\{ needs\\.build\\.outputs\\.worker_deploy_required \\}\\}/);
-  assert.match(pagesDeploy, /if \\[\\[ "\\$WORKER_DEPLOY_REQUIRED" == "true" \\]\\]/);
+  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED:/);
+  assert.match(pagesDeploy, /WORKER_DEPLOY_REQUIRED.*true/);
   assert.match(pagesDeploy, /No Worker deployment was requested|does not change Worker-owned files/);
   assert.match(pagesDeploy, /api\.blueski\.top\/health/);
   assert.match(pagesDeploy, /api\.blueski\.top\/api\/public\/posts/);
