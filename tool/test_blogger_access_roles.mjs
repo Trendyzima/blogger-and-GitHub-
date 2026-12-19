@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized } from "../worker/blogger-access.ts";
+import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
@@ -166,4 +166,13 @@ test("Blogger fetchUserInfo nested blogUserInfos response still discovers writab
   });
   assert.deepEqual(ordinaryResponse.items.map(blog => blog.id), ["3234567890123456789"]);
   assert.equal(ordinaryResponse.nextPageToken, "page-2");
+});
+
+test("empty Blogger discovery never revokes previously verified writable blog links", () => {
+  assert.equal(shouldPreserveExistingBloggerLinks(0, 3), true);
+  assert.equal(shouldPreserveExistingBloggerLinks(0, 0), false);
+  assert.equal(shouldPreserveExistingBloggerLinks(2, 3), false);
+  const worker = readFileSync("worker/index.ts", "utf8");
+  assert.match(worker, /if\(preserveExisting\)return \{discoveredCount:0,preservedExistingConnections:true\}/);
+  assert.match(worker, /discoveryWarning:reconciliation\.preservedExistingConnections/);
 });
