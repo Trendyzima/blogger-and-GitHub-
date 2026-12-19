@@ -43,6 +43,8 @@ class ProfileLinksSchemaTest(unittest.TestCase):
             "socialLinks?:Record<string,string>",
             "profile_fields_json",
             "social_links_json",
+            "b.socialLinks===undefined?parseProfileObject(existingDetails?.social_links_json)",
+            "b.profileFields===undefined?parseProfileObject(existingDetails?.profile_fields_json)",
             "UPDATE users SET display_name=?",
             "avatarMediaAssetId",
             "coverMediaAssetId",
