@@ -137,3 +137,28 @@ test("publishing, media, profile identity, video sync and public ingestion enfor
 
 console.log("Blogger role and ownership boundaries passed.");
 
+
+test("Blogger fetchUserInfo nested blogUserInfos response still discovers writable blogs", () => {
+  const nestedOnlyResponse = {
+    blogUserInfos: [
+      {
+        blog: { id: "1234567890123456789", name: "Owner blog", url: "https://owner.blogspot.com/" },
+        blog_user_info: { blogId: "1234567890123456789", role: "ADMIN", hasAdminAccess: true },
+      },
+      {
+        blog: { id: "2234567890123456789", name: "Author blog", url: "https://author.blogspot.com/" },
+        blog_user_info: { blogId: "2234567890123456789", role: "AUTHOR", hasAdminAccess: false },
+      },
+    ],
+  };
+  const listedBlogs = Array.isArray(nestedOnlyResponse.items)
+    ? nestedOnlyResponse.items
+    : nestedOnlyResponse.blogUserInfos.map(info => info.blog).filter(Boolean);
+  const mapped = applyBloggerUserInfoRoles(listedBlogs, nestedOnlyResponse.blogUserInfos);
+  assert.deepEqual(mapped.map(blog => blog.role), ["ADMIN", "AUTHOR"]);
+  assert.deepEqual(mapped.map(blog => blog.id), ["1234567890123456789", "2234567890123456789"]);
+
+  const worker = readFileSync("worker/index.ts", "utf8");
+  assert.match(worker, /payload\.blogUserInfos\.map\(info=>info\?\.blog\)/,
+    "discovery must extract nested Blog resources when Blogger omits the top-level items array");
+});
