@@ -14,6 +14,15 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.feed_directory = (ROOT / "src" / "feed-directory.tsx").read_text(encoding="utf-8")
         self.deploy = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
 
+    def test_home_exposes_distinct_first_party_and_federated_timelines(self):
+        self.assertIn('"local" | "federated"', self.app)
+        self.assertIn('view==="local"', self.app)
+        self.assertIn('view==="federated"', self.app)
+        self.assertIn('return combined.filter(entry=>entry.source==="blogger")', self.app)
+        self.assertIn('return combined.filter(entry=>entry.source==="federation")', self.app)
+        self.assertIn('>Testagram</button>', self.app)
+        self.assertIn('>Federated</button>', self.app)
+
     def test_user_feed_preferences_are_account_scoped_and_persisted(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS user_feed_preferences", self.schema)
         self.assertIn('if(p==="/api/feed-preferences"&&(r.method==="GET"||r.method==="PUT"))', self.worker)
