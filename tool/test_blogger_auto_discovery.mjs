@@ -130,3 +130,13 @@ test("Blogger discovery errors retry safely and retain the linked Blogger identi
   assert.match(app, /googleEmail:bloggerOnboarding\.googleEmail\|\|null/);
   assert.doesNotMatch(app, /googleEmail:accountUser\.email\|\|null/);
 });
+
+test("manual Blogger refresh waits for indexing, refreshes the unified feed and displays every connected blog", () => {
+  assert.match(app, /const refreshBloggerBlogs=async\(\)=>/);
+  assert.match(app, /fetch\(API_BASE\+"\/api\/blogs\/refresh",\{method:"POST",credentials:"include",cache:"no-store"\}\)/);
+  assert.match(app, /if\(data\.syncQueued\)\{const sync=await waitForBloggerSync\(API_BASE\)/);
+  assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
+  assert.match(app, /connectedBlogs\.map\(blog=><a key=\{blog\.blog_id\}/);
+  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Check my existing Blogger blogs/);
+  assert.match(app, /onClick=\{\(\)=>void refreshBloggerBlogs\(\)\}>Refresh my Blogger blogs/);
+});
