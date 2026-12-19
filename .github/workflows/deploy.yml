@@ -16,35 +16,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      worker_deploy_required: ${{ steps.worker_scope.outputs.required }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Detect Worker release scope for this commit
-        id: worker_scope
-        shell: bash
-        run: |
-          set -euo pipefail
-          required=false
-          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            before=$(jq -r '.before // ""' "$GITHUB_EVENT_PATH")
-            if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
-              required=true
-            else
-              if ! git cat-file -e "$before^{commit}" 2>/dev/null; then
-                git fetch --no-tags --depth=1 origin "$before"
-              fi
-              changed_files=$(git diff --name-only "$before" "$GITHUB_SHA")
-              if grep -Eq '^(worker/|wrangler\.toml$|package\.json$|package-lock\.json$|scripts/|\.github/workflows/(deploy-worker|testagram-ci)\.yml$)' <<<"$changed_files"; then
-                required=true
-              fi
-            fi
-          fi
-          echo "required=$required" >> "$GITHUB_OUTPUT"
-          echo "Worker deployment required for this Pages commit: $required"
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Setup Node
@@ -88,7 +64,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          WORKER_DEPLOY_REQUIRED: ${{ needs.build.outputs.worker_deploy_required }}
         run: |
           set -euo pipefail
           required_workflows=(
@@ -126,35 +101,10 @@ jobs:
                   ;;
               esac
             done
-            if [[ "$WORKER_DEPLOY_REQUIRED" == "true" ]]; then
-              worker_state=$(jq -r --arg sha "$GITHUB_SHA" '
-                [.workflow_runs[]? | select(.name == "Deploy Testagram API" and .head_sha == $sha)] |
-                first |
-                if . == null then "missing"
-                elif .status != "completed" then "pending"
-                else (.conclusion // "unknown")
-                end
-              ' <<<"$runs")
-              case "$worker_state" in
-                success)
-                  echo "PASS: Worker deployment for $GITHUB_SHA"
-                  ;;
-                missing|pending)
-                  echo "WAIT: Worker deployment for $GITHUB_SHA ($worker_state)"
-                  waiting=1
-                  ;;
-                *)
-                  echo "BLOCK: Worker deployment for $GITHUB_SHA concluded as $worker_state"
-                  exit 1
-                  ;;
-              esac
-            else
-              echo "INFO: This commit does not change Worker-owned files; validating the existing live Worker."
-            fi
+            echo "INFO: Worker deployment is separately approved; validating the existing live Worker."
             if (( waiting == 0 )); then
               # Every Pages release must see a healthy Worker and a valid unified
-              # feed envelope. If this commit requested a Worker deploy, its run
-              # must have succeeded above before this live health check.
+              # feed envelope. Production Worker releases are separately approved.
               API_HEALTH=$(curl --fail --silent --show-error --max-time 15 https://api.blueski.top/health 2>/dev/null || true)
               if ! jq -e '.ok == true and .service == "flixnet-api"' <<<"$API_HEALTH" >/dev/null 2>&1; then
                 echo "WAIT: api.blueski.top Worker is not healthy yet; Pages cutover remains safely blocked."
