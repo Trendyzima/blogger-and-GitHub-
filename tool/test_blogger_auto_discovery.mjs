@@ -129,6 +129,9 @@ test("the discovery endpoint returns every writable blog owned by the connected 
   assert.match(route, /knownBlogCount:Number\(knownBlogState\?\.total\|\|0\)/);
   assert.match(route, /revokedBlogCount:Number\(knownBlogState\?\.revoked\|\|0\)/);
   assert.match(app, /Number\(data\.revokedBlogCount\|\|0\)>0&&blogs\.length===0/);
+  assert.doesNotMatch(app, /Create a Blogger blog only if you do not already own one/);
+  assert.match(app, /Do not create another blog while recovering existing Blogger access/);
+  assert.match(app, /latest discovery did not confirm any blogs where it has publishing access/);
   assert.match(app, /data\.preservedExistingConnections===true/);
   assert.match(route, /SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=\? AND upper\(role\) IN \('ADMIN','AUTHOR'\) ORDER BY name/);
   assert.match(route, /onboardingStatus:status/);
