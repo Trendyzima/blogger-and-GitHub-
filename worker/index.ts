@@ -1761,7 +1761,9 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
  if(p==="/api/feed/engagement"&&r.method==="GET"){
    const keys=Array.from(new Set((u.searchParams.get("postKeys")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100).sort();
    if(!keys.length)return json({reactions:{},reposts:{},community:{},polls:{}});
-   let cached:{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"};\n   const viewRows=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();\n   const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of viewRows.results||[])views[row.post_key]=Number(row.count||0);
+   let cached:{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"};
+   const viewRows=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();
+   const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of viewRows.results||[])views[row.post_key]=Number(row.count||0);
    try{cached=await getCachedFeedEngagementCounts(e,r.url,keys,ctx)}catch(error){console.error("Feed engagement counts unavailable",error instanceof Error?error.message:"unknown");return json({error:"Feed engagement is temporarily unavailable."},503)}
    let me:User|null=null,stateAvailable=true;
    try{me=await current(r,e)}catch(error){stateAvailable=false;console.warn("Feed engagement session lookup unavailable",error instanceof Error?error.name:"unknown")}
