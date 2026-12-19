@@ -66,6 +66,21 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("c.status='visible'", route)
         self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", route)
 
+    def test_profile_connections_use_bounded_offset_pagination_and_block_filters(self):
+        worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        start = worker.index('if((p==="/api/followers"||p==="/api/following")&&r.method==="GET")')
+        end = worker.index('if(p==="/api/blocks"', start)
+        route = worker[start:end]
+        self.assertIn('Number(u.searchParams.get("limit")||30)', route)
+        self.assertIn('Math.min(100', route)
+        self.assertIn('Number(u.searchParams.get("offset")||0)', route)
+        self.assertEqual(route.count("LIMIT ? OFFSET ?"), 2)
+        self.assertIn("limit+1,offset", route)
+        self.assertIn("items.slice(0,limit)", route)
+        self.assertIn("hasMore:items.length>limit", route)
+        self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", route)
+        self.assertIn("This account keeps its connections private", route)
+
     def test_profile_links_cascade_when_member_is_deleted(self):
         self.db.execute("INSERT INTO member_profile_links(id,user_id,label,url,position) VALUES(?,?,?,?,?)", ("link-cascade", "profile-owner", "Portfolio", "https://example.com", 0))
         self.db.execute("DELETE FROM users WHERE id=?", ("profile-owner",))
