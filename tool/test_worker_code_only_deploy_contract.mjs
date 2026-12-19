@@ -69,7 +69,7 @@ test("post-deploy Cloudflare checks reuse the normalized token from preflight", 
 test("production Worker releases require explicit manual dispatch and never run on main pushes", () => {
   const trigger = workflow.split("permissions:", 1)[0];
   assert.ok(trigger.includes("workflow_dispatch:"), "Worker release must remain manually dispatchable");
-  assert.doesNotMatch(trigger, /\\bpush:/, "normal main pushes must never deploy the Worker or apply D1 migrations");
+  assert.ok(!trigger.includes("push:"), "normal main pushes must never deploy the Worker or apply D1 migrations");
   assert.doesNotMatch(workflow, /Wait for same-commit release quality gates/,
     "manual Worker release must not depend on a same-commit push workflow gate");
   for (const input of ["apply_d1_migrations:", "audit_only:", "sync_worker_secrets:"]) {
