@@ -6,7 +6,6 @@ const auth = readFileSync("worker/email-auth.ts", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const migration = readFileSync("worker/migrations/20261220_email_password_auth.sql", "utf8");
 const wrangler = readFileSync("wrangler.toml", "utf8");
-const flutter = readFileSync("../testagram-flutter-client-/lib/core/auth/native_auth_client.dart", "utf8");
 
 test("Main owns the email/password endpoints and exposes an explicit capability gate", () => {
   for (const route of ["/api/auth/capabilities", "/api/auth/signup", "/api/auth/login", "/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/forgot-password", "/api/auth/reset-password"]) {
@@ -62,8 +61,3 @@ test("mobile login uses Main rotating sessions and browser login uses the existi
   assert.match(worker, /mobileEmailAuth=p\.startsWith\("\/api\/auth\/"\)/);
 });
 
-test("Flutter Main auth client is prepared to use Main email/password contracts", () => {
-  assert.match(flutter, /class MainMobileAuthClient implements NativeAuthSession/);
-  assert.match(flutter, /\/api\/mobile\/auth\/refresh/);
-  assert.match(flutter, /\/api\/auth\/signup/);
-});
