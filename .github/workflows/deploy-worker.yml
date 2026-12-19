@@ -1210,7 +1210,7 @@ jobs:
           console.log("Shared all-format public posts API passed unauthenticated discovery, creator attribution, privacy-safe response shape and pagination. Page entries: " + publicPostEntries.length + "; public total: " + publicPostTotal + ".");
                     console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
           NODE
-      - name: Verify shared creator-owned public posts cache behavior
+      - name: Verify shared creator-owned public posts no-store behavior
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
         run: |
@@ -1223,27 +1223,17 @@ jobs:
             [[ "$STATUS" == "200" ]] || { echo "Shared public posts feed expected HTTP 200; received $STATUS"; exit 1; }
             jq -e '.feed and (.feed | type == "object")' "/tmp/testagram-feed-$attempt.json" >/dev/null || { echo "Shared public posts response did not contain a feed object."; exit 1; }
           done
-          LAST_ATTEMPT=3
-          CF_STATUS=$(awk -F': ' 'tolower($1)=="cf-cache-status"{print toupper($2);exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT" | tr -d '\r')
-          APP_STATUS=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{print toupper($2);exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT" | tr -d '\r')
-          RAY1=$(awk -F': ' 'tolower($1)=="cf-ray"{print $2;exit}' /tmp/testagram-feed-headers-1 | tr -d '\r')
-          RAY2=$(awk -F': ' 'tolower($1)=="cf-ray"{print $2;exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT" | tr -d '\r')
-          COLO1="${RAY1##*-}"
-          COLO2="${RAY2##*-}"
-          CACHE_REUSED=false
-          if [[ "$CF_STATUS" == "HIT" || "$APP_STATUS" == "HIT" || "$APP_STATUS" == "STALE" ]]; then CACHE_REUSED=true; fi
-          if [[ -n "$COLO1" && "$COLO1" == "$COLO2" && "$CACHE_REUSED" != "true" ]]; then
-            echo "Repeated request in the same Cloudflare colo did not reuse the public feed cache (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
-            cat "/tmp/testagram-feed-headers-$LAST_ATTEMPT"
-            exit 1
-          fi
-          CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' "/tmp/testagram-feed-headers-$LAST_ATTEMPT")
-          [[ "$CACHE_CONTROL" == *public* ]] || { echo "Shared public posts cache-control policy is missing."; exit 1; }
-          if [[ "$CACHE_REUSED" == "true" ]]; then
-            echo "Shared public posts cache reuse confirmed (CF=$CF_STATUS, Testagram=$APP_STATUS, colo=$COLO2)."
-          else
-            echo "Feed returned valid public cache policy; Cloudflare used different/unknown colos ($COLO1, $COLO2), so a local-cache cold miss is accepted. Same-colo reuse is checked by the preceding probe."
-          fi
+          CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' /tmp/testagram-feed-headers-3)
+          CF_STATUS=$(awk -F': ' 'tolower($1)=="cf-cache-status"{print toupper($2);exit}' /tmp/testagram-feed-headers-3 | tr -d '\r')
+          APP_STATUS=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{print toupper($2);exit}' /tmp/testagram-feed-headers-3 | tr -d '\r')
+          ALLOW_ORIGIN=$(awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2;exit}' /tmp/testagram-feed-headers-3 | tr -d '\r')
+          [[ "$CACHE_CONTROL" == *no-store* ]] || { echo "Shared public posts must return Cache-Control: no-store (received: $CACHE_CONTROL)."; exit 1; }
+          [[ "$APP_STATUS" == "BYPASS" ]] || { echo "Shared public posts must report X-Testagram-Cache: BYPASS (received: $APP_STATUS)."; exit 1; }
+          [[ "$CF_STATUS" != "HIT" ]] || { echo "Cloudflare unexpectedly served a cached shared public posts response."; exit 1; }
+          [[ "$ALLOW_ORIGIN" == "$ORIGIN" ]] || { echo "Shared public posts CORS origin mismatch (received: $ALLOW_ORIGIN)."; exit 1; }
+          ENTRIES=$(jq -r '.feed.entry // [] | length' /tmp/testagram-feed-3.json)
+          TOTAL=$(jq -r '.feed["openSearch$totalResults"].$t // "unknown"' /tmp/testagram-feed-3.json)
+          echo "Shared public posts no-store verification passed: entries=$ENTRIES total=$TOTAL CF=$CF_STATUS Testagram=$APP_STATUS."
       - name: Verify live federation interoperability after Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         env:
