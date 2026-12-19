@@ -1125,7 +1125,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
    return new Response(null,{status:302,headers:h});
   }
-  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
+  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/youtube/start"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=sign_in_required"}});
