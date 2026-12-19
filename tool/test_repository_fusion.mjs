@@ -547,7 +547,6 @@ test("production Worker deployment is gated by the local signed lifecycle and pu
   const trigger = deploy.split("permissions:", 1)[0];
   assert.match(trigger, /workflow_dispatch/);
   assert.ok(!trigger.includes("push:"), "production Worker deployment and D1 migrations must never run automatically on main pushes");
-    "production Worker deployment and D1 migrations must never run automatically on main pushes");
 });
 
 test("federated discovery is authenticated, bounded and moderation-aware", () => {
