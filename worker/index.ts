@@ -584,7 +584,10 @@ async function bloggerApiFailureHint(response:Response):Promise<string>{
  try{
   const payload=await response.clone().json() as any;
   const error=payload?.error;
-  const candidate=typeof error?.errors?.[0]?.reason==="string"?error.errors[0].reason:
+  const providerMessage=String(error?.message||"").toLowerCase();
+  const apiDisabled=/accessnotconfigured|service_disabled|has not been used in project|api.{0,40}(not enabled|not been used)/.test(providerMessage);
+  const candidate=apiDisabled?"accessNotConfigured":
+   typeof error?.errors?.[0]?.reason==="string"?error.errors[0].reason:
    typeof error?.status==="string"?error.status:"";
   if(/^[A-Za-z0-9_.-]{1,80}$/.test(candidate))reason=candidate;
  }catch{}
