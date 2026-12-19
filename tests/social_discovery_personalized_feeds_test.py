@@ -18,6 +18,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('"local" | "federated"', self.app)
         self.assertIn('view==="local"', self.app)
         self.assertIn('view==="federated"', self.app)
+        self.assertIn('(view==="latest"||(view==="following"&&post.personalized)||view==="federated")&&(label==="All"', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="blogger")', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="federation")', self.app)
         self.assertIn('>Testagram</button>', self.app)
