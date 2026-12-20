@@ -45,7 +45,7 @@ test("verification and reset capabilities are hashed, expiring and one-time", ()
 test("registration records age and legal consent and does not activate before email verification", () => {
   assert.match(auth, /body\.terms_accepted !== true \|\| body\.privacy_accepted !== true \|\| body\.age_confirmed !== true/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS email_auth_consents/);
-  assert.match(auth, /status='pending_verification'/);
+  assert.match(auth, /VALUES\\(\\?,\\?,\\?,\\?,\\?,'pending_verification'/);
   assert.match(auth, /email_verified=1/);
   assert.match(auth, /status='active'/);
   assert.match(auth, /LEGAL_DOCUMENTS_UPDATED/);
