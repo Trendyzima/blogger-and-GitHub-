@@ -41,6 +41,7 @@ test("verification and reset capabilities are hashed, expiring and one-time", ()
   assert.match(auth, /RESET_TTL = 30 \* 60/);
   assert.match(auth, /consumed_at IS NULL AND t\.expires_at>\?/);
   assert.match(auth, /UPDATE email_auth_tokens SET consumed_at=\?/);
+  assert.match(auth, /consumed_at IS NULL AND expires_at>\? RETURNING id/);
   assert.match(auth, /DELETE FROM sessions WHERE user_id=\?/);
   assert.match(auth, /UPDATE mobile_sessions SET revoked_at=\?/);
 });
