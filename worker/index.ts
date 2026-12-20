@@ -1564,7 +1564,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(status==="blogger_setup_required"){
    refreshStage="setup_notification";try{await notifyBloggerOnboarding(e,me.id,"blogger_setup_required")}catch(error){console.warn("Blogger refresh setup notification failed",JSON.stringify({stage:"setup_notification",diagnosticCode:safeDiagnosticCode(error)}))}
   }
-  if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
+  refreshStage="sync_queue";if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:reconciliation.revokedBlogCount,preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
   }catch(error){
    const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();
