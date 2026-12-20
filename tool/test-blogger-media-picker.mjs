@@ -111,7 +111,7 @@ test("successful Blogger source synchronization selects verified media into the 
 
 test("Blogger draft listing and source sync refresh rejected Google access tokens once",()=>{
  assert.match(worker,/async function fetchBloggerApi\(url:URL,token:string,timeoutMs=20000\)/);
- assert.match(worker,/if\(response\.status<500\|\|attempt===1\)return response/);
+ assert.match(worker,/if\(response\.status<500\|\|attempt===2\)return response/);
  const refresh=worker.slice(worker.indexOf("async function fetchBloggerApiForUser"),worker.indexOf("async function bloggerApiFailureHint"));
  assert.match(refresh,/retryBloggerRequestAfterUnauthorized/);
  assert.match(refresh,/currentToken=>fetchBloggerApi\(url,currentToken,timeoutMs\)/);
