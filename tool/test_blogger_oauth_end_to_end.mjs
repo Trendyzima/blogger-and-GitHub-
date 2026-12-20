@@ -152,3 +152,17 @@ test("web logout expires the HttpOnly cookie only after successful or unnecessar
   assert.match(route, /status:503/);
   assert.match(route, /Keep the signed cookie when revocation fails/);
 });
+
+test("web Blogger refresh converts uncaught route failures into safe stage-specific diagnostics", () => {
+  const start = worker.indexOf('if(p==="\/api\/blogs\/refresh"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="\/api\/blogs\/sync-status"', start);
+  assert.ok(start >= 0 && end > start, "Blogger refresh route must exist");
+  const refresh = worker.slice(start, end);
+  assert.match(refresh, /let refreshStage="session_lookup";\s*try\{/);
+  for (const stage of ["rate_limit", "oauth_grant_lookup", "access_token", "blog_discovery", "onboarding_notices", "setup_notification", "sync_queue"]) {
+    assert.ok(refresh.includes('refreshStage="' + stage + '"'), "missing refresh stage " + stage);
+  }
+  assert.match(refresh, /catch\(error\)\{\s*const diagnosticCode=safeDiagnosticCode\(error\),requestId=/);
+  assert.match(refresh, /diagnosticCode,failureStage:refreshStage,requestId,retryable:true\},503\)/);
+  assert.match(refresh, /Unhandled Blogger refresh failure/);
+});
