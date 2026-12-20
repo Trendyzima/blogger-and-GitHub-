@@ -9,6 +9,7 @@ type AuthPanelProps = {
 };
 
 type ApiError = { code?: string; message?: string };
+type AuthFailure = Error & { code?: string; status?: number; requestId?: string };
 
 export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProps) {
   const [mode, setMode] = React.useState<AuthMode>("signin");
@@ -62,10 +63,12 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
     if (!response.ok || payload?.ok !== true) {
       const apiError = payload?.error as ApiError | string | undefined;
       const message = typeof apiError === "string" ? apiError : apiError?.message;
-      const code = typeof apiError === "object" ? apiError?.code : undefined;
-      const failure = new Error(message || "Testagram could not complete that request.") as Error & { code?: string; status?: number };
+      const code = (typeof apiError === "object" ? apiError?.code : undefined) || payload?.diagnosticCode || undefined;
+      const requestId = typeof payload?.requestId === "string" ? payload.requestId : undefined;
+      const failure = new Error(message || "Testagram could not complete that request.") as AuthFailure;
       failure.code = code;
       failure.status = response.status;
+      failure.requestId = requestId;
       throw failure;
     }
     return payload.data || {};
@@ -153,8 +156,10 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
         window.history.replaceState({}, "", window.location.pathname + window.location.search + "#/home");
       }
     } catch (failure) {
-      const errorValue = failure as Error & { code?: string; status?: number };
-      setError(errorValue.message || "Testagram could not complete that request.");
+      const errorValue = failure as AuthFailure;
+      const message = errorValue.message || "Testagram could not complete that request.";
+      const reference = [errorValue.code, errorValue.requestId].filter(Boolean).join(" · ");
+      setError(reference ? message + " (Reference: " + reference + ")" : message);
     } finally {
       setBusy(false);
     }
