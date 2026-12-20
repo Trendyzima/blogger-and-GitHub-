@@ -556,22 +556,35 @@ async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolea
  console.warn("Legacy Blogger identity re-verification failed",reverifyError||"unknown");
  return false;
 }
+class BloggerFlowError extends Error{
+ constructor(readonly stage:string,readonly diagnosticCode:string){super(diagnosticCode);this.name="BloggerFlowError"}
+}
+function bloggerFlowError(error:unknown,stage:string):BloggerFlowError{
+ return error instanceof BloggerFlowError?error:new BloggerFlowError(stage,safeDiagnosticCode(error));
+}
 async function accessToken(userId:string,e:Env){
- if(!await enforceBloggerIdentityBinding(userId,e))throw Error("Reconnect the Google account that owns your Blogger blogs.");
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=bloggerTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
-  const row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>();
-  if(!row)throw Error("Reconnect Google to authorize Blogger");
-  const refresh=await decrypt(row.encrypted_refresh_token,e);
-  const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),signal:AbortSignal.timeout(10000)});
-  const d=await r.json() as {access_token?:string;expires_in?:number;error?:string};
-  if(!r.ok||!d.access_token)throw Error("Google token refresh failed"+(d.error?": "+d.error:""));
-  const lifetime=Math.max(60,Math.min(Number(d.expires_in)||3600,3600));
-  bloggerTokenCache.set(userId,{value:d.access_token,expiresAt:Date.now()+lifetime*1000});
+  try{if(!await enforceBloggerIdentityBinding(userId,e))throw new Error("google_identity_reverification_failed")}catch(error){throw bloggerFlowError(error,"google_identity_binding")}
+  let row:{encrypted_refresh_token:string}|null;
+  try{row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>()}catch(error){throw bloggerFlowError(error,"refresh_token_lookup")}
+  if(!row?.encrypted_refresh_token)throw new BloggerFlowError("refresh_token_lookup","google_refresh_token_missing");
+  let refresh:string;
+  try{refresh=await decrypt(row.encrypted_refresh_token,e)}catch(error){throw bloggerFlowError(error,"refresh_token_decryption")}
+  let response:Response;
+  try{response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refresh,grant_type:"refresh_token"}),redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)})}catch(error){throw bloggerFlowError(error,"google_token_exchange")}
+  let data:{access_token?:string;expires_in?:number;error?:string};
+  try{data=await response.json() as typeof data}catch(error){throw bloggerFlowError(error,"google_token_response")}
+  if(!response.ok||!data.access_token){
+   const providerCode=typeof data.error==="string"&&/^[a-z_]{1,64}$/i.test(data.error)?data.error:"google_token_exchange_failed";
+   throw new BloggerFlowError("google_token_exchange",safeDiagnosticCode(new Error(providerCode)));
+  }
+  const lifetime=Math.max(60,Math.min(Number(data.expires_in)||3600,3600));
+  bloggerTokenCache.set(userId,{value:data.access_token,expiresAt:Date.now()+lifetime*1000});
   // Keep isolate memory bounded when many Blogger owners use the same Worker.
   if(bloggerTokenCache.size>5000){for(const [key,value] of bloggerTokenCache){if(value.expiresAt<=Date.now()||bloggerTokenCache.size>4500)bloggerTokenCache.delete(key);if(bloggerTokenCache.size<=4500)break}}
-  return d.access_token;
+  return data.access_token;
  })();
  bloggerTokenRefreshes.set(userId,refreshPromise);
  try{return await refreshPromise}finally{if(bloggerTokenRefreshes.get(userId)===refreshPromise)bloggerTokenRefreshes.delete(userId)}
@@ -1344,7 +1357,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   return json({ok:true,user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:me.avatar_url}});
  }
- if(p==="/auth/logout"&&r.method==="POST"){const raw=getCookie(r,"flixnet_session")||"",[sessionId,signature]=raw.split(".");if(sessionId&&signature&&await sign(sessionId,e)===signature){await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run()}const h=new Headers();h.append("set-cookie","flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");return new Response(null,{status:204,headers:h})}
+ if(p==="/auth/logout"&&r.method==="POST"){const raw=getCookie(r,"flixnet_session")||"",[sessionId,signature]=raw.split(".");const h=new Headers();h.append("set-cookie","flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");if(sessionId&&signature){try{if(await sign(sessionId,e)===signature){await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run()}}catch(error){const diagnosticCode=safeDiagnosticCode(error);const requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Web session logout revocation failed",JSON.stringify({requestId,diagnosticCode}));h.set("content-type","application/json");h.set("cache-control","no-store");return new Response(JSON.stringify({error:"The browser session cookie was cleared, but Testagram could not confirm server-side session revocation. Retry sign out when connectivity is restored.",diagnosticCode,requestId}),{status:503,headers:h})}}return new Response(null,{status:204,headers:h})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) SELECT 'eid_'||lower(hex(randomblob(16))),id,email,1,CURRENT_TIMESTAMP,'google_oidc' FROM users WHERE id=? AND email_verified=1").bind(me.id).run();
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
@@ -1493,10 +1506,10 @@ if(p==="/api/public/feed"&&r.method==="GET"){
   }
 if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"blogger:refresh",10,60,me.id))return json({error:"Blogger refresh is temporarily rate limited. Try again shortly."},429);
-  const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
+  let refreshLimited=false;try{refreshLimited=await rateLimited(r,e,"blogger:refresh",10,60,me.id)}catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Blogger refresh rate-limit check failed",JSON.stringify({requestId,stage:"rate_limit",diagnosticCode}));return json({error:"Testagram could not check Blogger retry limits. Your existing connections were not changed.",onboardingStatus:"discovery_error",diagnosticCode:"blogger_rate_limit_check_failed",failureStage:"rate_limit",requestId,retryable:true},503)}if(refreshLimited)return json({error:"Blogger refresh is temporarily rate limited. Try again shortly."},429);
+  let grant:any;try{grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first()}catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Blogger refresh grant lookup failed",JSON.stringify({requestId,stage:"oauth_grant_lookup",diagnosticCode}));return json({error:"Testagram could not read the saved Blogger authorization. Your existing connections were not changed.",onboardingStatus:"discovery_error",diagnosticCode:"blogger_grant_lookup_failed",failureStage:"oauth_grant_lookup",requestId,retryable:true},503)}
   if(!grant)return json({error:"Connect Blogger to discover your blogs",onboardingStatus:"authorization_required",connectUrl:"/auth/blogger/start"},409);
-  let token:string;try{token=await accessToken(me.id,e)}catch(error){const onboarding=await e.DB.prepare("SELECT last_error_code FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{last_error_code:string|null}>();const diagnosticCode=safeDiagnosticCode(error);return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",lastErrorCode:onboarding?.last_error_code||diagnosticCode,diagnosticCode,connectUrl:"/auth/blogger/start"},409)}
+  let token:string;try{token=await accessToken(me.id,e)}catch(error){const diagnosticCode=error instanceof BloggerFlowError?error.diagnosticCode:safeDiagnosticCode(error),failureStage=error instanceof BloggerFlowError?error.stage:"access_token";console.warn("Blogger access-token stage failed",JSON.stringify({stage:failureStage,diagnosticCode}));return json({error:"Testagram could not complete the saved Google authorization for Blogger. Your existing connections and posts were not changed.",onboardingStatus:"discovery_error",lastErrorCode:diagnosticCode,diagnosticCode,failureStage,requestId:r.headers.get("cf-ray")||crypto.randomUUID(),retryable:!["google_identity_reverification_failed","google_invalid_grant","google_oauth_client_configuration"].includes(diagnosticCode)},503)}
   let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=safeDiagnosticCode(error);console.warn("Blogger refresh discovery failed",JSON.stringify({stage:"blog_list",diagnosticCode:reason}));await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error",lastErrorCode:reason,diagnosticCode:reason},502)}
   // Return only aggregate reconciliation diagnostics; never expose OAuth tokens or raw Blogger account payloads. Empty discovery preserves all known links, including revoked records; successful full discovery reactivates verified writable links.
   // Keep the complete core D1 reconciliation/readback boundary explicit.
