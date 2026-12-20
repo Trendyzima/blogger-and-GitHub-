@@ -2,20 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { corsHeaders, isAllowedOrigin, withCorsResponse } from "../worker/cors.ts";
 
-const app = "https://blueski.top";
+const app = "https://testagram.site";
+const legacy = "https://blueski.top";
 
 test("allows only the configured production origins", () => {
+  assert.equal(isAllowedOrigin("https://testagram.site", app), true);
+  assert.equal(isAllowedOrigin("https://www.testagram.site", app), true);
   assert.equal(isAllowedOrigin("https://blueski.top", app), true);
   assert.equal(isAllowedOrigin("https://www.blueski.top", app), true);
-  assert.equal(isAllowedOrigin("https://testagram.site", app), false);
-  assert.equal(isAllowedOrigin("https://www.testagram.site", app), false);
-  assert.equal(isAllowedOrigin("https://preview.blueski.top", app), false);
+  assert.equal(isAllowedOrigin("https://preview.testagram.site", app), false);
   assert.equal(isAllowedOrigin("https://blueski.top.attacker.example", app), false);
   assert.equal(isAllowedOrigin("null", app), false);
-  assert.equal(isAllowedOrigin("http://blueski.top", app), false);
-  assert.equal(isAllowedOrigin("https://blueski.top.evil", app), false);
-  assert.equal(isAllowedOrigin("https://user@blueski.top", app), false);
-  assert.equal(isAllowedOrigin("https://blueski.top/path", app), false);
+  assert.equal(isAllowedOrigin("https://www.testagram.site", legacy), true);
+  assert.equal(isAllowedOrigin("http://testagram.site", app), false);
+  assert.equal(isAllowedOrigin("https://testagram.site.evil", app), false);
+  assert.equal(isAllowedOrigin("https://user@testagram.site", app), false);
+  assert.equal(isAllowedOrigin("https://testagram.site/path", app), false);
 });
 
 test("preflight grants only the requested supported method and headers", () => {
