@@ -222,7 +222,7 @@ async function handleSignup(request: Request, env: EmailAuthEnv) {
   if (displayName.length < 2) return failure("INVALID_NAME", "Enter your name.", 400);
   if (!validPassword(password)) return failure("WEAK_PASSWORD", "Use a password between 12 and 128 bytes.", 400);
   if (body.terms_accepted !== true || body.privacy_accepted !== true || body.age_confirmed !== true) {
-    return failure("LEGAL_CONSENT_REQUIRED", "Confirm that you are 18 or older and accept the current Terms and Privacy Notice.", 400);
+    return failure("LEGAL_CONSENT_REQUIRED", "Confirm that you meet the minimum age required by applicable law and Google services, and accept the current Terms and Privacy Policy.", 400);
   }
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (await rateLimited(env, "email-auth-signup-ip", ip, 5, 3600) ||
