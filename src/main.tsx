@@ -1,4 +1,5 @@
 import React from "react";
+import { AuthPanel } from "./auth-panel";
 const ProfileAvatarUpload=React.lazy(()=>import("./ProfileAvatarUpload").then(module=>({default:module.ProfileAvatarUpload})));
 const BloggerMail2BloggerSettings=React.lazy(()=>import("./BloggerMail2BloggerSettings").then(module=>({default:module.BloggerMail2BloggerSettings})));
 const BloggerConnectionSettings=React.lazy(()=>import("./BloggerConnectionSettings").then(module=>({default:module.BloggerConnectionSettings})));
