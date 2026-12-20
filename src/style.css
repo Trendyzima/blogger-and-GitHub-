@@ -3095,3 +3095,26 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .app-shell[data-theme="dark"] .conversation-composer textarea{background:var(--tg-surface-2);border-color:var(--tg-line);color:var(--tg-text)}
 @media(max-width:640px){.app-shell .conversation-backdrop{padding:0;align-items:stretch}.app-shell .conversation-modal{width:100%;max-height:100dvh;height:100dvh;border:0;border-radius:0}.app-shell .conversation-modal-head{padding:15px 16px 13px}.app-shell .conversation-origin{padding:14px 16px}.app-shell .conversation-stream{padding-inline:16px}.app-shell .conversation-post{grid-template-columns:36px minmax(0,1fr);gap:9px;padding-block:14px}.app-shell .conversation-post-avatar{width:34px;height:34px}.app-shell .conversation-composer{padding:11px 13px max(11px,env(safe-area-inset-bottom))}.app-shell .conversation-composer-avatar{width:36px;height:36px}.app-shell .conversation-composer-tools small{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.app-shell .conversation-modal *{scroll-behavior:auto}}
+
+/* Member-led discovery inside conversation threads */
+.app-shell .conversation-suggestions{padding:17px 0 8px;border-top:1px solid var(--tg-line,#e5e7eb)}
+.app-shell .conversation-suggestions-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.app-shell .conversation-suggestions-heading>div{display:grid;gap:3px}
+.app-shell .conversation-suggestions-heading b{font-size:13px;color:var(--tg-text,#172033)}
+.app-shell .conversation-suggestions-heading span{font-size:11px;color:var(--tg-muted,#667085)}
+.app-shell .conversation-suggestions-heading>button{border:0;background:transparent;color:var(--tg-accent,#405fe4);font-size:11px;font-weight:800}
+.app-shell .conversation-suggestions-list{display:grid;gap:8px}
+.app-shell .conversation-suggestion-card{display:flex;align-items:flex-start;gap:10px;width:100%;padding:11px;border:1px solid var(--tg-line,#e5e7eb);border-radius:14px;background:var(--tg-surface-2,#f8fafc);color:var(--tg-text,#172033);text-align:left;cursor:pointer}
+.app-shell .conversation-suggestion-card:hover{border-color:var(--tg-accent,#405fe4);background:var(--tg-surface,#fff)}
+.app-shell .conversation-suggestion-author{display:grid;place-items:center;width:34px;height:34px;flex:none;overflow:hidden;border-radius:50%;background:var(--tg-accent-soft,#eef2ff);color:var(--tg-accent,#405fe4);font-size:12px;font-weight:850}
+.app-shell .conversation-suggestion-author img{width:100%;height:100%;object-fit:cover}
+.app-shell .conversation-suggestion-copy{display:grid;gap:5px;min-width:0;flex:1}
+.app-shell .conversation-suggestion-byline{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.app-shell .conversation-suggestion-byline b{font-size:11px;color:var(--tg-text,#172033)}
+.app-shell .conversation-suggestion-byline small,.app-shell .conversation-suggestion-copy>small{font-size:10px;color:var(--tg-muted,#667085)}
+.app-shell .conversation-suggestion-copy>strong{font-size:12px;line-height:1.4;color:var(--tg-text,#172033)}
+.app-shell .conversation-suggestion-topics{display:flex;gap:5px;flex-wrap:wrap}
+.app-shell .conversation-suggestion-topics i{font-size:10px;font-style:normal;color:var(--tg-accent,#405fe4)}
+.app-shell .conversation-suggestion-media{width:64px;height:64px;flex:none;border-radius:10px;object-fit:cover}
+.app-shell[data-theme="dark"] .conversation-suggestion-card{background:var(--tg-surface-2);border-color:var(--tg-line);color:var(--tg-text)}
+@media(max-width:640px){.app-shell .conversation-suggestion-card{padding:9px;gap:8px}.app-shell .conversation-suggestion-media{width:54px;height:54px}}
