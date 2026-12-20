@@ -106,7 +106,7 @@ test("new web accounts enter Testagram without mandatory Blogger authorization",
   assert.ok(frontend.includes("<AuthPanel apiBase={API_BASE} googleUrl={API_BASE+\"/auth/google/start\"}"));
   assert.ok(authPanel.includes("Continue with Google") && authPanel.includes("new members get a Testagram profile automatically"));
   assert.ok(!authPanel.includes("Create account with Google"), "the same Google OAuth route must not be presented as two separate actions");
-  assert.ok(frontend.includes("Your Blogger account is a separate, optional connection"));
+  assert.ok(frontend.includes("Blogger access is requested separately"));
   assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
   assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
   assert.ok(frontend.includes('if(!leftTestagram||!active)return'));
