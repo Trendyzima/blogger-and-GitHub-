@@ -51,6 +51,8 @@ test("registration records age and legal consent and does not activate before em
   assert.match(auth, /LEGAL_DOCUMENTS_UPDATED/);
   assert.match(auth, /termsVersion !== "2026-11-28" \|\| privacyVersion !== "2026-11-28"/);
   assert.match(auth, /EMAIL_VERIFICATION_REQUIRED/);
+  assert.match(worker, /startsWith\("local:"\)/);
+  assert.match(worker, /linked\.meta\?\.changes/);
 });
 
 test("forgot-password responses do not reveal whether an account exists", () => {
