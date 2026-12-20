@@ -240,8 +240,8 @@ async function handleSignup(request: Request, env: EmailAuthEnv) {
   const hash = await passwordHash(password, salt);
   const now = Math.floor(Date.now() / 1000);
   const termsVersion = String(body.terms_version || "2026-12-05").slice(0, 32);
-  const privacyVersion = String(body.privacy_version || "2026-12-05").slice(0, 32);
-  if (termsVersion !== "2026-12-05" || privacyVersion !== "2026-12-05") {
+  const privacyVersion = String(body.privacy_version || "2026-12-12").slice(0, 32);
+  if (termsVersion !== "2026-12-05" || privacyVersion !== "2026-12-12") {
     return failure("LEGAL_DOCUMENTS_UPDATED", "Review and accept the current Testagram Terms and Privacy Notice before creating your account.", 409);
   }
   await env.DB.batch([
