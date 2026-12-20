@@ -64,6 +64,9 @@ assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN/);
 assert.match(worker, /function googleOidcConfigDiagnostic\(env:Env\)/);
 assert.match(worker, /failureStage:"google_oauth_configuration"/);
 assert.match(worker, /google_oauth_client_id_missing/);
+assert.match(worker, /blogger_oauth_client_secret_missing/);
+assert.match(worker, /app_crypto_secret_missing/);
+assert.match(worker, /google_redirect_uri_missing/);
 
 
 test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived", () => {
