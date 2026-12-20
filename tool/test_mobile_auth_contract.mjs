@@ -148,5 +148,6 @@ test("web logout revokes the signed cookie session without depending on profile 
   assert.match(route, /status:204/);
   assert.match(route, /flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=0/);
   assert.match(frontend, /fetch\(API_BASE\+"\/auth\/logout",\{method:"POST",credentials:"include",cache:"no-store"/);
-  assert.match(frontend, /serverRevoked=r\.ok/);\n  assert.match(frontend, /setAccountUser\(null\)/);
+  assert.match(frontend, /serverRevoked=r\.ok/);
+  assert.match(frontend, /setAccountUser\(null\)/);
 });
