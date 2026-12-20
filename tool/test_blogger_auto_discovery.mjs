@@ -242,3 +242,14 @@ test("manual Blogger refresh preserves HTTP status and edge request diagnostics 
   assert.match(refresh, /" HTTP "\+response\.status/);
   assert.match(refresh, /data\.requestId\|\|edgeRequestId/);
 });
+
+
+test("automatic Blogger bootstrap also preserves edge HTTP diagnostics instead of replacing them with a generic code", () => {
+  const start = app.indexOf('fetch(API_BASE+"/api/me"');
+  const end = app.indexOf('React.useEffect(()=>{\\n  if(!API_BASE||!accountUser', start);
+  const bootstrap = app.slice(start, end > start ? end : undefined);
+  assert.match(bootstrap, /const raw=await response\.text\(\)/);
+  assert.match(bootstrap, /blogger_api_http_\+response\.status/);
+  assert.match(bootstrap, /response\.headers\.get\("cf-ray"\)/);
+  assert.match(bootstrap, /setNotice\(\(result\.error\|\|/);
+});
