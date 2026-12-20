@@ -232,7 +232,11 @@ async function handleSignup(request: Request, env: EmailAuthEnv) {
     return failure("AUTH_RATE_LIMITED", "Too many account creation attempts. Try again later.", 429);
   }
   const existing = await env.DB.prepare("SELECT id FROM users WHERE lower(email)=? LIMIT 1").bind(email).first<{ id: string }>();
-  if (existing) return failure("ACCOUNT_EXISTS", "An account already uses this email. Sign in or request a password reset.", 409);
+  const linkedEmail = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE LIMIT 1").bind(email).first<{ user_id: string }>();
+  const existingCredential = await env.DB.prepare("SELECT user_id FROM email_auth_credentials WHERE email=? COLLATE NOCASE LIMIT 1").bind(email).first<{ user_id: string }>();
+  if (existing || linkedEmail || existingCredential) {
+    return failure("ACCOUNT_EXISTS", "An account already uses this email. Sign in or request a password reset.", 409);
+  }
   const handle = await env.DB.prepare("SELECT user_id FROM testagram_profiles WHERE handle=? COLLATE NOCASE LIMIT 1")
     .bind(username).first();
   if (handle) return failure("USERNAME_TAKEN", "That username is already in use. Choose another username.", 409);
