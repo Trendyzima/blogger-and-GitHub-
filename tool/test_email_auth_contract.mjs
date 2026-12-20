@@ -77,5 +77,5 @@ test("registration consent versions match the currently published legal document
   assert.match(auth, /termsVersion !== "2026-12-05"/);
   assert.match(auth, /privacyVersion !== "2026-12-12"/);
   assert.match(panel, /terms_version: "2026-12-05"/);
-  assert.match(panel, /privacy_version: "2026-12-12"/);
+  assert.match(panel, /privacy_version: "2026-12-12"/);\n  assert.match(panel, /mode === "signin" && emailEnabled/);\n  assert.match(panel, /mode !== "signin" \|\| emailEnabled/);
 });
