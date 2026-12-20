@@ -127,6 +127,34 @@ body.drawer-open{overflow:hidden}
 .account-link{display:block;text-decoration:none;text-align:center}
 .account-not-ready{padding:12px;border-radius:11px;background:#fff7e8;color:#89651e;font-size:10px;line-height:1.6;text-align:left}
 
+.auth-panel{width:100%;max-width:480px;margin:0 auto;text-align:left}
+.auth-panel__heading{text-align:center;margin:0 0 18px}
+.auth-panel__eyebrow{display:block;margin-bottom:8px;color:#5475d6;font-size:9px;font-weight:900;letter-spacing:1.7px}
+.auth-panel__heading h2{margin:0;color:#1d2a44;font:800 22px Inter;letter-spacing:-.55px}
+.auth-panel__heading p{margin:8px 0 0;color:#7d899d;font-size:11px;line-height:1.6}
+.auth-panel__message{margin:12px 0;padding:11px 13px;border:1px solid #d9eee5;border-radius:11px;background:#effaf5;color:#286a50;font-size:10px;line-height:1.6}
+.auth-panel__message--error{border-color:#f4d7d7;background:#fff4f4;color:#9a3434}
+.auth-panel__form{display:grid;gap:12px}
+.auth-panel__form>label{display:block;color:#34425b;font-size:10px;font-weight:800}
+.auth-panel__form>label>input{display:block;width:100%;height:44px;margin-top:6px;padding:0 12px;border:1px solid #dfe6f1;border-radius:11px;background:#fbfcff;color:#25334d;font:500 13px Inter;outline:none}
+.auth-panel__form>label>input:focus{border-color:#8ba7ff;box-shadow:0 0 0 3px #3867f51a}
+.auth-panel__consents{display:grid;gap:10px;margin:5px 0 2px}
+.auth-panel__consents label{display:flex;align-items:flex-start;gap:9px;color:#66748b;font-size:10px;font-weight:500;line-height:1.55}
+.auth-panel__consents input{margin:1px 0 0;accent-color:#315ee7}
+.auth-panel__consents a{color:#315ee7;font-weight:800}
+.auth-panel__submit{min-height:46px;margin:4px 0 0;border:0;background:#315ee7;color:#fff;cursor:pointer}
+.auth-panel__submit:disabled{opacity:.55;cursor:wait}
+.auth-panel__links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}
+.auth-panel__links button{padding:5px 0;border:0;background:transparent;color:#315ee7;font-size:10px;font-weight:800;cursor:pointer}
+.auth-panel__links button:disabled{opacity:.5}
+.auth-panel__google{margin-top:12px;text-align:center}
+.auth-panel__google>span{display:flex;align-items:center;gap:12px;margin:12px 0;color:#9aa5b7;font-size:9px;font-weight:800;letter-spacing:1px}
+.auth-panel__google>span:before,.auth-panel__google>span:after{content:"";height:1px;flex:1;background:#e8edf5}
+.auth-panel__google .account-option{margin:0;text-align:center}
+.auth-panel__google p{margin:9px 0 0;color:#929db0;font-size:9px;line-height:1.6;text-align:center}
+@media(max-width:600px){.auth-panel__heading h2{font-size:20px}.auth-panel__form>label>input{font-size:16px}.auth-panel__links button{min-height:36px}}
+
+
 /* Flixnet multi-page social discovery */
 .hashtag-directory,.search-page-intro{margin:14px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:#fff}
 .hashtag-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -3048,6 +3076,33 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .post-action-views .post-action-label {
   font-size: .78rem;
 }
+
+/* Account and authentication experience: consistent, scroll-safe mobile layout. */
+.modal-backdrop{box-sizing:border-box;min-height:100dvh;padding:12px;align-items:center}
+.account-modal{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:30px clamp(18px,5vw,28px) 24px;text-align:center}
+.account-modal>p{max-width:38ch;font-size:13px;line-height:1.65;color:#475467}
+.account-modal .account-connected{min-height:48px;box-sizing:border-box}
+.account-modal .account-status-connected{background:#eaf7ef;border:1px solid #ccebd8;color:#176b43}
+.account-modal .account-status-discovery_error,
+.account-modal .account-status-authorization_required{background:#fff4ed;border:1px solid #f4c7b5;color:#9a3412}
+.account-modal .account-status-blogger_setup_required{background:#fff8e8;border:1px solid #f1dfb2;color:#805b12}
+.account-modal .account-status-discovering{background:#edf5ff;border:1px solid #d2e5ff;color:#245c9c}
+.account-modal .account-status-not-connected{background:#f3f5f8;border:1px solid #e1e6ee;color:#475467}
+.account-modal .account-footnote[role="alert"]{padding:13px 14px;border:1px solid #f0c7b8;border-radius:12px;background:#fff7f3;color:#8f3217;text-align:left;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.account-modal .account-option{box-sizing:border-box;min-height:48px;padding:13px 15px;font-size:13px;line-height:1.35;cursor:pointer;text-align:center}
+.account-modal .account-option span{font-size:11px;line-height:1.45;color:#667085}
+.account-modal .account-option:focus-visible,.account-modal .modal-close:focus-visible{outline:3px solid #1d9bf0;outline-offset:3px}
+.account-modal .account-options{display:grid;gap:8px}
+.account-modal .account-option{margin:0}
+.account-modal .account-footnote{font-size:11px;line-height:1.6}
+@media(max-width:600px){
+ .modal-backdrop{padding:10px;place-items:center}
+ .account-modal{width:100%;max-height:calc(100dvh - 20px);padding:28px 18px 20px;border-radius:20px}
+ .account-modal h2{font-size:22px;line-height:1.2}
+ .account-modal>p{font-size:13px}
+ .account-modal .account-option{min-height:50px}
+}
+@media(prefers-reduced-motion:reduce){.account-modal *{scroll-behavior:auto!important;transition:none!important}}
 
 /* Authentication refresh: clear identity hierarchy and accessible Google entry */
 .account-modal{border-radius:24px;padding-top:34px}
