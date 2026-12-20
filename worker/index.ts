@@ -563,10 +563,12 @@ function bloggerFlowError(error:unknown,stage:string):BloggerFlowError{
  return error instanceof BloggerFlowError?error:new BloggerFlowError(stage,safeDiagnosticCode(error));
 }
 async function accessToken(userId:string,e:Env){
+ // Re-check the linked Blogger identity even when an access token is cached.
+ // A warm isolate must never let a stale token bypass the account-ownership guard.
+ try{if(!await enforceBloggerIdentityBinding(userId,e))throw new Error("google_identity_reverification_failed")}catch(error){throw bloggerFlowError(error,"google_identity_binding")}
  const now=Date.now(),cached=bloggerTokenCache.get(userId);if(cached&&cached.expiresAt>now+60_000)return cached.value;
  const inFlight=bloggerTokenRefreshes.get(userId);if(inFlight)return inFlight;
  const refreshPromise=(async()=>{
-  try{if(!await enforceBloggerIdentityBinding(userId,e))throw new Error("google_identity_reverification_failed")}catch(error){throw bloggerFlowError(error,"google_identity_binding")}
   let row:{encrypted_refresh_token:string}|null;
   try{row=await e.DB.prepare("SELECT encrypted_refresh_token FROM oauth_credentials WHERE user_id=?").bind(userId).first<{encrypted_refresh_token:string}>()}catch(error){throw bloggerFlowError(error,"refresh_token_lookup")}
   if(!row?.encrypted_refresh_token)throw new BloggerFlowError("refresh_token_lookup","google_refresh_token_missing");

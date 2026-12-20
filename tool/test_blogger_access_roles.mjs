@@ -186,6 +186,15 @@ test("empty Blogger discovery never revokes previously verified writable blog li
   assert.match(worker, /discoveryWarning:reconciliation\.preservedExistingConnections/);
 });
 
+test("cached Blogger access tokens never bypass linked Google identity verification", () => {
+  const start=worker.indexOf("async function accessToken(userId:string,e:Env)");
+  const end=worker.indexOf("// Blogger may invalidate an access token",start);
+  const access=worker.slice(start,end);
+  assert.ok(start>=0&&end>start);
+  assert.ok(access.indexOf("enforceBloggerIdentityBinding(userId,e)")>=0);
+  assert.ok(access.indexOf("enforceBloggerIdentityBinding(userId,e)")<access.indexOf("bloggerTokenCache.get(userId)"),
+    "linked Google identity must be reverified before a warm cached access token is returned");
+});
 test("saved Blogger token refresh reports bounded failure stages without leaking credentials", () => {
   const tokenFlow = worker.slice(worker.indexOf("class BloggerFlowError"), worker.indexOf("// Blogger may invalidate an access token"));
   assert.match(tokenFlow, /"google_identity_binding"/);
