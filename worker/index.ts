@@ -1476,12 +1476,28 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   let token:string;try{token=await accessToken(me.id,e)}catch(error){const onboarding=await e.DB.prepare("SELECT last_error_code FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{last_error_code:string|null}>();const diagnosticCode=safeDiagnosticCode(error);return json({error:"Blogger authorization needs to be renewed",onboardingStatus:"authorization_required",lastErrorCode:onboarding?.last_error_code||diagnosticCode,diagnosticCode,connectUrl:"/auth/blogger/start"},409)}
   let discovered:BloggerBlogRecord[];try{discovered=await listAllBloggerBlogs(me.id,token,e)}catch(error){const reason=safeDiagnosticCode(error);console.warn("Blogger refresh discovery failed",JSON.stringify({stage:"blog_list",diagnosticCode:reason}));await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,'discovery_error',?) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});return json({error:"Blogger blog discovery failed; existing connections were preserved.",onboardingStatus:"discovery_error",lastErrorCode:reason,diagnosticCode:reason},502)}
   // Return only aggregate reconciliation diagnostics; never expose OAuth tokens or raw Blogger account payloads. Empty discovery preserves all known links, including revoked records; successful full discovery reactivates verified writable links.
-  const reconciliation=await persistConnectedBloggerBlogs(e,me.id,discovered);
-  const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
-  const ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
-  const knownBlogState=await e.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN upper(role)='REVOKED' THEN 1 ELSE 0 END),0) AS revoked FROM connected_blogs WHERE user_id=? AND blog_id<>?").bind(me.id,platformBloggerBlogId(e)).first<{total:number;revoked:number}>();
-  const status=owned?"connected":"blogger_setup_required";
-  await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+  // Keep the complete core D1 reconciliation/readback boundary explicit.
+  // A failure here must preserve existing links and return a stage-specific
+  // retryable response, never masquerade as a generic Blogger provider failure.
+  let reconciliation:any,owned:any,ownedBlogs:any,knownBlogState:any;
+  let status:"connected"|"blogger_setup_required"="blogger_setup_required";
+  let persistenceStage="blog_persistence";
+  try{
+   reconciliation=await persistConnectedBloggerBlogs(e,me.id,discovered);
+   persistenceStage="owned_blog_lookup";
+   owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
+   persistenceStage="connected_blog_readback";
+   ownedBlogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name").bind(me.id).all();
+   persistenceStage="blog_state_readback";
+   knownBlogState=await e.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN upper(role)='REVOKED' THEN 1 ELSE 0 END),0) AS revoked FROM connected_blogs WHERE user_id=? AND blog_id<>?").bind(me.id,platformBloggerBlogId(e)).first<{total:number;revoked:number}>();
+   status=owned?"connected":"blogger_setup_required";
+   persistenceStage="onboarding_state_write";
+   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+  }catch(error){
+   const diagnosticCode=safeDiagnosticCode(error);
+   console.error("Blogger refresh core persistence failed",JSON.stringify({stage:persistenceStage,diagnosticCode,userId:me.id}));
+   return json({error:"Blogger blogs were discovered, but Testagram could not safely finish saving and reconciling the connection. Existing connections were preserved where the database operation had not committed.",onboardingStatus:"persistence_error",diagnosticCode:"blogger_persistence_failed",failureStage:persistenceStage,retryable:true},503);
+  }
   // Notifications are secondary effects: a delivery/notice failure must never
   // turn a successfully discovered and persisted Blogger connection into HTTP 500.
   // Keep the connection result authoritative and record only a safe failure class.
