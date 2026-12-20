@@ -1118,7 +1118,14 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!info?.sub||!info.email||info.email_verified!==true)return json({error:"Google identity or verified email check failed"},401);
   const now=Math.floor(Date.now()/1000);
   const googleUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first<{id:string}>();
-  const passwordUser=await e.DB.prepare("SELECT u.id,c.status FROM users u JOIN email_auth_credentials c ON c.user_id=u.id WHERE lower(c.email)=? LIMIT 1").bind(info.email.toLowerCase()).first<{id:string;status:string}>();
+  let passwordUser:{id:string;status:string}|null=null;
+  try{
+   passwordUser=await e.DB.prepare("SELECT u.id,c.status FROM users u JOIN email_auth_credentials c ON c.user_id=u.id WHERE lower(c.email)=? LIMIT 1").bind(info.email.toLowerCase()).first<{id:string;status:string}>();
+  }catch(error){
+   // The additive email-auth migration is deliberately operator-applied.
+   // Until it exists, keep Google OIDC working and keep email auth disabled.
+   console.warn("Email-auth schema is not installed; Google identity linking remains unavailable",error instanceof Error?error.name:"unknown");
+  }
   if(googleUser&&passwordUser&&googleUser.id!==passwordUser.id)return json({error:"This verified email is already linked to a different Testagram identity. Sign in with the original account or contact support."},409);
   if(passwordUser?.status==="disabled")return json({error:"This Testagram account is disabled. Contact support to recover access."},403);
   const id=googleUser?.id||passwordUser?.id||"usr_"+await digest(info.sub);
