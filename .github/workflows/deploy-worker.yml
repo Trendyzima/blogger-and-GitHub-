@@ -131,7 +131,7 @@ jobs:
               raise SystemExit("Production Worker name must remain flixnet-api.")
           variables = config.get("vars", {})
           expected_variables = {
-              "APP_ORIGIN": "https://blueski.top",
+              "APP_ORIGIN": "https://testagram.site",
               "FEDERATION_ORIGIN": "https://api.blueski.top",
               "PUBLIC_HANDLE_ORIGIN": "https://testagram.site",
               "GOOGLE_REDIRECT_URI": "https://api.blueski.top/auth/google/callback",
