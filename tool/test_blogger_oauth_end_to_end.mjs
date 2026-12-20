@@ -129,24 +129,26 @@ test("provider failures become safe, actionable diagnostics without leaking raw 
 });
 
 
-test("web logout is immediately reachable and clears private client state even when the network request fails", () => {
+test("web logout clears private client state and retains a retry action when revocation is unavailable", () => {
   const logoutStart = app.indexOf("const logout=async()=>");
   const logoutEnd = app.indexOf("const savePrivacy=async", logoutStart);
   assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
   const logout = app.slice(logoutStart, logoutEnd);
   assert.match(logout, /serverRevoked=false/);
-  assert.match(logout, /catch\{\/\* Always clear private UI state/);
-  for (const state of ["setAccountUser(null)", "setConnectedBlogs([])", "setMessages([])", "setNotifications([])", "setPages([])", "setCommunities([])", "setMediaAssets([])", "setAccountOpen(false)"]) assert.ok(logout.includes(state), "logout must clear " + state);
+  assert.match(logout, /catch\{\/\* Preserve a retry path/);
+  for (const state of ["setAccountUser(null)", "setConnectedBlogs([])", "setMessages([])", "setNotifications([])", "setPages([])", "setCommunities([])", "setMediaAssets([])", "setAccountOpen(!serverRevoked)", "setLogoutPending(!serverRevoked)"]) assert.ok(logout.includes(state), "logout must clear or preserve the correct state: " + state);
+  assert.match(app, /Retry secure sign-out/);
   assert.match(app, /account-signout-primary/);
 });
 
-test("web logout clears the HttpOnly cookie even when server-side session deletion fails", () => {
+test("web logout expires the HttpOnly cookie only after successful or unnecessary server revocation", () => {
   const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
   const end = worker.indexOf('if(p==="/api/me")', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
   assert.match(route, /set-cookie.*Max-Age=0/);
   assert.match(route, /catch\(error\).*Web session logout revocation failed/s);
-  assert.ok(route.indexOf("set-cookie") < route.indexOf("DELETE FROM sessions"), "cookie clearing must be prepared before database revocation");
+  assert.ok(route.indexOf("DELETE FROM sessions") < route.indexOf("set-cookie"), "cookie must remain available until database revocation succeeds");
   assert.match(route, /status:503/);
+  assert.match(route, /Keep the signed cookie when revocation fails/);
 });
