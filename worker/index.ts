@@ -21,7 +21,7 @@ import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
- APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
+ APP_ORIGIN:string; PUBLIC_HANDLE_ORIGIN?:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
@@ -476,7 +476,7 @@ async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))retu
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function generalAudienceTopicAllowed(value:string){return generalAudienceTextAllowed(value)&&!/\b(horny|blowjobs?|handjobs?|puss(?:y|ies)|dicks?|cocks?|cum(?:shots?)?|orgasm(?:s)?|masturbat(?:e|ion)|sluts?|whores?|ass\s*ride|hardcore\s*f[\W_]*u?c?k)\b/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
-function response(r:Response,q:Request,e:Env){return withCorsResponse(r,q,e.APP_ORIGIN)}
+function response(r:Response,q:Request,e:Env){return withCorsResponse(r,q,e.APP_ORIGIN,e.PUBLIC_HANDLE_ORIGIN)}
 async function ensureTestagramProfile(e:Env,userId:string){
  let profile=await e.DB.prepare("SELECT handle,bio FROM testagram_profiles WHERE user_id=?").bind(userId).first<{handle:string;bio:string}>();
  if(profile)return profile;
@@ -958,10 +958,10 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"Testagram-authored video uploads use each creator’s connected Blogger blog. YouTube is not a media storage or playback dependency.",storage:"blogger",supported:false},410);
- if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
+ if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN,e.PUBLIC_HANDLE_ORIGIN);
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
- if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
+ if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN,e.PUBLIC_HANDLE_ORIGIN))return json({error:"Request origin is not allowed"},403)}
  if((p==="/auth/google/start"||p==="/auth/google/mobile/start")&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
