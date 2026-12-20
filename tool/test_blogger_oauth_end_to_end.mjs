@@ -74,6 +74,7 @@ test("Blogger refresh core persistence failures return a stage-specific retryabl
   }
   assert.match(refresh, /catch\(error\)\{\s*const diagnosticCode=safeDiagnosticCode\(error\);\s*console\.error\("Blogger refresh core persistence failed"/);
   assert.match(refresh, /diagnosticCode:"blogger_persistence_failed",failureStage:persistenceStage,retryable:true\},503\)/);
+  assert.ok(settings.includes('blogger_persistence_failed:"Testagram discovered your Blogger blogs'));
   assert.ok(refresh.indexOf("persistConnectedBloggerBlogs(e,me.id,discovered)") < refresh.indexOf("persistenceStage=\"onboarding_state_write\""));
 });
 
