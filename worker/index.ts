@@ -1316,7 +1316,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   return json({ok:true,user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:me.avatar_url}});
  }
- if(p==="/auth/logout"&&r.method==="POST"){const me=await current(r,e),raw=getCookie(r,"flixnet_session")||"",sessionId=raw.split(".")[0];if(me&&sessionId)await e.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id_hash=?").bind(me.id,await digest(sessionId)).run();return new Response(null,{status:204,headers:{"set-cookie":"flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
+ if(p==="/auth/logout"&&r.method==="POST"){const raw=getCookie(r,"flixnet_session")||"",[sessionId,signature]=raw.split(".");if(sessionId&&signature&&await sign(sessionId,e)===signature){await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run()}const h=new Headers();h.append("set-cookie","flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");return new Response(null,{status:204,headers:h})}
  if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) SELECT 'eid_'||lower(hex(randomblob(16))),id,email,1,CURRENT_TIMESTAMP,'google_oidc' FROM users WHERE id=? AND email_verified=1").bind(me.id).run();
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
