@@ -42,5 +42,17 @@ class SocialConversationUiTests(unittest.TestCase):
         self.assertIn('prefers-reduced-motion:reduce', STYLES)
 
 
+
+    def test_thread_suggests_other_member_content_without_replacing_conversation_context(self):
+        self.assertIn('className="conversation-suggestions"', FRONTEND)
+        self.assertIn('More from the community', FRONTEND)
+        self.assertIn('Posts from members you may find interesting', FRONTEND)
+        self.assertIn('posts.filter(post=>post.url!==commentPost.url', FRONTEND)
+        self.assertIn('notInterestedIds.includes(post.id)', FRONTEND)
+        self.assertIn('mutedUsers.some', FRONTEND)
+        self.assertIn('openPostDetail(post)', FRONTEND)
+        self.assertIn('.conversation-suggestion-card', STYLES)
+        self.assertIn('conversation-suggestion-media', STYLES)
+
 if __name__ == "__main__":
     unittest.main()
