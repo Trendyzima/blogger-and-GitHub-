@@ -237,7 +237,7 @@ test("manual Blogger refresh preserves HTTP status and edge request diagnostics 
   const refresh = app.slice(start, end);
   assert.match(refresh, /const raw=await response\.text\(\)/);
   assert.match(refresh, /try\{data=raw\?JSON\.parse\(raw\):\{\}\}catch\{\}/);
-  assert.ok(refresh.includes('"blogger_api_http_"+response.status'));
+  assert.ok(refresh.includes('"blogger_refresh_internal_http_"+response.status'));
   assert.match(refresh, /response\.headers\.get\("cf-ray"\)/);
   assert.match(refresh, /" HTTP "\+response\.status/);
   assert.match(refresh, /data\.requestId\|\|edgeRequestId/);
@@ -249,9 +249,9 @@ test("automatic Blogger bootstrap also preserves edge HTTP diagnostics instead o
   const end = app.indexOf('React.useEffect(()=>{\\n  if(!API_BASE||!accountUser', start);
   const bootstrap = app.slice(start, end > start ? end : undefined);
   assert.match(bootstrap, /const raw=await response\.text\(\)/);
-  assert.ok(bootstrap.includes('"blogger_api_http_"+response.status'));
+  assert.ok(bootstrap.includes('"account_bootstrap_http_"+response.status'));
   assert.match(bootstrap, /response\.headers\.get\("cf-ray"\)/);
-  assert.match(bootstrap, /setNotice\(\(result\.error\|\|/);
+  assert.match(bootstrap, /setNotice\(error instanceof Error\?error\.message/);
 });
 
 test("Blogger read retries are bounded, honor Retry-After, and stop immediately on non-5xx responses", () => {
