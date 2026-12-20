@@ -127,3 +127,26 @@ test("provider failures become safe, actionable diagnostics without leaking raw 
   const classifier = worker.slice(worker.indexOf("function safeDiagnosticCode"), worker.indexOf("export default"));
   assert.doesNotMatch(classifier, /return\s+message\s*;/);
 });
+
+
+test("web logout is immediately reachable and clears private client state even when the network request fails", () => {
+  const logoutStart = app.indexOf("const logout=async()=>");
+  const logoutEnd = app.indexOf("const savePrivacy=async", logoutStart);
+  assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
+  const logout = app.slice(logoutStart, logoutEnd);
+  assert.match(logout, /serverRevoked=false/);
+  assert.match(logout, /catch\(\)\{\/\* Always clear private UI state/);
+  for (const state of ["setAccountUser(null)", "setConnectedBlogs([])", "setMessages([])", "setNotifications([])", "setPages([])", "setCommunities([])", "setMediaAssets([])", "setAccountOpen(false)"]) assert.ok(logout.includes(state), "logout must clear " + state);
+  assert.match(app, /account-signout-primary/);
+});
+
+test("web logout clears the HttpOnly cookie even when server-side session deletion fails", () => {
+  const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/me")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.match(route, /set-cookie.*Max-Age=0/);
+  assert.match(route, /catch\(error\).*Web session logout revocation failed/s);
+  assert.ok(route.indexOf("set-cookie") < route.indexOf("DELETE FROM sessions"), "cookie clearing must be prepared before database revocation");
+  assert.match(route, /status:503/);
+});
