@@ -261,17 +261,22 @@ function bloggerOAuthConfigDiagnostic(env:Env):string|null{
 function bloggerApiUrl(path:string,userId:string){const url=new URL("https://www.googleapis.com/blogger/v3/"+(path.startsWith("/")?path.slice(1):path));url.searchParams.set("quotaUser",userId.slice(0,40));return url}
 async function fetchBloggerApi(url:URL,token:string,timeoutMs=20000):Promise<Response>{
  let lastError:unknown;
- for(let attempt=0;attempt<2;attempt++){
+ // Safe bounded retries for authenticated Blogger reads only. Callers use this
+ // helper for GET requests; 4xx and redirects are never retried.
+ for(let attempt=0;attempt<3;attempt++){
   try{
-   // Cloudflare Workers supports "manual" redirects here. Never follow a Blogger
-   // API redirect with an OAuth bearer token; callers will reject any 3xx response.
    const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(timeoutMs)});
-   if(response.status<500||attempt===1)return response;
+   if(response.status<500||attempt===2)return response;
+   const retryAfter=Number(response.headers.get("retry-after")||0);
    await response.body?.cancel();
-  }catch(error){lastError=error}
-  if(attempt===0)await new Promise(resolve=>setTimeout(resolve,250));
+   await new Promise(resolve=>setTimeout(resolve,retryAfter>0?Math.min(retryAfter*1000,1500):250*(attempt+1)));
+  }catch(error){
+   lastError=error;
+   if(attempt===2)break;
+   await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+  }
  }
- throw lastError instanceof Error?lastError:new Error("Blogger API request failed after retry");
+ throw lastError instanceof Error?lastError:new Error("Blogger API request failed after bounded retries");
 }
 
 
