@@ -20,12 +20,23 @@ function canonicalOrigin(value: string): string | null {
   }
 }
 
-export function isAllowedOrigin(origin: string, configuredOrigin: string): boolean {
+export function isAllowedOrigin(origin: string, configuredOrigin: string, publicHandleOrigin = ""): boolean {
   const candidate = canonicalOrigin(origin);
   if (!candidate) return false;
-  const configured = canonicalOrigin(configuredOrigin);
-  return candidate === configured ||
-    candidate === "https://www.blueski.top";
+  const allowed = new Set(
+    [configuredOrigin, publicHandleOrigin]
+      .map(value => canonicalOrigin(value))
+      .filter((value): value is string => value !== null),
+  );
+  for (const value of [...allowed]) {
+    const parsed = new URL(value);
+    if (parsed.hostname.startsWith("www.")) continue;
+    allowed.add(parsed.protocol + "//www." + parsed.host);
+  }
+  // Keep the former public origin available during the domain transition.
+  allowed.add("https://blueski.top");
+  allowed.add("https://www.blueski.top");
+  return allowed.has(candidate);
 }
 
 function appendVary(headers: Headers, values: string[]) {
@@ -35,10 +46,10 @@ function appendVary(headers: Headers, values: string[]) {
   headers.set("vary", [...merged.values()].join(", "));
 }
 
-export function corsHeaders(request: Request, configuredOrigin: string): Headers {
+export function corsHeaders(request: Request, configuredOrigin: string, publicHandleOrigin = ""): Headers {
   const headers = new Headers();
   const origin = request.headers.get("Origin") || "";
-  if (!isAllowedOrigin(origin, configuredOrigin)) return headers;
+  if (!isAllowedOrigin(origin, configuredOrigin, publicHandleOrigin)) return headers;
 
   const requestedMethod = (request.headers.get("Access-Control-Request-Method") || "").toUpperCase();
   const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
@@ -61,9 +72,9 @@ export function corsHeaders(request: Request, configuredOrigin: string): Headers
   return headers;
 }
 
-export function withCorsResponse(response: Response, request: Request, configuredOrigin: string): Response {
+export function withCorsResponse(response: Response, request: Request, configuredOrigin: string, publicHandleOrigin = ""): Response {
   const headers = new Headers(response.headers);
-  const policy = corsHeaders(request, configuredOrigin);
+  const policy = corsHeaders(request, configuredOrigin, publicHandleOrigin);
   for (const [name, value] of policy) {
     if (name.toLowerCase() !== "vary") headers.set(name, value);
   }
