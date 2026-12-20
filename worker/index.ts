@@ -1133,7 +1133,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const emailOwner=await e.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE").bind(info.email).first<{user_id:string}>();
   if(emailOwner&&emailOwner.user_id!==id)return json({error:"This verified email is already linked to another Testagram identity. Sign in with the original account or contact support."},409);
   if(passwordUser&&!googleUser){
-   await e.DB.prepare("UPDATE users SET google_sub=?,email=?,email_verified=1,display_name=?,avatar_url=?,locale=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND google_sub LIKE 'local:%'").bind(info.sub,info.email,info.name||info.email,info.picture||null,info.locale||null,id).run();
+   const existingIdentity=await e.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(id).first<{google_sub:string}>();
+   if(!String(existingIdentity?.google_sub||"").startsWith("local:"))return json({error:"This Testagram account is already linked to another Google identity. Sign in with the original Google account or contact support."},409);
+   const linked=await e.DB.prepare("UPDATE users SET google_sub=?,email=?,email_verified=1,display_name=?,avatar_url=?,locale=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND google_sub LIKE 'local:%'").bind(info.sub,info.email,info.name||info.email,info.picture||null,info.locale||null,id).run();
+   if(Number(linked.meta?.changes||0)!==1)return json({error:"This Testagram account could not be linked safely. Sign in with the original account or contact support."},409);
    await e.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?").bind(now,id).run();
    await e.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL").bind(now,id).run();
   }else{
