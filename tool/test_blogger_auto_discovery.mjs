@@ -236,7 +236,7 @@ test("manual Blogger refresh preserves HTTP status and edge request diagnostics 
   assert.ok(start >= 0 && end > start, "manual Blogger refresh handler must exist");
   const refresh = app.slice(start, end);
   assert.match(refresh, /const raw=await response\.text\(\)/);
-  assert.match(refresh, /try\{data=raw\?JSON\.parse\(raw\):\{\}\}catch\{\}/);
+  assert.match(refresh, /parsedResponse=true;try\{data=raw\?JSON\.parse\(raw\):\{\}\}catch\{parsedResponse=false\}/);\n  assert.match(refresh, /blogger_refresh_non_json_http_/);
   assert.ok(refresh.includes('"blogger_refresh_internal_http_"+response.status'));
   assert.match(refresh, /response\.headers\.get\("cf-ray"\)/);
   assert.match(refresh, /" HTTP "\+response\.status/);
