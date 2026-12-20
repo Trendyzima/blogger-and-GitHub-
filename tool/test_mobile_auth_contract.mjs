@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter,styles] = await Promise.all([
+const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter,styles,authPanel] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261216_mobile_auth.sql", import.meta.url), "utf8"),
@@ -12,6 +12,7 @@ const [worker,schema,migration,bloggerMigration,workflow,packageManifest,fronten
   readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
   readFile(new URL("../src/notification-center.tsx", import.meta.url), "utf8"),
   readFile(new URL("../src/style.css", import.meta.url), "utf8"),
+  readFile(new URL("../src/auth-panel.tsx", import.meta.url), "utf8"),
 ]);
 
 test("mobile OAuth uses the single registered application redirect and PKCE", () => {
@@ -102,8 +103,9 @@ test("native Blogger OAuth callback is namespaced and cannot intercept web OAuth
 test("new web accounts enter Testagram without mandatory Blogger authorization", () => {
   assert.ok(worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"'));
   assert.ok(!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'));
-  assert.ok(frontend.includes("Secure sign-in · New members are registered automatically"));
-  assert.ok(!frontend.includes("Create account with Google"), "the same Google OAuth route must not be presented as two separate actions");
+  assert.ok(frontend.includes("<AuthPanel apiBase={API_BASE} googleUrl={API_BASE+\"/auth/google/start\"}"));
+  assert.ok(authPanel.includes("Continue with Google") && authPanel.includes("new members get a Testagram profile automatically"));
+  assert.ok(!authPanel.includes("Create account with Google"), "the same Google OAuth route must not be presented as two separate actions");
   assert.ok(frontend.includes("Your Blogger account is a separate, optional connection"));
   assert.ok(worker.includes('scope:"openid email profile https://www.googleapis.com/auth/blogger"'));
   assert.ok(frontend.includes('initialStatus==="blogger_setup_required"'));
@@ -126,14 +128,12 @@ test("native Blogger callback discovers every writable blog and schedules unifie
 
 
 test("web authentication presents one Google entry with clear identity and Blogger separation", () => {
-  assert.match(frontend, /Welcome to Testagram/);
-  assert.match(frontend, /ONE SECURE ACCOUNT/);
-  assert.match(frontend, /Your Blogger account is a separate, optional connection/);
-  assert.match(frontend, /account-google-mark/);
-  assert.match(frontend, /Continue with Google/);
+  assert.match(authPanel, /Welcome to Testagram/);
+  assert.match(authPanel, /Continue with Google/);
+  assert.match(authPanel, /auth-panel__google/);
+  assert.match(authPanel, /emailPasswordEnabled/);
   assert.match(frontend, /Blogger access is requested separately/);
-  assert.match(styles, /account-auth-intro/);
-  assert.match(styles, /account-google-primary/);
+  assert.match(styles, /\.auth-panel/);
 });
 
 test("web logout revokes the signed cookie session without depending on profile bootstrap", () => {
