@@ -85,6 +85,7 @@
     "test:cloudflare-free-tier": "node --experimental-strip-types --test tool/test_cloudflare_free_tier_budget.mjs",
     "test:unified-media-pipeline": "node --experimental-strip-types --test tool/test_unified_media_pipeline_contract.mjs && npm run test:composer-media-studio && npm run test:blogger-media-bridge && npm run test:media-upload-orchestrator",
     "test:mobile-auth": "node --experimental-strip-types tool/test_mobile_auth_contract.mjs",
+    "test:email-auth": "node --test tool/test_email_auth_contract.mjs",
     "test:video-embed": "node --experimental-strip-types --test tool/test_video_embed.mjs",
     "test:actions-rank-dispatch": "node --experimental-strip-types --test tool/test_actions_rank_dispatch.mjs",
     "test:service-worker-cache": "node --test tool/test-service-worker-cache.mjs",
