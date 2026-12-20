@@ -267,3 +267,13 @@ test("Blogger read retries are bounded, honor Retry-After, and stop immediately 
   assert.match(helper, /AbortSignal\.timeout\(timeoutMs\)/);
   assert.doesNotMatch(helper, /authorization[^\n]*console\.(log|warn)/i, "never log bearer credentials");
 });
+
+test("account bootstrap and Blogger discovery report their actual failing stage", () => {
+  assert.match(app, /fetch\(API_BASE\+"\/api\/me",\{credentials:"include",cache:"no-store"\}\)\.then\(async response=>\{const raw=await response\.text\(\)/);
+  assert.match(app, /account_bootstrap_http_/);
+  assert.match(app, /Account bootstrap failed/);
+  assert.match(app, /blogger_refresh_internal_http_/);
+  assert.match(app, /blogger_refresh_network_error/);
+  assert.doesNotMatch(app, /blogger_api_http_/,
+    "a Testagram HTTP 500 must not be mislabeled as a Google Blogger API failure");
+});
