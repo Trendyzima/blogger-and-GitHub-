@@ -7,6 +7,7 @@ interface EmailAuthEnv {
   APP_BASE_PATH: string;
   SESSION_TTL_SECONDS?: string;
   EMAIL_AUTH_ENABLED?: string;
+  EMAIL_AUTH_SCHEMA_READY?: string;
   AUTH_EMAIL_API_KEY?: string;
   AUTH_EMAIL_FROM?: string;
 }
@@ -40,6 +41,7 @@ const failure = (code: string, message: string, status: number) =>
 
 function emailEnabled(env: EmailAuthEnv) {
   return env.EMAIL_AUTH_ENABLED === "true" &&
+    env.EMAIL_AUTH_SCHEMA_READY === "true" &&
     Boolean(env.AUTH_EMAIL_API_KEY?.trim()) &&
     Boolean(env.AUTH_EMAIL_FROM?.trim());
 }
