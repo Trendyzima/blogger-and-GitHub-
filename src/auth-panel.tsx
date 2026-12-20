@@ -86,7 +86,7 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter a valid email address."); return; }
       if (new TextEncoder().encode(password).length < 12 || new TextEncoder().encode(password).length > 128) { setError("Use a password between 12 and 128 bytes."); return; }
       if (password !== confirmPassword) { setError("Your passwords do not match."); return; }
-      if (!ageConfirmed || !termsAccepted || !privacyAccepted) { setError("Confirm that you are at least 18 and accept the Terms and Privacy Notice."); return; }
+      if (!ageConfirmed || !termsAccepted || !privacyAccepted) { setError("Confirm that you meet the minimum age required by applicable law and Google services, and accept the current Terms and Privacy Policy."); return; }
     }
     if (mode === "signin" && (!email.trim() || !password)) { setError("Enter your email and password."); return; }
     if (mode === "verify" && (!token.trim() || (/^\d{6}$/.test(token.trim()) && !email.trim()))) { setError("Enter the email verification link token or six-digit code and email address."); return; }
@@ -192,7 +192,7 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       {mode === "signup" && <div className="auth-panel__consents">
         <label><input type="checkbox" checked={ageConfirmed} onChange={event => setAgeConfirmed(event.target.checked)} /> I confirm that I meet the minimum age required by applicable law and Google services.</label>
         <label><input type="checkbox" checked={termsAccepted} onChange={event => setTermsAccepted(event.target.checked)} /> I accept the <a href="/terms/" target="_blank" rel="noreferrer">Terms of Service</a>.</label>
-        <label><input type="checkbox" checked={privacyAccepted} onChange={event => setPrivacyAccepted(event.target.checked)} /> I acknowledge the <a href="/privacy/" target="_blank" rel="noreferrer">Privacy Notice</a>.</label>
+        <label><input type="checkbox" checked={privacyAccepted} onChange={event => setPrivacyAccepted(event.target.checked)} /> I agree to the <a href="/privacy/" target="_blank" rel="noreferrer">Privacy Policy</a>.</label>
       </div>}
       <button className="account-option auth-panel__submit" type="submit" disabled={busy || !apiBase}>
         {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset link" : "Update password"}
