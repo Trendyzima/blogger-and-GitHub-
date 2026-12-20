@@ -49,7 +49,7 @@ test("registration records age and legal consent and does not activate before em
   assert.match(auth, /email_verified=1/);
   assert.match(auth, /status='active'/);
   assert.match(auth, /LEGAL_DOCUMENTS_UPDATED/);
-  assert.match(auth, /termsVersion !== "2026-11-28" \|\| privacyVersion !== "2026-11-28"/);
+  assert.match(auth, /termsVersion !== "2026-12-05" \|\| privacyVersion !== "2026-12-12"/);
   assert.match(auth, /EMAIL_VERIFICATION_REQUIRED/);
   assert.match(worker, /startsWith\("local:"\)/);
   assert.match(worker, /linked\.meta\?\.changes/);
