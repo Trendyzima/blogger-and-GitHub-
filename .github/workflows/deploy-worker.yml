@@ -77,6 +77,9 @@ jobs:
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
           npm test --prefix federation-protocol
           npm run test:native-post-publishing
+          # Exercise OAuth, blog discovery, pagination/ownership, and historical sync contracts
+          # on the exact code being released; source checks must gate every Worker rollout.
+          npm run test:blogger-access
           npm run test:mobile-auth
           npm run typecheck
           npm run build
