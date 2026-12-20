@@ -191,7 +191,9 @@ assert "blogger_native_comments" in worker_source
 assert "blogger_comment_sync_state" in worker_source
 assert "last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?" in worker_source
 assert "source_id TEXT PRIMARY KEY" in (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
-assert 'c.source==="blogger"?" · Blogger"' in (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+frontend_source = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+assert 'c.source==="federation"?<span className="conversation-source">Fediverse</span>' in frontend_source
+assert 'c.source==="blogger"?<span className="conversation-source">Blogger</span>' in frontend_source
 
 frontend_source = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
 assert '/api/comments?postKey=\"+encodeURIComponent(p.url),{credentials:\"include\",cache:\"no-store\"}' in frontend_source
