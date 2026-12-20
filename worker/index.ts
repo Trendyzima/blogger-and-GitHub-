@@ -1498,7 +1498,6 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    console.error("Blogger refresh core persistence failed",JSON.stringify({stage:persistenceStage,diagnosticCode,userId:me.id}));
    return json({error:"Blogger blogs were discovered, but Testagram could not safely finish saving and reconciling the connection. Existing connections were preserved where the database operation had not committed.",onboardingStatus:"persistence_error",diagnosticCode:"blogger_persistence_failed",failureStage:persistenceStage,retryable:true},503);
   }
-  await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
   // Notifications are secondary effects: a delivery/notice failure must never
   // turn a successfully discovered and persisted Blogger connection into HTTP 500.
   // Keep the connection result authoritative and record only a safe failure class.
