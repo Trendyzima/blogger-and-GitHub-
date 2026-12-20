@@ -135,3 +135,18 @@ test("web authentication presents one Google entry with clear identity and Blogg
   assert.match(styles, /account-auth-intro/);
   assert.match(styles, /account-google-primary/);
 });
+
+test("web logout revokes the signed cookie session without depending on profile bootstrap", () => {
+  const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/me")', start);
+  assert.ok(start >= 0 && end > start, "web logout route must exist before account bootstrap");
+  const route = worker.slice(start, end);
+  assert.match(route, /\[sessionId,signature\]=raw\.split\("\."\)/);
+  assert.match(route, /await sign\(sessionId,e\)===signature/);
+  assert.match(route, /DELETE FROM sessions WHERE id_hash=\?/);
+  assert.doesNotMatch(route, /current\(r,e\)/, "logout must not depend on a successful profile/session bootstrap query");
+  assert.match(route, /status:204/);
+  assert.match(route, /flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=0/);
+  assert.match(frontend, /fetch\(API_BASE\+"\/auth\/logout",\{method:"POST",credentials:"include"\}\)/);
+  assert.match(frontend, /if\(!r\.ok\)throw Error\("Sign-out could not be completed"\)/);
+});
