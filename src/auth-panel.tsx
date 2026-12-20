@@ -118,8 +118,8 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
           terms_accepted: true,
           privacy_accepted: true,
           age_confirmed: true,
-          terms_version: "2026-11-28",
-          privacy_version: "2026-11-28",
+          terms_version: "2026-12-05",
+          privacy_version: "2026-12-12",
         });
         setPassword("");
         setConfirmPassword("");
