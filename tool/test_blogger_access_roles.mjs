@@ -185,3 +185,17 @@ test("empty Blogger discovery never revokes previously verified writable blog li
   assert.ok(worker.includes("if(preserveExisting){") && worker.includes("preservedExistingConnections:true,restoredRevokedConnections:0,revokedBlogCount:Number(revokedCount?.count||0)"), "empty discovery preserves previously verified links and reports revoked historical links without deleting them");
   assert.match(worker, /discoveryWarning:reconciliation\.preservedExistingConnections/);
 });
+
+test("saved Blogger token refresh reports bounded failure stages without leaking credentials", () => {
+  const tokenFlow = worker.slice(worker.indexOf("class BloggerFlowError"), worker.indexOf("// Blogger may invalidate an access token"));
+  assert.match(tokenFlow, /"google_identity_binding"/);
+  assert.match(tokenFlow, /"refresh_token_lookup"/);
+  assert.match(tokenFlow, /"refresh_token_decryption"/);
+  assert.match(tokenFlow, /"google_token_exchange"/);
+  assert.match(tokenFlow, /"google_token_response"/);
+  assert.match(tokenFlow, /redirect:"manual",cache:"no-store"/);
+  assert.match(worker, /failureStage=error instanceof BloggerFlowError\?error\.stage:"access_token"/);
+  assert.match(worker, /retryable:!\["google_identity_reverification_failed","google_invalid_grant","google_oauth_client_configuration"\]/);
+  assert.doesNotMatch(tokenFlow, /console\.(log|warn|error).*refresh|console\.(log|warn|error).*access_token/i,
+    "OAuth refresh credentials and tokens must never be logged");
+});
