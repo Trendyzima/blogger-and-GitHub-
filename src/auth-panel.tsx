@@ -196,7 +196,7 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       </div>}
       {(mode !== "signin" || emailEnabled) && <button className="account-option auth-panel__submit" type="submit" disabled={busy || !apiBase}>
         {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset link" : "Update password"}
-      </button>
+      </button>}
     </form>
     {mode === "signin" && emailEnabled && <div className="auth-panel__links">
       <button type="button" onClick={() => { clearFeedback(); setMode("forgot"); }}>Forgot password?</button>
