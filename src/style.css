@@ -3045,3 +3045,79 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .post-action-views .post-action-label {
   font-size: .78rem;
 }
+
+
+/* Native Testagram conversation thread — compact social timeline, not a blog comment form. */
+.app-shell .conversation-modal{width:min(760px,calc(100vw - 28px));max-height:min(90dvh,900px);overflow:hidden;border-radius:22px;background:var(--tg-surface,#fff);box-shadow:0 28px 90px rgba(12,24,48,.24)}
+.app-shell .conversation-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 22px 16px;border-bottom:1px solid var(--tg-line,#e5e9f1);background:var(--tg-surface,#fff)}
+.app-shell .conversation-heading>div{min-width:0}
+.app-shell .conversation-heading .modal-kicker{color:var(--tg-accent,#536be8);font-size:10px;font-weight:900;letter-spacing:.14em}
+.app-shell .conversation-heading h2{margin:5px 0 3px;color:var(--tg-text,#172033);font-size:27px;font-weight:900;letter-spacing:-.045em}
+.app-shell .conversation-heading p{margin:0;color:var(--tg-text,#27344a);font-size:14px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+.app-shell .conversation-heading small{display:block;margin-top:6px;color:var(--tg-muted,#7a8495);font-size:12px}
+.app-shell .conversation-timeline{padding:4px 22px 20px;background:var(--tg-surface,#fff);overscroll-behavior:contain}
+.app-shell .conversation-post{position:relative;gap:12px;padding:17px 0 15px;border-bottom:1px solid var(--tg-line,#edf0f5);background:transparent}
+.app-shell .conversation-avatar{position:relative;z-index:1;width:42px;height:42px;overflow:hidden;border:1px solid var(--tg-line,#e5e9f1);background:var(--tg-surface-2,#f0f3f8);color:var(--tg-text,#27344a);font-size:14px}
+.app-shell .conversation-avatar img,.app-shell .conversation-composer-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.app-shell .conversation-post-content{min-width:0;flex:1}
+.app-shell .conversation-post-author{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-height:22px;color:var(--tg-muted,#7a8495);font-size:12px}
+.app-shell .conversation-post-author b{color:var(--tg-text,#172033);font-size:14px;font-weight:800}
+.app-shell .conversation-post-author time{font-variant-numeric:tabular-nums}
+.app-shell .conversation-source{padding:2px 7px;border-radius:999px;background:var(--tg-surface-2,#f1f4f9);color:var(--tg-muted,#6d7890);font-size:10px;font-weight:700}
+.app-shell .conversation-post-content>p{margin:5px 0 8px;color:var(--tg-text,#202b3e);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.app-shell .conversation-post-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--tg-muted,#7a8495);font-size:11px}
+.app-shell .conversation-post-meta small{font-size:11px}
+.app-shell .conversation-post-meta .text-button{padding:2px 5px;border:0;background:transparent;color:var(--tg-muted,#7a8495);font-size:11px}
+.app-shell .conversation-empty{display:grid;gap:5px;justify-items:center;padding:46px 16px;color:var(--tg-muted,#7a8495);text-align:center}
+.app-shell .conversation-empty b{color:var(--tg-text,#172033);font-size:16px}
+.app-shell .conversation-empty span{font-size:13px}
+.app-shell .conversation-composer{position:relative;display:flex;align-items:flex-start;gap:11px;padding:13px 18px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--tg-line,#e5e9f1);background:var(--tg-surface,#fff)}
+.app-shell .conversation-composer-avatar{width:38px;height:38px;overflow:hidden;border:1px solid var(--tg-line,#e5e9f1)}
+.app-shell .conversation-composer-main{display:grid;gap:8px;flex:1;min-width:0}
+.app-shell .conversation-composer textarea{width:100%;min-height:42px;max-height:140px;resize:vertical;padding:10px 13px;border:1px solid var(--tg-line,#dfe4ed);border-radius:15px;background:var(--tg-surface-2,#f8f9fc);color:var(--tg-text,#172033);font:inherit;font-size:14px;line-height:1.45}
+.app-shell .conversation-composer textarea:focus{outline:2px solid color-mix(in srgb,var(--tg-accent,#536be8) 25%,transparent);border-color:var(--tg-accent,#536be8)}
+.app-shell .conversation-composer-footer{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.app-shell .conversation-composer-footer small{margin-right:auto;color:var(--tg-muted,#7a8495);font-size:10px}
+.app-shell .conversation-composer-footer button{min-height:36px;padding:7px 20px;border:0;border-radius:999px;background:var(--tg-accent,#536be8);color:#fff;font-size:12px;font-weight:800}
+.app-shell .conversation-composer-footer button:disabled{opacity:.45;cursor:not-allowed}
+.app-shell .conversation-reply-branch{margin-top:8px;padding-left:0}
+.app-shell .conversation-thread-controls{display:flex;align-items:center;gap:15px;min-height:28px}
+.app-shell .conversation-thread-controls button{padding:3px 0;border:0;background:transparent;color:var(--tg-muted,#71809a);font-size:11px;font-weight:750}
+.app-shell .conversation-thread-controls .thread-reply-action{color:var(--tg-accent,#536be8)}
+.app-shell .conversation-thread-children{position:relative;margin:8px 0 2px 8px;padding-left:17px;border-left:2px solid var(--tg-line,#e4e9f2)}
+.app-shell .conversation-thread-reply{position:relative;display:flex;align-items:flex-start;gap:9px;padding:10px 0 8px}
+.app-shell .conversation-thread-reply:before{position:absolute;top:29px;left:-18px;width:16px;height:1px;background:var(--tg-line,#e4e9f2);content:""}
+.app-shell .conversation-thread-reply>.notification-avatar{width:32px;height:32px;overflow:hidden;flex:none}
+.app-shell .conversation-thread-content{flex:1;min-width:0}
+.app-shell .conversation-thread-content>b{color:var(--tg-text,#172033);font-size:12px;font-weight:800}
+.app-shell .conversation-thread-content>p{margin:4px 0 6px;color:var(--tg-text,#27344a);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.app-shell .conversation-thread-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--tg-muted,#7a8495);font-size:10px}
+.app-shell .conversation-thread-meta button,.app-shell .thread-reply-react-trigger{padding:2px 4px;border:0;background:transparent;color:var(--tg-muted,#7a8495);font-size:10px}
+.app-shell .thread-reply-reaction-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
+.app-shell .thread-reply-reaction-chip{padding:3px 8px;border:1px solid var(--tg-line,#e4e9f2);border-radius:999px;background:var(--tg-surface-2,#f7f8fb);font-size:11px}
+.app-shell .thread-reply-reaction-chip.selected{border-color:var(--tg-accent,#536be8);background:color-mix(in srgb,var(--tg-accent,#536be8) 10%,white)}
+.app-shell .thread-reply-reaction-picker{display:flex;gap:5px;flex-wrap:wrap;padding:6px;border:1px solid var(--tg-line,#e4e9f2);border-radius:12px}
+.app-shell .thread-reply-reaction-picker button{width:30px;height:30px;border:0;border-radius:9px;background:var(--tg-surface-2,#f7f8fb)}
+.app-shell .thread-compose{margin:8px 0 12px;padding:11px;border:1px solid var(--tg-line,#e4e9f2);border-radius:15px;background:var(--tg-surface-2,#f8f9fc)}
+.app-shell .thread-compose textarea{min-height:76px;border-radius:12px;background:var(--tg-surface,#fff)}
+.app-shell .thread-compose-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.app-shell .thread-compose-tools small{margin-right:auto;color:var(--tg-muted,#7a8495);font-size:10px}
+.app-shell .thread-compose-tools button[type=submit]{padding:8px 15px;border:0;border-radius:999px;background:var(--tg-accent,#536be8);color:#fff;font-weight:800}
+.app-shell[data-theme="dark"] .conversation-modal,.app-shell[data-theme="dark"] .conversation-heading,.app-shell[data-theme="dark"] .conversation-timeline,.app-shell[data-theme="dark"] .conversation-composer{background:var(--tg-surface,#111b2d)}
+.app-shell[data-theme="dark"] .conversation-composer textarea,.app-shell[data-theme="dark"] .thread-compose{background:var(--tg-surface-2,#1a2940);color:var(--tg-text,#edf2fc)}
+.app-shell[data-theme="dark"] .conversation-post-content>p,.app-shell[data-theme="dark"] .conversation-thread-content>p{color:var(--tg-text,#edf2fc)}
+@media(max-width:640px){
+ .app-shell .conversation-backdrop{align-items:flex-end;padding:0}
+ .app-shell .conversation-modal{width:100%;max-width:none;max-height:94dvh;border-radius:22px 22px 0 0}
+ .app-shell .conversation-heading{padding:16px 16px 13px}
+ .app-shell .conversation-heading h2{font-size:24px}
+ .app-shell .conversation-timeline{padding:2px 15px 14px}
+ .app-shell .conversation-post{gap:10px;padding:14px 0 13px}
+ .app-shell .conversation-avatar{width:38px;height:38px}
+ .app-shell .conversation-post-content>p{font-size:13px}
+ .app-shell .conversation-composer{padding:10px 12px max(12px,env(safe-area-inset-bottom))}
+ .app-shell .conversation-composer-avatar{width:34px;height:34px}
+ .app-shell .conversation-composer textarea{min-height:40px;font-size:13px}
+ .app-shell .conversation-thread-children{margin-left:4px;padding-left:12px}
+ .app-shell .conversation-thread-reply:before{left:-13px;width:11px}
+}
