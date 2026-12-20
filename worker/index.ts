@@ -1482,8 +1482,13 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const knownBlogState=await e.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN upper(role)='REVOKED' THEN 1 ELSE 0 END),0) AS revoked FROM connected_blogs WHERE user_id=? AND blog_id<>?").bind(me.id,platformBloggerBlogId(e)).first<{total:number;revoked:number}>();
   const status=owned?"connected":"blogger_setup_required";
   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
-  await resolveBloggerOnboardingNotices(e,me.id,status);
-  if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
+  // Notifications are secondary effects: a delivery/notice failure must never
+  // turn a successfully discovered and persisted Blogger connection into HTTP 500.
+  // Keep the connection result authoritative and record only a safe failure class.
+  try{await resolveBloggerOnboardingNotices(e,me.id,status)}catch(error){console.warn("Blogger refresh onboarding-notice reconciliation failed",JSON.stringify({stage:"onboarding_notices",diagnosticCode:safeDiagnosticCode(error)}))}
+  if(status==="blogger_setup_required"){
+   try{await notifyBloggerOnboarding(e,me.id,"blogger_setup_required")}catch(error){console.warn("Blogger refresh setup notification failed",JSON.stringify({stage:"setup_notification",diagnosticCode:safeDiagnosticCode(error)}))}
+  }
   if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:reconciliation.revokedBlogCount,preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
  }
