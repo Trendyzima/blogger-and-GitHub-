@@ -228,3 +228,28 @@ test("Blogger profile never renders an unrecorded diagnostic while discovery is 
   assert.match(app, /blog_list_refresh_pending/);
   assert.match(app, /preserving your existing connections while it retries discovery/);
 });
+
+
+test("manual Blogger refresh preserves HTTP status and edge request diagnostics for non-JSON failures", () => {
+  const start = app.indexOf("const refreshBloggerBlogs=async()=>");
+  const end = app.indexOf("React.useEffect(()=>{if(!selectedPage)", start);
+  assert.ok(start >= 0 && end > start, "manual Blogger refresh handler must exist");
+  const refresh = app.slice(start, end);
+  assert.match(refresh, /const raw=await response\.text\(\)/);
+  assert.match(refresh, /try\{data=raw\?JSON\.parse\(raw\):\{\}\}catch\{\}/);
+  assert.ok(refresh.includes('"blogger_api_http_"+response.status'));
+  assert.match(refresh, /response\.headers\.get\("cf-ray"\)/);
+  assert.match(refresh, /" HTTP "\+response\.status/);
+  assert.match(refresh, /data\.requestId\|\|edgeRequestId/);
+});
+
+
+test("automatic Blogger bootstrap also preserves edge HTTP diagnostics instead of replacing them with a generic code", () => {
+  const start = app.indexOf('fetch(API_BASE+"/api/me"');
+  const end = app.indexOf('React.useEffect(()=>{\\n  if(!API_BASE||!accountUser', start);
+  const bootstrap = app.slice(start, end > start ? end : undefined);
+  assert.match(bootstrap, /const raw=await response\.text\(\)/);
+  assert.ok(bootstrap.includes('"blogger_api_http_"+response.status'));
+  assert.match(bootstrap, /response\.headers\.get\("cf-ray"\)/);
+  assert.match(bootstrap, /setNotice\(\(result\.error\|\|/);
+});
