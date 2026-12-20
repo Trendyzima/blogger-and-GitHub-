@@ -334,7 +334,7 @@ async function handleForgot(request: Request, env: EmailAuthEnv) {
   ).bind(email).first<{ id: string; display_name: string; email: string; status: string }>();
   if (user?.status === "active") {
     try { await sendPasswordResetEmail(env, user.id, user.email, user.display_name); }
-    catch (error) { console.warn("Testagram password reset email deferred", error instanceof Error ? error.message : "unknown"); }
+    catch (error) { console.warn("Testagram recovery email deferred", error instanceof Error ? error.message : "unknown"); }
   }
   return json({ ok: true, data: { message: "If an account with this email can use a password, a reset link has been sent." } });
 }
