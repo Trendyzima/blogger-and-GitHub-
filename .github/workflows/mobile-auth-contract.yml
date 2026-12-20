@@ -8,6 +8,7 @@ on:
       - "worker/schema.sql"
       - "worker/migrations/**"
       - "tool/test_mobile_auth_contract.mjs"
+      - "tool/test_scale_readiness.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/mobile-auth-contract.yml"

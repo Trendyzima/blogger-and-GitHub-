@@ -69,10 +69,6 @@ function normalizedCanonicalUrl(value: string): string {
     return url.toString().replace(/\/$/, "");
   } catch { return ""; }
 }
-function isSameCanonicalUrl(candidate: SocialFeedRankable, previous: SocialFeedRankable): boolean {
-  const a = normalizedCanonicalUrl(candidate.canonicalUrl || "");
-  return !!a && a === normalizedCanonicalUrl(previous.canonicalUrl || "");
-}
 function isNearDuplicate(candidate: { item: SocialFeedRankable; author: string; labels: string[]; tokens: string[] }, previous: { item: SocialFeedRankable; author: string; labels: string[]; tokens: string[] }, threshold: number): boolean {
   const a = candidate.tokens, b = previous.tokens;
   if (a.length < 4 || b.length < 4) return false;
@@ -157,23 +153,57 @@ export function rankSocialFeed<T extends SocialFeedRankable>(
       0.025 * Math.log1p(Math.max(0, Number(item.replies || 0)))
     );
     const excluded = notInterested.has(item.id) || mutedAuthors.has(author) || matchesMutedTopic;
-    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + savedAuthorAffinity + topicAffinity + savedTopicAffinity + localTopicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + creatorDiscovery + conversationQuality - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author };
+    return { item, index, sourceKey: item.sourceKey || "default", published: Number.isFinite(published) ? published : 0, score: recency + authorAffinity + creatorPriorityAffinity + savedAuthorAffinity + topicAffinity + savedTopicAffinity + localTopicAffinity + aiTopicAffinity + readingAffinity + watchAffinity + engagedTopicAffinity + aiEngagedTopicAffinity + mediaAffinity + networkAffinity + realEngagement + creatorDiscovery + conversationQuality - exposurePenalty, excluded, labels: Array.from(new Set([...labels, ...aiTopics])), author, canonicalUrl: normalizedCanonicalUrl(item.canonicalUrl || ""), tokens: duplicateTokens(item.title || "") };
   }).filter((entry) => !entry.excluded);
   // Sort by relevance first so the strongest representative survives each
   // duplicate cluster, then calculate fresh inventory after duplicate removal.
   scored.sort((a, b) => b.score - a.score || b.published - a.published || a.index - b.index);
 
-  // Canonical URL duplicates are always collapsed. Near-identical title
-  // suppression is enabled for For You but can be disabled by custom feeds.
+  // Canonical URL lookup is O(1). Near-duplicate comparisons are restricted to
+  // candidates sharing an author or at least one topic label. Those are the only
+  // candidates that can satisfy isNearDuplicate's author/label requirements.
+  // This avoids comparing every item with every previously retained item.
   const threshold = Math.max(0.75, Math.min(1, options.nearDuplicateThreshold ?? 0.88));
   const deduplicated: typeof scored = [];
+  const canonicalUrls = new Set<string>();
+  const byAuthor = new Map<string, typeof scored>();
+  const byLabel = new Map<string, typeof scored>();
   for (const entry of scored) {
-    const candidate = { item: entry.item, author: entry.author, labels: entry.labels, tokens: duplicateTokens(entry.item.title || "") };
-    const duplicate = deduplicated.some(previous =>
-      isSameCanonicalUrl(entry.item, previous.item) ||
-      (options.deduplicateNearDuplicates !== false && isNearDuplicate(candidate, { item: previous.item, author: previous.author, labels: previous.labels, tokens: duplicateTokens(previous.item.title || "") }, threshold))
-    );
-    if (!duplicate) deduplicated.push(entry);
+    if (entry.canonicalUrl && canonicalUrls.has(entry.canonicalUrl)) continue;
+    const candidate = { item: entry.item, author: entry.author, labels: entry.labels, tokens: entry.tokens };
+    const possibleDuplicates = new Set<(typeof scored)[number]>();
+    if (entry.author) {
+      for (const previous of byAuthor.get(entry.author) || []) possibleDuplicates.add(previous);
+    }
+    if (options.deduplicateNearDuplicates !== false && entry.labels.length) {
+      for (const label of entry.labels) {
+        for (const previous of byLabel.get(label) || []) {
+          if (previous.sourceKey !== entry.sourceKey) possibleDuplicates.add(previous);
+        }
+      }
+    }
+    let duplicate = false;
+    if (options.deduplicateNearDuplicates !== false) {
+      for (const previous of possibleDuplicates) {
+        if (isNearDuplicate(candidate, { item: previous.item, author: previous.author, labels: previous.labels, tokens: previous.tokens }, threshold)) {
+          duplicate = true;
+          break;
+        }
+      }
+    }
+    if (duplicate) continue;
+    if (entry.canonicalUrl) canonicalUrls.add(entry.canonicalUrl);
+    deduplicated.push(entry);
+    if (entry.author) {
+      const bucket = byAuthor.get(entry.author) || [];
+      bucket.push(entry);
+      byAuthor.set(entry.author, bucket);
+    }
+    for (const label of entry.labels) {
+      const bucket = byLabel.get(label) || [];
+      bucket.push(entry);
+      byLabel.set(label, bucket);
+    }
   }
 
   const freshInventory = deduplicated.filter((entry) => !recentlySeen.has(entry.item.id)).length;
