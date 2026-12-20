@@ -71,5 +71,17 @@ class SocialConversationUiTests(unittest.TestCase):
         self.assertIn('.post-detail-comment-stem', PRODUCT_STYLES)
         self.assertIn('.post-detail-suggestion', PRODUCT_STYLES)
 
+
+    def test_thread_discovers_related_communities_and_member_spaces(self):
+        self.assertIn('post-detail-spaces', FRONTEND)
+        self.assertIn('Communities &amp; groups', FRONTEND)
+        self.assertIn('/api/search?q=', FRONTEND)
+        self.assertIn('result.communities', FRONTEND)
+        self.assertIn('result.pages', FRONTEND)
+        self.assertIn('onOpenCommunity', FRONTEND)
+        self.assertIn('onOpenSpaceSearch', FRONTEND)
+        self.assertIn('.post-detail-space-list', STYLES)
+        self.assertIn('.post-detail-space-cta', STYLES)
+
 if __name__ == "__main__":
     unittest.main()
