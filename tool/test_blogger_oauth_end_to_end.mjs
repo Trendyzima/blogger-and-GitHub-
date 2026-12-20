@@ -135,7 +135,7 @@ test("web logout is immediately reachable and clears private client state even w
   assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
   const logout = app.slice(logoutStart, logoutEnd);
   assert.match(logout, /serverRevoked=false/);
-  assert.match(logout, /catch\(\)\{\/\* Always clear private UI state/);
+  assert.match(logout, /catch\{\/\* Always clear private UI state/);
   for (const state of ["setAccountUser(null)", "setConnectedBlogs([])", "setMessages([])", "setNotifications([])", "setPages([])", "setCommunities([])", "setMediaAssets([])", "setAccountOpen(false)"]) assert.ok(logout.includes(state), "logout must clear " + state);
   assert.match(app, /account-signout-primary/);
 });
