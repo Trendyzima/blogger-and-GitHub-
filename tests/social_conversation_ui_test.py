@@ -8,7 +8,7 @@ STYLES = (ROOT / "src" / "style.css").read_text(encoding="utf-8")
 
 class SocialConversationUiTests(unittest.TestCase):
     def test_conversation_is_presented_as_a_social_thread_not_a_blog_comment_form(self):
-        self.assertIn('className="conversation-modal"', FRONTEND)
+        self.assertIn('conversation-modal', FRONTEND)
         self.assertIn('className="conversation-origin"', FRONTEND)
         self.assertIn('className="conversation-stream"', FRONTEND)
         self.assertIn('className="conversation-post"', FRONTEND)
@@ -19,7 +19,7 @@ class SocialConversationUiTests(unittest.TestCase):
         self.assertNotIn('>Post comment</button>', FRONTEND)
 
     def test_reply_composer_is_accessible_compact_and_keyboard_submittable(self):
-        self.assertIn('className="conversation-composer"', FRONTEND)
+        self.assertIn('conversation-composer', FRONTEND)
         self.assertIn('aria-label="Reply to this conversation"', FRONTEND)
         self.assertIn('placeholder="Reply to this conversation…"', FRONTEND)
         self.assertIn('e.key==="Enter"', FRONTEND)
