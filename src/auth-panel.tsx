@@ -190,7 +190,7 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       {mode === "verify" && <label>Verification code or link token<input inputMode="text" autoComplete="one-time-code" maxLength={256} value={token} onChange={event => setToken(event.target.value)} required /></label>}
       {mode === "reset" && !token && <label>Reset link token<input type="text" autoComplete="off" maxLength={256} value={token} onChange={event => setToken(event.target.value)} required /></label>}
       {mode === "signup" && <div className="auth-panel__consents">
-        <label><input type="checkbox" checked={ageConfirmed} onChange={event => setAgeConfirmed(event.target.checked)} /> I confirm that I am at least 18 years old.</label>
+        <label><input type="checkbox" checked={ageConfirmed} onChange={event => setAgeConfirmed(event.target.checked)} /> I confirm that I meet the minimum age required by applicable law and Google services.</label>
         <label><input type="checkbox" checked={termsAccepted} onChange={event => setTermsAccepted(event.target.checked)} /> I accept the <a href="/terms/" target="_blank" rel="noreferrer">Terms of Service</a>.</label>
         <label><input type="checkbox" checked={privacyAccepted} onChange={event => setPrivacyAccepted(event.target.checked)} /> I acknowledge the <a href="/privacy/" target="_blank" rel="noreferrer">Privacy Notice</a>.</label>
       </div>}
