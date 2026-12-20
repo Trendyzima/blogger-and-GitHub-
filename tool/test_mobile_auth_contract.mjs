@@ -147,6 +147,6 @@ test("web logout revokes the signed cookie session without depending on profile 
   assert.doesNotMatch(route, /current\(r,e\)/, "logout must not depend on a successful profile/session bootstrap query");
   assert.match(route, /status:204/);
   assert.match(route, /flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=0/);
-  assert.match(frontend, /fetch\(API_BASE\+"\/auth\/logout",\{method:"POST",credentials:"include"\}\)/);
-  assert.match(frontend, /if\(!r\.ok\)throw Error\("Sign-out could not be completed"\)/);
+  assert.match(frontend, /fetch\(API_BASE\+"\/auth\/logout",\{method:"POST",credentials:"include",cache:"no-store"/);
+  assert.match(frontend, /serverRevoked=r\.ok/);\n  assert.match(frontend, /setAccountUser\(null\)/);
 });
