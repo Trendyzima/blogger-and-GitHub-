@@ -60,7 +60,10 @@ test("production deploy requires the D1 migration to be explicitly applied and v
 });
 
 assert.match(worker, /bearerRequest=\/\^Bearer \/i.test\(r.headers.get\("Authorization"\)\|\|""\)/);
-assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN\)/);
+assert.match(worker, /!bearerRequest&&!isAllowedOrigin\(origin,e\.APP_ORIGIN/);
+assert.match(worker, /function googleOidcConfigDiagnostic\(env:Env\)/);
+assert.match(worker, /failureStage:"google_oauth_configuration"/);
+assert.match(worker, /google_oauth_client_id_missing/);
 
 
 test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived", () => {
