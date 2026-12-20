@@ -72,6 +72,14 @@ class SocialConversationUiTests(unittest.TestCase):
         self.assertIn('.post-detail-suggestion', PRODUCT_STYLES)
 
 
+    def test_thread_recommendations_support_feedback_and_inferred_topics(self):
+        self.assertIn('onNotInterested', PRODUCT_EXPERIENCE)
+        self.assertIn('post-detail-suggestion-feedback', PRODUCT_EXPERIENCE)
+        self.assertIn('discoveryTopics=React.useMemo', PRODUCT_EXPERIENCE)
+        self.assertIn('engagedTopics', PRODUCT_EXPERIENCE)
+        self.assertIn('readAuthors', PRODUCT_EXPERIENCE)
+        self.assertIn('/api/feed-learning', FRONTEND)
+
     def test_thread_discovers_related_communities_and_member_spaces(self):
         self.assertIn('post-detail-spaces', PRODUCT_EXPERIENCE)
         self.assertIn('Communities &amp; groups', PRODUCT_EXPERIENCE)
