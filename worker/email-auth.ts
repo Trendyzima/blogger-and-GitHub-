@@ -289,8 +289,13 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
   const emailOwner = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE LIMIT 1").bind(pending.email).first<{ user_id: string }>();
   if (emailOwner && emailOwner.user_id !== pending.user_id) return failure("EMAIL_ALREADY_LINKED", "This email is already linked to another Testagram account. Contact support to recover access.", 409);
   const user = await env.DB.prepare("SELECT display_name FROM users WHERE id=?").bind(pending.user_id).first<{ display_name: string }>();
+  // Atomically claim the one-time capability before changing account state.
+  // Concurrent replays see consumed_at already set and cannot verify twice.
+  const claimed = await env.DB.prepare(
+    "UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL AND expires_at>? RETURNING id",
+  ).bind(now, pending.id, now).first<{ id: string }>();
+  if (!claimed) return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
   await env.DB.batch([
-    env.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now, pending.id),
     env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(pending.user_id),
     env.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?").bind(now, pending.user_id),
     env.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'email_password') ON CONFLICT(email) DO NOTHING")
@@ -361,6 +366,12 @@ async function handleReset(request: Request, env: EmailAuthEnv) {
   if (!pending) return failure("RESET_INVALID", "This password reset link is invalid or has expired. Request a new one.", 400);
   const salt = randomToken(16);
   const hash = await passwordHash(password, salt);
+  // Claim this reset token with a conditional write. Only the request that
+  // changes the row may proceed to replace the password and revoke sessions.
+  const claimed = await env.DB.prepare(
+    "UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND purpose='password_reset' AND consumed_at IS NULL AND expires_at>? RETURNING id",
+  ).bind(now, pending.id, now).first<{ id: string }>();
+  if (!claimed) return failure("RESET_INVALID", "This password reset link is invalid or has expired. Request a new one.", 400);
   await env.DB.batch([
     env.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL").bind(now, pending.user_id),
     env.DB.prepare("UPDATE email_auth_credentials SET password_hash=?,password_salt=?,password_iterations=?,status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?")
