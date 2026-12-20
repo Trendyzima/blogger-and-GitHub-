@@ -208,3 +208,20 @@ button:disabled{cursor:not-allowed}
 .app-shell[data-theme="dark"] .post-detail-suggestion{background:var(--tg-surface);border-color:var(--tg-line);color:var(--tg-text)}
 .app-shell[data-theme="dark"] .post-detail-suggestion-copy>strong,.app-shell[data-theme="dark"] .post-detail-suggestion-byline>b{color:var(--tg-text)}
 @media(max-width:640px){.post-detail-conversation-header{padding:15px 15px 12px}.post-detail-compose-social{padding:11px 13px;gap:9px}.post-detail-compose-avatar,.post-detail-suggestion-avatar{width:34px;height:34px}.post-detail-comment{grid-template-columns:34px minmax(0,1fr);gap:9px;padding:13px 14px 10px}.post-detail-comment-avatar{width:33px;height:33px}.post-detail-suggestions{padding:14px 13px}.post-detail-suggestion{padding:9px;gap:8px}.post-detail-suggestion-image{width:50px;height:50px}}
+
+/* Contextual community and member-space discovery inside social threads */
+.post-detail-spaces{border-top:1px solid #edf0f6;padding-top:18px;margin-top:4px}
+.post-detail-spaces>header{margin-bottom:12px}
+.post-detail-spaces>header span{font-size:9px;letter-spacing:1.2px;color:#7b8bc0;font-weight:900}
+.post-detail-spaces>header h3{font:800 17px Manrope;color:#1b2943;margin:5px 0}
+.post-detail-spaces>header p{font-size:11px;line-height:1.5;color:#758198;margin:0}
+.post-detail-space-list{display:grid;gap:8px}
+.post-detail-space{display:flex;align-items:center;gap:11px;width:100%;padding:12px;border:1px solid #e7ebf3;border-radius:14px;background:#fbfcff;color:#25324a;text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
+.post-detail-space:hover{border-color:#b9c7ff;background:#f5f7ff}
+.post-detail-space-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:#edf1ff;color:#405ff0;font-size:17px;font-weight:900}
+.post-detail-space-copy{display:grid;gap:3px;min-width:0;flex:1}
+.post-detail-space-copy>b{font-size:12px;color:#25324a}
+.post-detail-space-copy>small{font-size:10px;line-height:1.4;color:#7c879b}
+.post-detail-space-cta{flex:none;color:#5368c5;font-size:10px;font-weight:850}
+@media(max-width:640px){.post-detail-space{padding:10px;gap:9px}.post-detail-space-icon{width:34px;height:34px}.post-detail-space-cta{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.post-detail-space{transition:none}}
