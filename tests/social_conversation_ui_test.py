@@ -4,6 +4,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FRONTEND = (ROOT / "src" / "main.tsx").read_text(encoding="utf-8")
 STYLES = (ROOT / "src" / "style.css").read_text(encoding="utf-8")
+PRODUCT_EXPERIENCE = (ROOT / "src" / "product-experience.tsx").read_text(encoding="utf-8")
+PRODUCT_STYLES = (ROOT / "src" / "product-experience.css").read_text(encoding="utf-8")
 
 
 class SocialConversationUiTests(unittest.TestCase):
@@ -53,6 +55,21 @@ class SocialConversationUiTests(unittest.TestCase):
         self.assertIn('openPostDetail(post)', FRONTEND)
         self.assertIn('.conversation-suggestion-card', STYLES)
         self.assertIn('conversation-suggestion-media', STYLES)
+
+
+    def test_inline_post_thread_is_social_first_and_recommends_member_content(self):
+        self.assertIn('className="post-detail-conversation" aria-label="Conversation"', PRODUCT_EXPERIENCE)
+        self.assertIn('>Conversation</h2>', PRODUCT_EXPERIENCE)
+        self.assertIn('placeholder="Reply to this conversation…"', PRODUCT_EXPERIENCE)
+        self.assertIn('className="post-detail-comment-rail"', PRODUCT_EXPERIENCE)
+        self.assertIn('post-detail-source-badge', PRODUCT_EXPERIENCE)
+        self.assertIn('className="post-detail-suggestions"', PRODUCT_EXPERIENCE)
+        self.assertIn('suggestedPosts.filter((candidate:any)=>candidate.url!==post.url', PRODUCT_EXPERIENCE)
+        self.assertIn('notInterestedIds.includes(candidate.id)', PRODUCT_EXPERIENCE)
+        self.assertIn('mutedAuthors.includes(candidate.authorUrl)', PRODUCT_EXPERIENCE)
+        self.assertIn('onOpenPostByKey(suggestion.url)', PRODUCT_EXPERIENCE)
+        self.assertIn('.post-detail-comment-stem', PRODUCT_STYLES)
+        self.assertIn('.post-detail-suggestion', PRODUCT_STYLES)
 
 if __name__ == "__main__":
     unittest.main()
