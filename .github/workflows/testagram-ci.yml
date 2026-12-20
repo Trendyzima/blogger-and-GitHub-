@@ -17,26 +17,26 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Checkout central Testagram API contracts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Trendyzima/testagram-api
-          ref: 3a2ab649b57c8b63dc1931d25e96a10f8d00c7d1
+          ref: 47fd5c0f1e0160090842acd6b46529262e10d132
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Trendyzima/federation
           ref: b9edb345fbe577519bee1c5f4380b424e7629375
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Trendyzima/actions-rank
-          ref: a9428eedfc8027d64d4344f768f479beef42874d
+          ref: e34527636b29563ac62b225fe70db9aa792176c4
           path: actions-rank-contract
           persist-credentials: false
       - name: Audit central API contracts and six-repository ownership
@@ -48,7 +48,7 @@ jobs:
           TESTAGRAM_MAIN_WORKER_SOURCE: ../worker/index.ts
         run: npm run verify:main-worker
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Run Testagram automation unit and safety tests
@@ -479,7 +479,7 @@ jobs:
           TESTAGRAM_PREVIEW_URL=http://127.0.0.1:4173/ node tool/browser_acceptance.mjs
       - name: Upload responsive browser screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: testagram-browser-acceptance
           path: artifacts/browser-acceptance/
