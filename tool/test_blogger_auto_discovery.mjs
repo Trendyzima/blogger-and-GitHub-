@@ -253,3 +253,17 @@ test("automatic Blogger bootstrap also preserves edge HTTP diagnostics instead o
   assert.match(bootstrap, /response\.headers\.get\("cf-ray"\)/);
   assert.match(bootstrap, /setNotice\(\(result\.error\|\|/);
 });
+
+test("Blogger read retries are bounded, honor Retry-After, and stop immediately on non-5xx responses", () => {
+  const start = worker.indexOf("async function fetchBloggerApi(");
+  const end = worker.indexOf("type BloggerBlogRecord", start);
+  assert.ok(start >= 0 && end > start, "shared Blogger fetch helper must exist");
+  const helper = worker.slice(start, end);
+  assert.match(helper, /attempt<3/, "allow at most three attempts");
+  assert.match(helper, /response\.status<500\|\|attempt===2/, "return all non-5xx responses immediately and stop after final attempt");
+  assert.match(helper, /retry-after/);
+  assert.match(helper, /Math\.min\(retryAfter\*1000,1500\)/);
+  assert.match(helper, /redirect:"manual"/);
+  assert.match(helper, /AbortSignal\.timeout\(timeoutMs\)/);
+  assert.doesNotMatch(helper, /authorization[^\n]*console\.(log|warn)/i, "never log bearer credentials");
+});
