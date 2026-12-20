@@ -65,6 +65,18 @@ test("blog discovery handles pagination, role metadata and preserves prior conne
   assert.match(worker, /preservedExistingConnections:true/);
 });
 
+test("Blogger refresh core persistence failures return a stage-specific retryable response", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/blogs/sync-status"', start);
+  const refresh = worker.slice(start, end);
+  for (const stage of ["blog_persistence", "owned_blog_lookup", "connected_blog_readback", "blog_state_readback", "onboarding_state_write"]) {
+    assert.ok(refresh.includes('persistenceStage="' + stage + '"'), "missing persistence failure boundary " + stage);
+  }
+  assert.match(refresh, /catch\(error\)\{\s*const diagnosticCode=safeDiagnosticCode\(error\);\s*console\.error\("Blogger refresh core persistence failed"/);
+  assert.match(refresh, /diagnosticCode:"blogger_persistence_failed",failureStage:persistenceStage,retryable:true\},503\)/);
+  assert.ok(refresh.indexOf("persistConnectedBloggerBlogs(e,me.id,discovered)") < refresh.indexOf("persistenceStage=\"onboarding_state_write\""));
+});
+
 test("non-critical onboarding notice failures cannot turn successful Blogger discovery into HTTP 500", () => {
   const start = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
   const end = worker.indexOf('if(p==="/api/blogs/sync-status"', start);
