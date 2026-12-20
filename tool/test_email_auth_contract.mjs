@@ -16,6 +16,8 @@ test("Main owns the email/password endpoints and exposes an explicit capability 
   }
   assert.ok(worker.includes("handleEmailAuthRequest(r,e)"));
   assert.match(auth, /EMAIL_AUTH_ENABLED === "true"/);
+  assert.match(auth, /EMAIL_AUTH_SCHEMA_READY === "true"/);
+  assert.match(worker, /EMAIL_AUTH_SCHEMA_READY/);
   assert.match(wrangler, /EMAIL_AUTH_ENABLED = "false"/);
 });
 
