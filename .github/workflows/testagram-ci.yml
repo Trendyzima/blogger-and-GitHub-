@@ -97,6 +97,8 @@ jobs:
         run: node --experimental-strip-types tool/test_youtube_source_sync.mjs
       - name: Test Main mobile OAuth PKCE and rotating sessions
         run: npm run test:mobile-auth
+      - name: Test Main email/password authentication security contracts
+        run: npm run test:email-auth
       - name: Test million-member rate-limit lifecycle and capacity invariants
         run: npm run test:scale-readiness
       - name: Prevent Blogger post redirects outside Testagram
