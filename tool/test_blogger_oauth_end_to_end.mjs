@@ -65,6 +65,18 @@ test("blog discovery handles pagination, role metadata and preserves prior conne
   assert.match(worker, /preservedExistingConnections:true/);
 });
 
+test("non-critical onboarding notice failures cannot turn successful Blogger discovery into HTTP 500", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/blogs/sync-status"', start);
+  const refresh = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "Blogger refresh route must exist");
+  assert.match(refresh, /try\{await resolveBloggerOnboardingNotices\(e,me\.id,status\)\}catch\(error\)/);
+  assert.match(refresh, /try\{await notifyBloggerOnboarding\(e,me\.id,"blogger_setup_required"\)\}catch\(error\)/);
+  assert.match(refresh, /stage:"onboarding_notices",diagnosticCode:safeDiagnosticCode\(error\)/);
+  assert.match(refresh, /stage:"setup_notification",diagnosticCode:safeDiagnosticCode\(error\)/);
+  assert.ok(refresh.indexOf("persistConnectedBloggerBlogs(e,me.id,discovered)") < refresh.indexOf("resolveBloggerOnboardingNotices(e,me.id,status)"));
+});
+
 test("historical Blogger synchronization is lease-protected and idempotent by canonical post URL", () => {
   assert.match(worker, /async function syncPublicCreatorContent/);
   assert.match(worker, /lease_token/);
