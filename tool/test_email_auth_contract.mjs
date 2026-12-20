@@ -5,6 +5,9 @@ import { readFileSync } from "node:fs";
 const auth = readFileSync("worker/email-auth.ts", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const migration = readFileSync("worker/migrations/20261220_email_password_auth.sql", "utf8");
+const panel = readFileSync("src/auth-panel.tsx", "utf8");
+const terms = readFileSync("public/terms/index.html", "utf8");
+const privacy = readFileSync("public/privacy/index.html", "utf8");
 const wrangler = readFileSync("wrangler.toml", "utf8");
 
 test("Main owns the email/password endpoints and exposes an explicit capability gate", () => {
@@ -63,3 +66,12 @@ test("mobile login uses Main rotating sessions and browser login uses the existi
   assert.match(worker, /mobileEmailAuth=p\.startsWith\("\/api\/auth\/"\)/);
 });
 
+
+test("registration consent versions match the currently published legal documents", () => {
+  assert.match(terms, /Effective date: 5 December 2026/);
+  assert.match(privacy, /Effective date: 12 December 2026/);
+  assert.match(auth, /termsVersion !== "2026-12-05"/);
+  assert.match(auth, /privacyVersion !== "2026-12-12"/);
+  assert.match(panel, /terms_version: "2026-12-05"/);
+  assert.match(panel, /privacy_version: "2026-12-12"/);
+});
