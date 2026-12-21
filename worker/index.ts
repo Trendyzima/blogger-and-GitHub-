@@ -4245,8 +4245,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
   }catch(error){failed++;const errorText=error instanceof Error?error.message:"";const status=errorText.match(/HTTP (\d{3})/);const errorCode=status?"blogger_http_"+status[1]:errorText.includes("pagination cursor")?"pagination_cursor":"sync_failed";await e.DB.prepare("UPDATE blogger_video_sync_state SET failure_count=MIN(failure_count+1,10),retry_after=datetime('now','+'||MIN(900,15*(1 << MIN(failure_count,6)))||' seconds'),last_error_code=?,last_synced_at=CURRENT_TIMESTAMP,lease_token=NULL,lease_expires_at=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(errorCode,blog.user_id,blog.blog_id,leaseToken).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
  }
  if(postsIndexed||removedPosts){
-  const videoCacheUrl=new URL("https://blueski.top/__testagram_cache/public-videos");await caches.default.delete(new Request(videoCacheUrl.toString(),{method:"GET"}));
-  await invalidateBloggerPublicPostsCache(new Request("https://blueski.top/")).catch(error=>console.warn("Scheduled public-post cache invalidation failed",error instanceof Error?error.name:"unknown"));
+  await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(error=>console.warn("Scheduled public-post cache invalidation failed",error instanceof Error?error.name:"unknown"));
  }
  return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
 }
@@ -4490,8 +4489,7 @@ async function processVpsVideoCandidates(e:Env){
    }
   }
   if(indexed){
-   await invalidateBloggerPublicPostsCache(new Request("https://blueski.top/")).catch(()=>{});
-   await caches.default.delete(new Request("https://blueski.top/__testagram_cache/public-videos"));
+   await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(()=>{});
   }
   return {processed:outcomes.length,indexed,retried:outcomes.filter(item=>item.status==="retry").length};
  }catch(error){
