@@ -22,9 +22,9 @@ test("Worker deployment preserves existing Cloudflare secrets by default", () =>
 });
 
 test("D1 migrations remain separately opt-in and audit-only cannot migrate", () => {
-  assert.match(workflow, /apply_d1_migrations:[\s\\S]*?default:\s*false/);
-  assert.match(workflow, /apply_blogger_video_migration:[\s\\S]*?default:\s*false/);
-  assert.match(workflow, /audit_only:[\s\\S]*?default:\s*false/);
+  assert.match(workflow, /apply_d1_migrations:[\s\S]*?default:\s*false/);
+  assert.match(workflow, /apply_blogger_video_migration:[\s\S]*?default:\s*false/);
+  assert.match(workflow, /audit_only:[\s\S]*?default:\s*false/);
   assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
   assert.match(workflow, /inputs\.apply_blogger_video_migration.*inputs\.apply_d1_migrations/);
 });
