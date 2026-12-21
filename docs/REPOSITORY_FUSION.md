@@ -32,7 +32,7 @@ Main CI checks the immutable Actions Rank integration contract at `c96e713546b12
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v95 contract at `020666ed1c6cc5fa88257a45cb591a0c979e4bf3` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
