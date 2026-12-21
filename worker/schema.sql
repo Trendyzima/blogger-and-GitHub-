@@ -435,6 +435,32 @@ CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_state(
 CREATE INDEX IF NOT EXISTS idx_blogger_vps_video_ingest_due
  ON blogger_vps_video_ingest_state(retry_after,lease_expires_at,last_dispatched_at,last_succeeded_at);
 
+-- Temporary D1 queue of untrusted VPS video candidates; no content body or binary data is stored.
+CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_candidates(
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ blog_id TEXT NOT NULL REFERENCES connected_blogs(blog_id) ON DELETE CASCADE,
+ job_id TEXT NOT NULL,
+ post_id TEXT NOT NULL,
+ post_url TEXT NOT NULL,
+ content_hash TEXT NOT NULL,
+ title TEXT NOT NULL DEFAULT '',
+ author TEXT NOT NULL DEFAULT '',
+ published_at TEXT,
+ source_updated_at TEXT,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','done','rejected')),
+ attempts INTEGER NOT NULL DEFAULT 0,
+ retry_after TEXT,
+ lease_token TEXT,
+ lease_expires_at TEXT,
+ last_error_code TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ expires_at TEXT NOT NULL,
+ UNIQUE(user_id,blog_id,post_id,content_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_vps_video_candidates_due
+ ON blogger_vps_video_ingest_candidates(status,retry_after,lease_expires_at,created_at);
+
 
 
 -- Structured quote-post relationships. Blogger remains the canonical post; D1 records the edge.
