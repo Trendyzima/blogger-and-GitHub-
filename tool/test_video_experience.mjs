@@ -415,7 +415,7 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
  assert.ok(effect.includes("setPosts(current=>{const known=new Set(current.map(post=>post.url))"),"deduplicate video results while preserving already-loaded posts");
  assert.ok(effect.includes("setVideoFeedCursor(result.nextStartIndex)")&&effect.includes("setFeedHasMore(result.hasMore)"),"initialize Reels pagination from the video endpoint response");
  assert.ok(effect.includes("setFeedLoadError(true)")&&effect.includes("setNotice("),"surface a recoverable feed error instead of silently showing an empty feed");
- assert.ok(effect.includes("const canRefreshOwnBlogs=")&&effect.includes("accountUser?.bloggerIds?.length"),"only a signed-in member with connected public blogs can request owner-scoped discovery");
+ assert.ok(effect.includes("const canRefreshOwnBlogs=")&&effect.includes("accountUser.bloggerIds?.length"),"only a signed-in member with connected public blogs can request owner-scoped discovery");
  assert.ok(effect.includes('"/api/videos/sync"')&&effect.includes("credentials:\"include\""),"trigger the existing owner-scoped sync using the current session without changing auth");
  assert.ok(effect.includes("applyVideoPage(refreshed)"),"reload and merge the public video inventory after successful owner sync");
 });
