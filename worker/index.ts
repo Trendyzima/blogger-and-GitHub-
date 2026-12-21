@@ -1440,6 +1440,10 @@ if(p==="/api/internal/video-discovery/sources"&&r.method==="GET"){
   try{
    const blogUrl=normalizeBloggerBlogUrl(row.url);
    if(!blogUrl)continue;
+   const blogHost=new URL(blogUrl).hostname.toLowerCase();
+   // The optional worker is intentionally limited to Blogger-hosted blogspot.com
+   // domains. Custom domains remain fully supported by Main's existing sync path.
+   if(blogHost!=="blogspot.com"&&!blogHost.endsWith(".blogspot.com"))continue;
    const feedUrl=new URL("/feeds/posts/default",blogUrl);
    feedUrl.searchParams.set("max-results","100");feedUrl.searchParams.set("alt","atom");
    sources.push({blog_id:row.blog_id,feed_url:feedUrl.toString()});
