@@ -327,6 +327,22 @@ jobs:
           else
             echo "Explicit secret synchronization was requested; mandatory Blogger credentials and any supplied optional AI/push credentials will be validated and staged."
           fi
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_COUNT=0
+          for name in "${VPS_SECRET_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              VPS_SECRET_COUNT=$((VPS_SECRET_COUNT+1))
+            fi
+          done
+          if [[ "$VPS_SECRET_COUNT" != "0" && "$VPS_SECRET_COUNT" != "${#VPS_SECRET_NAMES[@]}" ]]; then
+            echo "VPS ingestion secrets are only partially configured. Set all four or none; partial configuration is rejected."
+            exit 1
+          fi
+          if [[ "$VPS_SECRET_COUNT" == "0" ]]; then
+            echo "Optional VPS ingestion lane is disabled; normal Blogger/Cloudflare feeds and federation remain independent."
+          else
+            echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secret names are present."
+          fi
       - name: Validate and stage approved Worker secrets for one atomic release
         if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
         shell: bash
