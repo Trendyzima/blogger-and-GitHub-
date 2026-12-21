@@ -30,9 +30,9 @@ test("direct-message UI remains text-only until private attachment delivery is i
 
 test("direct-message Worker preserves legacy reads but rejects all new plaintext sends", () => {
   const route = directMessageRoute();
-  assert.match(route, /if\\(r\\.method==="GET"\\)/);
-  assert.match(route, /decryptMessage\\(x\\.body,e\\)/);
-  assert.match(route, /code:"E2EE_NOT_READY"\\},503/);
+  assert.ok(route.includes('if(r.method==="GET"){'), "legacy GET history remains available");
+  assert.ok(route.includes("decryptMessage(x.body,e)"), "legacy encrypted history remains readable");
+  assert.ok(route.includes('code:"E2EE_NOT_READY"},503'), "new plaintext sends fail closed");
   assert.doesNotMatch(route, /r\\.json\\(\\) as \\{toUserId\\?:string;body\\?:string\\}/);
   assert.doesNotMatch(route, /encryptMessage\\(body,e\\)/);
   assert.doesNotMatch(route, /INSERT INTO direct_messages/);
