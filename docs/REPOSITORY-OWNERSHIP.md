@@ -20,11 +20,19 @@ These repositories remain available for forensic review, source preservation, mi
 | Exact repository | Reconciled role | Restrictions |
 |---|---|---|
 | [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | Legacy/transition Go backend source, PostgreSQL schema and migration history, native service implementations, and deployment tooling to be inventoried against Main. | Must not independently own production identity, sessions, product API, social records, media authorization or production traffic. Do not run its InstaBox deployment or publish a competing public API as part of the six-repository architecture. Preserve its source and data history; do not delete it. |
-| [Trendyzima/Testagram-data-centre-](https://github.com/Trendyzima/Testagram-data-centre-) | Legacy/experimental infrastructure, storage-node, video-processing, notification, realtime and control-plane source to be inventoried for reusable components and operational knowledge. | Its Compose overlays, VPS services, independent media origins, HLS pipeline, database services and public routes are not approved Testagram production dependencies. Do not deploy or connect them to production. Preserve source and data history; do not delete them. |
+| [Trendyzima/Testagram-data-centre-](https://github.com/Trendyzima/Testagram-data-centre-) | Legacy/experimental infrastructure, storage-node, video-processing, notification, realtime and control-plane source to be inventoried for reusable components and operational knowledge. | Its Compose overlays, VPS/InstaBox services, independent media origins, HLS pipeline, database services and public routes are not approved Testagram production dependencies. Do not deploy or connect them to production. Preserve source and data history; do not delete them. |
 
 ### Migration rule for supporting repositories
 
 A component may move from either supporting repository into the canonical product only after its owner, data model, API contract, security boundary, operational dependency and migration/rollback path have been documented. The destination must be one of the six core repositories and must pass its own CI plus cross-repository compatibility tests. No database, identity, media or deployment cutover is implied by this document. Never copy production data or secrets during code reconciliation.
+
+## Hosting, automation and AI constraints
+
+- **No VPS is required or permitted as a Testagram production dependency.** Do not provision, retain, target or require an always-on VPS, InstaBox host, self-managed node, Docker Compose server, Caddy host, self-hosted PostgreSQL/object store, or node-agent fleet for the canonical product.
+- **GitHub Actions is the automation and orchestration plane:** CI, contract validation, cross-repository checks, scheduled maintenance that fits GitHub Actions limits, release coordination and deployment workflows. Actions runners are execution agents, not a persistent application runtime or user data plane.
+- **Google AI is the approved AI platform integration direction.** AI capabilities must be consumed through an explicitly scoped, versioned Main-owned server-side adapter, with bounded timeouts, quotas, privacy filtering, safety controls and graceful unavailability. Provider credentials stay in managed secrets and never enter Flutter, public bundles, logs or repository files. Do not assume an AI model, endpoint, key or feature is configured until verified.
+- Main's managed production runtime and approved managed services are the only product runtime dependencies. Any proposed compute, storage, database, queue, realtime or AI provider must be reviewed against this no-VPS rule and the single-runtime ownership model before adoption.
+- Legacy deployment files mentioning VPS/InstaBox/Compose/Caddy/node agents are historical source to inventory, not operational instructions. Do not run their deployment workflows, migrate data or destroy old infrastructure as part of this documentation change.
 
 ## Canonical ownership and media rules
 
@@ -49,7 +57,7 @@ A component may move from either supporting repository into the canonical produc
 - **Federation:** ActivityPub/WebFinger serialization, parsing, cryptographic protocol primitives and conformance tests. Main owns local actors, public visibility, persistence, inbox/outbox routes and delivery.
 - **CDN:** Blogger-origin HTTP compatibility fixtures, range/seek/cache/authorization tests and delivery diagnostics. No canonical binary store, public media API, proxy or HLS service.
 - **Backend (supporting):** source archaeology, schema/API/security comparison, migration inventory and extraction of specifically approved reusable Go components. No independent production API or identity authority.
-- **Data Centre (supporting):** infrastructure/source inventory, backup and restore evidence, storage-node and media-pipeline assessment, and extraction proposals for individually approved operational components. No independent production database, media origin, video runtime or VPS control plane.
+- **Data Centre (supporting):** infrastructure/source inventory, backup and restore evidence, storage-node and media-pipeline assessment, and extraction proposals for individually approved operational components. No independent production database, media origin, video runtime or VPS control plane. GitHub Actions is the orchestration path; Google AI is the approved AI integration direction.
 
 ## Safe integration sequence
 
