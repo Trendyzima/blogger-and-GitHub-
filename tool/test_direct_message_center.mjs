@@ -43,7 +43,7 @@ const messageRouteEnd=worker.indexOf('if(p==="/api/search"',messageRouteStart);
 const messageRoute=worker.slice(messageRouteStart,messageRouteEnd);
 assert.ok(!messageRoute.includes("await notifyUser"),"the fail-closed message POST must not notify or persist a plaintext message");
 assert.match(worker,/async function decryptMessage\(/,"legacy server-encrypted history remains readable without relabelling it E2EE");
-const sendHandler=main.slice(main.indexOf("const sendMessage=async"),main.indexOf("const openHashtag=",main.indexOf("const sendMessage=async")));
+
 assert.ok(sendHandler.includes("Your draft has not been sent"),"web client must not submit plaintext messages");
 assert.ok(!sendHandler.includes('/api/messages",{method:"POST"'),"web client must never POST plaintext message bodies");
 assert.match(component,/Legacy history only · secure sending is not ready/,"the UI must clearly distinguish legacy history from E2EE");
