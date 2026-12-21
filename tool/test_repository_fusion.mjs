@@ -21,6 +21,12 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
+  assert.match(fusionDocs, /exactly eight repositories/i);
+  assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
+  assert.match(fusionDocs, /Trendyzima\/communitynotes/);
+  assert.match(fusionDocs, /Testagram-backend-` and `Testagram-data-centre-` are excluded/);
+  assert.match(fusionDocs, /AGPL-3\.0/);
+  assert.match(fusionDocs, /Apache-2\.0/);
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
@@ -750,7 +756,7 @@ test("communities enforce private access and provide owner governance and Quora-
 });
 
 
-test("six-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+test("eight-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const actionsContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
