@@ -4325,10 +4325,16 @@ async function dispatchVpsVideoIngestion(e:Env){
       AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
     LIMIT 1`).bind(candidate.post_url,due.user_id,due.blog_id).first<{blogger_post_id:string}>();
    if(!ownership||ownership.blogger_post_id!==candidate.post_id)continue;
-   const inserted=await e.DB.prepare(`INSERT OR IGNORE INTO blogger_vps_video_ingest_candidates(
+   const inserted=await e.DB.prepare(`INSERT INTO blogger_vps_video_ingest_candidates(
      id,user_id,blog_id,job_id,post_id,post_url,content_hash,title,author,published_at,source_updated_at,
-     status,attempts,created_at,expires_at
-    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',0,CURRENT_TIMESTAMP,datetime('now','+4 hours'))`)
+     status,attempts,created_at,updated_at,expires_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,datetime('now','+4 hours'))
+    ON CONFLICT(user_id,blog_id,post_id,content_hash) DO UPDATE SET
+     id=excluded.id,job_id=excluded.job_id,title=excluded.title,author=excluded.author,
+     published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,
+     status='pending',attempts=0,retry_after=NULL,lease_token=NULL,lease_expires_at=NULL,
+     last_error_code=NULL,created_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,expires_at=excluded.expires_at
+    WHERE blogger_vps_video_ingest_candidates.expires_at<=datetime('now')`)
     .bind("vps_"+crypto.randomUUID().replaceAll("-",""),due.user_id,due.blog_id,state.job_id,
       candidate.post_id,candidate.post_url,candidate.content_hash,candidate.title,candidate.author,
       candidate.published||null,candidate.updated||null).run();
@@ -4402,7 +4408,13 @@ async function processVpsVideoCandidates(e:Env){
   token=blogResult.token;
   if(!blogResult.response.ok)throw Error("vps_ingest_blog_http_"+blogResult.response.status);
   const blogInfo=await blogResult.response.json() as any;
-  if(String(blogInfo?.id||"")!==group.blog_id||blogInfo.isPrivate!==false)throw Error("vps_ingest_blog_not_public");
+  if(String(blogInfo?.id||"")!==group.blog_id)throw Error("vps_ingest_blog_identity_mismatch");
+  if(blogInfo.isPrivate!==false){
+   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_candidates SET status='rejected',lease_token=NULL,
+    lease_expires_at=NULL,last_error_code='blog_not_public',updated_at=CURRENT_TIMESTAMP
+    WHERE user_id=? AND blog_id=? AND lease_token=?`).bind(group.user_id,group.blog_id,leaseToken).run();
+   return {processed:claimed.results.length,indexed:0,rejected:claimed.results.length};
+  }
   const blogOrigin=new URL(String(blogInfo.url||"")).origin;
   for(let offset=0;offset<claimed.results.length;offset+=5){
    const batch=claimed.results.slice(offset,offset+5);
