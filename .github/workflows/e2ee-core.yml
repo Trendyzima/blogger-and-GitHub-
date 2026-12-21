@@ -1,0 +1,27 @@
+name: Testagram E2EE core
+on:
+  pull_request:
+    paths:
+      - "e2ee-core/**"
+      - ".github/workflows/e2ee-core.yml"
+  push:
+    branches: [main]
+    paths:
+      - "e2ee-core/**"
+      - ".github/workflows/e2ee-core.yml"
+permissions:
+  contents: read
+jobs:
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --manifest-path e2ee-core/Cargo.toml -- --check
+      - name: Test cryptographic protocol core
+        run: cargo test --manifest-path e2ee-core/Cargo.toml --locked
+      - name: Lint
+        run: cargo clippy --manifest-path e2ee-core/Cargo.toml --locked --all-targets -- -D warnings
