@@ -2,13 +2,17 @@
 
 ## Current contract and historical notes
 
-The owner-directed integration set is exactly six repositories: Main, Flutter, API, Actions Rank, Federation and CDN. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `e34527636b29563ac62b225fe70db9aa792176c4` is the current read-only contract pin. The central API contract repository is pinned at `6131bca6d082aece78324bc24a2faedc934bc56b` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current v91 ownership, media or source-pin contract.
+The owner-directed integration set is exactly six repositories: Main, Flutter, API, Actions Rank, Federation and CDN. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `e34527636b29563ac62b225fe70db9aa792176c4` is the current read-only contract pin. The central API contract repository is pinned at `41e58676e476bb1d89e66551f1c0115a5b1e4573` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current v91 ownership, media or source-pin contract.
 
 The primary For You timeline is a single mixed social stream: text, images, native Blogger videos and eligible public federated posts compete in one candidate pool. Provider and media type are attribution/context, never fixed allocation quotas. The deterministic Main ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, user feedback and duplicate suppression. Following is strictly chronological. Gemini adds cached public-content topic annotations as weak evidence; Actions Rank evaluates algorithm quality asynchronously through GitHub Actions and never owns live ranking or production member data.
 
 ## Single production authority
 
 `Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `testagram.site` and `www.testagram.site`.
+
+## Blogger media delivery compatibility
+
+`Trendyzima/cdn-` is pinned at `e87cdceea5aade36b9dcd9821977422a5d186923` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
 
 ## Protocol library
 
