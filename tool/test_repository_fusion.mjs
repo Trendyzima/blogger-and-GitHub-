@@ -39,7 +39,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
   const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
-  assert.equal(cdnPin, "e87cdceea5aade36b9dcd9821977422a5d186923", "Main CI must use the accepted CDN compatibility source pin");
+  assert.equal(cdnPin, "b9f52d75f03fc6e912cc427226a77c1b11064008", "Main CI must use the accepted CDN compatibility source pin");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
   assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
 });
@@ -784,7 +784,7 @@ test("nine-repository written contracts stay aligned with implemented ownership 
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + actionsContract.contract_version));
+  assert.ok(actionsReadme.toLowerCase().includes("current binding media policy (v" + actionsContract.contract_version + ")"));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
   assert.match(actionsReadme, /both Blogger-native playback modes/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
