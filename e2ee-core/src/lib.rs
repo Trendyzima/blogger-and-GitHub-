@@ -63,7 +63,11 @@ pub struct OlmSession {
     session: Session,
 }
 
-fn identity_binding_bytes(device_id: &str, signing_key: &str, curve25519_key: &str) -> Vec<u8> {\n    format!("{SIGNING_CONTEXT}\\n{PROTOCOL_VERSION}\\n{device_id}\\nidentity\\n{signing_key}\\n{curve25519_key}").into_bytes()\n}\n\nfn signed_key_bytes(device_id: &str, purpose: &str, key_id: &str, public_key: &str) -> Vec<u8> {
+fn identity_binding_bytes(device_id: &str, signing_key: &str, curve25519_key: &str) -> Vec<u8> {
+    format!("{SIGNING_CONTEXT}\n{PROTOCOL_VERSION}\n{device_id}\nidentity\n{signing_key}\n{curve25519_key}").into_bytes()
+}
+
+fn signed_key_bytes(device_id: &str, purpose: &str, key_id: &str, public_key: &str) -> Vec<u8> {
     format!("{SIGNING_CONTEXT}\n{PROTOCOL_VERSION}\n{device_id}\n{purpose}\n{key_id}\n{public_key}").into_bytes()
 }
 
@@ -277,7 +281,8 @@ mod tests {
         let selected = bob_bundle.one_time_prekeys.first().unwrap().clone();
         let (mut alice_session, first_envelope) =
             alice.begin_session(&bob_bundle, &selected, b"hello from alice").unwrap();
-        assert_eq!(first_envelope.message_type, 0);\n        assert!(!first_envelope.ciphertext.contains("hello from alice"));
+        assert_eq!(first_envelope.message_type, 0);
+        assert!(!first_envelope.ciphertext.contains("hello from alice"));
 
         bob.mark_bundle_published();
         let (mut bob_session, first_plaintext) =
