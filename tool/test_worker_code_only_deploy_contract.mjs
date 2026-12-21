@@ -42,9 +42,15 @@ test("Blogger video repair has an isolated opt-in path with read-only ownership 
   assert.doesNotMatch(preflightBlock, /UPDATE |INSERT |DELETE |ALTER TABLE|wrangler deploy/i);
   assert.match(migrationBlock, /inputs\\.apply_blogger_video_migration/);
   assert.match(migrationBlock, /20261221_blogger_only_video_reclassification\\.sql/);
-  assert.doesNotMatch(migrationBlock, /inputs\\.apply_d1_migrations/);
   assert.match(workflow, /isolated Blogger video migration cannot be combined with bulk D1 migrations or audit-only mode/);
   assert.match(workflow, /connected_blogs LIMIT 0/);
+  assert.match(preflightBlock, /idx_blogger_public_posts_video_feed/);
+  assert.match(preflightBlock, /lease_token,lease_expires_at,retry_after/);
+  const identityMigration = workflow.slice(workflow.indexOf("Apply universal Testagram identity migration"), workflow.indexOf("Apply permanent Testagram handle migration"));
+  assert.match(identityMigration, /inputs\\.apply_d1_migrations/);
+  assert.doesNotMatch(identityMigration, /apply_blogger_video_migration/);
+  const deployStart = workflow.indexOf("Deploy Cloudflare Worker");
+  assert.ok(deployStart > migration);
 });
 
 test("Worker release requires the active full Cloudflare parent zone before migrations and deployment", () => {
