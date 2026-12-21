@@ -39,6 +39,13 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 - Moderation, blocks, privacy changes and deletion/revocation take precedence over remote content visibility.
 - NodeInfo discovery is exposed by the Worker source; production availability must be verified against the currently deployed Worker rather than inferred from source or CI.
 
+## Comment ownership and attribution
+
+- Federation does not expose comment insertion into a member's canonical Blogger comment store. Blogger comments remain owned by the member's Blogger blog and its native publishing/comment controls.
+- Local Testagram replies remain Testagram-owned social conversation records. When the author has enabled federation, the reply is exported as an ActivityPub Note attributed to that replying member's immutable actor; it is not written as a Blogger blog-owner comment.
+- Federation does not support a custom author or author impersonation. The authenticated local member identity is derived server-side from the session and actor mapping; clients cannot choose or override the ActivityPub author.
+- Remote replies are stored as remote ActivityPub objects and displayed as attributed remote conversation entries. They are not inserted into Blogger comments or rewritten as local member-authored content.
+
 ## Existing media interoperability
 
 - **Existing Mastodon instance media lifecycle:** imported remote attachments remain origin-hosted until an explicit, rights-confirmed, supported Blogger destination workflow exists; source deletion, moderation and actor blocks must prevent later import or display.
