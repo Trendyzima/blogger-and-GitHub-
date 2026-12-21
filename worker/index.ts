@@ -4209,7 +4209,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
    // Poll the newest updated Blogger posts every five-minute Cron tick. Run a full
    // paginated crawl at least daily so deletions/unpublishes are still reconciled.
    const lastFullCrawlAt=String(state?.crawl_started_at||"");
-   const fullCrawlDue=!state||state.full_crawl_due===1;
+   const fullCrawlDue=!state||state.full_crawl_due===1||forceRefresh;
    const incrementalPoll=!!state?.completed&&!fullCrawlDue;
    const crawlStartedAt=incrementalPoll?lastFullCrawlAt:state?.completed?new Date().toISOString():String(state?.crawl_started_at||new Date().toISOString());
    const pageToken=incrementalPoll?"":state?.completed?"":state?.crawl_started_at?String(state?.page_token||""):"";
