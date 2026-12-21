@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_blogger_vps_video_ingest_due
   ON blogger_vps_video_ingest_state(retry_after, lease_expires_at, last_dispatched_at, last_succeeded_at);
 
 -- D1 candidate queue decouples VPS acknowledgment from slower Blogger API verification.
--- It contains metadata only and expires after 24 hours; verified posts are promoted to
+-- It contains metadata only and expires after four hours; verified posts are promoted to
 -- blogger_public_posts only after exact owner and LIVE/public/video checks.
 CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_candidates (
   id TEXT PRIMARY KEY,
@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_candidates (
   lease_expires_at TEXT,
   last_error_code TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   expires_at TEXT NOT NULL,
   UNIQUE(user_id,blog_id,post_id,content_hash)
 );
