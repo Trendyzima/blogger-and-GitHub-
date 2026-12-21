@@ -1,8 +1,8 @@
-# Canonical Testagram eight-repository ownership
+# Canonical Testagram nine-repository ownership
 
-This is the authoritative owner-directed repository boundary for Testagram. Exactly eight repositories make up the product. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not eight separate production systems.
+This is the authoritative owner-directed repository boundary for Testagram. Exactly nine repositories participate in the integrated Testagram programme. Only Main owns the target production runtime. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not eight separate production systems.
 
-## The eight authorized product repositories
+## The nine integrated repositories
 
 | Repository | Role | Ownership boundary |
 |---|---|---|
@@ -14,10 +14,11 @@ This is the authoritative owner-directed repository boundary for Testagram. Exac
 | [Trendyzima/cdn-](https://github.com/Trendyzima/cdn-) | `TESTAGRAM-CDN-COMPAT` | Blogger-origin delivery compatibility fixtures and authorization/range/cache-isolation tests. No canonical storage or separate API. |
 | [Trendyzima/the-algorithm](https://github.com/Trendyzima/the-algorithm) | `TESTAGRAM-ALGORITHM` | Ranking research, deterministic ranking components and offline evaluation. No standalone Docker/VPS service or production endpoint. |
 | [Trendyzima/communitynotes](https://github.com/Trendyzima/communitynotes) | `TESTAGRAM-COMMUNITY-NOTES` | Community context, notes/rating/scoring research and offline evaluation. Main owns product records, permissions, moderation, appeals and APIs. |
+| [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | `TESTAGRAM-BACKEND-MIGRATION-SOURCE` | Ninth repository: legacy Go/PostgreSQL backend source and owner-reported current Instabox VPS workload; inventory and migrate required responsibilities into Main/approved managed services. Not a target runtime. |
 
-## Explicitly excluded repositories
+## Supporting / legacy repository
 
-The following repositories are **not** part of the eight-repository product architecture. They must not be checked out as product dependencies, included in source locks, used as deployment targets, exposed as APIs, or connected to production data:
+`Trendyzima/Testagram-data-centre-` remains a supporting/legacy repository pending responsibility and data reconciliation. Do not delete it or treat it as an independent production system.
 
 - [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-)
 - [Trendyzima/Testagram-data-centre-](https://github.com/Trendyzima/Testagram-data-centre-)
@@ -28,7 +29,7 @@ Their exclusion does not authorize destructive deletion or migration of their hi
 
 - Main is the only production API/runtime, identity authority, authorization authority and D1 owner.
 - Production domains remain `blueski.top`, `www.blueski.top` and `api.blueski.top`.
-- No VPS, persistent self-hosted runner, Docker-hosted production service, competing backend, second database or second identity authority.
+- No VPS, persistent self-hosted runner, Docker-hosted production service, competing backend, second database or second identity authority in the target architecture. The owner reports the backend repository is currently running on Instabox; verify the actual host state and migrate all required responsibilities before decommissioning it.
 - GitHub Actions is the automation/orchestration plane. Scheduled jobs must tolerate delay and failure; they are not application runtimes.
 - Google AI is called only through approved server-side Main adapters. Never expose provider keys to clients or export private feed history, tokens, email or private content to evaluation workflows.
 - Algorithm components are promoted into Main only after bounded-resource review, deterministic tests and safe fallback verification. Main retrieves and authorizes feed candidates before ranking and reapplies authorization afterward.
