@@ -408,12 +408,8 @@ mod tests {
         assert!(!first_envelope.ciphertext.contains("hello from alice"));
 
         bob.mark_bundle_published();
-        let (mut bob_session, first_plaintext) = receive_prekey(
-            &mut bob,
-            &alice_bundle,
-            &first_envelope,
-        )
-        .unwrap();
+        let (mut bob_session, first_plaintext) =
+            receive_prekey(&mut bob, &alice_bundle, &first_envelope).unwrap();
         assert_eq!(first_plaintext, b"hello from alice");
 
         let reply = bob_session.encrypt(b"hello from bob").unwrap();
@@ -478,8 +474,7 @@ mod tests {
 
         let mut altered = envelope.clone();
         altered.ciphertext.push('A');
-        let (mut bob_session, _) =
-            receive_prekey(&mut bob, &alice_bundle, &envelope).unwrap();
+        let (mut bob_session, _) = receive_prekey(&mut bob, &alice_bundle, &envelope).unwrap();
         assert!(bob_session.decrypt(&altered).is_err());
         assert!(alice_session.session_id().len() > 10);
     }
