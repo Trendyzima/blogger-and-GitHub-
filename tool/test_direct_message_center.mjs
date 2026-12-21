@@ -38,7 +38,9 @@ assert.match(worker,/const me=await current\(r,e\);if\(!me\)return json\(\{error
 assert.match(worker,/FROM user_blocks WHERE \(blocker_id=\? AND blocked_id=\?\) OR \(blocker_id=\? AND blocked_id=\?\)/,"blocked users must not exchange messages");
 assert.match(worker,/code:"E2EE_NOT_READY"\},503\)/,"new messages must fail closed until client-side E2EE is implemented");
 assert.doesNotMatch(worker,/async function encryptMessage\(/,"the Worker must not encrypt new message plaintext with a server-held key");
-const messageRoute=worker.slice(worker.indexOf('if(p==="/api/messages"'),worker.indexOf('if(p==="/api/search"',worker.indexOf('if(p==="/api/messages"'))));
+const messageRouteStart=worker.indexOf('if(p==="/api/messages"');
+const messageRouteEnd=worker.indexOf('if(p==="/api/search"',messageRouteStart);
+const messageRoute=worker.slice(messageRouteStart,messageRouteEnd);
 assert.ok(!messageRoute.includes("await notifyUser"),"the fail-closed message POST must not notify or persist a plaintext message");
 assert.match(worker,/async function decryptMessage\(/,"legacy server-encrypted history remains readable without relabelling it E2EE");
 const sendHandler=main.slice(main.indexOf("const sendMessage=async"),main.indexOf("const openHashtag=",main.indexOf("const sendMessage=async")));
