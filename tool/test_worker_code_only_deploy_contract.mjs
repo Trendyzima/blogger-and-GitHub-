@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const workflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const vpsClient = readFileSync(new URL("../worker/video-ingest-vps.ts", import.meta.url), "utf8");
 
 test("Worker deployment preserves existing Cloudflare secrets by default", () => {
   assert.match(workflow, /sync_worker_secrets:[\s\S]*?default:\s*false/);
@@ -116,4 +118,40 @@ test("preserve the canonical public handle origin and route public discovery thr
   assert.ok(workflow.includes("Verify canonical federation discovery routes are attached to flixnet-api"));
   assert.ok(workflow.includes('fetch(origin + "/.well-known/webfinger?resource="'));
   assert.ok(workflow.includes('fetch(origin + "/.well-known/nodeinfo"'));
+});
+
+test("optional VPS video ingestion is disabled until the full Tunnel, Access and HMAC secret set exists", () => {
+  assert.match(workflow, /VPS_SECRET_NAMES=\(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET\)/);
+  assert.match(workflow, /VPS ingestion secrets are only partially configured/);
+  assert.match(worker, /if\(!e\.VIDEO_INGEST_URL\|\|!e\.VIDEO_INGEST_HMAC_KEY\|\|!e\.VIDEO_INGEST_ACCESS_CLIENT_ID\|\|!e\.VIDEO_INGEST_ACCESS_CLIENT_SECRET\)/);
+  assert.match(vpsClient, /ingest\.blueski\.top/);
+  assert.match(vpsClient, /CF-Access-Client-Id/);
+  assert.match(vpsClient, /CF-Access-Client-Secret/);
+  assert.match(vpsClient, /X-Testagram-Signature/);
+  assert.match(vpsClient, /redirect: "manual"/);
+});
+
+test("Main owns the durable VPS quota, lease, Blogger revalidation and acknowledgment ordering", () => {
+  assert.match(worker, /vps_video_ingest_global/);
+  assert.match(worker, /blogger_vps_video_ingest_state/);
+  assert.match(worker, /datetime\('now','-15 minutes'\)/);
+  assert.match(worker, /900\*\(1 << MIN\(failure_count,2\)\)/);
+  assert.match(worker, /blogger_post_owners/);
+  assert.match(worker, /isBloggerVideoPost\(post\)/);
+  assert.ok(worker.indexOf("INSERT INTO blogger_public_posts") < worker.indexOf("await acknowledgeVpsVideoManifest"));
+  assert.match(vpsClient, /MAX_TTL_MS = 4 \* 60 \* 60 \* 1000/);
+  assert.match(vpsClient, /MAX_MANIFEST_BYTES = 256 \* 1024/);
+});
+
+test("VPS ingestion state migration and protocol tests are part of the controlled Worker release", () => {
+  assert.ok(workflow.includes("20261221_vps_video_ingest_state.sql"));
+  assert.ok(workflow.includes("blogger_vps_video_ingest_state"));
+  assert.ok(workflow.includes("npm run test:vps-video-ingest"));
+  assert.ok(readFileSync(new URL("../worker/migrations/20261221_vps_video_ingest_state.sql", import.meta.url), "utf8").includes("PRIMARY KEY (user_id, blog_id)"));
+});
+
+test("federation never routes through the VPS and production source has no legacy public domain", () => {
+  const federation = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(federation, /VIDEO_INGEST|ingest\.blueski\.top/);
+  assert.doesNotMatch(wrangler + workflow + worker + federation, /testagram\.site/i);
 });
