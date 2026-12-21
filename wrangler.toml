@@ -4,6 +4,8 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 routes = [
   { pattern = "api.blueski.top", custom_domain = true },
+  { pattern = "blueski.top/.well-known/webfinger*", zone_name = "blueski.top" },
+  { pattern = "blueski.top/.well-known/nodeinfo*", zone_name = "blueski.top" },
 ]
 
 [secrets]
