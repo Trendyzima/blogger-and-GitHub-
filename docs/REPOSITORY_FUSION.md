@@ -115,7 +115,7 @@ Explore now supports owner-scoped saved searches. Members can name, save, rerun 
 
 ## Nine-repository Blogger + Cloudflare + bounded VPS video ingestion (Actions Rank v94)
 
-Main CI pins the read-only Actions Rank v94 contract at `be79f9cadae85861eb5d4bb688de7240b19f21db`. The contract is version 91 and validates the nine-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
+Main CI pins the read-only Actions Rank v94 contract at `be79f9cadae85861eb5d4bb688de7240b19f21db`. The contract is version 94 and validates the nine-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
 
 
 ## Stories implementation boundary
