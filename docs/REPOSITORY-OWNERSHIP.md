@@ -1,6 +1,6 @@
 # Canonical Testagram nine-repository ownership
 
-This is the authoritative owner-directed repository boundary for Testagram. Exactly nine repositories participate in the integrated Testagram programme. Only Main owns the target production runtime. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not eight separate production systems.
+This is the authoritative owner-directed repository boundary for Testagram. Exactly nine repositories participate in the integrated Testagram programme. Main owns the sole product runtime and Cloudflare/D1 authority; the VPS is an auxiliary, bounded video-ingestion worker only. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not nine separate production systems.
 
 ## The nine integrated repositories
 
@@ -14,7 +14,7 @@ This is the authoritative owner-directed repository boundary for Testagram. Exac
 | [Trendyzima/cdn-](https://github.com/Trendyzima/cdn-) | `TESTAGRAM-CDN-COMPAT` | Blogger-origin delivery compatibility fixtures and authorization/range/cache-isolation tests. No canonical storage or separate API. |
 | [Trendyzima/the-algorithm](https://github.com/Trendyzima/the-algorithm) | `TESTAGRAM-ALGORITHM` | Ranking research, deterministic ranking components and offline evaluation. No standalone Docker/VPS service or production endpoint. |
 | [Trendyzima/communitynotes](https://github.com/Trendyzima/communitynotes) | `TESTAGRAM-COMMUNITY-NOTES` | Community context, notes/rating/scoring research and offline evaluation. Main owns product records, permissions, moderation, appeals and APIs. |
-| [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | `TESTAGRAM-BACKEND-MIGRATION-SOURCE` | Ninth repository: legacy Go/PostgreSQL backend source and owner-reported current Instabox VPS workload; inventory and migrate required responsibilities into Main/approved managed services. Not a target runtime. |
+| [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | `TESTAGRAM-VIDEO-INGESTION-SOURCE` | Ninth repository: source for the isolated, metadata-only Blogger video-feed ingestion worker on the Instabox VPS. The historical Go/PostgreSQL/Compose stack is not a second product backend. |
 
 ## Supporting / legacy repository
 
@@ -26,7 +26,7 @@ Do not delete historical data or migration files in the supporting repository. R
 
 - Main is the only production API/runtime, identity authority, authorization authority and D1 owner.
 - Production domains remain `blueski.top`, `www.blueski.top` and `api.blueski.top`.
-- No VPS, persistent self-hosted runner, Docker-hosted production service, competing backend, second database or second identity authority in the target architecture. The owner reports the backend repository is currently running on Instabox; verify the actual host state and migrate all required responsibilities before decommissioning it.
+- No general-purpose VPS backend, persistent self-hosted runner, Docker-hosted product service, competing backend, second database or second identity authority. The only approved VPS workload is the bounded Blogger video-feed metadata worker from repository nine: four-hour maximum scratch TTL, immediate deletion after Main acknowledgment, hard byte/file quotas, no video binaries, no OAuth secrets and no federation. The owner reports an existing Instabox workload; inspect its actual processes, data, traffic and provider limits before replacing or cleaning anything.
 - GitHub Actions is the automation/orchestration plane. Scheduled jobs must tolerate delay and failure; they are not application runtimes.
 - Google AI is called only through approved server-side Main adapters. Never expose provider keys to clients or export private feed history, tokens, email or private content to evaluation workflows.
 - Algorithm components are promoted into Main only after bounded-resource review, deterministic tests and safe fallback verification. Main retrieves and authorizes feed candidates before ranking and reapplies authorization afterward.
