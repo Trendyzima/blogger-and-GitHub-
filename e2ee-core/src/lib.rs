@@ -20,7 +20,9 @@ const MAX_PLAINTEXT_LEN: usize = 16 * 1024;
 fn valid_device_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
-        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 #[derive(Debug, Error)]
@@ -97,10 +99,7 @@ impl DeviceAccount {
         device_id: &str,
         one_time_prekey_count: usize,
     ) -> Result<PublicDeviceBundle, E2eeError> {
-        if !valid_device_id(device_id)
-            || one_time_prekey_count == 0
-            || one_time_prekey_count > 50
-        {
+        if !valid_device_id(device_id) || one_time_prekey_count == 0 || one_time_prekey_count > 50 {
             return Err(E2eeError::InvalidBundle);
         }
         if let Some(pending) = &self.pending_bundle {
