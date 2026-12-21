@@ -491,22 +491,35 @@ test("pinned federation checkout is the protocol library, not a second service",
 });
 
 
-test("public WebFinger route remains with the legacy fail-closed Worker until explicit handoff", () => {
+test("canonical blueski.top WebFinger and NodeInfo routes are owned by Main and release-gated", () => {
   const wrangler = read("wrangler.toml");
   assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
-  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://testagram.site"'), "public Fediverse handles stay on the legacy origin until WebFinger route handoff");
-  assert.doesNotMatch(wrangler, /pattern = "(?:www\.)?testagram\.site\/\.well-known\/webfinger/);
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
+  assert.doesNotMatch(wrangler, /testagram\.site\/\.well-known\/(?:webfinger|nodeinfo)/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
   assert.match(runtime, /Public WebFinger route ownership gate/);
-  assert.match(runtime, /separate, reviewed Cloudflare change after protocol acceptance/);
+  assert.match(runtime, /refuses to replace either canonical discovery route when another Worker owns it/);
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  assert.match(deploy, /expected_routes = \[/);
+  assert.match(deploy, /refusing to replace another Worker/);
+  assert.match(deploy, /Cloudflare does not confirm both canonical blueski.top discovery routes/);
   const liveWorkflow = read(".github/workflows/federation-live-smoke.yml");
   assert.match(liveWorkflow, /workflow_dispatch/);
   assert.ok(liveWorkflow.includes("node tool/test_federation_live.mjs"));
   assert.doesNotMatch(liveWorkflow, /CLOUDFLARE_API_TOKEN|apply_d1_migrations|wrangler deploy/i);
   const liveSmoke = read("tool/test_federation_live.mjs");
-  for (const required of ["Gargron@mastodon.social", "syuilo@misskey.io", "application/jrd+json", "NodeInfo 2.0 document", "unsigned ActivityPub POST", 'redirect: "manual"']) {
-    assert.ok(liveSmoke.includes(required), required);
-  }
+  for (const required of [
+    "Canonical blueski.top WebFinger",
+    "Canonical blueski.top NodeInfo discovery",
+    "Gargron@mastodon.social",
+    "syuilo@misskey.io",
+    "application/jrd+json",
+    "NodeInfo 2.0 document",
+    "unsigned ActivityPub POST",
+    'redirect: "manual"'
+  ]) assert.ok(liveSmoke.includes(required), required);
   const federation = read("worker/federation.ts");
   assert.ok(federation.includes("parseLocalWebFingerTarget"));
   assert.ok(federation.includes('headers.set("vary", "Accept")'));
@@ -756,7 +769,7 @@ test("communities enforce private access and provide owner governance and Quora-
 });
 
 
-test("eight-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+test("nine-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const actionsContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
