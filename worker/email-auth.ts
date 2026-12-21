@@ -424,7 +424,12 @@ async function handleLogin(request: Request, env: EmailAuthEnv) {
     password_hash: string; password_salt: string; password_iterations: number;
     status: string; failed_attempts: number; locked_until: number | null;
   }>();
-  if (!row) return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
+  if (!row) {
+    // Keep unknown-account sign-in attempts on the same expensive password-hash path.
+    // This reduces account-enumeration timing differences without changing the response.
+    await passwordHash(password, "AAAAAAAAAAAAAAAAAAAAAA", EMAIL_AUTH_ITERATIONS);
+    return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
+  }
   const now = Math.floor(Date.now() / 1000);
   if (row.locked_until && row.locked_until > now) {
     return failure("AUTH_RATE_LIMITED", "Too many sign-in attempts. Wait before trying again.", 429);
