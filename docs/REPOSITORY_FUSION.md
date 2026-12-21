@@ -1,4 +1,4 @@
-# Testagram eight-repository fusion contract
+# Testagram nine-repository fusion contract
 
 ## Current contract and historical notes
 
@@ -12,7 +12,7 @@ The primary For You timeline is a single mixed social stream: text, images, nati
 
 ## Actions Rank integration contract
 
-Main CI checks the immutable Actions Rank integration contract at `c96e713546b12be58518d0276b27d0b53156929d` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
+Main CI checks the immutable Actions Rank integration contract at `35ec0e8b2f80963c05830203c11710a8735a2eb8` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
 
 ## Algorithm integration boundary
 
@@ -62,7 +62,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins the read-only Actions Rank v95 contract at `c96e713546b12be58518d0276b27d0b53156929d`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins the read-only Actions Rank v95 contract at `35ec0e8b2f80963c05830203c11710a8735a2eb8`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -121,6 +121,6 @@ Main CI pins the read-only Actions Rank v95 contract at `35ec0e8b2f80963c0583020
 The API contract currently describes `/api/social/stories` as requiring a private ready Data Centre media object, while the owner-directed nine-repository product set explicitly excludes a Data Centre runtime and the authoritative Main Worker does not currently implement `/api/social/stories`. That is a real contract/runtime gap, not a UI-only omission. Social Desk therefore shows clearly labelled 24-hour community highlights from existing Blogger-backed posts; it does not pretend those highlights are published ephemeral Stories. Before enabling story creation, reconcile the API contract with the approved media ownership model, implement owner-bound media authorization, expiry, visibility, moderation, view and reaction routes in Main, and add Flutter acceptance. Public Blogger media must not be presented as private/followers-only story media.
 
 
-## Actions Rank v91 — AI-triggered algorithm quality loop
+## Actions Rank v95 — AI-triggered algorithm quality loop
 
 Main's Gemini provider annotates eligible public post metadata. After successful cache-miss annotation batches, Main emits a privacy-minimized `ai_topic_batch` signal to Actions Rank, globally throttled to one event per ten minutes. The signal contains only a signal ID, timestamp, fixed source/type, model alias and aggregate counts; no post content, topic names, member identifiers, private histories, credentials or production database access are transmitted. GitHub Actions runs asynchronous feed-quality and ranking regression suites. Main remains the only live per-member ranking runtime; GitHub Actions never blocks feed requests and no VPS is used. Event dispatch is activated by the optional Main Worker secret `ACTIONS_RANK_DISPATCH_TOKEN`.
