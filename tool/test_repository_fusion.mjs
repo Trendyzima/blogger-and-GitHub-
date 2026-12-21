@@ -369,6 +369,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   const videoWorkerWorkflow = read("actions-rank-contract/.github/workflows/video-discovery-orchestration.yml");
   assert.ok(videoWorkerWorkflow.includes("metadata.testagramRole"), "InstaBox worker must require the dedicated video-worker machine label");
   assert.ok(videoWorkerWorkflow.includes("Refusing to wake or execute on an unverified machine."), "unlabelled machines must fail closed before wake/start");
+  assert.ok(videoWorkerWorkflow.includes("autoSuspendAfterSeconds") && videoWorkerWorkflow.includes("idle_pause > 1800"), "always-on or long-idle machines must be rejected before wake/start");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
