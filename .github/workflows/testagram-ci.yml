@@ -64,7 +64,7 @@ jobs:
         run: python3 tool/verify_integration_contract.py
       - name: Audit central API contracts and eight-repository ownership
         working-directory: api-contracts
-        run: node scripts/check-six-repository-architecture.mjs
+        run: node scripts/check-eight-repository-architecture.mjs
       - name: Verify candidate Main Worker implements centrally contracted routes
         working-directory: api-contracts
         env:
