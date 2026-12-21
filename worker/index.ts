@@ -4320,7 +4320,7 @@ async function dispatchVpsVideoIngestion(e:Env){
   if(String(blogInfo?.id||"")!==due.blog_id)throw Error("vps_ingest_blog_identity_mismatch");
   let blogOrigin="";
   try{blogOrigin=new URL(String(blogInfo.url||"")).origin}catch{throw Error("vps_ingest_blog_url_invalid")}
-  if(blogInfo.isPrivate!==true){
+  if(blogInfo.isPrivate===false){
    for(const candidate of manifest.candidates){
     // A public Atom item is only a hint. It must already map to this exact
     // member-owned Blogger post in D1 before we ask Blogger for its full record.
@@ -4383,7 +4383,6 @@ async function dispatchVpsVideoIngestion(e:Env){
    WHERE user_id=? AND blog_id=? AND lease_token=?`)
    .bind(manifest.etag||null,manifest.last_modified||null,due.user_id,due.blog_id,leaseToken).run();
   if(indexed){
-   await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND has_video=0 AND post_key IN (SELECT post_key FROM blogger_post_owners WHERE owner_id=? AND blog_id=?)")
    await invalidateBloggerPublicPostsCache(new Request("https://blueski.top/")).catch(()=>{});
    const videoCacheUrl=new URL("https://blueski.top/__testagram_cache/public-videos");
    await caches.default.delete(new Request(videoCacheUrl.toString(),{method:"GET"}));
