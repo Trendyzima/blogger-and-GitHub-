@@ -58,7 +58,7 @@ Testagram is the social platform: members have Testagram identities, profiles, t
 
 The owner-directed six-repository integration scope and ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md). Main remains the sole product/runtime authority; Flutter, API contracts, Actions Rank, Federation and CDN compatibility are integrated through versioned contracts.
 
-## Canonical six-repository integration scope
+## Historical six-repository baseline (superseded by the nine-repository architecture)
 
 The owner-directed integration set is exactly:
 
