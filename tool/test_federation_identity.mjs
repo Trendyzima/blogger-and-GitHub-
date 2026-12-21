@@ -86,6 +86,8 @@ test("WebFinger handle domain is derived from the configured federation origin",
   const federationRuntime = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
   assert.ok(federationRuntime.includes("parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env))"));
   assert.ok(federationRuntime.includes('const handle = profile.username + "@" + target.host'));
+  assert.ok(federationRuntime.includes('new URL(publicOrigin(env)).hostname'), "settings must expose the canonical blueski.top handle, not the API hostname");
+  assert.ok(!federationRuntime.includes('webfingerHandle:account?.enabled ? account.username + "@" + new URL(origin(env)).hostname'));
   assert.equal(parseLocalWebFingerResource("acct:alice@www.blueski.top", apiOrigin, "https://blueski.top"), null, "www is not a second canonical legacy handle domain");
   assert.equal(parseLocalWebFingerResource("acct:alice@evil.example", apiOrigin), null);
   assert.equal(parseLocalWebFingerResource("acct:../admin@api.blueski.top", apiOrigin), null);
