@@ -86,3 +86,23 @@ test("registration consent versions match the currently published legal document
   assert.match(panel, /mode === "signin" && emailEnabled/);
   assert.match(panel, /mode !== "signin" \|\| emailEnabled/);
 });
+
+
+test("authentication request boundaries reject oversized payloads and credential inputs", () => {
+  assert.match(auth, /AUTH_BODY_MAX_BYTES = 16 \* 1024/);
+  assert.match(auth, /async function authBodyWithinLimit\(request: Request\)/);
+  assert.match(auth, /if \(!await authBodyWithinLimit\(request\)\) return failure\("REQUEST_TOO_LARGE".*413\)/);
+  assert.match(auth, /token\.length < 32 \|\| token\.length > 128/);
+  assert.match(auth, /te\.encode\(password\)\.length > 128/);
+  assert.match(auth, /passwordHash\(password, "AAAAAAAAAAAAAAAAAAAAAA", EMAIL_AUTH_ITERATIONS\)/);
+});
+
+test("hardening is server-side only and preserves the working authentication interface", () => {
+  assert.match(auth, /\/api\/auth\/login/);
+  assert.match(auth, /\/api\/auth\/signup/);
+  assert.match(auth, /\/api\/auth\/verify-email/);
+  assert.match(auth, /\/api\/auth\/reset-password/);
+  assert.match(auth, /flixnet_session=/);
+  assert.match(auth, /MOBILE_ACCESS_TTL = 900/);
+  assert.match(auth, /MOBILE_REFRESH_TTL = 30 \* 24 \* 60 \* 60/);
+});
