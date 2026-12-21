@@ -144,7 +144,7 @@ export function validateVpsVideoManifest(
     }
     for (const field of ["published", "updated"] as const) {
       const fieldValue = candidate[field];
-      if (fieldValue !== undefined && (typeof fieldValue !== "string" || fieldValue.length > 64 || !Number.isFinite(Date.parse(fieldValue)))) {
+      if (fieldValue !== undefined && (typeof fieldValue !== "string" || fieldValue.length > 64 || (fieldValue !== "" && !Number.isFinite(Date.parse(fieldValue)))) {
         throw new Error("vps_ingest_candidate_date_invalid");
       }
     }
@@ -153,8 +153,8 @@ export function validateVpsVideoManifest(
       post_url: candidate.post_url,
       title: candidate.title,
       author: candidate.author,
-      published: typeof candidate.published === "string" ? candidate.published : undefined,
-      updated: typeof candidate.updated === "string" ? candidate.updated : undefined,
+      published: typeof candidate.published === "string" && candidate.published ? candidate.published : undefined,
+      updated: typeof candidate.updated === "string" && candidate.updated ? candidate.updated : undefined,
       has_video: true,
       content_hash: candidate.content_hash.toLowerCase()
     });
@@ -165,7 +165,7 @@ export function validateVpsVideoManifest(
     created_at: row.created_at,
     expires_at: row.expires_at,
     etag: typeof etag === "string" ? etag : undefined,
-    last_modified: typeof lastModified === "string" ? lastModified : undefined,
+    last_modified: typeof lastModified === "string" && lastModified ? lastModified : undefined,
     candidates
   };
 }
