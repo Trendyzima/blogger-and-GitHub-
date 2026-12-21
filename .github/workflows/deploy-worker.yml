@@ -102,6 +102,7 @@ jobs:
           npm run test:federation-storage
           npm run test:federation-media
           npm run test:federation-runtime
+          npm run test:vps-video-ingest
           npm run test:federated-media-ingestion
           npm run test:federated-media-import-ui
           npm run test:deploy-search-contract
