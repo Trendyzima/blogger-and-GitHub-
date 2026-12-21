@@ -24,9 +24,12 @@ test("Worker deployment preserves existing Cloudflare secrets by default", () =>
 test("D1 migrations remain separately opt-in and audit-only cannot migrate", () => {
   assert.match(workflow, /apply_d1_migrations:[\s\S]*?default:\s*false/);
   assert.match(workflow, /apply_blogger_video_migration:[\s\S]*?default:\s*false/);
+  assert.match(workflow, /preflight_blogger_video_migration:[\s\S]*?default:\s*false/);
   assert.match(workflow, /audit_only:[\s\S]*?default:\s*false/);
   assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
   assert.match(workflow, /inputs\.apply_blogger_video_migration.*inputs\.apply_d1_migrations/);
+  assert.match(workflow, /preflight_blogger_video_migration.*audit_only/);
+  assert.match(workflow, /Blogger video preflight-only mode requires audit-only=true and both migration inputs=false/);
 });
 
 test("Blogger video repair has an isolated opt-in path with read-only ownership preflight", () => {
@@ -36,11 +39,13 @@ test("Blogger video repair has an isolated opt-in path with read-only ownership 
   assert.ok(preflight >= 0 && migration > preflight && nextMigration > migration);
   const preflightBlock = workflow.slice(preflight, migration);
   const migrationBlock = workflow.slice(migration, nextMigration);
+  assert.match(preflightBlock, /if:.*inputs\.apply_blogger_video_migration.*inputs\.preflight_blogger_video_migration/);
   assert.match(preflightBlock, /SELECT post_key,owner_id,blog_id,blogger_post_id,content_html,has_video/);
   assert.match(preflightBlock, /LEFT JOIN blogger_post_owners/);
   assert.match(preflightBlock, /candidate_owner_mapping_audit/);
   assert.doesNotMatch(preflightBlock, /UPDATE |INSERT |DELETE |ALTER TABLE|wrangler deploy/i);
   assert.match(migrationBlock, /inputs\.apply_blogger_video_migration/);
+  assert.doesNotMatch(migrationBlock, /preflight_blogger_video_migration/, "preflight-only must never trigger the D1 UPDATE migration");
   assert.match(migrationBlock, /20261221_blogger_only_video_reclassification\.sql/);
   assert.match(workflow, /isolated Blogger video migration cannot be combined with bulk D1 migrations or audit-only mode/);
   assert.match(workflow, /connected_blogs LIMIT 0/);
@@ -98,7 +103,7 @@ test("production Worker releases require explicit manual dispatch and never run 
   assert.ok(!trigger.includes("push:"), "normal main pushes must never deploy the Worker or apply D1 migrations");
   assert.doesNotMatch(workflow, /Wait for same-commit release quality gates/,
     "manual Worker release must not depend on a same-commit push workflow gate");
-  for (const input of ["apply_d1_migrations:", "apply_blogger_video_migration:", "audit_only:", "sync_worker_secrets:"]) {
+  for (const input of ["apply_d1_migrations:", "apply_blogger_video_migration:", "preflight_blogger_video_migration:", "audit_only:", "sync_worker_secrets:"]) {
     assert.ok(trigger.includes(input), input + " must remain an explicit operator-controlled input");
   }
 });
