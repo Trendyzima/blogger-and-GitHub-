@@ -6,6 +6,8 @@ The owner-directed integration set is exactly nine repositories: Main, Flutter, 
 
 The primary For You timeline is a single mixed social stream: text, images, native Blogger videos and eligible public federated posts compete in one candidate pool. Provider and media type are attribution/context, never fixed allocation quotas. The deterministic Main ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, user feedback and duplicate suppression. Following is strictly chronological. Gemini adds cached public-content topic annotations as weak evidence; Actions Rank evaluates algorithm quality asynchronously through GitHub Actions and never owns live ranking or production member data.
 
+Main CI pins the central API contract repository at immutable revision `b91f12ce6112c787ad6e65c55d0014e16ce8574c`, which includes the v94 nine-repository registry and synchronized Main source/route inventory. Actions Rank v94 separately pins the registry revision `ef8c43d2150fd19c02dfd4a8bab37e6157890a36`.
+
 ## Single production authority
 
 `Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `blueski.top`, `www.blueski.top` and `api.blueski.top`.
