@@ -70,7 +70,7 @@ fn identity_binding_bytes(device_id: &str, signing_key: &str, curve25519_key: &s
 impl DeviceAccount {
     /// Generate a new device identity and local-only private key material.
     pub fn new() -> Self {
-        Self { account: Account::new() }
+        Self { account: Account::new(), pending_bundle: None }
     }
 
     /// Return public identity/prekey material. No private key is returned.
@@ -277,7 +277,7 @@ mod tests {
         let selected = bob_bundle.one_time_prekeys.first().unwrap().clone();
         let (mut alice_session, first_envelope) =
             alice.begin_session(&bob_bundle, &selected, b"hello from alice").unwrap();
-        assert_eq!(first_envelope.message_type, 0);
+        assert_eq!(first_envelope.message_type, 0);\n        assert!(!first_envelope.ciphertext.contains("hello from alice"));
 
         bob.mark_bundle_published();
         let (mut bob_session, first_plaintext) =
