@@ -21,10 +21,12 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
-  assert.match(fusionDocs, /exactly eight repositories/i);
+  assert.match(fusionDocs, /exactly nine repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
-  assert.match(fusionDocs, /Testagram-backend-` and `Testagram-data-centre-` are excluded/);
+  assert.match(fusionDocs, /Trendyzima\/Testagram-backend-/);
+  assert.match(fusionDocs, /repository nine/i);
+  assert.match(fusionDocs, /Testagram-data-centre-.*supporting\/legacy/i);
   assert.match(fusionDocs, /AGPL-3\.0/);
   assert.match(fusionDocs, /Apache-2\.0/);
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
@@ -109,14 +111,17 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     "worker runtime",
     "Testagram API endpoints",
     "database migrations or direct database access",
-    "VPS or always-on deployment",
+    "general-purpose VPS or always-on product runtime",
+    "VPS permanent video-byte storage or relay",
+    "VPS federation hosting",
+    "VPS OAuth/session authority",
     "production credentials or publishing secrets"
   ]) assert.ok(contract.prohibited_capabilities.includes(prohibited), prohibited);
 
   const readme = read("actions-rank-contract/README.md");
   assert.match(readme, /runtime is not duplicated here/i);
   assert.match(readme, /authoritative application repository/i);
-  assert.match(readme, /No VPS/i);
+  assert.match(readme, /No general-purpose VPS/i);
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
@@ -124,13 +129,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 91, "Main and the pinned Actions Rank contract must share version 91");
+  assert.equal(contract.contract_version, 96, "Main and the pinned Actions Rank contract must share version 96");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 91, "Main must pin the current Actions Rank v91 contract");
+  assert.equal(contract.contract_version, 96, "Main must pin the current Actions Rank v96 contract");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
   assert.equal(contract.ranking_orchestration.dispatch_cooldown_seconds, 600);
   assert.ok(contract.required_runtime_files.includes("worker/actions-rank.ts"));
