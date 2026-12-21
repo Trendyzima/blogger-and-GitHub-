@@ -429,6 +429,13 @@ mod tests {
         let mut account = DeviceAccount::new();
         assert!(account.generate_public_bundle("device\nforged", 2).is_err());
         assert!(account.generate_public_bundle("valid-device", 2).is_ok());
+
+        let sender = DeviceAccount::new();
+        let mut recipient = DeviceAccount::new();
+        let bundle = recipient.generate_public_bundle("recipient-device", 2).unwrap();
+        let selected = bundle.one_time_prekeys[0].clone();
+        let (mut session, _) = sender.begin_session(&bundle, &selected, b"init").unwrap();
+        assert!(session.encrypt(&vec![0; MAX_PLAINTEXT_LEN + 1]).is_err());
     }
 
     #[test]
