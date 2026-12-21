@@ -142,7 +142,13 @@ test("Main owns the durable VPS quota, lease, Blogger revalidation and acknowled
   assert.match(worker, /900\*\(1 << MIN\(failure_count,2\)\)/);
   assert.match(worker, /blogger_post_owners/);
   assert.match(worker, /isBloggerVideoPost\(post\)/);
-  assert.ok(worker.indexOf("INSERT INTO blogger_public_posts") < worker.indexOf("await acknowledgeVpsVideoManifest"));
+  const dispatchStart = worker.indexOf("async function dispatchVpsVideoIngestion");
+  const candidateQueueWrite = worker.indexOf("INSERT INTO blogger_vps_video_ingest_candidates", dispatchStart);
+  const durableAck = worker.indexOf("await acknowledgeVpsVideoManifest", dispatchStart);
+  const verifierStart = worker.indexOf("async function processVpsVideoCandidates", dispatchStart);
+  const publicPromotion = worker.indexOf("INSERT INTO blogger_public_posts", verifierStart);
+  assert.ok(candidateQueueWrite >= 0 && candidateQueueWrite < durableAck && durableAck < verifierStart && verifierStart < publicPromotion,
+    "Main must commit candidate metadata to D1 before acknowledging the VPS, then verify Blogger before public-feed promotion");
   assert.match(vpsClient, /MAX_TTL_MS = 4 \* 60 \* 60 \* 1000/);
   assert.match(vpsClient, /MAX_MANIFEST_BYTES = 256 \* 1024/);
 });
