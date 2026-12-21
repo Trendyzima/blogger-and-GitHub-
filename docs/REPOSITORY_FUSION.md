@@ -1,118 +1,70 @@
-# Testagram six-repository fusion contract
+# Testagram nine-repository fusion contract
 
-## Current contract and historical notes
+This is the current owner-directed architecture. It supersedes the historical six-, seven- and eight-repository plans below this project and any retired deployment topology.
 
-The owner-directed integration set is exactly six repositories: Main, Flutter, API, Actions Rank, Federation and CDN. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `584b4a2048730e40ac11340e9a0202f6765afe00` is the current read-only contract pin. The central API contract repository is pinned at `b7bea1ef89500dc1689db735218285ca4806ed75` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current v91 ownership, media or source-pin contract.
+## Product principle
 
-The primary For You timeline is a single mixed social stream: text, images, native Blogger videos and eligible public federated posts compete in one candidate pool. Provider and media type are attribution/context, never fixed allocation quotas. The deterministic Main ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, user feedback and duplicate suppression. Following is strictly chronological. Gemini adds cached public-content topic annotations as weak evidence; Actions Rank evaluates algorithm quality asynchronously through GitHub Actions and never owns live ranking or production member data.
+**Nine repositories; one Testagram product.** Repositories remain independently versioned and tested, but the user sees one unified social ecosystem: microblogging, knowledge and Q&A, short-form video, creator publishing and commerce, private conversations, community context, and ActivityPub federation. The repositories fuse through versioned contracts, immutable source pins, shared Main-owned APIs, cross-repository CI and end-to-end acceptance tests—not by creating nine competing runtimes or a monorepo.
 
-## Single production authority
+## The nine repositories and their responsibilities
 
-`Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `testagram.site` and `www.testagram.site`.
+| # | Repository | Purpose | Runtime boundary |
+|---:|---|---|---|
+| 1 | [blogger-and-GitHub-](https://github.com/Trendyzima/blogger-and-GitHub-) | Web application, sole production API/Worker, identity and authorization, member-owned Blogger publishing, D1 catalogue, feeds, social features, creator tools, commerce, moderation and production releases | Sole product runtime and source of production truth |
+| 2 | [testagram-flutter-client-](https://github.com/Trendyzima/testagram-flutter-client-) | Android/mobile experience, native navigation, secure session bridge, device media selection, video playback, notifications and client state | Client only; consumes Main APIs |
+| 3 | [testagram-api](https://github.com/Trendyzima/testagram-api) | OpenAPI, JSON Schemas, event/route contracts, SDKs, compatibility rules, immutable source registry and API governance | Contract authority; no product runtime |
+| 4 | [actions-rank](https://github.com/Trendyzima/actions-rank) | GitHub Actions orchestration, cross-repository CI, bounded worker scheduling, resource guardrails and offline ranking evaluation | Automation/control plane only |
+| 5 | [federation](https://github.com/Trendyzima/federation) | ActivityPub/WebFinger protocol primitives, serialization and interoperability/conformance tests | Reusable library; Main owns execution, identity and durable federation state |
+| 6 | [cdn-](https://github.com/Trendyzima/cdn-) | Media-origin compatibility, HTTP range, cache behavior, metadata and playback conformance tests | Compatibility toolkit; no canonical media store or public runtime |
+| 7 | [the-algorithm](https://github.com/Trendyzima/the-algorithm) | Deterministic ranking research, candidate scoring experiments and offline relevance/diversity evaluation | Research/evaluation only; no independent ranking service |
+| 8 | [communitynotes](https://github.com/Trendyzima/communitynotes) | Contextual-note methodology, contribution/helpfulness scoring research, consensus and abuse-resistance evaluation | Research/evaluation only; Main owns the product and moderation state |
+| 9 | [Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | Isolated optional InstaBox worker for bounded, public Blogger video-metadata discovery and reusable ingestion helpers | Temporary metadata worker only; not a second backend, database or media origin |
 
-## Actions Rank integration contract
+## Runtime and data ownership
 
-Main CI checks the immutable Actions Rank integration contract at `c96e713546b12be58518d0276b27d0b53156929d` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
+- **Main is the only production runtime** and owns all user identity, authorization, member privacy, D1 records, public API routes, publishing, social graph, feed assembly, moderation and deployments.
+- Production domains remain **`blueski.top`, `www.blueski.top` and `api.blueski.top`**. Do not restore `testagram.site` as the production site unless the owner explicitly changes that decision.
+- Blogger publishing remains decentralized: each member publishes through their own connected Blogger blog. Preserve each user's existing Google grant, blog ID, post IDs and content ownership. Never centralize publishing under one Testagram Blogger account.
+- Flutter is a client; API is a contract; Actions Rank is automation; Federation/CDN are libraries and test suites; Algorithm/Community Notes are offline research; the optional worker is disposable compute. None of these may become another production identity authority or backend.
+- Authentication is an established Main-owned system and is outside the video-worker change scope.
 
-## Blogger media delivery compatibility
+## Unified video discovery and playback
 
-`Trendyzima/cdn-` is pinned at `e87cdceea5aade36b9dcd9821977422a5d186923` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
+1. Main exposes an authenticated internal source endpoint containing at most 20 public, writable, member-owned `blogspot.com` Atom-feed URLs. Custom-domain Blogger blogs remain supported by Main's existing synchronization path and are deliberately not sent to the temporary worker.
+2. Actions Rank runs one bounded discovery job hourly or by explicit manual dispatch. Hourly cadence allows InstaBox's default 30-minute idle auto-pause to suspend the machine between jobs, including plans where the idle interval cannot be shortened.
+3. The worker scans at most 20 feeds, 100 entries per feed, 1.2 MB per feed and 24 MB total. It emits at most one candidate hint per blog and downloads **zero video bytes**. It has no Google OAuth grants, no durable catalogue and no public service port.
+4. Main treats every candidate as untrusted. It independently resolves connected blog ownership, verifies a writable ADMIN/AUTHOR role and public profile, uses the member's existing Blogger grant to re-fetch authoritative content, and writes idempotent metadata to D1. The worker's URL/title/thumbnail fields are never authoritative.
+5. D1 and Main APIs remain the durable video catalogue and pagination authority. Existing feed entries remain available if InstaBox is stopped or unavailable. Playback uses the canonical Blogger media source; a temporary worker URL never appears in a public feed.
+6. Flutter consumes the same Main feed and playback contract. CDN tests verify HTTP range and playback compatibility. Federation transports eligible public activity references without copying media. Ranking can reorder only Main-authorized candidate IDs. Community Notes adds separately attributed context and never silently edits a source post.
 
-## Protocol library
+## InstaBox resource and cleanup policy
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `b9edb345fbe577519bee1c5f4380b424e7629375`, fail-closed public-only outbound Notes, validated Create activities, actor-owned Update builders, production actor/WebFinger origin and RFC9421 signature support. The Worker supplies its stored `/ap/actors/{userId}` URL directly to Actor, Note, Create and Follow serializers; it does not repair identity after serialization. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+- Use only the dedicated metadata scanner—not the retired Go API/PostgreSQL/MinIO deployment.
+- Run one bounded container with `--rm`, non-root UID 10001, read-only root, 1 CPU, 512 MiB RAM, 64 PIDs and a 64 MiB temporary filesystem.
+- Refuse new work at 80% Docker-disk usage. At the threshold, remove only the exact unused worker base-image tag and re-check; if pressure remains, stop the job. Never run broad Docker prune commands and never delete persistent volumes, databases or user media.
+- Keep InstaBox and Main bearer credentials in GitHub Actions secrets. Neither token is passed into the worker container or printed in logs. The worker receives only public feed metadata.
+- Respect provider/operator pause and stop intent. No artificial keepalive probes, public worker ports or endless resume loops.
+- Main's scheduled Blogger sync remains the fallback and source of truth. A failed worker job cannot delete or hide previously indexed videos.
 
-## Automation and contract guard
+## Licensing and safe reuse
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
+- `the-algorithm` is AGPL-3.0. Keep it in offline research/evaluation until source-offer and network-copyleft obligations are reviewed and explicitly accepted; do not casually copy or deploy its implementation.
+- `communitynotes` is Apache-2.0, but review `THIRD_PARTY_LICENSES` plus model/data asset terms before reusing code, models or datasets.
+- Federation and CDN are integrated as pinned protocol/compatibility dependencies, not competing production services.
+- Testagram-backend- may reuse only isolated worker logic. Its retired all-in-one VPS/PostgreSQL/MinIO runtime remains excluded.
 
-## Data and event flow
+## Immutable integration pins used by Main CI
 
-1. Blogger remains the canonical origin for published blog posts and binary media.
-2. The main Testagram Worker validates ownership, visibility, publication state and explicit federation consent.
-3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media metadata.
-4. The pinned federation package builds and validates protocol activities; the main Worker signs, persists, routes and delivers them.
-5. GitHub Actions runs approved editorial scheduling and read-only operational intelligence. It never accesses private member data or writes directly to D1.
-6. The web client uses the main Testagram APIs; clients do not connect directly to the protocol package or Actions Rank.
+- API contracts: `c46d3064e8695d5234f4be325c7523b690ad27d9`
+- Actions Rank contract/orchestration: `525529873518479e2a12e88ac9dbf7d0e769e283`
+- Federation protocol library: `b9edb345fbe577519bee1c5f4380b424e7629375`
+- CDN compatibility suite: `e87cdceea5aade36b9dcd9821977422a5d186923`
+- InstaBox worker source: `ee84691ad0690a93fe04d17e21aec35bf0684f14`
 
-## Cross-repository release gate
+These are immutable PR integration snapshots, not claims that the PRs have been merged or deployed. Update pins deliberately when a dependency changes and re-run the owning repository's checks.
 
-The main CI checks out both companion repositories at reviewed immutable commits, validates ownership and pin consistency, runs federation conformance tests, runs Testagram's federation identity/security/delivery/conversation tests, typechecks, builds, and validates the D1 schema. Actions Rank independently verifies the public main-branch runtime contract. A successful standalone repository build is not proof of cross-repository compatibility.
+## Acceptance sequence
 
-## Operational safety
+Build → integrate → run → fix → verify → merge → deploy → verify production.
 
-No production deployment, DNS change, secret rotation, or broad federation activation is implied by a passing CI run. Those require their own explicit production checks. Blogger remains binary media authority; D1 stores metadata only. No R2 media migration or competing database is introduced.
-
-
-## Historical milestone: unified all-user feature directory (Actions Rank v47; superseded by v85)
-
-The main Testagram frontend now renders the complete feature directory from one typed registry in both the desktop left rail and navigation drawer. The same route handler serves both surfaces; the compact mobile bar is a quick-access strip that opens the same directory. Public For You ranking is available to anonymous visitors, while follows, saved items, watch history and explicit preference feedback are optional account-level signals. The regression suite checks the shared navigation and public visitor ranking. Moderation remains role-gated and private content remains protected. Actions Rank v47 verifies these requirements as a read-only companion; the main Testagram repository remains the sole production runtime.
-
-## Historical milestone: X.com-first frontend and deep-link integration (Actions Rank v47; superseded by v85)
-
-Testagram's primary product reference is X.com: Home is a conversation-first timeline with a prominent composer, For You and Following controls, compact public posts and the full reply/repost/like/bookmark/quote interaction loop. Trending and suggested creators support the timeline in the side rail. Large cross-platform discovery modules live in Explore rather than preceding the Home composer.
-
-Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
-
-The main CI pins the read-only Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
-
-Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
-
-## Unified search and federated deep-link bridge
-
-Unified Search is owned by the main Testagram Worker. It merges Blogger-owned public post records, Testagram Page and community discussions, questions and answers, Pages, media metadata, member identities, and eligible federated objects without delegating application search or identity to the protocol package.
-
-Federated search is scoped to the signed-in member's accepted remote follows. Each result carries the immutable ActivityPub object ID; opening it resolves that exact ID through the main Worker federation feed, which rechecks accepted-follow ownership, public visibility, deletion, moderation hides, and the member's remote-actor blocks. It does not depend on the first page of the remote timeline and never sends the user to a Blogger or remote-server redirect as the primary navigation.
-
-The federation package remains pinned at `b9edb345fbe577519bee1c5f4380b424e7629375` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
-
-
-
-## Historical milestone: shared Blogger media orchestration (Actions Rank v55; superseded by v85)
-
-The authoritative runtime uses one shared client orchestrator for profile avatars, post composition and threaded replies. It validates local files, prepares owner-scoped idempotent Blogger drafts, synchronizes saved posts, reconciles upload status and attaches only verified assets from the connected owner's Blogger media library. Blogger remains the permanent public binary store; Cloudflare routes and delivers media, while D1 stores lifecycle and reference metadata only. The documented Blogger API v3 method does not declare binary media upload support, so the member completes binary ingestion in Blogger's native editor. The legacy Worker binary-upload route remains disabled (HTTP 410). Private or encrypted media is never pushed through public Blogger storage or federation.
-
-
-
-## Unified Blogger publishing and vertical Watch experience
-
-Testagram's composer sends each member's photos and videos to the selected Blogger blog that the member owns or has writable access to. Supported small JPEG/PNG/GIF photos use the member-authorized Mail2Blogger attachment path; if that optional email route is not configured, the composer can hand the same image to the Blogger editor. Larger/modern image formats and videos use a uniquely marked, owner-scoped Blogger draft and Blogger's native Insert image/Insert video editor. Main reconciles the exact draft, verifies the Blogger-hosted media and only then allows publication. Blogger remains the canonical binary store; Testagram does not proxy authored video bytes to a competing object store.
-
-The web Watch surface and Flutter Watch tab use a vertical, snap-to-item, active-video-first presentation. Playback is paused when an item or app is inactive; the feed preloads only nearby content and continues pagination as the member swipes. The web feed retains its For You, Following and Latest controls, creator/topic discovery, reactions, replies, reposts, saves, sharing and watch history. Native direct playback is used only for verified Blogger media; Blogger's native player is used for its tokenized embeds. YouTube is never a Testagram-authored upload or playback fallback.
-
-
-## Blogger media upload acceptance boundary
-
-Supported JPEG/PNG/GIF images now use the documented Gmail API Mail2Blogger path: the Worker sends a bounded MIME attachment to the member's encrypted Blogger email-to-post address, then reconciles the unique Blogger draft marker and verifies the resulting Blogger-hosted image before registration. Gmail acceptance alone is not upload success. Video remains a metadata-only Blogger draft followed by the member's native Blogger editor upload. Real Google-account/Blogger acceptance and production OAuth configuration remain release prerequisites. Private media must never use public Blogger storage.
-
-
-## Multi-source discovery boundary (YouTube metadata only)
-
-YouTube is an external source adapter, not another media-storage backend. The production Worker owns the member-authorized OAuth grant, channel verification, encrypted refresh token, bounded uploads-playlist discovery, metadata-only D1 records, pause/exclude/disconnect controls, public-profile privacy enforcement, 30-day API-data refresh/deletion, and source serialization into the existing public posts/video feed response envelopes. Blogger remains the member-owned permanent host for Testagram-authored posts and uploaded media. Fediverse remains an independent ActivityPub source.
-
-The Federation repository provides only a source-attributed ActivityStreams Video serializer for a canonical YouTube watch link; it must never claim a copied media URL or own OAuth, scheduling, D1 or feed delivery. Historical Actions Rank v72 governed that milestone's source-aware indexing/ranking. The current v85 contract supersedes it and remains a read-only validation companion; it must not host runtime code or user credentials. The existing frontend feed renderer is preserved.
-
-
-## Historical milestone: competitive social capability integration (Actions Rank v72; superseded by v85)
-
-The coordinated feature branch adds X-style structured search operators to the unified Explore inventory and Mastodon-compatible ActivityStreams Hashtag serialization. The search operators are explicitly scoped to the loaded discovery window; this is not represented as full-archive search. Blogger post labels and authored hashtags are serialized by the Worker through the pinned Federation package, while topic follow/mute state and ranking remain in the main Worker. Historical Actions Rank v72 verified the package pin, protocol exports, Worker mapping and CI coverage; the current v85 contract is authoritative. Quora-style knowledge network features, Bluesky-inspired custom feeds/starter packs, and existing Mastodon federation remain in the authoritative application; AT Protocol hosting, X-style live audio, scheduled Blogger publishing and cross-device workspace persistence remain separate engineering workstreams.
-
-
-## Saved searches (historical Actions Rank v72 milestone; current v85 contract)
-
-Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and migration checks are covered by tests. The new migration is gated behind the explicit Worker release input; this PR does not apply it to production.
-
-
-## Six-repository Blogger-first integration (Actions Rank v91)
-
-Main CI pins the read-only Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d`. The contract is version 92 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
-
-
-## Stories implementation boundary
-
-The API contract currently describes `/api/social/stories` as requiring a private ready Data Centre media object, while the owner-directed six-repository set does not include a Data Centre runtime and the authoritative Main Worker does not currently implement `/api/social/stories`. That is a real contract/runtime gap, not a UI-only omission. Social Desk therefore shows clearly labelled 24-hour community highlights from existing Blogger-backed posts; it does not pretend those highlights are published ephemeral Stories. Before enabling story creation, reconcile the API contract with the approved media ownership model, implement owner-bound media authorization, expiry, visibility, moderation, view and reaction routes in Main, and add Flutter acceptance. Public Blogger media must not be presented as private/followers-only story media.
-
-
-## Actions Rank v91 — AI-triggered algorithm quality loop
-
-Main's Gemini provider annotates eligible public post metadata. After successful cache-miss annotation batches, Main emits a privacy-minimized `ai_topic_batch` signal to Actions Rank, globally throttled to one event per ten minutes. The signal contains only a signal ID, timestamp, fixed source/type, model alias and aggregate counts; no post content, topic names, member identifiers, private histories, credentials or production database access are transmitted. GitHub Actions runs asynchronous feed-quality and ranking regression suites. Main remains the only live per-member ranking runtime; GitHub Actions never blocks feed requests and no VPS is used. Event dispatch is activated by the optional Main Worker secret `ACTIONS_RANK_DISPATCH_TOKEN`.
+Acceptance is evidence-based: README and contract consistency; source-pin integrity; worker and API schema tests; Main ownership/visibility/idempotency tests; CI for each changed repository; Blogger videos appearing, playing and paginating from member-owned blogs; worker shutdown resilience; and production checks on the approved domains. Documentation and PR creation alone do not prove production acceptance.
