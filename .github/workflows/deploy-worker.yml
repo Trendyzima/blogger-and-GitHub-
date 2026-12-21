@@ -555,6 +555,16 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
+      - name: Apply bounded VPS video-ingestion state migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_vps_video_ingest_state.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
       - name: Read-only Blogger video migration and ownership preflight
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_blogger_video_migration || inputs.preflight_blogger_video_migration) }}
         shell: bash
@@ -1235,13 +1245,20 @@ jobs:
           }
           if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
           if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
-          const nodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });
+          const canonicalNodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });
+          const canonicalNodeInfoData = await canonicalNodeInfoDiscovery.json();
+          const canonicalNodeInfoType = (canonicalNodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (canonicalNodeInfoDiscovery.status !== 200 || canonicalNodeInfoType !== "application/json") throw new Error("Canonical blueski.top NodeInfo discovery must return HTTP 200 application/json; got " + canonicalNodeInfoDiscovery.status + " (" + canonicalNodeInfoType + ")");
+          if (canonicalNodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("Canonical blueski.top NodeInfo discovery must allow cross-origin reads.");
+          const canonicalNodeInfoLink = (canonicalNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!canonicalNodeInfoLink || !String(canonicalNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
+          const nodeInfoDiscovery = await request("/.well-known/nodeinfo");
           const nodeInfoDiscoveryData = await nodeInfoDiscovery.json();
           const nodeInfoDiscoveryType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-          if (nodeInfoDiscovery.status !== 200 || nodeInfoDiscoveryType !== "application/json") throw new Error("NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + nodeInfoDiscoveryType + ")");
-          if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo discovery must allow cross-origin reads.");
+          if (nodeInfoDiscovery.status !== 200 || nodeInfoDiscoveryType !== "application/json") throw new Error("API-host NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + nodeInfoDiscoveryType + ")");
+          if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("API-host NodeInfo discovery must allow cross-origin reads.");
           const nodeInfoLink = (nodeInfoDiscoveryData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
-          if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("NodeInfo discovery must advertise the schema 2.0 document.");
+          if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("API-host NodeInfo discovery must advertise the schema 2.0 document.");
           const nodeInfo = await request("/nodeinfo/2.0");
           const nodeInfoData = await nodeInfo.json();
           const nodeInfoType = (nodeInfo.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
