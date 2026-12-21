@@ -404,3 +404,15 @@ test("Blogger Reels cards identify the canonical Blogger media origin",()=>{
   assert.ok(css.includes(".short-video-provider")&&css.includes("text-transform: uppercase"));
   assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"provider attribution must not replace the shared player");
 });
+
+ 
+test("opening Reels loads the dedicated all-member Blogger video inventory immediately",()=>{
+ const start=main.indexOf('if(!API_BASE||page!=="videos")return;let live=true;setFeedLoadError(false);');
+ const end=main.indexOf('},[page,API_BASE]);',start);
+ assert.ok(start>=0&&end>start,"a page-scoped initial video inventory effect must exist");
+ const effect=main.slice(start,end);
+ assert.ok(effect.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"Reels must fetch its own video page instead of waiting for ordinary-feed pagination");
+ assert.ok(effect.includes("setPosts(current=>{const known=new Set(current.map(post=>post.url))"),"deduplicate video results while preserving already-loaded posts");
+ assert.ok(effect.includes("setVideoFeedCursor(result.nextStartIndex)")&&effect.includes("setFeedHasMore(result.hasMore)"),"initialize Reels pagination from the video endpoint response");
+ assert.ok(effect.includes("setFeedLoadError(true)")&&effect.includes("setNotice("),"surface a recoverable feed error instead of silently showing an empty feed");
+});
