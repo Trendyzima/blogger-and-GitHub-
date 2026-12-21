@@ -1017,6 +1017,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
           ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
           jq -e --arg webfinger "blueski.top/.well-known/webfinger*" --arg nodeinfo "blueski.top/.well-known/nodeinfo*" '
             [.result[]? | select(.script == "flixnet-api") | .pattern] as $owned |
@@ -1042,6 +1043,17 @@ jobs:
           HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || { echo "VAPID public/private secret pair is incomplete after deployment."; exit 1; }
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_COUNT=0
+          for name in "${VPS_SECRET_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+              VPS_SECRET_COUNT=$((VPS_SECRET_COUNT+1))
+            fi
+          done
+          if [[ "$VPS_SECRET_COUNT" != "0" && "$VPS_SECRET_COUNT" != "${#VPS_SECRET_NAMES[@]}" ]]; then
+            echo "VPS ingestion secret set is incomplete after deployment."
+            exit 1
+          fi
           echo "Mandatory Blogger OAuth and APP_CRYPTO_SECRET runtime credentials are present. Gemini and VAPID are optional capabilities; values were not retrieved."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
