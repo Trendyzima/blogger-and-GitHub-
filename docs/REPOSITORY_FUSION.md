@@ -56,7 +56,7 @@ This is the current owner-directed architecture. It supersedes the historical si
 ## Immutable integration pins used by Main CI
 
 - API contracts: `7afaed73bfaede83ae18f7d205b59ec8a4eb10aa`
-- Actions Rank contract/orchestration: `4a3f607e365d676002a641a0ffb86c18ce89f9ee`
+- Actions Rank contract/orchestration: `fa7eadff78386f6448e3d1ece6c41530f2eaa056`
 - Federation protocol library: `b9edb345fbe577519bee1c5f4380b424e7629375`
 - CDN compatibility suite: `e87cdceea5aade36b9dcd9821977422a5d186923`
 - InstaBox worker source: `ee84691ad0690a93fe04d17e21aec35bf0684f14`
