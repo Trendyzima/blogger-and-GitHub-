@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      preflight_blogger_video_migration:
+        description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
+        required: false
+        default: false
+        type: boolean
       audit_only:
         description: "Run preflight checks and read-only Cloudflare route inventory, then stop without deployment."
         required: false
@@ -56,6 +61,10 @@ jobs:
           fi
           if [[ "${{ inputs.apply_blogger_video_migration }}" == "true" && ( "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.audit_only }}" == "true" ) ]]; then
             echo "The isolated Blogger video migration cannot be combined with bulk D1 migrations or audit-only mode."
+            exit 1
+          fi
+          if [[ "${{ inputs.preflight_blogger_video_migration }}" == "true" && ( "${{ inputs.audit_only }}" != "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
+            echo "Blogger video preflight-only mode requires audit-only=true and both migration inputs=false."
             exit 1
           fi
       - name: Run shared-ingestion and discovery release gates before production mutation
@@ -498,7 +507,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
       - name: Read-only Blogger video migration and ownership preflight
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_blogger_video_migration }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_blogger_video_migration || inputs.preflight_blogger_video_migration) }}
         shell: bash
         run: |
           set -euo pipefail
