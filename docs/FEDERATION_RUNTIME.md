@@ -17,6 +17,14 @@ Blogger is each member's publishing and durable public media origin. Cloudflare 
 
 Federation must remain operational when the VPS is sleeping, unavailable, full or disabled. The VPS is not on the request path for local publishing, login, feed reads, remote follow operations, ActivityPub delivery or playback.
 
+## Public WebFinger route ownership gate
+
+- The canonical public discovery routes are owned by the Main Cloudflare Worker: `blueski.top/.well-known/webfinger*` and `blueski.top/.well-known/nodeinfo*`. The API-host custom domain remains `api.blueski.top`; the website root remains served by GitHub Pages.
+- The Worker deployment preflight reads the current Cloudflare route table and refuses to replace either canonical discovery route when another Worker owns it. It does not silently take over an unrelated route.
+- After deployment, the release gate verifies that both apex discovery routes are attached to the intended `flixnet-api` Worker. A missing or differently owned route fails acceptance.
+- The read-only federation smoke probes the canonical apex WebFinger and NodeInfo endpoints, while the separate Worker tests verify the API-host endpoints and privacy-safe unknown-account behavior.
+- These checks protect route ownership and rollout order; a source merge or successful CI run does not establish that the Cloudflare routes have been changed in production.
+
 ## WebFinger and actor identity
 
 - `GET /.well-known/webfinger` resolves only enabled, public local profiles.
