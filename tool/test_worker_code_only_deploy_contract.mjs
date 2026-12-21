@@ -22,11 +22,11 @@ test("Worker deployment preserves existing Cloudflare secrets by default", () =>
 });
 
 test("D1 migrations remain separately opt-in and audit-only cannot migrate", () => {
-  assert.match(workflow, /apply_d1_migrations:[\\s\\S]*?default:\\s*false/);
-  assert.match(workflow, /apply_blogger_video_migration:[\\s\\S]*?default:\\s*false/);
-  assert.match(workflow, /audit_only:[\\s\\S]*?default:\\s*false/);
-  assert.match(workflow, /inputs\\.audit_only.*inputs\\.apply_d1_migrations|inputs\\.apply_d1_migrations.*inputs\\.audit_only/);
-  assert.match(workflow, /inputs\\.apply_blogger_video_migration.*inputs\\.apply_d1_migrations/);
+  assert.match(workflow, /apply_d1_migrations:[\s\\S]*?default:\s*false/);
+  assert.match(workflow, /apply_blogger_video_migration:[\s\\S]*?default:\s*false/);
+  assert.match(workflow, /audit_only:[\s\\S]*?default:\s*false/);
+  assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
+  assert.match(workflow, /inputs\.apply_blogger_video_migration.*inputs\.apply_d1_migrations/);
 });
 
 test("Blogger video repair has an isolated opt-in path with read-only ownership preflight", () => {
@@ -40,14 +40,14 @@ test("Blogger video repair has an isolated opt-in path with read-only ownership 
   assert.match(preflightBlock, /LEFT JOIN blogger_post_owners/);
   assert.match(preflightBlock, /candidate_owner_mapping_audit/);
   assert.doesNotMatch(preflightBlock, /UPDATE |INSERT |DELETE |ALTER TABLE|wrangler deploy/i);
-  assert.match(migrationBlock, /inputs\\.apply_blogger_video_migration/);
-  assert.match(migrationBlock, /20261221_blogger_only_video_reclassification\\.sql/);
+  assert.match(migrationBlock, /inputs\.apply_blogger_video_migration/);
+  assert.match(migrationBlock, /20261221_blogger_only_video_reclassification\.sql/);
   assert.match(workflow, /isolated Blogger video migration cannot be combined with bulk D1 migrations or audit-only mode/);
   assert.match(workflow, /connected_blogs LIMIT 0/);
   assert.match(preflightBlock, /idx_blogger_public_posts_video_feed/);
   assert.match(preflightBlock, /lease_token,lease_expires_at,retry_after/);
   const identityMigration = workflow.slice(workflow.indexOf("Apply universal Testagram identity migration"), workflow.indexOf("Apply permanent Testagram handle migration"));
-  assert.match(identityMigration, /inputs\\.apply_d1_migrations/);
+  assert.match(identityMigration, /inputs\.apply_d1_migrations/);
   assert.doesNotMatch(identityMigration, /apply_blogger_video_migration/);
   const deployStart = workflow.indexOf("Deploy Cloudflare Worker");
   assert.ok(deployStart > migration);
