@@ -1434,7 +1434,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
 if(p==="/api/internal/video-discovery/sources"&&r.method==="GET"){
  if(!e.VIDEO_INGESTION_TOKEN)return json({error:"Video discovery integration is not configured"},503);
  if(!await isAuthorizedVideoIngestionRequest(r,e))return json({error:"Unauthorized"},401);
- const rows=await e.DB.prepare("SELECT cb.blog_id,cb.url FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0 ORDER BY cb.connected_at ASC,cb.blog_id ASC LIMIT 20").bind(platformBloggerBlogId(e)).all<{blog_id:string;url:string}>();
+ const rows=await e.DB.prepare("SELECT cb.blog_id,cb.url FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id LEFT JOIN blogger_video_sync_state sync_state ON sync_state.user_id=cb.user_id AND sync_state.blog_id=cb.blog_id WHERE cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0 ORDER BY COALESCE(sync_state.last_synced_at,'') ASC,cb.connected_at ASC,cb.blog_id ASC LIMIT 20").bind(platformBloggerBlogId(e)).all<{blog_id:string;url:string}>();
  const sources:any[]=[];
  for(const row of rows.results||[]){
   try{
