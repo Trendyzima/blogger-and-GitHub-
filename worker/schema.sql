@@ -455,6 +455,7 @@ CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_candidates(
  lease_expires_at TEXT,
  last_error_code TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  expires_at TEXT NOT NULL,
  UNIQUE(user_id,blog_id,post_id,content_hash)
 );
