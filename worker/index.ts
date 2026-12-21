@@ -24,7 +24,7 @@ interface Env {
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
- API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
+ API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding; VIDEO_INGESTION_TOKEN?:string;
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
@@ -1417,6 +1417,35 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
   return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_email||null:null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
  
+if(p==="/api/internal/video-discovery/candidates"&&r.method==="POST"){
+ const expected=String(e.VIDEO_INGESTION_TOKEN||"");
+ if(!expected)return json({error:"Video discovery integration is not configured"},503);
+ const supplied=(r.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"");
+ const encoder=new TextEncoder();
+ const [expectedHash,suppliedHash]=await Promise.all([
+  crypto.subtle.digest("SHA-256",encoder.encode(expected)),
+  crypto.subtle.digest("SHA-256",encoder.encode(supplied))
+ ]);
+ const a=new Uint8Array(expectedHash),b=new Uint8Array(suppliedHash);let mismatch=a.length^b.length;
+ for(let i=0;i<Math.max(a.length,b.length);i++)mismatch|=(a[i]||0)^(b[i]||0);
+ if(mismatch!==0)return json({error:"Unauthorized"},401);
+ let payload:any;
+ try{const bytes=await readBoundedRequestBody(r,256*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}
+ catch{return json({error:"Invalid or oversized video discovery batch"},400)}
+ if(payload?.schema!=="testagram.video-discovery-candidates.v1"||typeof payload.job_id!=="string"||!Array.isArray(payload.candidates)||payload.candidates.length>500||payload.media_bytes_downloaded!==0)return json({error:"Unsupported video discovery batch"},400);
+ const blogIds=[...new Set(payload.candidates.map((item:any)=>typeof item?.blog_id==="string"?item.blog_id.trim():"").filter((value:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(value)))].slice(0,4);
+ if(!blogIds.length)return json({ok:true,jobId:payload.job_id,submittedCandidates:payload.candidates.length,matchedBlogs:0,syncedBlogs:0});
+ const placeholders=blogIds.map(()=>"?").join(",");
+ const matches=await e.DB.prepare("SELECT DISTINCT cb.user_id,cb.blog_id FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id IN ("+placeholders+") AND cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0 ORDER BY cb.blog_id").bind(...blogIds,platformBloggerBlogId(e)).all<{user_id:string;blog_id:string}>();
+ const syncResults:any[]=[];
+ for(const row of matches.results||[]){
+  // Candidate fields are hints only. Main uses the existing member grant and its
+  // canonical Blogger API sync to re-fetch, verify and register the real post.
+  const result=await syncPublicCreatorContent(e,row.user_id,true,row.blog_id);
+  syncResults.push({blogId:row.blog_id,scanned:result.scanned,indexed:result.indexed,postsIndexed:result.postsIndexed,failed:result.failed});
+ }
+ return json({ok:true,jobId:payload.job_id,submittedCandidates:payload.candidates.length,matchedBlogs:(matches.results||[]).length,syncedBlogs:syncResults.length,syncResults});
+}
 if(p==="/api/videos/sync"&&r.method==="POST"){
  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
  if(await rateLimited(r,e,"blogger:video-sync",3,300,me.id))return json({error:"Video discovery is refreshing too quickly. Try again shortly."},429);
@@ -4180,8 +4209,8 @@ if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does 
  * A provider failure records a bounded retry delay for this blog and does not
  * prevent the scheduler from advancing to other members' blogs.
  */
-async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=false){
- const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now')) AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now')) AND ((?=1 AND COALESCE(privacy.is_private,0)=0) OR ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day')))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null,forceRefresh?1:0).all<{user_id:string;blog_id:string}>();
+async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=false,onlyBlogId?:string){
+ const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND (? IS NULL OR cb.blog_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now')) AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now')) AND ((?=1 AND COALESCE(privacy.is_private,0)=0) OR ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day')))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null,onlyBlogId||null,onlyBlogId||null,forceRefresh?1:0).all<{user_id:string;blog_id:string}>();
  let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0;
  for(const blog of due.results||[]){
   const leaseToken=rnd(18);
