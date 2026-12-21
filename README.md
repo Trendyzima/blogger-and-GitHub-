@@ -6,22 +6,25 @@ Testagram is the social platform: members have Testagram identities, profiles, t
 
 ## Repository ownership and project scope
 
-The owner-directed six-repository integration scope and ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md). Main remains the sole product/runtime authority; Flutter, API contracts, Actions Rank, Federation and CDN compatibility are integrated through versioned contracts.
+The owner-directed eight-repository integration scope and ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md). Main remains the sole product/runtime authority; Flutter, API contracts, Actions Rank, Federation and CDN compatibility are integrated through versioned contracts.
 
-## Canonical six-repository integration scope
+## Canonical eight-repository integration scope
 
 The owner-directed integration set is exactly:
+1. `Trendyzima/blogger-and-GitHub-` — `TESTAGRAM-MAIN`: sole production application, Cloudflare Worker/D1 runtime, identity, publishing, media ownership and deployment authority.
+2. `Trendyzima/testagram-flutter-client-` — `TESTAGRAM-FLUTTER`: native Android client; consumes reviewed Main APIs only.
+3. `Trendyzima/testagram-api` — `TESTAGRAM-API-CONTRACTS`: canonical OpenAPI, schemas, SDKs, route inventory and compatibility; no gateway/runtime.
+4. `Trendyzima/actions-rank` — `TESTAGRAM-ACTIONS-RANK`: GitHub Actions orchestration, cross-repository CI and offline evaluation; no production runtime.
+5. `Trendyzima/federation` — `TESTAGRAM-FEDERATION`: ActivityPub/WebFinger protocol library and conformance; Main owns production endpoints and state.
+6. `Trendyzima/cdn-` — `TESTAGRAM-CDN-COMPAT`: Blogger-origin media compatibility fixtures; no canonical storage, byte proxy requirement or API.
+7. `Trendyzima/the-algorithm` — `TESTAGRAM-ALGORITHM`: ranking research and deterministic components; no standalone Docker/VPS service.
+8. `Trendyzima/communitynotes` — `TESTAGRAM-COMMUNITY-NOTES`: contextual notes, ratings, consensus and offline evaluation; Main owns records and authorization.
 
-1. `Trendyzima/blogger-and-GitHub-` — `TESTAGRAM-MAIN`: sole production application, Worker/D1, identity, publishing, media ownership and deployment authority.
-2. `Trendyzima/testagram-flutter-client-` — `TESTAGRAM-FLUTTER`: native client, local media selection and native playback; consumes Main's public API only.
-3. `Trendyzima/testagram-api` — `TESTAGRAM-API-CONTRACTS`: versioned OpenAPI/schemas/SDKs/source pins and compatibility CI; no runtime gateway.
-4. `Trendyzima/actions-rank` — `TESTAGRAM-ACTIONS-RANK`: CI and cross-repository behavioral assertions; no product runtime.
-5. `Trendyzima/federation` — `TESTAGRAM-FEDERATION`: ActivityPub protocol library; Main owns production federation execution.
-6. `Trendyzima/cdn-` — `TESTAGRAM-CDN-COMPAT`: Blogger-origin delivery compatibility and authorization/range/cache-isolation fixtures; no competing canonical media store or required byte proxy.
+`Trendyzima/Testagram-backend-` and `Trendyzima/Testagram-data-centre-` are explicitly excluded. They are not product repositories, production dependencies, API authorities, deployment targets or data owners.
 
-Blogger is currently the binary host for Blogger-backed media, not the social platform itself. Each member can connect and publish through their own discovered Blogger blogs; Testagram owns the member identity, social graph, native text-post records, feed experience and interactions. Main owns one verified media lifecycle and asset index; D1 stores metadata only. Web and Android use native playback for verified direct Blogger media, while Blogger's tokenized native player remains provider-owned when that is the only valid playback reference. YouTube is not a required dependency or fallback. Blogger media is public-origin and must not be used for private or encrypted content.
+Main remains the only production runtime and source of truth. Flutter, API contracts, Actions Rank, Federation, CDN compatibility, ranking research and Community Notes integrate through versioned contracts and immutable source pins. No VPS or persistent self-hosted production runner is permitted.
 
-Do not select similarly named repositories outside this exact six-repository scope. Preserve Main as the sole production runtime and source of truth. See [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md) for the complete contract and release sequence.
+Blogger remains each member's own publishing destination—not a central Testagram account. Preserve existing blog IDs, post IDs, OAuth grants and ownership. Public Blogger media remains on the publishing member's Blogger blog; private/encrypted content must not use public Blogger media.
 
 ## Architecture
 - **Testagram** owns the social product: member identities and profiles, native Testagram posts, timelines, follow relationships, likes, replies, reposts, bookmarks, messages, notifications, communities, Pages, polls, discovery and moderation.
