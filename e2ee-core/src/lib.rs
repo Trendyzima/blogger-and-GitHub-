@@ -299,18 +299,19 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
         )
         .map_err(|_| E2eeError::InvalidBundle)?;
 
-    let mut ids = HashSet::new();
-    let mut keys = HashSet::new();
+    if bundle.fallback_key.key_id.is_empty() {
+        return Err(E2eeError::InvalidBundle);
+    }
+    let mut one_time_ids = HashSet::new();
+    let mut public_keys = HashSet::new();
     for (purpose, key) in std::iter::once(("fallback", &bundle.fallback_key))
-        .chain(bundle.one_time_prekeys.iter().map(|k| ("one-time", k)))
+        .chain(bundle.one_time_prekeys.iter().map(|key| ("one-time", key)))
     {
-        if key.key_id.is_empty()
-            || !ids.insert(key.key_id.clone())
-            || !keys.insert(key.public_key.clone())
-        {
+        if !public_keys.insert(key.public_key.clone()) {
             return Err(E2eeError::InvalidBundle);
         }
-        Curve25519PublicKey::from_base64(&key.public_key).map_err(|_| E2eeError::InvalidBundle)?;
+        Curve25519PublicKey::from_base64(&key.public_key)
+            .map_err(|_| E2eeError::InvalidBundle)?;
         let signature =
             Ed25519Signature::from_base64(&key.signature).map_err(|_| E2eeError::InvalidBundle)?;
         signing_key
@@ -319,6 +320,11 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
                 &signature,
             )
             .map_err(|_| E2eeError::InvalidBundle)?;
+        if purpose == "one-time"
+            && (key.key_id.is_empty() || !one_time_ids.insert(key.key_id.clone()))
+        {
+            return Err(E2eeError::InvalidBundle);
+        }
     }
     Ok(())
 }
