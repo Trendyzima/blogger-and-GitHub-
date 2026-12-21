@@ -118,3 +118,21 @@ The scheduled checks validate HTTPS/TLS through strict `curl` certificate verifi
 ## Google consent and public launch
 
 The OAuth Web application must register `https://api.blueski.top/auth/google/callback` as an authorized redirect URI. The canonical Fediverse handle namespace is `@handle@blueski.top`. The Worker owns only the apex WebFinger and NodeInfo discovery paths; all ordinary website paths remain served by the Pages application. The release workflow first inventories the Cloudflare route table and refuses to replace either discovery route if another Worker owns it, then verifies both routes after deployment. If the optional read-only YouTube integration uses this client, also register `https://api.blueski.top/auth/youtube/callback`. Add `blueski.top` as an authorized domain and `https://blueski.top` as an authorized JavaScript origin. The Blogger connection requests OpenID, email, profile and Blogger API access. Gmail Mail2Blogger authorization is a separate user grant for `gmail.send`. Review Google's current consent-screen verification and publishing requirements before opening access to a wider public population. Blogger quotas and per-blog permissions continue to apply.
+
+
+## Optional bounded VPS video-feed ingestion
+
+The VPS lane is disabled unless all four Cloudflare Worker secrets are present:
+
+- `VIDEO_INGEST_URL=https://ingest.blueski.top`
+- `VIDEO_INGEST_HMAC_KEY` — a 64-character random hexadecimal string.
+- `VIDEO_INGEST_ACCESS_CLIENT_ID`
+- `VIDEO_INGEST_ACCESS_CLIENT_SECRET`
+
+Generate one HMAC value once using a cryptographically secure generator (for example, `openssl rand -hex 32`). Store the exact same 64 ASCII characters in the Cloudflare Worker secret and in a host-side key file mounted read-only into the VPS container. The host key file must be mode 0400 and readable by container UID/GID 10001. Never put it in GitHub Actions, source code, Compose YAML, logs or a client app.
+
+Create a Cloudflare Tunnel public hostname for `ingest.blueski.top` pointing to `http://127.0.0.1:8788`, and protect that hostname with a Cloudflare Access service-auth policy that permits only the Main Worker's service token. Do not create a public A/AAAA record to the VPS and do not expose port 8788 on a public interface. The container's host binding is loopback-only. HMAC remains mandatory behind Access.
+
+Main schedules at most one job per five-minute cron tick (12/hour maximum), persists job identity/lease/ETag/Last-Modified in D1, and enforces a 15-minute per-blog cooldown. It accepts only candidate post IDs already present in the member-owned Blogger ownership ledger, then independently fetches the exact post using that member's own OAuth grant and checks the connected blog, public privacy state, canonical URL, LIVE status and Blogger-native video classification. It commits verified metadata to D1 before sending the authenticated delete acknowledgment to the VPS. Failed acknowledgments reuse the same job ID; the manifest expires within four hours regardless.
+
+This optional lane stores only short-lived metadata manifests. It does not store video bytes or replace the existing Cloudflare/Blogger sync. If the VPS is stopped, full, sleeping or unreachable, Main's ordinary Blogger synchronization, public feeds, playback and federation continue without waiting for it. A missing or partial secret set is rejected by deployment preflight.
