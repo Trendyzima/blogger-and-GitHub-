@@ -2,7 +2,7 @@
 
 ## Current contract and historical notes
 
-The owner-directed integration set is exactly six repositories: Main, Flutter, API, Actions Rank, Federation and CDN. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `e34527636b29563ac62b225fe70db9aa792176c4` is the current read-only contract pin. The central API contract repository is pinned at `41e58676e476bb1d89e66551f1c0115a5b1e4573` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current v91 ownership, media or source-pin contract.
+The owner-directed integration set is exactly six repositories: Main, Flutter, API, Actions Rank, Federation and CDN. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `c96e713546b12be58518d0276b27d0b53156929d` is the current read-only contract pin. The central API contract repository is pinned at `41e58676e476bb1d89e66551f1c0115a5b1e4573` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current v91 ownership, media or source-pin contract.
 
 The primary For You timeline is a single mixed social stream: text, images, native Blogger videos and eligible public federated posts compete in one candidate pool. Provider and media type are attribution/context, never fixed allocation quotas. The deterministic Main ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, user feedback and duplicate suppression. Following is strictly chronological. Gemini adds cached public-content topic annotations as weak evidence; Actions Rank evaluates algorithm quality asynchronously through GitHub Actions and never owns live ranking or production member data.
 
@@ -24,7 +24,7 @@ Main CI checks the immutable Actions Rank integration contract at `c96e713546b12
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v91 contract at `e34527636b29563ac62b225fe70db9aa792176c4` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -54,7 +54,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins the read-only Actions Rank v91 contract at `e34527636b29563ac62b225fe70db9aa792176c4`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins the read-only Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -105,7 +105,7 @@ Explore now supports owner-scoped saved searches. Members can name, save, rerun 
 
 ## Six-repository Blogger-first integration (Actions Rank v91)
 
-Main CI pins the read-only Actions Rank v91 contract at `e34527636b29563ac62b225fe70db9aa792176c4`. The contract is version 91 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
+Main CI pins the read-only Actions Rank v91 contract at `c96e713546b12be58518d0276b27d0b53156929d`. The contract is version 91 and validates the six-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
 
 
 ## Stories implementation boundary
