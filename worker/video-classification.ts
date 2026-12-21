@@ -30,7 +30,7 @@ export function isBloggerVideoPost(post:unknown):boolean{
  // fetched from the connected Blogger API. Some historical posts expose only
  // BLOG_video_class/contentid (no src/data URL), so URL-only classification
  // silently drops genuine Blogger-hosted videos.
- if(/<(?:object|iframe|embed)\\b[^>]*class\\s*=\\s*["'][^"']*(?:BLOG_video_class|b-hbp-video)[^"']*["']/i.test(html))return true;
+ if(/<(?:object|iframe|embed)[^>]*class=["'][^"']*(?:BLOG_video_class|b-hbp-video)[^"']*["']/i.test(html))return true;
  if(hasBloggerVideoMarkup(html))return true;
  const candidates=[value.video,value.mediaContent,value["media$content"],value.attachments,value.media];
  for(const candidate of candidates){
