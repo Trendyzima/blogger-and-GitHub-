@@ -85,6 +85,7 @@ jobs:
         run: |
           npm run test:shared-public-ingestion
           npm run test:video-discovery
+          npm run test:video-creator-experience
           npm run test:explore-studio
           npm run test:hashtag-discovery
           npm run test:social-desk-sync
@@ -1267,9 +1268,12 @@ jobs:
             playbackAcceptance = "verified_" + playbackData.playerMode;
             console.log("Public Reels playback resolver passed for one real member-owned Blogger post; mode=" + playbackData.playerMode + "; host=" + playbackHost + ".");
           } else {
-            console.log("Public Reels playback acceptance not proven: the public video index returned no sample video.");
+            throw new Error("REELS_ACCEPTANCE_BLOCKED: /api/public/videos returned no real member-owned Blogger video sample. Empty-index smoke tests are not production playback acceptance.");
           }
-          console.log("Public Reels API passed unauthenticated discovery, creator attribution, safe response shape, no-store cache policy and pagination. Page entries: " + videoEntries.length + "; public video total: " + videoTotal + "; playback=" + playbackAcceptance + ".");
+          if (playbackAcceptance === "skipped_no_public_sample") {
+            throw new Error("REELS_ACCEPTANCE_BLOCKED: a real Blogger playback sample is required.");
+          }
+          console.log("Public Reels API passed unauthenticated discovery, creator attribution, safe response shape, no-store cache policy, pagination and real Blogger playback URL resolution. Page entries: " + videoEntries.length + "; public video total: " + videoTotal + "; playback=" + playbackAcceptance + ".");
           const publicTopics = await request("/api/public/topics", { headers: { "Origin": origin, "Accept": "application/json" } });
           const publicTopicsData = await publicTopics.json();
           if (publicTopics.status !== 200 || !Array.isArray(publicTopicsData.topics)) throw new Error("Global public topic discovery must return an unauthenticated topic array.");
