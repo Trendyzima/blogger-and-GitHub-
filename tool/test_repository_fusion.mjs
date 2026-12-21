@@ -366,6 +366,9 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("Blogger verification in progress"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(rankWorkflow, /node tool\/test_federated_media_import_ui\.mjs/);
+  const videoWorkerWorkflow = read("actions-rank-contract/.github/workflows/video-discovery-orchestration.yml");
+  assert.ok(videoWorkerWorkflow.includes("metadata.testagramRole"), "InstaBox worker must require the dedicated video-worker machine label");
+  assert.ok(videoWorkerWorkflow.includes("Refusing to wake or execute on an unverified machine."), "unlabelled machines must fail closed before wake/start");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
