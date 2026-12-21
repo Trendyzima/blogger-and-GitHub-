@@ -310,8 +310,7 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
         if !public_keys.insert(key.public_key.clone()) {
             return Err(E2eeError::InvalidBundle);
         }
-        Curve25519PublicKey::from_base64(&key.public_key)
-            .map_err(|_| E2eeError::InvalidBundle)?;
+        Curve25519PublicKey::from_base64(&key.public_key).map_err(|_| E2eeError::InvalidBundle)?;
         let signature =
             Ed25519Signature::from_base64(&key.signature).map_err(|_| E2eeError::InvalidBundle)?;
         signing_key
