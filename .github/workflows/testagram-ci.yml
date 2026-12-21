@@ -55,6 +55,13 @@ jobs:
       - name: Run Blogger media delivery compatibility tests
         working-directory: cdn-compat
         run: go test ./...
+      - name: Link Main and Federation sources for Actions Rank contract verification
+        run: |
+          ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
+          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source
+      - name: Run pinned Actions Rank cross-repository integration contract
+        working-directory: actions-rank-contract
+        run: python3 tool/verify_integration_contract.py
       - name: Audit central API contracts and six-repository ownership
         working-directory: api-contracts
         run: node scripts/check-six-repository-architecture.mjs
