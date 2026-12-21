@@ -504,6 +504,8 @@ jobs:
           set -euo pipefail
           # SELECT-only preflight: no D1, ownership, Blogger, or OAuth mutation.
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id,content_html,has_video FROM blogger_public_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_video_feed WHERE has_video=1 ORDER BY published_at DESC LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id,role FROM connected_blogs LIMIT 0" >/dev/null
           # Every candidate row must already have an exact matching owner map.
