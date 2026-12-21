@@ -46,7 +46,7 @@ Required defaults (all must be configurable downward to fit the actual provider 
 
 The 4-hour TTL is an upper bound, not a promise that files must remain for four hours. Delete as soon as Main acknowledges durable acceptance. A cleanup failure must fail closed: stop admission before storage grows without bound.
 
-## 4. VPS request security
+## 5. VPS request security
 
 - Main-to-VPS requests use HTTPS and a dedicated service credential, preferably HMAC-SHA256 over method, canonical path, timestamp, nonce and SHA-256 body digest. Keep the key in Cloudflare secrets and the VPS secret store; never in source, README, Actions logs or client code.
 - Reject stale timestamps, reused nonces, invalid signatures, unexpected content types, oversized bodies and unknown job IDs. Use constant-time MAC comparison.
@@ -72,7 +72,7 @@ Operational controls:
 
 This design bounds Testagram's use of the VPS; it cannot guarantee that an external provider will keep a free tier free forever or never change its quotas/terms. If the provider's policy prohibits this workload, disable the VPS lane and run metadata discovery in an approved Cloudflare/GitHub-hosted path instead.
 
-## 6. Federation is separate from the VPS
+## 7. Federation is separate from the VPS
 
 Federation must never depend on the VPS. The Main Cloudflare Worker owns WebFinger, NodeInfo, actor documents, inbox/outbox, follows, blocks, moderation, activity persistence, signing keys, delivery queues, retries and dead-letter handling. The `federation` repository supplies protocol primitives and conformance tests only.
 
