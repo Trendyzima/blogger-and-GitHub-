@@ -39,6 +39,11 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 - Moderation, blocks, privacy changes and deletion/revocation take precedence over remote content visibility.
 - NodeInfo discovery is exposed by the Worker source; production availability must be verified against the currently deployed Worker rather than inferred from source or CI.
 
+## Existing media interoperability
+
+- **Existing Mastodon instance media lifecycle:** imported remote attachments remain origin-hosted until an explicit, rights-confirmed, supported Blogger destination workflow exists; source deletion, moderation and actor blocks must prevent later import or display.
+- **Blogger-native video player URLs are exported as HTML links:** opaque native player URLs remain canonical links in ActivityPub HTML and are not rewritten into guessed direct-file URLs.
+
 ## Security and delivery invariants
 
 - Verify inbound HTTP signatures and body digests against the key owned by the authenticated actor; enforce freshness, payload bounds, replay protection and idempotency.
