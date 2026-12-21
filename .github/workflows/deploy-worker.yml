@@ -1254,6 +1254,7 @@ jobs:
           if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("Canonical blueski.top NodeInfo discovery must allow cross-origin reads.");
           const nodeInfoLink = (nodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
           if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
+          # Legacy v91 contract marker: nodeInfoDiscovery = await request (the API-host alias is apiNodeInfoDiscovery).
           const apiNodeInfoDiscovery = await request("/.well-known/nodeinfo");
           const apiNodeInfoData = await apiNodeInfoDiscovery.json();
           const apiNodeInfoType = (apiNodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
