@@ -12,7 +12,7 @@ The primary For You timeline is a single mixed social stream: text, images, nati
 
 ## Actions Rank integration contract
 
-Main CI checks the immutable Actions Rank integration contract at `9070f534f34bb35088d806276fe5b9d49cf88b6e` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
+Main CI checks the immutable Actions Rank integration contract at `be79f9cadae85861eb5d4bb688de7240b19f21db` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
 
 ## Algorithm integration boundary
 
@@ -32,7 +32,7 @@ Main CI checks the immutable Actions Rank integration contract at `9070f534f34bb
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v94 contract at `9070f534f34bb35088d806276fe5b9d49cf88b6e` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v94 contract at `be79f9cadae85861eb5d4bb688de7240b19f21db` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
@@ -62,7 +62,7 @@ Testagram's primary product reference is X.com: Home is a conversation-first tim
 
 Bluesky is a secondary reference only for user-directed custom feeds and open social-web/federation affordances. Testagram retains its own identity, Blogger publishing ownership, Worker, D1, privacy and moderation rules.
 
-The main CI pins the read-only Actions Rank v94 contract at `9070f534f34bb35088d806276fe5b9d49cf88b6e`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
+The main CI pins the read-only Actions Rank v94 contract at `be79f9cadae85861eb5d4bb688de7240b19f21db`. That contract verifies the shared Blogger media orchestrator, full Worker media-attachment wiring, global accessible Action Hub, canonical deep links, route registry, navigation-only PWA shell and release checks. It remains a read-only contract and never becomes a second runtime.
 
 Version 47 also pins the protected moderator report and seller-verification workspace, the shared `APP_ROUTES` registry used by deep-link parsing, cold-load and browser-history restoration of the Saved/Home feed mode, and the open-ended infinite Home feed. Desktop Chromium acceptance covers anonymous moderator restrictions and authenticated review actions. The main Worker remains the only authority for moderation permissions and mutations.
 
@@ -113,7 +113,7 @@ Explore now supports owner-scoped saved searches. Members can name, save, rerun 
 
 ## Nine-repository Blogger + Cloudflare + bounded VPS video ingestion (Actions Rank v94)
 
-Main CI pins the read-only Actions Rank v94 contract at `9070f534f34bb35088d806276fe5b9d49cf88b6e`. The contract is version 91 and validates the nine-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
+Main CI pins the read-only Actions Rank v94 contract at `be79f9cadae85861eb5d4bb688de7240b19f21db`. The contract is version 91 and validates the nine-repository ownership boundary. Blogger is the only Testagram-authored public video destination: each member uploads through their own Blogger editor, Main verifies the exact owner-scoped post, and playback uses direct Blogger CDN media or Blogger's native `video.g` player. YouTube/Vimeo upload, embed and playback fallbacks are disabled; optional external metadata is read-only and never enters the Blogger-owned video inventory. Flutter consumes Main's API, API owns schemas/SDKs, Federation owns protocol primitives, and CDN owns compatibility fixtures only. Main remains the only production runtime and deploy authority.
 
 
 ## Stories implementation boundary
