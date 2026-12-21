@@ -43,6 +43,8 @@ test("recognizes Blogger legacy uploaded-video object markers without a direct s
  for(const content of [
   '<object class="BLOG_video_class" id="BLOG_video-1" contentid="abc123" width="320" height="266"></object>',
   '<iframe class="b-hbp-video b-uploaded" data-contentid="abc123"></iframe>',
-  '<embed class="b-hbp-video" data-contentid="abc123">'
+  '<embed class="b-hbp-video" data-contentid="abc123">',
+  '<div class="BLOG_video_class" id="BLOG_video-1" contentid="abc123"></div>',
+  '<video class="BLOG_video_class" data-contentid="abc123"></video>'
  ]) assert.equal(isBloggerVideoPost({content}),true,content);
 });
