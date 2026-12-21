@@ -24,7 +24,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(fusionDocs, /exactly nine repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
-  assert.match(fusionDocs, /Testagram-backend-` and `Testagram-data-centre-` are excluded/);
+  assert.match(fusionDocs, /`Testagram-backend-` is repository nine and supplies only the isolated, metadata-only Blogger video-feed worker/);
+  assert.match(fusionDocs, /`Testagram-data-centre-` remains supporting\/legacy/);
   assert.match(fusionDocs, /AGPL-3\.0/);
   assert.match(fusionDocs, /Apache-2\.0/);
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
