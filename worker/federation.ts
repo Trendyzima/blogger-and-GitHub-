@@ -1153,7 +1153,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const account = await localAccount(env,user.id);
     return json({ enabled:!!account?.enabled, acceptFollowRequests:account ? !!account.accept_follow_requests : true,
       actorUrl:account?.enabled ? account.actor_url : null,
-      webfingerHandle:account?.enabled ? account.username + "@" + new URL(origin(env)).hostname : null,
+      webfingerHandle:account?.enabled ? account.username + "@" + new URL(publicOrigin(env)).hostname : null,
       mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/settings" && request.method === "POST") {
@@ -1185,7 +1185,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     const updated = await localAccount(env,user.id);
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
-      webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
+      webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(publicOrigin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/media/import-status" && request.method === "GET") {
