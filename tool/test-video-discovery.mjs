@@ -56,8 +56,9 @@ const migration=readFileSync(new URL("../worker/migrations/20261211_indexed_publ
 assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includes('source_updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')&&migration.includes('ADD COLUMN has_video')&&migration.includes('UPDATE blogger_public_posts')&&migration.includes('idx_blogger_public_posts_video_feed'),"fresh and existing D1 databases must receive indexed video classification");
 const reclassification=readFileSync(new URL("../worker/migrations/20261221_blogger_only_video_reclassification.sql",import.meta.url),"utf8");
 assert.ok(reclassification.includes("has_video=0")&&reclassification.includes("has_video=1")&&reclassification.includes("blog_video_class")&&reclassification.includes("b-hbp-video")&&reclassification.includes("blogger.googleusercontent.com")&&reclassification.includes("bp.blogspot.com"),"legacy index repair must retain Blogger-native video markers and Blogger CDN media");
-const clearFalsePositives=reclassification.slice(0,reclassification.indexOf("UPDATE blogger_public_posts\\nSET has_video=1"));
-const markBloggerVideos=reclassification.slice(reclassification.indexOf("UPDATE blogger_public_posts\\nSET has_video=1"));
+const positiveUpdateAt=reclassification.indexOf("SET has_video=1");
+const clearFalsePositives=reclassification.slice(0,positiveUpdateAt);
+const markBloggerVideos=reclassification.slice(positiveUpdateAt);
 assert.ok(clearFalsePositives.includes("SET has_video=0")&&clearFalsePositives.includes("youtube.com")&&clearFalsePositives.includes("vimeo.com")&&clearFalsePositives.includes("AND NOT ("),"the corrective migration must clear third-party and generic-extension false positives unless a Blogger marker or host is present");
 assert.ok(markBloggerVideos.includes("SET has_video=1")&&!markBloggerVideos.includes("youtube.com")&&!markBloggerVideos.includes("vimeo.com"),"only Blogger-native markers and Blogger CDN URLs may be positively reclassified as Reels");
 
