@@ -1453,7 +1453,7 @@ if(p==="/api/internal/video-discovery/candidates"&&r.method==="POST"){
  let payload:any;
  try{const bytes=await readBoundedRequestBody(r,256*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}
  catch{return json({error:"Invalid or oversized video discovery batch"},400)}
- if(payload?.schema!=="testagram.video-discovery-candidates.v1"||typeof payload.job_id!=="string"||!/^[A-Za-z0-9._:-]{8,128}$/.test(payload.job_id)||!Array.isArray(payload.candidates)||payload.candidates.length>500||payload.media_bytes_downloaded!==0)return json({error:"Unsupported video discovery batch"},400);
+ if(payload?.schema!=="testagram.video-discovery-candidates.v1"||typeof payload.job_id!=="string"||!/^[A-Za-z0-9._:-]{8,128}$/.test(payload.job_id)||!Array.isArray(payload.candidates)||payload.candidates.length>20||payload.media_bytes_downloaded!==0)return json({error:"Unsupported video discovery batch"},400);
  const blogIds=[...new Set(payload.candidates.map((item:any)=>typeof item?.blog_id==="string"?item.blog_id.trim():"").filter((value:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(value)))].slice(0,4);
  if(!blogIds.length)return json({ok:true,jobId:payload.job_id,submittedCandidates:payload.candidates.length,matchedBlogs:0,syncedBlogs:0});
  const placeholders=blogIds.map(()=>"?").join(",");
