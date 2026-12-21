@@ -134,6 +134,10 @@ test("optional VPS video ingestion is disabled until the full Tunnel, Access and
 test("Main owns the durable VPS quota, lease, Blogger revalidation and acknowledgment ordering", () => {
   assert.match(worker, /vps_video_ingest_global/);
   assert.match(worker, /blogger_vps_video_ingest_state/);
+  assert.match(worker, /blogger_vps_video_ingest_candidates/);
+  assert.match(worker, /processVpsVideoCandidates\(e\)/);
+  assert.match(worker, /LIMIT 20/);
+  assert.match(worker, /offset\+=5/);
   assert.match(worker, /datetime\('now','-15 minutes'\)/);
   assert.match(worker, /900\*\(1 << MIN\(failure_count,2\)\)/);
   assert.match(worker, /blogger_post_owners/);
@@ -147,7 +151,10 @@ test("VPS ingestion state migration and protocol tests are part of the controlle
   assert.ok(workflow.includes("20261221_vps_video_ingest_state.sql"));
   assert.ok(workflow.includes("blogger_vps_video_ingest_state"));
   assert.ok(workflow.includes("npm run test:vps-video-ingest"));
-  assert.ok(readFileSync(new URL("../worker/migrations/20261221_vps_video_ingest_state.sql", import.meta.url), "utf8").includes("PRIMARY KEY (user_id, blog_id)"));
+  const migration = readFileSync(new URL("../worker/migrations/20261221_vps_video_ingest_state.sql", import.meta.url), "utf8");
+  assert.ok(migration.includes("PRIMARY KEY (user_id, blog_id)"));
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_candidates"));
+  assert.ok(migration.includes("expires_at TEXT NOT NULL"));
 });
 
 test("federation never routes through the VPS and production source has no legacy public domain", () => {
