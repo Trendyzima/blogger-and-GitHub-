@@ -30,7 +30,7 @@ Suggested launch constraints (values must be checked against the actual InstaBox
 - /tmp: tmpfs, 64 MiB, noexec/nosuid
 - Wall clock: 180 seconds
 - Sources: at most 20 per run
-- Feed size: 1.2 MB each, 12 MB total
+- Feed size: 1.2 MB each, 24 MB total
 - Concurrent requests: 3
 - Video bytes downloaded: 0
 
