@@ -15,7 +15,8 @@ const scheduled=worker.slice(worker.indexOf("async function syncPublicCreatorCon
 const repairStart=worker.indexOf("function schedulePublicVideoIndexRepair");
 const repairEnd=worker.indexOf("type CachedPollCounts",repairStart);
 const repair=worker.slice(repairStart,repairEnd);
-for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','syncPublicCreatorContent(e,me.id)'])assert.ok(sync.includes(token),`manual sync contract: ${token}`);
+for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','syncPublicCreatorContent(e,me.id,true)'])assert.ok(sync.includes(token),`manual sync contract: ${token}`);
+assert.ok(scheduled.includes("forceRefresh=false")&&scheduled.includes("?=1 AND COALESCE(privacy.is_private,0)=0")&&scheduled.includes("forceRefresh?1:0")&&scheduled.includes("lease_expires_at")&&scheduled.includes("retry_after"),"explicit Reels refresh must bypass only the five-minute freshness window while retaining privacy, lease and retry protections");
 for(const token of ['blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(scheduled.includes(token),`shared ingestion contract: ${token}`);
 assert.ok(scheduled.includes('postsIndexed')&&scheduled.includes('if(hasVideo)indexed++'),"shared creator sync must index every public post while separately counting Blogger videos");
 assert.ok(scheduled.includes('blogger_video_sync_state')&&scheduled.includes('state?.page_token')&&scheduled.includes('page_token=NULL,completed=0')&&scheduled.includes('continueFullCrawl?0:1')&&scheduled.includes('creator_rank<=4')&&scheduled.includes('LIMIT 12')&&scheduled.includes('pagination cursor did not advance')&&scheduled.includes('lease_expires_at')&&scheduled.includes('retry_after'),"shared sync must persist fair paginated cursors, leases and retry backoff across bounded runs");
