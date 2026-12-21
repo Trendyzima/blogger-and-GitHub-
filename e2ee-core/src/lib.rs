@@ -306,6 +306,11 @@ mod tests {
         let mut bundle = account.generate_public_bundle("device-1", 2).unwrap();
         bundle.device_id = "device-2".to_owned();
         assert!(verify_public_bundle(&bundle).is_err());
+
+        let mut bundle = account.generate_public_bundle("device-1", 2).unwrap();
+        let other_device = DeviceAccount::new();
+        bundle.identity_curve25519_key = other_device.account.curve25519_key().to_base64();
+        assert!(verify_public_bundle(&bundle).is_err());
     }
 
     #[test]
