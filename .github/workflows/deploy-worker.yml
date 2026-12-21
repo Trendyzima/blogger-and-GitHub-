@@ -9,6 +9,16 @@ on:
         required: false
         default: false
         type: boolean
+      apply_blogger_video_migration:
+        description: "Apply only the Blogger-only Reels classification repair. Requires the existing Blogger video schema and owner mappings to pass read-only preflight; does not run unrelated identity/auth migrations."
+        required: false
+        default: false
+        type: boolean
+      preflight_blogger_video_migration:
+        description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
+        required: false
+        default: false
+        type: boolean
       audit_only:
         description: "Run preflight checks and read-only Cloudflare route inventory, then stop without deployment."
         required: false
@@ -47,6 +57,14 @@ jobs:
         run: |
           if [[ "${{ inputs.audit_only }}" == "true" && "${{ inputs.apply_d1_migrations }}" == "true" ]]; then
             echo "Audit-only mode cannot apply D1 migrations."
+            exit 1
+          fi
+          if [[ "${{ inputs.apply_blogger_video_migration }}" == "true" && ( "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.audit_only }}" == "true" ) ]]; then
+            echo "The isolated Blogger video migration cannot be combined with bulk D1 migrations or audit-only mode."
+            exit 1
+          fi
+          if [[ "${{ inputs.preflight_blogger_video_migration }}" == "true" && ( "${{ inputs.audit_only }}" != "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
+            echo "Blogger video preflight-only mode requires audit-only=true and both migration inputs=false."
             exit 1
           fi
       - name: Run shared-ingestion and discovery release gates before production mutation
@@ -488,8 +506,64 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
+      - name: Read-only Blogger video migration and ownership preflight
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_blogger_video_migration || inputs.preflight_blogger_video_migration) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # SELECT-only preflight: no D1, ownership, Blogger, or OAuth mutation.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id,content_html,has_video FROM blogger_public_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_video_feed WHERE has_video=1 ORDER BY published_at DESC LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id,role FROM connected_blogs LIMIT 0" >/dev/null
+          # Every candidate row must already have an exact matching owner map.
+          # A missing or conflicting mapping blocks reclassification rather than
+          # guessing which member owns a Blogger post.
+          npx wrangler d1 execute flixnet-social --remote --command="WITH candidates AS (
+            SELECT p.post_key,p.owner_id,p.blog_id,p.blogger_post_id
+            FROM blogger_public_posts p
+            WHERE
+              (p.has_video=1 AND (
+                instr(lower(p.content_html),'youtube.com')>0 OR
+                instr(lower(p.content_html),'youtube-nocookie.com')>0 OR
+                instr(lower(p.content_html),'youtu.be/')>0 OR
+                instr(lower(p.content_html),'vimeo.com/')>0 OR
+                instr(lower(p.content_html),'.mp4')>0 OR
+                instr(lower(p.content_html),'.m4v')>0 OR
+                instr(lower(p.content_html),'.webm')>0 OR
+                instr(lower(p.content_html),'.ogv')>0 OR
+                instr(lower(p.content_html),'.ogg')>0
+              ) AND NOT (
+                instr(lower(p.content_html),'blog_video_class')>0 OR
+                instr(lower(p.content_html),'b-hbp-video')>0 OR
+                instr(lower(p.content_html),'www.blogger.com/video.g?token=')>0 OR
+                ((instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND (
+                  instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR
+                  instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR
+                  instr(lower(p.content_html),'.ogg')>0 OR instr(lower(p.content_html),'/video/')>0
+                ))
+              ))
+              OR
+              (p.has_video=0 AND (
+                instr(lower(p.content_html),'blog_video_class')>0 OR
+                instr(lower(p.content_html),'b-hbp-video')>0 OR
+                instr(lower(p.content_html),'www.blogger.com/video.g?token=')>0 OR
+                ((instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND (
+                  instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR
+                  instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR
+                  instr(lower(p.content_html),'.ogg')>0 OR instr(lower(p.content_html),'/video/')>0
+                ))
+              ))
+          )
+          SELECT CASE WHEN EXISTS(
+            SELECT 1 FROM candidates c
+            LEFT JOIN blogger_post_owners o ON o.post_key=c.post_key
+            WHERE o.post_key IS NULL OR o.owner_id<>c.owner_id OR o.blog_id<>c.blog_id OR o.blogger_post_id<>c.blogger_post_id
+          ) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS candidate_owner_mapping_audit" >/dev/null
+          echo "Read-only Blogger video schema and candidate post-owner checks passed; no account identifiers, post content or credentials were emitted."
       - name: Correct legacy public video classification to Blogger-only
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_blogger_video_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
       - name: Apply universal Testagram identity migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
