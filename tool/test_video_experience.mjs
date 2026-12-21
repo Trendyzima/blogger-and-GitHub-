@@ -406,13 +406,16 @@ test("Blogger Reels cards identify the canonical Blogger media origin",()=>{
 });
 
  
-test("opening Reels loads the dedicated all-member Blogger video inventory immediately",()=>{
- const start=main.indexOf('if(!API_BASE||page!=="videos")return;let live=true;setFeedLoadError(false);');
- const end=main.indexOf('},[page,API_BASE]);',start);
+test("opening Reels loads the dedicated all-member Blogger video inventory and refreshes it after owner sync",()=>{
+ const start=main.indexOf('if(!API_BASE||page!=="videos")return;let live=true;const applyVideoPage=');
+ const end=main.indexOf('},[page,API_BASE,accountUser?.id,accountUser?.isPrivate,accountUser?.bloggerIds?.length]);',start);
  assert.ok(start>=0&&end>start,"a page-scoped initial video inventory effect must exist");
  const effect=main.slice(start,end);
  assert.ok(effect.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"Reels must fetch its own video page instead of waiting for ordinary-feed pagination");
  assert.ok(effect.includes("setPosts(current=>{const known=new Set(current.map(post=>post.url))"),"deduplicate video results while preserving already-loaded posts");
  assert.ok(effect.includes("setVideoFeedCursor(result.nextStartIndex)")&&effect.includes("setFeedHasMore(result.hasMore)"),"initialize Reels pagination from the video endpoint response");
  assert.ok(effect.includes("setFeedLoadError(true)")&&effect.includes("setNotice("),"surface a recoverable feed error instead of silently showing an empty feed");
+ assert.ok(effect.includes("const canRefreshOwnBlogs=")&&effect.includes("accountUser.bloggerIds?.length"),"only a signed-in member with connected public blogs can request owner-scoped discovery");
+ assert.ok(effect.includes('"/api/videos/sync"')&&effect.includes("credentials:\"include\""),"trigger the existing owner-scoped sync using the current session without changing auth");
+ assert.ok(effect.includes("applyVideoPage(refreshed)"),"reload and merge the public video inventory after successful owner sync");
 });
