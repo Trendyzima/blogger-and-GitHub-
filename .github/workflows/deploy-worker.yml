@@ -488,6 +488,9 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
+      - name: Correct legacy public video classification to Blogger-only
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
       - name: Apply universal Testagram identity migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
