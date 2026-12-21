@@ -4264,7 +4264,8 @@ async function dispatchVpsVideoIngestion(e:Env){
   JOIN oauth_credentials oc ON oc.user_id=cb.user_id
   LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id
   LEFT JOIN blogger_vps_video_ingest_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id
-  WHERE upper(cb.role) IN ('ADMIN','AUTHOR')
+  WHERE cb.blog_id<>?
+    AND upper(cb.role) IN ('ADMIN','AUTHOR')
     AND COALESCE(privacy.is_private,0)=0
     AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now'))
     AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now'))
@@ -4276,7 +4277,7 @@ async function dispatchVpsVideoIngestion(e:Env){
         AND COALESCE(post.has_video,0)=0
     )
   ORDER BY COALESCE(state.last_succeeded_at,'') ASC,cb.user_id,cb.blog_id
-  LIMIT 1`).first<{user_id:string;blog_id:string}>();
+  LIMIT 1`).bind(platformBloggerBlogId(e)).first<{user_id:string;blog_id:string}>();
  if(!due)return {disabled:false,dispatched:0,indexed:0};
  // D1 enforces the global 12/hour budget across Worker restarts and overlapping cron invocations.
  const nowEpoch=Math.floor(Date.now()/1000);
