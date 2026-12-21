@@ -6,7 +6,7 @@ The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. T
 
 ## Architecture and ownership
 
-- **Application and production source of truth:** this repository owns `testagram.site`, `www.testagram.site`, the frontend, existing Worker, D1 schema, Blogger integration, and production deployment workflows.
+- **Application and production source of truth:** this repository owns `blueski.top`, `www.blueski.top`, `api.blueski.top`, the frontend, existing Worker, D1 schema, Blogger integration, and production deployment workflows.
 - **Actions Rank concept:** scheduled editorial operations, local operational reporting, discovery ranking, and development/test automation are implemented here. They do not run on a VPS.
 - **Discovery:** hashtag suggestions, topic phrases and momentum use loaded Blogger posts plus visible public Fediverse discovery results returned by the authoritative Worker. The Worker limits remote results to public, moderated, trusted actors; the client additionally respects local mutes and topic filters. No external feed fetcher, GPS lookup, or new data service is introduced.
 - **Unified community feed:** the home/explore timeline merges eligible Blogger and attributed public Fediverse posts into one candidate inventory without a fixed provider ratio. Text, image and native video posts are classified for presentation but compete in the same For You ranking pass. Provider identity is attribution, not a reserved lane. The ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, member feedback and duplicate suppression. Following remains strictly chronological; remote items retain attribution and link to their original server.
