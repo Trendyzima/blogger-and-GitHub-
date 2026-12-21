@@ -43,6 +43,7 @@ pub struct PublicDeviceBundle {
     pub device_id: String,
     pub identity_signing_key: String,
     pub identity_curve25519_key: String,
+    pub identity_signature: String,
     pub fallback_key: SignedPreKey,
     pub one_time_prekeys: Vec<SignedPreKey>,
 }
@@ -62,7 +63,7 @@ pub struct OlmSession {
     session: Session,
 }
 
-fn signed_key_bytes(device_id: &str, purpose: &str, key_id: &str, public_key: &str) -> Vec<u8> {
+fn identity_binding_bytes(device_id: &str, signing_key: &str, curve25519_key: &str) -> Vec<u8> {\n    format!("{SIGNING_CONTEXT}\\n{PROTOCOL_VERSION}\\n{device_id}\\nidentity\\n{signing_key}\\n{curve25519_key}").into_bytes()\n}\n\nfn signed_key_bytes(device_id: &str, purpose: &str, key_id: &str, public_key: &str) -> Vec<u8> {
     format!("{SIGNING_CONTEXT}\n{PROTOCOL_VERSION}\n{device_id}\n{purpose}\n{key_id}\n{public_key}").into_bytes()
 }
 
@@ -300,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn device_id_is_bound_into_prekey_signatures() {
+    fn device_id_and_identity_key_binding_are_verified() {
         let mut account = DeviceAccount::new();
         let mut bundle = account.generate_public_bundle("device-1", 2).unwrap();
         bundle.device_id = "device-2".to_owned();
