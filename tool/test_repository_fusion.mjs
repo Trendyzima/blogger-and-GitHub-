@@ -32,7 +32,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
   assert.equal(cdnPin, "e87cdceea5aade36b9dcd9821977422a5d186923", "Main CI must use the accepted CDN compatibility source pin");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
-  assert.match(workflow, /working-directory: cdn-compat\n\s+run: go test \.\.\./);
+  assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
 });
 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
