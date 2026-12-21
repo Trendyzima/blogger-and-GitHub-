@@ -25,9 +25,15 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
+  assert.ok(workflow.includes("python3 tool/verify_integration_contract.py"), "Main CI must execute the pinned Actions Rank contract against Main and Federation source trees");
   const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
+  const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
+  assert.equal(cdnPin, "e87cdceea5aade36b9dcd9821977422a5d186923", "Main CI must use the accepted CDN compatibility source pin");
+  assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
+  assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
 });
 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
