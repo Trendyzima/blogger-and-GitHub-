@@ -56,6 +56,7 @@ pub struct CiphertextEnvelope {
 
 pub struct DeviceAccount {
     account: Account,
+    pending_bundle: Option<PublicDeviceBundle>,
 }
 
 pub struct OlmSession {
@@ -95,12 +96,27 @@ impl DeviceAccount {
         {
             return Err(E2eeError::InvalidBundle);
         }
+        if let Some(pending) = &self.pending_bundle {
+            return if pending.device_id == device_id {
+                Ok(pending.clone())
+            } else {
+                Err(E2eeError::InvalidBundle)
+            };
+        }
 
         self.account.generate_one_time_keys(one_time_prekey_count);
         self.account.generate_fallback_key();
 
         let identity_signing_key = self.account.ed25519_key().to_base64();
         let identity_curve25519_key = self.account.curve25519_key().to_base64();
+        let identity_signature = self
+            .account
+            .sign(identity_binding_bytes(
+                device_id,
+                &identity_signing_key,
+                &identity_curve25519_key,
+            ))
+            .to_base64();
 
         let fallback = self
             .account
@@ -144,23 +160,27 @@ impl DeviceAccount {
             })
             .collect();
 
-        Ok(PublicDeviceBundle {
+        let bundle = PublicDeviceBundle {
             protocol: PROTOCOL_VERSION.to_owned(),
             device_id: device_id.to_owned(),
             identity_signing_key,
             identity_curve25519_key,
+            identity_signature,
             fallback_key: SignedPreKey {
                 key_id: fallback_key_id,
                 public_key: fallback_public_key,
                 signature: fallback_signature,
             },
             one_time_prekeys,
-        })
+        };
+        self.pending_bundle = Some(bundle.clone());
+        Ok(bundle)
     }
 
     /// Call only after the public bundle has been durably accepted by Main.
     pub fn mark_bundle_published(&mut self) {
         self.account.mark_keys_as_published();
+        self.pending_bundle = None;
     }
 
     /// Create an outbound Olm session for one recipient device using a
@@ -265,6 +285,18 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
     let signing_key = Ed25519PublicKey::from_base64(&bundle.identity_signing_key)
         .map_err(|_| E2eeError::InvalidBundle)?;
     Curve25519PublicKey::from_base64(&bundle.identity_curve25519_key)
+        .map_err(|_| E2eeError::InvalidBundle)?;
+    let identity_signature = Ed25519Signature::from_base64(&bundle.identity_signature)
+        .map_err(|_| E2eeError::InvalidBundle)?;
+    signing_key
+        .verify(
+            &identity_binding_bytes(
+                &bundle.device_id,
+                &bundle.identity_signing_key,
+                &bundle.identity_curve25519_key,
+            ),
+            &identity_signature,
+        )
         .map_err(|_| E2eeError::InvalidBundle)?;
 
     let mut ids = HashSet::new();
