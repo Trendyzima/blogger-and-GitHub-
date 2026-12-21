@@ -59,7 +59,7 @@ Do not use deterministic legacy pickle-key encryption as a substitute for a fres
 
 ## Integration plan
 
-1. Complete this Rust core's compile/test review and generate/commit a reproducible Cargo lockfile.
+1. Keep the committed Cargo.lock pinned and reviewed; enforce locked builds and complete dependency/license/SBOM review.
 2. Add WASM bindings for web and a Flutter Rust Bridge/native Android binding for Flutter, both wrapping the exact same Rust core.
 3. Implement local encrypted persistence and a single-writer session-state coordinator on both platforms.
 4. Implement Main device enrollment, verification challenges, public bundle publication, signed-prekey rotation, atomic one-time-prekey claims, revocation and ciphertext-only message endpoints. Derive account identity from the existing authenticated session; never trust caller-supplied owner IDs.
