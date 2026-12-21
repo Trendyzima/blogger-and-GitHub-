@@ -419,7 +419,7 @@ mod tests {
         let alice_bundle = alice.generate_public_bundle("alice-device", 2).unwrap();
         let bob_bundle = bob.generate_public_bundle("bob-device", 2).unwrap();
         let selected = bob_bundle.one_time_prekeys[0].clone();
-        let (mut alice_session, envelope) = alice
+        let (alice_session, envelope) = alice
             .begin_session(&bob_bundle, &selected, b"authenticated payload")
             .unwrap();
 
