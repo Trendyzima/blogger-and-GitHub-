@@ -22,9 +22,9 @@ assert.match(css,/dm-conversation-empty/);
 assert.match(css,/dm-inbox-filter select/);
 
 assert.match(main,/onOpenMessages=\{\(\)=>navigatePage\("messages"\)\}/,"own profile messaging shortcut must open the inbox");
-const persistedSendReset=main.indexOf('setMessageDraft("");',main.indexOf("const sendMessage=async"));
-const inboxRefreshAfterSend=main.indexOf('const inbox=await fetch(API_BASE+"/api/messages"',persistedSendReset);
-assert.ok(persistedSendReset>=0&&inboxRefreshAfterSend>persistedSendReset,"a persisted send must not be rolled back in the UI when inbox refresh is unavailable");
+const sendHandler=main.slice(main.indexOf("const sendMessage=async"),main.indexOf("const openHashtag=",main.indexOf("const sendMessage=async")));
+assert.ok(sendHandler.includes("Your draft has not been sent"),"web client must not submit plaintext messages");
+assert.ok(!sendHandler.includes('/api/messages",{method:"POST"'),"web client must never POST plaintext message bodies");
 assert.match(main,/data-testid="profile-inbox-shortcut"/,"the creator profile must expose a direct inbox icon");
 const ownProfileMessageButton=main.indexOf('data-testid="profile-inbox-shortcut"');
 const ownProfileMessageClick=main.indexOf('onClick={()=>navigatePage("messages")}',ownProfileMessageButton);
@@ -38,13 +38,14 @@ assert.match(worker,/const me=await current\(r,e\);if\(!me\)return json\(\{error
 assert.match(worker,/FROM user_blocks WHERE \(blocker_id=\? AND blocked_id=\?\) OR \(blocker_id=\? AND blocked_id=\?\)/,"blocked users must not exchange messages");
 assert.match(worker,/code:"E2EE_NOT_READY"\},503\)/,"new messages must fail closed until client-side E2EE is implemented");
 assert.doesNotMatch(worker,/async function encryptMessage\(/,"the Worker must not encrypt new message plaintext with a server-held key");
+const messageRoute=worker.slice(worker.indexOf('if(p==="/api/messages"'),worker.indexOf('if(p==="/api/search"',worker.indexOf('if(p==="/api/messages"'))));
+assert.ok(!messageRoute.includes("await notifyUser"),"the fail-closed message POST must not notify or persist a plaintext message");
 assert.match(worker,/async function decryptMessage\(/,"legacy server-encrypted history remains readable without relabelling it E2EE");
 const sendHandler=main.slice(main.indexOf("const sendMessage=async"),main.indexOf("const openHashtag=",main.indexOf("const sendMessage=async")));
 assert.ok(sendHandler.includes("Your draft has not been sent"),"web client must not submit plaintext messages");
 assert.ok(!sendHandler.includes('/api/messages",{method:"POST"'),"web client must never POST plaintext message bodies");
 assert.match(component,/Legacy history only · secure sending is not ready/,"the UI must clearly distinguish legacy history from E2EE");
 assert.match(component,/Secure messaging unavailable/,"the message composer must remain disabled until E2EE is ready");
-assert.match(worker,/await notifyUser\(e,b\.toUserId,me\.id,"message",id\)/,"sending a message must notify its recipient");
 assert.match(worker,/UPDATE direct_messages SET read_at=CURRENT_TIMESTAMP WHERE sender_id=\? AND recipient_id=\? AND read_at IS NULL/,"opening a thread must mark incoming messages read");
 assert.match(worker,/UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching message notifications");
 assert.match(worker,/UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching aggregated message notifications");
