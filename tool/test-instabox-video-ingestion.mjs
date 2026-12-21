@@ -14,6 +14,7 @@ assert.ok(source.includes("VIDEO_INGESTION_TOKEN?:string"), "worker token must b
 assert.ok(source.includes("async function isAuthorizedVideoIngestionRequest"), "both internal worker routes must share the server-side token verifier");
 assert.ok(source.includes("blogger_video_sync_state sync_state"), "source selection must rotate by Main sync checkpoint to avoid starving later blogs");
 assert.ok(source.includes("sources.push({blog_id:row.blog_id,feed_url:feedUrl.toString()})"), "source list must expose only blog IDs and public Atom feed URLs");
+assert.ok(source.includes('blogHost!=="blogspot.com"&&!blogHost.endsWith(".blogspot.com")'), "temporary worker must not fetch arbitrary custom-domain origins");
 assert.ok(source.includes('r.headers.get("authorization")'), "worker route must require bearer authorization");
 assert.ok(source.includes('crypto.subtle.digest("SHA-256"'), "bearer comparison must not use a plain early-exit string comparison");
 assert.ok(route.includes("readBoundedRequestBody(r,256*1024)"), "request body must be bounded");
