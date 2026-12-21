@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 
 const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.blueski.top");
+const publicOrigin = new URL(process.env.TESTAGRAM_PUBLIC_ORIGIN || "https://blueski.top");
 assert.equal(apiOrigin.protocol, "https:", "live federation smoke tests require HTTPS");
+assert.equal(publicOrigin.protocol, "https:", "canonical public federation discovery requires HTTPS");
 
 async function request(url, init = {}) {
   const headers = {
@@ -109,6 +111,16 @@ async function main() {
   assert.match(unknownResource.headers.get("content-type") || "", /application\/jrd\+json/i);
   assert.equal(unknownResource.headers.get("vary"), "rel");
 
+  const publicWebfingerUrl = new URL("/.well-known/webfinger", publicOrigin);
+  publicWebfingerUrl.searchParams.set("resource", "acct:smoke_probe_unknown@blueski.top");
+  const publicWebfinger = await request(publicWebfingerUrl, { headers: { accept: "application/jrd+json" } });
+  await expectStatus(publicWebfinger, 404, "Canonical blueski.top WebFinger");
+  assert.match(publicWebfinger.headers.get("content-type") || "", /application\\/jrd\\+json/i);
+  assert.equal(publicWebfinger.headers.get("access-control-allow-origin"), "*");
+  assert.equal(publicWebfinger.headers.get("vary"), "rel");
+  const publicWebfingerBody = await jsonBody(publicWebfinger, "Canonical blueski.top WebFinger");
+  assert.equal(publicWebfingerBody.error, "Federated account not found");
+
   const nodeInfoDiscovery = await request(new URL("/.well-known/nodeinfo", apiOrigin));
   await expectStatus(nodeInfoDiscovery, 200, "NodeInfo discovery");
   const discovery = await jsonBody(nodeInfoDiscovery, "NodeInfo discovery");
@@ -125,6 +137,15 @@ async function main() {
   assert.equal(nodeInfo.openRegistrations, true, "Google OAuth self-registration is open");
   assert.ok(Number.isSafeInteger(nodeInfo.usage?.users?.total) && nodeInfo.usage.users.total >= 0);
   assert.ok(Number.isSafeInteger(nodeInfo.usage?.localPosts) && nodeInfo.usage.localPosts >= 0);
+
+  const publicNodeInfoDiscovery = await request(new URL("/.well-known/nodeinfo", publicOrigin));
+  await expectStatus(publicNodeInfoDiscovery, 200, "Canonical blueski.top NodeInfo discovery");
+  const publicDiscovery = await jsonBody(publicNodeInfoDiscovery, "Canonical blueski.top NodeInfo discovery");
+  const publicNodeInfoLink = (publicDiscovery.links || []).find(link =>
+    link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0" && typeof link.href === "string");
+  assert.ok(publicNodeInfoLink, "Canonical blueski.top NodeInfo must publish schema 2.0");
+  assert.equal(new URL(publicNodeInfoLink.href).origin, apiOrigin.origin, "NodeInfo schema document remains on the API Worker origin");
+  assert.equal(publicNodeInfoDiscovery.headers.get("access-control-allow-origin"), "*");
 
   const unknownActorId = "smoke_actor_0001";
   const unknownActor = await request(new URL("/ap/actors/" + unknownActorId, apiOrigin), {
