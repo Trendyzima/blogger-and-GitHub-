@@ -341,7 +341,11 @@ jobs:
           if [[ "$VPS_SECRET_COUNT" == "0" ]]; then
             echo "Optional VPS ingestion lane is disabled; normal Blogger/Cloudflare feeds and federation remain independent."
           else
-            echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secret names are present."
+            npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null || {
+              echo "VPS secrets are configured but the D1 ingestion-state/candidate migration is missing. Apply the D1 migration before enabling the lane."
+              exit 1
+            }
+            echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
           fi
       - name: Validate and stage approved Worker secrets for one atomic release
         if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
