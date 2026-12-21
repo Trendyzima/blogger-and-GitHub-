@@ -257,6 +257,8 @@ jobs:
         run: node --test tool/test_federation_hashtags.mjs
       - name: Test signed inbound and outbound federation lifecycle against SQLite D1
         run: npm run test:federation-runtime
+      - name: VPS video-ingestion protocol and manifest safety
+        run: npm run test:vps-video-ingest
       - name: Test immutable ActivityPub actor identity binding
         run: node --experimental-strip-types tool/test_federation_identity.mjs
       - name: Test ActivityPub delivery backoff and domain throttling
