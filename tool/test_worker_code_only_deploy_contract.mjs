@@ -108,6 +108,12 @@ test("production Worker releases require explicit manual dispatch and never run 
   }
 });
 
-test("preserve the canonical public handle origin on blueski.top", () => {
+test("preserve the canonical public handle origin and route public discovery through the API Worker", () => {
   assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
+  assert.ok(workflow.includes("Require safe canonical federation route ownership before deployment"));
+  assert.ok(workflow.includes("Verify canonical federation discovery routes are attached to flixnet-api"));
+  assert.ok(workflow.includes('fetch(origin + "/.well-known/webfinger?resource="'));
+  assert.ok(workflow.includes('fetch(origin + "/.well-known/nodeinfo"'));
 });
