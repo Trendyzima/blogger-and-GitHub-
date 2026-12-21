@@ -21,7 +21,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
-  assert.match(fusionDocs, /exactly eight repositories/i);
+  assert.match(fusionDocs, /exactly nine repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
   assert.match(fusionDocs, /Testagram-backend-` and `Testagram-data-centre-` are excluded/);
