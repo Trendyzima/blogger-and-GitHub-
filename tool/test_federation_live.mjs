@@ -115,7 +115,7 @@ async function main() {
   publicWebfingerUrl.searchParams.set("resource", "acct:smoke_probe_unknown@blueski.top");
   const publicWebfinger = await request(publicWebfingerUrl, { headers: { accept: "application/jrd+json" } });
   await expectStatus(publicWebfinger, 404, "Canonical blueski.top WebFinger");
-  assert.match(publicWebfinger.headers.get("content-type") || "", /application\\/jrd\\+json/i);
+  assert.match(publicWebfinger.headers.get("content-type") || "", /application\/jrd\+json/i);
   assert.equal(publicWebfinger.headers.get("access-control-allow-origin"), "*");
   assert.equal(publicWebfinger.headers.get("vary"), "rel");
   const publicWebfingerBody = await jsonBody(publicWebfinger, "Canonical blueski.top WebFinger");
