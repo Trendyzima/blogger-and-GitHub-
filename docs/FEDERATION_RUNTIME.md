@@ -2,9 +2,12 @@
 
 ## Production ownership
 
+The three-layer media architecture is Blogger (member-owned durable public media), Cloudflare Main Worker/D1 (authoritative product and federation control plane), and an optional Instabox VPS (metadata-only video-feed ingestion with a four-hour maximum scratch TTL). Federation is independent of the VPS and must continue when the VPS is offline. See [bounded VPS video-ingestion architecture](BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md).
+
+
 The only Testagram production runtime is this repository's Cloudflare Worker and D1 database. The `federation` repository is a pinned protocol library and conformance suite. `actions-rank` remains GitHub-Actions-only orchestration and contract validation.
 
-No VPS, independent federation service, second member database, or Cloudflare R2 media bucket is introduced.
+The Instabox VPS is not part of federation. It may run only the separate bounded Blogger video-feed metadata ingestion lane defined in [BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md](BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md). It must never host WebFinger, actors, inbox/outbox, signing keys, delivery queues, remote fetches or federation state.
 
 ## Current deployment state
 
