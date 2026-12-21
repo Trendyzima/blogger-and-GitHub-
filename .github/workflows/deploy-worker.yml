@@ -560,7 +560,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null 2>&1; then
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null 2>&1 || ! npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null 2>&1; then
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_vps_video_ingest_state.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0"
