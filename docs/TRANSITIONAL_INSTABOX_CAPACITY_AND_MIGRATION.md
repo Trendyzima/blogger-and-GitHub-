@@ -12,7 +12,7 @@
 - `Trendyzima/Testagram-backend-`: ninth repository and owner-reported existing Instabox workload/source to inventory and migrate. It is not a target production runtime.
 - `Trendyzima/Testagram-data-centre-`: supporting/legacy source pending data and responsibility reconciliation, not a competing runtime.
 
-A VPS is not required by the target architecture. A free-tier VPS is a temporary compatibility bridge only; it must never become a dependency for login, publishing, feed availability or media playback.
+The VPS is an optional, bounded video-ingestion worker only; it must never become a dependency for login, publishing, federation, verified-feed availability or playback.
 
 ## Evidence gap that must be resolved first
 
@@ -94,7 +94,7 @@ Take several snapshots during genuine traffic and compare them with provider-sid
 - Set bounded application worker/concurrency counts, request body limits, upload limits, database pool sizes, queue depth and retry budgets.
 - Use exponential backoff with jitter and idempotency keys for retryable work; prevent duplicate jobs and retry storms.
 - Enforce timeouts and cancellation on all outbound calls. Fail closed on authorization/provider uncertainty.
-- Keep public video delivery browser-to-Blogger; never relay large media through the VPS.
+- Keep public video delivery browser-to-Blogger; the VPS discovers/injects metadata only and never relays existing video bytes.
 - Rotate logs with size/count caps; set explicit retention for temporary files and job artifacts.
 - Monitor disk, inodes, RAM, CPU throttling, OOM kills, restarts, database connections, queue age and provider pause state.
 - Keep encrypted backups off the VPS. Verify checksums and perform a restore rehearsal in an isolated target before any cutover.
@@ -125,4 +125,4 @@ Take several snapshots during genuine traffic and compare them with provider-sid
 - [ ] Production cutover and rollback verified.
 - [ ] VPS has no required traffic or state before shutdown.
 
-**Current decision:** capacity and live deployment status are **unverified**. Do not call the free-tier VPS sufficient, do not scale the archived Compose stack onto it, and do not decommission it until the migration and acceptance gates above pass.
+**Current decision:** capacity and live deployment status are **unverified**. The only approved VPS role is the bounded metadata-only video-ingestion lane defined in [BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md](BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md). Do not scale the archived Compose stack onto it, and do not decommission or clean it until the live inventory, quotas, data and acceptance gates pass.
