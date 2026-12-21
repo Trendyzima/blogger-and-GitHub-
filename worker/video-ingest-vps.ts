@@ -1,0 +1,232 @@
+export type VpsVideoCandidate = {
+  post_id: string;
+  post_url: string;
+  title: string;
+  author: string;
+  published?: string;
+  updated?: string;
+  has_video: true;
+  content_hash: string;
+};
+
+export type VpsVideoManifest = {
+  job_id: string;
+  blog_id: string;
+  created_at: string;
+  expires_at: string;
+  etag?: string;
+  last_modified?: string;
+  candidates: VpsVideoCandidate[];
+};
+
+export type VpsVideoIngestEnv = {
+  VIDEO_INGEST_URL?: string;
+  VIDEO_INGEST_HMAC_KEY?: string;
+  VIDEO_INGEST_ACCESS_CLIENT_ID?: string;
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET?: string;
+};
+
+const MAX_MANIFEST_BYTES = 256 * 1024;
+const MAX_CANDIDATES = 20;
+const MAX_TTL_MS = 4 * 60 * 60 * 1000;
+const JOB_ID = /^[A-Za-z0-9_-]{16,96}$/;
+const BLOG_ID = /^[0-9]{5,30}$/;
+const POST_ID = /^[0-9]{5,30}$/;
+const SHA256 = /^[a-f0-9]{64}$/i;
+
+function endpoint(env: VpsVideoIngestEnv, path: string): URL {
+  if (!env.VIDEO_INGEST_URL || !env.VIDEO_INGEST_HMAC_KEY ||
+      !env.VIDEO_INGEST_ACCESS_CLIENT_ID || !env.VIDEO_INGEST_ACCESS_CLIENT_SECRET) {
+    throw new Error("vps_ingest_not_configured");
+  }
+  if (new TextEncoder().encode(env.VIDEO_INGEST_HMAC_KEY).length < 32) {
+    throw new Error("vps_ingest_hmac_key_invalid");
+  }
+  const base = new URL(env.VIDEO_INGEST_URL);
+  if (base.protocol !== "https:" || base.hostname !== "ingest.blueski.top" ||
+      base.port || base.pathname !== "/" || base.search || base.hash ||
+      base.username || base.password) {
+    throw new Error("vps_ingest_endpoint_not_allowed");
+  }
+  return new URL(path, base);
+}
+
+function hex(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+}
+
+export async function signVpsIngestRequest(
+  secret: string,
+  method: string,
+  path: string,
+  body: string,
+  nowMs = Date.now(),
+  nonce = crypto.randomUUID().replaceAll("-", "")
+): Promise<Record<string, string>> {
+  if (new TextEncoder().encode(secret).length < 32) throw new Error("vps_ingest_hmac_key_invalid");
+  if (!/^\/[A-Za-z0-9/_-]{1,160}$/.test(path)) throw new Error("vps_ingest_path_invalid");
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) throw new Error("vps_ingest_nonce_invalid");
+  const timestamp = String(Math.floor(nowMs / 1000));
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+  return {
+    "X-Testagram-Timestamp": timestamp,
+    "X-Testagram-Nonce": nonce,
+    "X-Testagram-Signature": signature
+  };
+}
+
+async function boundedText(response: Response, limit: number): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > limit) {
+      await reader.cancel().catch(() => {});
+      throw new Error("vps_ingest_manifest_too_large");
+    }
+    chunks.push(part.value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+export function validateVpsVideoManifest(
+  value: unknown,
+  expectedJobId: string,
+  expectedBlogId: string,
+  nowMs = Date.now()
+): VpsVideoManifest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("vps_ingest_manifest_invalid");
+  const row = value as Record<string, unknown>;
+  if (row.job_id !== expectedJobId || row.blog_id !== expectedBlogId ||
+      typeof row.created_at !== "string" || typeof row.expires_at !== "string" ||
+      !Array.isArray(row.candidates) || row.candidates.length > MAX_CANDIDATES) {
+    throw new Error("vps_ingest_manifest_identity_invalid");
+  }
+  const created = Date.parse(row.created_at);
+  const expires = Date.parse(row.expires_at);
+  if (!Number.isFinite(created) || !Number.isFinite(expires) ||
+      created > nowMs + 60_000 || expires <= nowMs || expires - created > MAX_TTL_MS + 60_000) {
+    throw new Error("vps_ingest_manifest_ttl_invalid");
+  }
+  const etag = row.etag === undefined ? undefined : row.etag;
+  const lastModified = row.last_modified === undefined ? undefined : row.last_modified;
+  if ((etag !== undefined && (typeof etag !== "string" || etag.length > 256 || /[\r\n]/.test(etag))) ||
+      (lastModified !== undefined && (typeof lastModified !== "string" || lastModified.length > 128 || /[\r\n]/.test(lastModified) || !Number.isFinite(Date.parse(lastModified))))) {
+    throw new Error("vps_ingest_validator_invalid");
+  }
+  const candidates: VpsVideoCandidate[] = [];
+  for (const item of row.candidates) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("vps_ingest_candidate_invalid");
+    const candidate = item as Record<string, unknown>;
+    if (typeof candidate.post_id !== "string" || !POST_ID.test(candidate.post_id) ||
+        typeof candidate.post_url !== "string" || candidate.post_url.length > 2048 ||
+        typeof candidate.title !== "string" || candidate.title.length > 300 ||
+        typeof candidate.author !== "string" || candidate.author.length > 160 ||
+        candidate.has_video !== true || typeof candidate.content_hash !== "string" || !SHA256.test(candidate.content_hash)) {
+      throw new Error("vps_ingest_candidate_invalid");
+    }
+    const postUrl = new URL(candidate.post_url);
+    if (postUrl.protocol !== "https:" || !postUrl.hostname || postUrl.username || postUrl.password) {
+      throw new Error("vps_ingest_candidate_url_invalid");
+    }
+    for (const field of ["published", "updated"] as const) {
+      const fieldValue = candidate[field];
+      if (fieldValue !== undefined && (typeof fieldValue !== "string" || fieldValue.length > 64 || !Number.isFinite(Date.parse(fieldValue)))) {
+        throw new Error("vps_ingest_candidate_date_invalid");
+      }
+    }
+    candidates.push({
+      post_id: candidate.post_id,
+      post_url: postUrl.href,
+      title: candidate.title,
+      author: candidate.author,
+      published: typeof candidate.published === "string" ? candidate.published : undefined,
+      updated: typeof candidate.updated === "string" ? candidate.updated : undefined,
+      has_video: true,
+      content_hash: candidate.content_hash.toLowerCase()
+    });
+  }
+  return {
+    job_id: expectedJobId,
+    blog_id: expectedBlogId,
+    created_at: row.created_at,
+    expires_at: row.expires_at,
+    etag: typeof etag === "string" ? etag : undefined,
+    last_modified: typeof lastModified === "string" ? lastModified : undefined,
+    candidates
+  };
+}
+
+export async function requestVpsVideoManifest(
+  env: VpsVideoIngestEnv,
+  input: { job_id: string; blog_id: string; etag?: string | null; last_modified?: string | null }
+): Promise<VpsVideoManifest> {
+  if (!JOB_ID.test(input.job_id) || !BLOG_ID.test(input.blog_id)) throw new Error("vps_ingest_job_identity_invalid");
+  const url = endpoint(env, "/v1/jobs");
+  const body = JSON.stringify({
+    job_id: input.job_id,
+    blog_id: input.blog_id,
+    ...(input.etag ? { etag: input.etag } : {}),
+    ...(input.last_modified ? { last_modified: input.last_modified } : {})
+  });
+  const signed = await signVpsIngestRequest(env.VIDEO_INGEST_HMAC_KEY!, "POST", url.pathname, body);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      ...signed,
+      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+    },
+    body,
+    redirect: "manual",
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000)
+  });
+  if (response.status !== 200) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error("vps_ingest_http_" + response.status);
+  }
+  const raw = await boundedText(response, MAX_MANIFEST_BYTES);
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); }
+  catch { throw new Error("vps_ingest_manifest_json_invalid"); }
+  return validateVpsVideoManifest(parsed, input.job_id, input.blog_id);
+}
+
+export async function acknowledgeVpsVideoManifest(env: VpsVideoIngestEnv, jobId: string): Promise<void> {
+  if (!JOB_ID.test(jobId)) throw new Error("vps_ingest_job_identity_invalid");
+  const path = "/v1/jobs/" + jobId;
+  const url = endpoint(env, path);
+  const signed = await signVpsIngestRequest(env.VIDEO_INGEST_HMAC_KEY!, "DELETE", url.pathname, "");
+  const response = await fetch(url, {
+    method: "DELETE",
+    headers: {
+      accept: "application/json",
+      ...signed,
+      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+    },
+    redirect: "manual",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000)
+  });
+  if (response.status !== 204) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error("vps_ingest_ack_http_" + response.status);
+  }
+}
