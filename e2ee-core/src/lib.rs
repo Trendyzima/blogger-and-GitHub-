@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use thiserror::Error;
 use vodozemac::{
-    Curve25519PublicKey, Ed25519PublicKey, Ed25519Signature,
-    base64_decode, base64_encode,
+    Curve25519PublicKey, Ed25519PublicKey, Ed25519Signature, base64_decode, base64_encode,
     olm::{Account, OlmMessage, PreKeyMessage, Session, SessionConfig},
 };
 
@@ -68,13 +67,17 @@ fn identity_binding_bytes(device_id: &str, signing_key: &str, curve25519_key: &s
 }
 
 fn signed_key_bytes(device_id: &str, purpose: &str, key_id: &str, public_key: &str) -> Vec<u8> {
-    format!("{SIGNING_CONTEXT}\n{PROTOCOL_VERSION}\n{device_id}\n{purpose}\n{key_id}\n{public_key}").into_bytes()
+    format!("{SIGNING_CONTEXT}\n{PROTOCOL_VERSION}\n{device_id}\n{purpose}\n{key_id}\n{public_key}")
+        .into_bytes()
 }
 
 impl DeviceAccount {
     /// Generate a new device identity and local-only private key material.
     pub fn new() -> Self {
-        Self { account: Account::new(), pending_bundle: None }
+        Self {
+            account: Account::new(),
+            pending_bundle: None,
+        }
     }
 
     /// Return public identity/prekey material. No private key is returned.
@@ -85,7 +88,11 @@ impl DeviceAccount {
         device_id: &str,
         one_time_prekey_count: usize,
     ) -> Result<PublicDeviceBundle, E2eeError> {
-        if device_id.is_empty() || device_id.len() > 128 || one_time_prekey_count == 0 || one_time_prekey_count > 50 {
+        if device_id.is_empty()
+            || device_id.len() > 128
+            || one_time_prekey_count == 0
+            || one_time_prekey_count > 50
+        {
             return Err(E2eeError::InvalidBundle);
         }
 
@@ -95,24 +102,47 @@ impl DeviceAccount {
         let identity_signing_key = self.account.ed25519_key().to_base64();
         let identity_curve25519_key = self.account.curve25519_key().to_base64();
 
-        let fallback = self.account.fallback_key().into_iter().next()
+        let fallback = self
+            .account
+            .fallback_key()
+            .into_iter()
+            .next()
             .ok_or(E2eeError::InvalidBundle)?;
         let fallback_key_id = fallback.0.to_base64();
         let fallback_public_key = fallback.1.to_base64();
-        let fallback_signature = self.account.sign(
-            signed_key_bytes(device_id, "fallback", &fallback_key_id, &fallback_public_key)
-        ).to_base64();
+        let fallback_signature = self
+            .account
+            .sign(signed_key_bytes(
+                device_id,
+                "fallback",
+                &fallback_key_id,
+                &fallback_public_key,
+            ))
+            .to_base64();
 
         let mut keys: Vec<_> = self.account.one_time_keys().into_iter().collect();
         keys.sort_by_key(|(id, _)| id.to_base64());
-        let one_time_prekeys = keys.into_iter().map(|(id, key)| {
-            let key_id = id.to_base64();
-            let public_key = key.to_base64();
-            let signature = self.account.sign(
-                signed_key_bytes(device_id, "one-time", &key_id, &public_key)
-            ).to_base64();
-            SignedPreKey { key_id, public_key, signature }
-        }).collect();
+        let one_time_prekeys = keys
+            .into_iter()
+            .map(|(id, key)| {
+                let key_id = id.to_base64();
+                let public_key = key.to_base64();
+                let signature = self
+                    .account
+                    .sign(signed_key_bytes(
+                        device_id,
+                        "one-time",
+                        &key_id,
+                        &public_key,
+                    ))
+                    .to_base64();
+                SignedPreKey {
+                    key_id,
+                    public_key,
+                    signature,
+                }
+            })
+            .collect();
 
         Ok(PublicDeviceBundle {
             protocol: PROTOCOL_VERSION.to_owned(),
@@ -149,25 +179,35 @@ impl DeviceAccount {
             .map_err(|e| E2eeError::Crypto(e.to_string()))?;
         let recipient_prekey = Curve25519PublicKey::from_base64(&claimed_prekey.public_key)
             .map_err(|e| E2eeError::Crypto(e.to_string()))?;
-        let mut session = self.account.create_outbound_session(
-            SessionConfig::version_1(),
-            recipient_identity,
-            recipient_prekey,
-        ).map_err(|e| E2eeError::Crypto(e.to_string()))?;
-        let envelope = encode_message(session.encrypt(first_plaintext)
-            .map_err(|e| E2eeError::Crypto(e.to_string()))?);
+        let mut session = self
+            .account
+            .create_outbound_session(
+                SessionConfig::version_1(),
+                recipient_identity,
+                recipient_prekey,
+            )
+            .map_err(|e| E2eeError::Crypto(e.to_string()))?;
+        let envelope = encode_message(
+            session
+                .encrypt(first_plaintext)
+                .map_err(|e| E2eeError::Crypto(e.to_string()))?,
+        );
         Ok((OlmSession { session }, envelope))
     }
 }
 
 impl Default for DeviceAccount {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl OlmSession {
     /// Encrypt locally. The returned envelope contains ciphertext only.
     pub fn encrypt(&mut self, plaintext: &[u8]) -> Result<CiphertextEnvelope, E2eeError> {
-        let message = self.session.encrypt(plaintext)
+        let message = self
+            .session
+            .encrypt(plaintext)
             .map_err(|e| E2eeError::Crypto(e.to_string()))?;
         Ok(encode_message(message))
     }
@@ -175,7 +215,8 @@ impl OlmSession {
     /// Decrypt a normal or pre-key Olm message using this local session.
     pub fn decrypt(&mut self, envelope: &CiphertextEnvelope) -> Result<Vec<u8>, E2eeError> {
         let message = decode_message(envelope)?;
-        self.session.decrypt(&message)
+        self.session
+            .decrypt(&message)
             .map_err(|e| E2eeError::Crypto(e.to_string()))
     }
 
@@ -197,22 +238,27 @@ pub fn receive_prekey(
     }
     let sender_identity = Curve25519PublicKey::from_base64(sender_identity_curve25519_key)
         .map_err(|e| E2eeError::Crypto(e.to_string()))?;
-    let bytes = base64_decode(&envelope.ciphertext)
-        .map_err(|_| E2eeError::InvalidEnvelope)?;
-    let prekey = PreKeyMessage::from_bytes(&bytes)
-        .map_err(|_| E2eeError::InvalidEnvelope)?;
-    let result = account.account.create_inbound_session(
-        SessionConfig::version_1(),
-        sender_identity,
-        &prekey,
-    ).map_err(|e| E2eeError::Crypto(e.to_string()))?;
-    Ok((OlmSession { session: result.session }, result.plaintext))
+    let bytes = base64_decode(&envelope.ciphertext).map_err(|_| E2eeError::InvalidEnvelope)?;
+    let prekey = PreKeyMessage::from_bytes(&bytes).map_err(|_| E2eeError::InvalidEnvelope)?;
+    let result = account
+        .account
+        .create_inbound_session(SessionConfig::version_1(), sender_identity, &prekey)
+        .map_err(|e| E2eeError::Crypto(e.to_string()))?;
+    Ok((
+        OlmSession {
+            session: result.session,
+        },
+        result.plaintext,
+    ))
 }
 
 pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError> {
-    if bundle.protocol != PROTOCOL_VERSION || bundle.device_id.is_empty() ||
-       bundle.device_id.len() > 128 || bundle.one_time_prekeys.is_empty() ||
-       bundle.one_time_prekeys.len() > 50 {
+    if bundle.protocol != PROTOCOL_VERSION
+        || bundle.device_id.is_empty()
+        || bundle.device_id.len() > 128
+        || bundle.one_time_prekeys.is_empty()
+        || bundle.one_time_prekeys.len() > 50
+    {
         return Err(E2eeError::UnsupportedProtocol);
     }
 
@@ -224,19 +270,23 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
     let mut ids = HashSet::new();
     let mut keys = HashSet::new();
     for (purpose, key) in std::iter::once(("fallback", &bundle.fallback_key))
-        .chain(bundle.one_time_prekeys.iter().map(|k| ("one-time", k))) {
-        if key.key_id.is_empty() || !ids.insert(key.key_id.clone()) ||
-           !keys.insert(key.public_key.clone()) {
+        .chain(bundle.one_time_prekeys.iter().map(|k| ("one-time", k)))
+    {
+        if key.key_id.is_empty()
+            || !ids.insert(key.key_id.clone())
+            || !keys.insert(key.public_key.clone())
+        {
             return Err(E2eeError::InvalidBundle);
         }
-        Curve25519PublicKey::from_base64(&key.public_key)
+        Curve25519PublicKey::from_base64(&key.public_key).map_err(|_| E2eeError::InvalidBundle)?;
+        let signature =
+            Ed25519Signature::from_base64(&key.signature).map_err(|_| E2eeError::InvalidBundle)?;
+        signing_key
+            .verify(
+                &signed_key_bytes(&bundle.device_id, purpose, &key.key_id, &key.public_key),
+                &signature,
+            )
             .map_err(|_| E2eeError::InvalidBundle)?;
-        let signature = Ed25519Signature::from_base64(&key.signature)
-            .map_err(|_| E2eeError::InvalidBundle)?;
-        signing_key.verify(
-            &signed_key_bytes(&bundle.device_id, purpose, &key.key_id, &key.public_key),
-            &signature,
-        ).map_err(|_| E2eeError::InvalidBundle)?;
     }
     Ok(())
 }
@@ -254,13 +304,15 @@ fn decode_message(envelope: &CiphertextEnvelope) -> Result<OlmMessage, E2eeError
     if envelope.protocol != PROTOCOL_VERSION || envelope.message_type > 1 {
         return Err(E2eeError::InvalidEnvelope);
     }
-    let bytes = base64_decode(&envelope.ciphertext)
-        .map_err(|_| E2eeError::InvalidEnvelope)?;
+    let bytes = base64_decode(&envelope.ciphertext).map_err(|_| E2eeError::InvalidEnvelope)?;
     OlmMessage::from_parts(envelope.message_type as usize, &bytes)
         .map_err(|_| E2eeError::InvalidEnvelope)
 }
 
-pub fn decrypt_utf8(session: &mut OlmSession, envelope: &CiphertextEnvelope) -> Result<String, E2eeError> {
+pub fn decrypt_utf8(
+    session: &mut OlmSession,
+    envelope: &CiphertextEnvelope,
+) -> Result<String, E2eeError> {
     let plaintext = session.decrypt(envelope)?;
     String::from_utf8(plaintext).map_err(|_| E2eeError::InvalidUtf8)
 }
@@ -279,14 +331,19 @@ mod tests {
         verify_public_bundle(&bob_bundle).unwrap();
 
         let selected = bob_bundle.one_time_prekeys.first().unwrap().clone();
-        let (mut alice_session, first_envelope) =
-            alice.begin_session(&bob_bundle, &selected, b"hello from alice").unwrap();
+        let (mut alice_session, first_envelope) = alice
+            .begin_session(&bob_bundle, &selected, b"hello from alice")
+            .unwrap();
         assert_eq!(first_envelope.message_type, 0);
         assert!(!first_envelope.ciphertext.contains("hello from alice"));
 
         bob.mark_bundle_published();
-        let (mut bob_session, first_plaintext) =
-            receive_prekey(&mut bob, &alice_bundle.identity_curve25519_key, &first_envelope).unwrap();
+        let (mut bob_session, first_plaintext) = receive_prekey(
+            &mut bob,
+            &alice_bundle.identity_curve25519_key,
+            &first_envelope,
+        )
+        .unwrap();
         assert_eq!(first_plaintext, b"hello from alice");
 
         let reply = bob_session.encrypt(b"hello from bob").unwrap();
@@ -325,8 +382,9 @@ mod tests {
         let alice_bundle = alice.generate_public_bundle("alice-device", 2).unwrap();
         let bob_bundle = bob.generate_public_bundle("bob-device", 2).unwrap();
         let selected = bob_bundle.one_time_prekeys[0].clone();
-        let (mut alice_session, envelope) =
-            alice.begin_session(&bob_bundle, &selected, b"authenticated payload").unwrap();
+        let (mut alice_session, envelope) = alice
+            .begin_session(&bob_bundle, &selected, b"authenticated payload")
+            .unwrap();
 
         let mut altered = envelope.clone();
         altered.protocol = "testagram-legacy-v0".to_owned();
@@ -334,7 +392,8 @@ mod tests {
 
         let mut altered = envelope.clone();
         altered.ciphertext.push('A');
-        let (mut bob_session, _) = receive_prekey(&mut bob, &alice_bundle.identity_curve25519_key, &envelope).unwrap();
+        let (mut bob_session, _) =
+            receive_prekey(&mut bob, &alice_bundle.identity_curve25519_key, &envelope).unwrap();
         assert!(bob_session.decrypt(&altered).is_err());
         assert!(alice_session.session_id().len() > 10);
     }
@@ -347,8 +406,17 @@ mod tests {
         let alice_bundle = alice.generate_public_bundle("alice-device", 2).unwrap();
         let bob_bundle = bob.generate_public_bundle("bob-device", 2).unwrap();
         let selected = bob_bundle.one_time_prekeys[0].clone();
-        let (_, envelope) = alice.begin_session(&bob_bundle, &selected, b"hello").unwrap();
-        assert!(receive_prekey(&mut bob, &mallory.account.curve25519_key().to_base64(), &envelope).is_err());
+        let (_, envelope) = alice
+            .begin_session(&bob_bundle, &selected, b"hello")
+            .unwrap();
+        assert!(
+            receive_prekey(
+                &mut bob,
+                &mallory.account.curve25519_key().to_base64(),
+                &envelope
+            )
+            .is_err()
+        );
         assert_eq!(alice_bundle.protocol, PROTOCOL_VERSION);
     }
 }
