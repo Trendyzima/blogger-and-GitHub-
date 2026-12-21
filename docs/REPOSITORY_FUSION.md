@@ -40,6 +40,7 @@ This is the current owner-directed architecture. It supersedes the historical si
 ## InstaBox resource and cleanup policy
 
 - Use only the dedicated metadata scanner—not the retired Go API/PostgreSQL/MinIO deployment.
+- Before any wake/start, require the read-only InstaBox machine label `testagramRole=video-worker`; fail closed if absent. Never update labels automatically because the provider metadata-update API replaces the entire label set.
 - Run one bounded container with `--rm`, non-root UID 10001, read-only root, 1 CPU, 512 MiB RAM, 64 PIDs and a 64 MiB temporary filesystem.
 - Refuse new work at 80% Docker-disk usage. At the threshold, remove only the exact unused worker base-image tag and re-check; if pressure remains, stop the job. Never run broad Docker prune commands and never delete persistent volumes, databases or user media.
 - Keep InstaBox and Main bearer credentials in GitHub Actions secrets. Neither token is passed into the worker container or printed in logs. The worker receives only public feed metadata.
@@ -56,7 +57,7 @@ This is the current owner-directed architecture. It supersedes the historical si
 ## Immutable integration pins used by Main CI
 
 - API contracts: `88a88fc9c20a536c8e01b2e0bb1acfd388e9c1bc`
-- Actions Rank contract/orchestration: `c6486b99d8ede7756997f48f4e6bd3bbd8a608bd`
+- Actions Rank contract/orchestration: `208e438a8d8bc5d1cf7254485e93a35d0c81af44`
 - Federation protocol library: `b9edb345fbe577519bee1c5f4380b424e7629375`
 - CDN compatibility suite: `e87cdceea5aade36b9dcd9821977422a5d186923`
 - InstaBox worker source: `efd700866d7af69ad7488645b811eec79d54c684`
