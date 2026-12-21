@@ -36,7 +36,9 @@ Required defaults (all must be configurable downward to fit the actual provider 
 - Manifest/job payload TTL: **4 hours maximum** from creation; successful delivery is deleted immediately after acknowledgment.
 - Cleanup: on process startup, before every admission, after every completed/failed job, and at least every 15 minutes while the process is awake. Cleanup must not depend on a single cron invocation.
 - Per-job manifest size: 256 KiB maximum; no media binary in the metadata-only mode.
-- Concurrent ingestion jobs: 1 by default, maximum 2.
+- Concurrent ingestion jobs: exactly 1; no parallel Blogger fetches on the free-tier worker.
+- Admission ceiling: 12 jobs per hour globally and one scan per connected blog per 15 minutes. Main schedules at most one blog job per five-minute Cron tick and rotates by oldest successful ingestion time.
+- Candidate ceiling: 20 video candidates per job. The regular Main Blogger sync remains the complete source for older posts and deletion/unpublish reconciliation.
 - Queue admission: bounded; reject or defer when the VPS is sleeping, at CPU/RAM/disk/inode thresholds, or when the backlog exceeds its configured ceiling.
 - Disk: use a dedicated quota-limited spool directory outside container writable layers. Set a hard byte quota and inode quota from the actual plan; reserve at least 25% of the filesystem for the OS and emergency operations.
 - High-water policy: at 70% spool quota, stop accepting low-priority scans; at 80%, reject new jobs and drain/expire existing jobs; at 90%, stop the worker and alert. Never delete non-expired state to make room.
@@ -64,7 +66,7 @@ Operational controls:
 - CPU: stop admission if 15-minute usage remains above 70%; resume only after recovery.
 - RAM: retain at least 25% headroom; stop optional work at 80% used and stop the worker at 90% or on OOM.
 - Disk/inodes: enforce the hard spool quota and high-water rules above; do not rely on cleanup alone.
-- Network: cap requests, bytes, per-host concurrency and daily egress; use conditional requests/ETags where supported.
+- Network: cap requests, bytes, per-host concurrency and daily egress; persist Blogger ETag/Last-Modified validators in D1 and send conditional requests so unchanged feeds return HTTP 304 without repeated feed transfer.
 - Retries: exponential backoff with jitter, bounded attempts and dead-letter status in D1; never retry storms.
 - Sleep policy: respect provider idle pauses and execution limits. No keep-alive pings, fake traffic or wake loops to defeat free-tier terms.
 - Backpressure: Cloudflare remains available when VPS is unavailable. Discovery freshness may degrade; content already verified in D1 and Blogger playback remain available.
