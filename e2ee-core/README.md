@@ -33,7 +33,7 @@ by vodozemac. Olm 3DH is not post-quantum. Group messaging is not implemented.
 
 ## Verification
 
-Run `cargo test --manifest-path e2ee-core/Cargo.toml`.
+Run `cargo test --manifest-path e2ee-core/Cargo.toml --locked`.
 
 The tests exercise device bundle signatures, identity binding, first-message
 prekey session establishment, bidirectional ratcheting, tampering, protocol
