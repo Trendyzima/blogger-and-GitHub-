@@ -4269,7 +4269,7 @@ async function dispatchVpsVideoIngestion(e:Env){
     AND COALESCE(privacy.is_private,0)=0
     AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now'))
     AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now'))
-    AND (state.last_dispatched_at IS NULL OR datetime(state.last_dispatched_at)<=datetime('now','-15 minutes'))
+    AND (state.last_dispatched_at IS NULL OR datetime(state.last_dispatched_at)<=datetime('now','-30 minutes'))
     AND EXISTS(
       SELECT 1 FROM blogger_post_owners owner
       LEFT JOIN blogger_public_posts post ON post.post_key=owner.post_key
@@ -4279,14 +4279,14 @@ async function dispatchVpsVideoIngestion(e:Env){
   ORDER BY COALESCE(state.last_succeeded_at,'') ASC,cb.user_id,cb.blog_id
   LIMIT 1`).bind(platformBloggerBlogId(e)).first<{user_id:string;blog_id:string}>();
  if(!due)return {disabled:false,dispatched:0,queued:0};
- // D1 enforces the global 12/hour budget across Worker restarts and overlapping cron invocations.
+ // D1 enforces the global 6/hour budget across Worker restarts and overlapping cron invocations.
  const nowEpoch=Math.floor(Date.now()/1000);
  const globalSlot=await e.DB.prepare(`INSERT INTO rate_limits(bucket_key,window_start,hits)
   VALUES('vps_video_ingest_global',?,1)
   ON CONFLICT(bucket_key) DO UPDATE SET
    window_start=CASE WHEN rate_limits.window_start<=? THEN excluded.window_start ELSE rate_limits.window_start END,
    hits=CASE WHEN rate_limits.window_start<=? THEN 1 ELSE rate_limits.hits+1 END
-  WHERE rate_limits.window_start<=? OR rate_limits.hits<12`)
+  WHERE rate_limits.window_start<=? OR rate_limits.hits<6`)
   .bind(nowEpoch,nowEpoch-3600,nowEpoch-3600,nowEpoch-3600).run();
  if(Number(globalSlot.meta?.changes||0)!==1)return {disabled:false,dispatched:0,queued:0,throttled:true};
  const leaseToken=rnd(18),proposedJobId="job_"+crypto.randomUUID().replaceAll("-","");
@@ -4301,7 +4301,7 @@ async function dispatchVpsVideoIngestion(e:Env){
    updated_at=CURRENT_TIMESTAMP
   WHERE (blogger_vps_video_ingest_state.lease_expires_at IS NULL OR datetime(blogger_vps_video_ingest_state.lease_expires_at)<=datetime('now'))
     AND (blogger_vps_video_ingest_state.retry_after IS NULL OR datetime(blogger_vps_video_ingest_state.retry_after)<=datetime('now'))
-    AND (blogger_vps_video_ingest_state.last_dispatched_at IS NULL OR datetime(blogger_vps_video_ingest_state.last_dispatched_at)<=datetime('now','-15 minutes'))`)
+    AND (blogger_vps_video_ingest_state.last_dispatched_at IS NULL OR datetime(blogger_vps_video_ingest_state.last_dispatched_at)<=datetime('now','-30 minutes'))`)
   .bind(due.user_id,due.blog_id,proposedJobId,leaseToken).run();
  if(Number(claim.meta?.changes||0)!==1)return {disabled:false,dispatched:0,queued:0};
  let queued=0;
@@ -4357,7 +4357,7 @@ async function dispatchVpsVideoIngestion(e:Env){
   const diagnosticCode=/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_failed";
   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_state SET
     failure_count=MIN(failure_count+1,10),
-    retry_after=datetime('now','+'||MIN(3600,900*(1 << MIN(failure_count,2)))||' seconds'),
+    retry_after=datetime('now','+'||MIN(3600,1800*(1 << MIN(failure_count,1)))||' seconds'),
     last_error_code=?,lease_token=NULL,lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
    WHERE user_id=? AND blog_id=? AND lease_token=?`)
    .bind(diagnosticCode,due.user_id,due.blog_id,leaseToken).run().catch(()=>{});
@@ -4385,7 +4385,7 @@ async function processVpsVideoCandidates(e:Env){
   WHERE user_id=? AND blog_id=? AND status='pending' AND expires_at>datetime('now')
     AND (retry_after IS NULL OR datetime(retry_after)<=datetime('now'))
     AND (lease_expires_at IS NULL OR datetime(lease_expires_at)<=datetime('now'))
-  ORDER BY created_at LIMIT 20`).bind(group.user_id,group.blog_id)
+  ORDER BY created_at LIMIT 10`).bind(group.user_id,group.blog_id)
   .all<{id:string;post_id:string;post_url:string;content_hash:string}>();
  if(!candidates.results?.length)return {processed:0,indexed:0};
  const leaseToken=rnd(18);
