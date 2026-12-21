@@ -1,5 +1,12 @@
 # TESTAGRAM-MAIN — sole product runtime
 
+## Purpose in the Testagram ecosystem
+
+Main is the single authoritative Testagram product: web frontend, production Worker/API, identity and authorization, member-owned Blogger publishing, durable D1 catalogue, social feeds, creator and commerce surfaces, federation execution, and production releases for blueski.top. All other repositories integrate into this runtime; none may introduce a competing backend or identity authority.
+
+**Boundary:** It alone owns production runtime, D1 state, member grants, publishing, API behavior and release/deployment configuration. Preserve each member's own Blogger blog and existing content ownership.
+
+
 ## Testagram's current nine-repository architecture (owner-approved)
 
 This current contract supersedes older README references to six, seven or eight repositories and any conflicting historical deployment topology.
