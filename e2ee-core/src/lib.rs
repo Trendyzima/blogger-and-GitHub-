@@ -262,17 +262,17 @@ impl OlmSession {
 /// message. The resulting plaintext is returned only to the calling device.
 pub fn receive_prekey(
     account: &mut DeviceAccount,
-    sender_identity_curve25519_key: &str,
+    sender_bundle: &PublicDeviceBundle,
     envelope: &CiphertextEnvelope,
 ) -> Result<(OlmSession, Vec<u8>), E2eeError> {
+    verify_public_bundle(sender_bundle)?;
     if envelope.protocol != PROTOCOL_VERSION
         || envelope.message_type != 0
         || envelope.ciphertext.len() > MAX_ENVELOPE_B64_LEN
-        || sender_identity_curve25519_key.len() > 64
     {
         return Err(E2eeError::InvalidEnvelope);
     }
-    let sender_identity = Curve25519PublicKey::from_base64(sender_identity_curve25519_key)
+    let sender_identity = Curve25519PublicKey::from_base64(&sender_bundle.identity_curve25519_key)
         .map_err(|e| E2eeError::Crypto(e.to_string()))?;
     let bytes = base64_decode(&envelope.ciphertext).map_err(|_| E2eeError::InvalidEnvelope)?;
     let prekey = PreKeyMessage::from_bytes(&bytes).map_err(|_| E2eeError::InvalidEnvelope)?;
@@ -410,7 +410,7 @@ mod tests {
         bob.mark_bundle_published();
         let (mut bob_session, first_plaintext) = receive_prekey(
             &mut bob,
-            &alice_bundle.identity_curve25519_key,
+            &alice_bundle,
             &first_envelope,
         )
         .unwrap();
@@ -479,7 +479,7 @@ mod tests {
         let mut altered = envelope.clone();
         altered.ciphertext.push('A');
         let (mut bob_session, _) =
-            receive_prekey(&mut bob, &alice_bundle.identity_curve25519_key, &envelope).unwrap();
+            receive_prekey(&mut bob, &alice_bundle, &envelope).unwrap();
         assert!(bob_session.decrypt(&altered).is_err());
         assert!(alice_session.session_id().len() > 10);
     }
@@ -488,21 +488,15 @@ mod tests {
     fn wrong_sender_identity_is_rejected() {
         let mut alice = DeviceAccount::new();
         let mut bob = DeviceAccount::new();
-        let mallory = DeviceAccount::new();
+        let mut mallory = DeviceAccount::new();
         let alice_bundle = alice.generate_public_bundle("alice-device", 2).unwrap();
         let bob_bundle = bob.generate_public_bundle("bob-device", 2).unwrap();
+        let mallory_bundle = mallory.generate_public_bundle("mallory-device", 2).unwrap();
         let selected = bob_bundle.one_time_prekeys[0].clone();
         let (_, envelope) = alice
             .begin_session(&bob_bundle, &selected, b"hello")
             .unwrap();
-        assert!(
-            receive_prekey(
-                &mut bob,
-                &mallory.account.curve25519_key().to_base64(),
-                &envelope
-            )
-            .is_err()
-        );
+        assert!(receive_prekey(&mut bob, &mallory_bundle, &envelope).is_err());
         assert_eq!(alice_bundle.protocol, PROTOCOL_VERSION);
     }
 }
