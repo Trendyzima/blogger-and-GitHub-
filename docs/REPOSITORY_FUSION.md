@@ -10,6 +10,10 @@ The primary For You timeline is a single mixed social stream: text, images, nati
 
 `Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `testagram.site` and `www.testagram.site`.
 
+## Actions Rank integration contract
+
+Main CI checks the immutable Actions Rank integration contract at `c96e713546b12be58518d0276b27d0b53156929d` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
+
 ## Blogger media delivery compatibility
 
 `Trendyzima/cdn-` is pinned at `e87cdceea5aade36b9dcd9821977422a5d186923` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
