@@ -24,14 +24,19 @@ test("direct-message UI remains text-only until private attachment delivery is i
   assert.match(dmUi, /type ThreadMessage\s*=\s*\{[^}]*body:string/s);
   assert.doesNotMatch(dmUi, /mediaAssetId|media_asset_id|media_url|attachmentUrl|attachmentId/);
   assert.doesNotMatch(dmUi, /type=["']file["']/i);
-  assert.match(dmUi, /New messages are encrypted at rest/);
+  assert.match(dmUi, /Legacy history only · secure sending is not ready/);
+  assert.match(dmUi, /Secure messaging unavailable/);
 });
 
-test("direct-message Worker accepts and stores text only, with server-side encryption at rest", () => {
+test("direct-message Worker preserves legacy reads but rejects all new plaintext sends", () => {
   const route = directMessageRoute();
-  assert.match(route, /const b=await r\.json\(\) as \{toUserId\?:string;body\?:string\}/);
-  assert.match(route, /const id=rnd\(16\),encrypted=await encryptMessage\(body,e\)/);
-  assert.match(route, /INSERT INTO direct_messages\(id,sender_id,recipient_id,body\)/);
+  assert.ok(route.includes('if(r.method==="GET"){'), "legacy GET history remains available");
+  assert.ok(route.includes("decryptMessage(x.body,e)"), "legacy encrypted history remains readable");
+  assert.ok(route.includes('code:"E2EE_NOT_READY"},503'), "new plaintext sends fail closed");
+  assert.doesNotMatch(route, /r\\.json\\(\\) as \\{toUserId\\?:string;body\\?:string\\}/);
+  assert.doesNotMatch(route, /encryptMessage\\(body,e\\)/);
+  assert.doesNotMatch(route, /INSERT INTO direct_messages/);
+  assert.doesNotMatch(route, /await notifyUser/);
   assert.doesNotMatch(route, /media_assets|media_url|mediaAssetId|attachment|upload-session|key_envelope/i);
 });
 
