@@ -4278,7 +4278,7 @@ async function dispatchVpsVideoIngestion(e:Env){
     )
   ORDER BY COALESCE(state.last_succeeded_at,'') ASC,cb.user_id,cb.blog_id
   LIMIT 1`).bind(platformBloggerBlogId(e)).first<{user_id:string;blog_id:string}>();
- if(!due)return {disabled:false,dispatched:0,indexed:0};
+ if(!due)return {disabled:false,dispatched:0,queued:0};
  // D1 enforces the global 12/hour budget across Worker restarts and overlapping cron invocations.
  const nowEpoch=Math.floor(Date.now()/1000);
  const globalSlot=await e.DB.prepare(`INSERT INTO rate_limits(bucket_key,window_start,hits)
@@ -4288,7 +4288,7 @@ async function dispatchVpsVideoIngestion(e:Env){
    hits=CASE WHEN rate_limits.window_start<=? THEN 1 ELSE rate_limits.hits+1 END
   WHERE rate_limits.window_start<=? OR rate_limits.hits<12`)
   .bind(nowEpoch,nowEpoch-3600,nowEpoch-3600,nowEpoch-3600).run();
- if(Number(globalSlot.meta?.changes||0)!==1)return {disabled:false,dispatched:0,indexed:0,throttled:true};
+ if(Number(globalSlot.meta?.changes||0)!==1)return {disabled:false,dispatched:0,queued:0,throttled:true};
  const leaseToken=rnd(18),proposedJobId="job_"+crypto.randomUUID().replaceAll("-","");
  const claim=await e.DB.prepare(`INSERT INTO blogger_vps_video_ingest_state(
    user_id,blog_id,job_id,lease_token,lease_expires_at,last_dispatched_at,updated_at
@@ -4303,8 +4303,8 @@ async function dispatchVpsVideoIngestion(e:Env){
     AND (blogger_vps_video_ingest_state.retry_after IS NULL OR datetime(blogger_vps_video_ingest_state.retry_after)<=datetime('now'))
     AND (blogger_vps_video_ingest_state.last_dispatched_at IS NULL OR datetime(blogger_vps_video_ingest_state.last_dispatched_at)<=datetime('now','-15 minutes'))`)
   .bind(due.user_id,due.blog_id,proposedJobId,leaseToken).run();
- if(Number(claim.meta?.changes||0)!==1)return {disabled:false,dispatched:0,indexed:0};
- let indexed=0;
+ if(Number(claim.meta?.changes||0)!==1)return {disabled:false,dispatched:0,queued:0};
+ let queued=0;
  try{
   const state=await e.DB.prepare("SELECT job_id,etag,last_modified FROM blogger_vps_video_ingest_state WHERE user_id=? AND blog_id=? AND lease_token=?")
    .bind(due.user_id,due.blog_id,leaseToken).first<{job_id:string;etag:string|null;last_modified:string|null}>();
@@ -4312,69 +4312,32 @@ async function dispatchVpsVideoIngestion(e:Env){
   const manifest=await requestVpsVideoManifest(e,{
    job_id:state.job_id,blog_id:due.blog_id,etag:state.etag,last_modified:state.last_modified
   });
-  let token=await accessToken(due.user_id,e);
-  const blogResult=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(due.blog_id),due.user_id),due.user_id,e,token,undefined,8000);
-  token=blogResult.token;
-  if(!blogResult.response.ok)throw Error("vps_ingest_blog_http_"+blogResult.response.status);
-  const blogInfo=await blogResult.response.json() as any;
-  if(String(blogInfo?.id||"")!==due.blog_id)throw Error("vps_ingest_blog_identity_mismatch");
-  let blogOrigin="";
-  try{blogOrigin=new URL(String(blogInfo.url||"")).origin}catch{throw Error("vps_ingest_blog_url_invalid")}
-  if(blogInfo.isPrivate===false){
-   for(const candidate of manifest.candidates){
-    // A public Atom item is only a hint. It must already map to this exact
-    // member-owned Blogger post in D1 before we ask Blogger for its full record.
-    const ownership=await e.DB.prepare(`SELECT owner.blogger_post_id,COALESCE(post.has_video,0) AS has_video
-     FROM blogger_post_owners owner
-     JOIN connected_blogs cb ON cb.blog_id=owner.blog_id AND cb.user_id=owner.owner_id
-     LEFT JOIN member_profile_controls privacy ON privacy.user_id=owner.owner_id
-     LEFT JOIN blogger_public_posts post ON post.post_key=owner.post_key
-     WHERE owner.post_key=? AND owner.owner_id=? AND owner.blog_id=?
-       AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
-     LIMIT 1`).bind(candidate.post_url,due.user_id,due.blog_id)
-      .first<{blogger_post_id:string;has_video:number}>();
-    if(!ownership||ownership.blogger_post_id!==candidate.post_id||ownership.has_video===1)continue;
-    const postResult=await fetchBloggerApiForUser(
-     bloggerApiUrl("blogs/"+encodeURIComponent(due.blog_id)+"/posts/"+encodeURIComponent(candidate.post_id),due.user_id),
-     due.user_id,e,token,undefined,8000
-    );
-    token=postResult.token;
-    if(postResult.response.status===404||postResult.response.status===410)continue;
-    if(!postResult.response.ok)throw Error("vps_ingest_post_http_"+postResult.response.status);
-    const post=await postResult.response.json() as any;
-    if(!post?.id||String(post.id)!==candidate.post_id||String(post.url||"")!==candidate.post_url||
-       !post.content||!post.published||String(post.status||"LIVE").toUpperCase()!=="LIVE"||!isBloggerVideoPost(post))continue;
-    let postOrigin="";
-    try{postOrigin=new URL(String(post.url)).origin}catch{continue}
-    if(postOrigin!==blogOrigin)continue;
-    const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];
-    const firstImage=Array.isArray(post.images)?post.images[0]:null;
-    const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-    const saved=await e.DB.prepare(`INSERT INTO blogger_public_posts(
-      post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video,updated_at
-     )
-     SELECT ?,?,?,?,?,?,?,?,?,?,1,CURRENT_TIMESTAMP
-     WHERE EXISTS(
-       SELECT 1 FROM blogger_post_owners owner
-       JOIN connected_blogs cb ON cb.blog_id=owner.blog_id AND cb.user_id=owner.owner_id
-       LEFT JOIN member_profile_controls privacy ON privacy.user_id=owner.owner_id
-       WHERE owner.post_key=? AND owner.owner_id=? AND owner.blog_id=? AND owner.blogger_post_id=?
-         AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
-     )
-     ON CONFLICT(post_key) DO UPDATE SET
-       title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,
-       published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,
-       thumbnail_url=COALESCE(excluded.thumbnail_url,blogger_public_posts.thumbnail_url),
-       has_video=1,updated_at=CURRENT_TIMESTAMP
-     WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id`)
-     .bind(candidate.post_url,due.user_id,due.blog_id,candidate.post_id,String(post.title||""),String(post.content),
-       JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,
-       candidate.post_url,due.user_id,due.blog_id,candidate.post_id).run();
-    indexed+=Number(saved.meta?.changes||0);
-   }
+  const pending=await e.DB.prepare("SELECT COUNT(*) AS count FROM blogger_vps_video_ingest_candidates WHERE status='pending' AND expires_at>datetime('now')")
+   .first<{count:number}>();
+  let capacity=Math.max(0,500-Number(pending?.count||0));
+  for(const candidate of manifest.candidates){
+   if(capacity<=0)break;
+   const ownership=await e.DB.prepare(`SELECT owner.blogger_post_id
+    FROM blogger_post_owners owner
+    JOIN connected_blogs cb ON cb.blog_id=owner.blog_id AND cb.user_id=owner.owner_id
+    LEFT JOIN member_profile_controls privacy ON privacy.user_id=owner.owner_id
+    WHERE owner.post_key=? AND owner.owner_id=? AND owner.blog_id=?
+      AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
+    LIMIT 1`).bind(candidate.post_url,due.user_id,due.blog_id).first<{blogger_post_id:string}>();
+   if(!ownership||ownership.blogger_post_id!==candidate.post_id)continue;
+   const inserted=await e.DB.prepare(`INSERT OR IGNORE INTO blogger_vps_video_ingest_candidates(
+     id,user_id,blog_id,job_id,post_id,post_url,content_hash,title,author,published_at,source_updated_at,
+     status,attempts,created_at,expires_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',0,CURRENT_TIMESTAMP,datetime('now','+4 hours'))`)
+    .bind("vps_"+crypto.randomUUID().replaceAll("-",""),due.user_id,due.blog_id,state.job_id,
+      candidate.post_id,candidate.post_url,candidate.content_hash,candidate.title,candidate.author,
+      candidate.published||null,candidate.updated||null).run();
+   const changed=Number(inserted.meta?.changes||0);
+   queued+=changed;
+   capacity-=changed;
   }
-  // Delete the VPS manifest only after all accepted metadata has been committed
-  // to D1. A failed acknowledgment leaves the same job ID for idempotent retry.
+  // The durable D1 candidate queue is the acknowledgment boundary. It contains
+  // metadata only; Main verifies the exact Blogger post in a separate bounded batch.
   await acknowledgeVpsVideoManifest(e,state.job_id);
   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_state SET
     job_id=NULL,etag=?,last_modified=?,lease_token=NULL,lease_expires_at=NULL,
@@ -4382,12 +4345,7 @@ async function dispatchVpsVideoIngestion(e:Env){
     updated_at=CURRENT_TIMESTAMP
    WHERE user_id=? AND blog_id=? AND lease_token=?`)
    .bind(manifest.etag||null,manifest.last_modified||null,due.user_id,due.blog_id,leaseToken).run();
-  if(indexed){
-   await invalidateBloggerPublicPostsCache(new Request("https://blueski.top/")).catch(()=>{});
-   const videoCacheUrl=new URL("https://blueski.top/__testagram_cache/public-videos");
-   await caches.default.delete(new Request(videoCacheUrl.toString(),{method:"GET"}));
-  }
-  return {disabled:false,dispatched:1,indexed,candidates:manifest.candidates.length};
+  return {disabled:false,dispatched:1,queued,candidates:manifest.candidates.length,queueCapacity:capacity};
  }catch(error){
   const raw=error instanceof Error?error.message:"";
   const diagnosticCode=/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_failed";
@@ -4398,7 +4356,141 @@ async function dispatchVpsVideoIngestion(e:Env){
    WHERE user_id=? AND blog_id=? AND lease_token=?`)
    .bind(diagnosticCode,due.user_id,due.blog_id,leaseToken).run().catch(()=>{});
   console.warn("Optional VPS Blogger video ingestion deferred",JSON.stringify({diagnosticCode,blogId:due.blog_id}));
-  return {disabled:false,dispatched:1,indexed,error:diagnosticCode};
+  return {disabled:false,dispatched:1,queued,error:diagnosticCode};
+ }
+}
+
+async function processVpsVideoCandidates(e:Env){
+ const group=await e.DB.prepare(`SELECT c.user_id,c.blog_id
+  FROM blogger_vps_video_ingest_candidates c
+  JOIN connected_blogs cb ON cb.user_id=c.user_id AND cb.blog_id=c.blog_id
+  JOIN oauth_credentials oc ON oc.user_id=c.user_id
+  LEFT JOIN member_profile_controls privacy ON privacy.user_id=c.user_id
+  WHERE c.status='pending' AND c.expires_at>datetime('now')
+    AND (c.retry_after IS NULL OR datetime(c.retry_after)<=datetime('now'))
+    AND (c.lease_expires_at IS NULL OR datetime(c.lease_expires_at)<=datetime('now'))
+    AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
+    AND cb.blog_id<>?
+  ORDER BY c.created_at,c.user_id,c.blog_id LIMIT 1`).bind(platformBloggerBlogId(e))
+  .first<{user_id:string;blog_id:string}>();
+ if(!group)return {processed:0,indexed:0};
+ const candidates=await e.DB.prepare(`SELECT id,post_id,post_url,content_hash
+  FROM blogger_vps_video_ingest_candidates
+  WHERE user_id=? AND blog_id=? AND status='pending' AND expires_at>datetime('now')
+    AND (retry_after IS NULL OR datetime(retry_after)<=datetime('now'))
+    AND (lease_expires_at IS NULL OR datetime(lease_expires_at)<=datetime('now'))
+  ORDER BY created_at LIMIT 20`).bind(group.user_id,group.blog_id)
+  .all<{id:string;post_id:string;post_url:string;content_hash:string}>();
+ if(!candidates.results?.length)return {processed:0,indexed:0};
+ const leaseToken=rnd(18);
+ await e.DB.batch(candidates.results.map(candidate=>e.DB.prepare(`UPDATE blogger_vps_video_ingest_candidates
+  SET lease_token=?,lease_expires_at=datetime('now','+3 minutes'),attempts=attempts+1
+  WHERE id=? AND status='pending' AND expires_at>datetime('now')
+   AND (lease_expires_at IS NULL OR datetime(lease_expires_at)<=datetime('now'))
+   AND (retry_after IS NULL OR datetime(retry_after)<=datetime('now'))`).bind(leaseToken,candidate.id)));
+ const claimed=await e.DB.prepare(`SELECT id,post_id,post_url,content_hash
+  FROM blogger_vps_video_ingest_candidates
+  WHERE user_id=? AND blog_id=? AND lease_token=? AND status='pending'
+  ORDER BY created_at LIMIT 20`).bind(group.user_id,group.blog_id,leaseToken)
+  .all<{id:string;post_id:string;post_url:string;content_hash:string}>();
+ if(!claimed.results?.length)return {processed:0,indexed:0};
+ const outcomes:{id:string;status:"done"|"rejected"|"retry";error?:string;indexed?:number}[]=[];
+ let indexed=0;
+ try{
+  let token=await accessToken(group.user_id,e);
+  const blogResult=await fetchBloggerApiForUser(bloggerApiUrl("blogs/"+encodeURIComponent(group.blog_id),group.user_id),group.user_id,e,token,undefined,5000);
+  token=blogResult.token;
+  if(!blogResult.response.ok)throw Error("vps_ingest_blog_http_"+blogResult.response.status);
+  const blogInfo=await blogResult.response.json() as any;
+  if(String(blogInfo?.id||"")!==group.blog_id||blogInfo.isPrivate!==false)throw Error("vps_ingest_blog_not_public");
+  const blogOrigin=new URL(String(blogInfo.url||"")).origin;
+  for(let offset=0;offset<claimed.results.length;offset+=5){
+   const batch=claimed.results.slice(offset,offset+5);
+   const results=await Promise.all(batch.map(async candidate=>{
+    try{
+     const ownership=await e.DB.prepare(`SELECT owner.blogger_post_id,COALESCE(post.has_video,0) AS has_video
+      FROM blogger_post_owners owner
+      JOIN connected_blogs cb ON cb.blog_id=owner.blog_id AND cb.user_id=owner.owner_id
+      LEFT JOIN member_profile_controls privacy ON privacy.user_id=owner.owner_id
+      LEFT JOIN blogger_public_posts post ON post.post_key=owner.post_key
+      WHERE owner.post_key=? AND owner.owner_id=? AND owner.blog_id=?
+       AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
+      LIMIT 1`).bind(candidate.post_url,group.user_id,group.blog_id)
+      .first<{blogger_post_id:string;has_video:number}>();
+     if(!ownership||ownership.blogger_post_id!==candidate.post_id)return {id:candidate.id,status:"rejected" as const};
+     if(ownership.has_video===1)return {id:candidate.id,status:"done" as const};
+     const postResult=await fetchBloggerApiForUser(
+      bloggerApiUrl("blogs/"+encodeURIComponent(group.blog_id)+"/posts/"+encodeURIComponent(candidate.post_id),group.user_id),
+      group.user_id,e,token,undefined,5000
+     );
+     if(postResult.response.status===404||postResult.response.status===410)return {id:candidate.id,status:"rejected" as const};
+     if(!postResult.response.ok)throw Error("vps_ingest_post_http_"+postResult.response.status);
+     const post=await postResult.response.json() as any;
+     if(!post?.id||String(post.id)!==candidate.post_id||String(post.url||"")!==candidate.post_url||
+       !post.content||!post.published||String(post.status||"LIVE").toUpperCase()!=="LIVE"||!isBloggerVideoPost(post))
+       return {id:candidate.id,status:"rejected" as const};
+     let postOrigin="";
+     try{postOrigin=new URL(String(post.url)).origin}catch{return {id:candidate.id,status:"rejected" as const}}
+     if(postOrigin!==blogOrigin)return {id:candidate.id,status:"rejected" as const};
+     const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];
+     const firstImage=Array.isArray(post.images)?post.images[0]:null;
+     const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
+     const saved=await e.DB.prepare(`INSERT INTO blogger_public_posts(
+       post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video,updated_at
+      )
+      SELECT ?,?,?,?,?,?,?,?,?,?,1,CURRENT_TIMESTAMP
+      WHERE EXISTS(
+       SELECT 1 FROM blogger_post_owners owner
+       JOIN connected_blogs cb ON cb.blog_id=owner.blog_id AND cb.user_id=owner.owner_id
+       LEFT JOIN member_profile_controls privacy ON privacy.user_id=owner.owner_id
+       WHERE owner.post_key=? AND owner.owner_id=? AND owner.blog_id=? AND owner.blogger_post_id=?
+        AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0
+      )
+      ON CONFLICT(post_key) DO UPDATE SET
+       title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,
+       published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,
+       thumbnail_url=COALESCE(excluded.thumbnail_url,blogger_public_posts.thumbnail_url),
+       has_video=1,updated_at=CURRENT_TIMESTAMP
+      WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id`)
+      .bind(candidate.post_url,group.user_id,group.blog_id,candidate.post_id,String(post.title||""),String(post.content),
+       JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,
+       candidate.post_url,group.user_id,group.blog_id,candidate.post_id).run();
+     return {id:candidate.id,status:"done" as const,indexed:Number(saved.meta?.changes||0)};
+    }catch(error){
+     const raw=error instanceof Error?error.message:"";
+     return {id:candidate.id,status:"retry" as const,error:/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_candidate_verify_failed"};
+    }
+   }));
+   for(const result of results){
+    outcomes.push(result);
+    if(result.status==="done")indexed+=Number(result.indexed||0);
+   }
+  }
+  for(const result of outcomes){
+   if(result.status==="done"||result.status==="rejected"){
+    await e.DB.prepare(`UPDATE blogger_vps_video_ingest_candidates SET status=?,lease_token=NULL,lease_expires_at=NULL,
+      retry_after=NULL,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_token=?`)
+     .bind(result.status,result.status==="rejected"?"candidate_rejected":null,result.id,leaseToken).run();
+   }else{
+    await e.DB.prepare(`UPDATE blogger_vps_video_ingest_candidates SET status='pending',lease_token=NULL,lease_expires_at=NULL,
+      retry_after=datetime('now','+15 minutes'),last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_token=?`)
+     .bind(result.error||"vps_ingest_candidate_verify_failed",result.id,leaseToken).run();
+   }
+  }
+  if(indexed){
+   await invalidateBloggerPublicPostsCache(new Request("https://blueski.top/")).catch(()=>{});
+   await caches.default.delete(new Request("https://blueski.top/__testagram_cache/public-videos"));
+  }
+  return {processed:outcomes.length,indexed,retried:outcomes.filter(item=>item.status==="retry").length};
+ }catch(error){
+  const raw=error instanceof Error?error.message:"";
+  const diagnosticCode=/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_candidate_batch_failed";
+  await e.DB.prepare(`UPDATE blogger_vps_video_ingest_candidates SET lease_token=NULL,lease_expires_at=NULL,
+    retry_after=datetime('now','+15 minutes'),last_error_code=?,updated_at=CURRENT_TIMESTAMP
+   WHERE user_id=? AND blog_id=? AND lease_token=? AND status='pending'`)
+   .bind(diagnosticCode,group.user_id,group.blog_id,leaseToken).run().catch(()=>{});
+  console.warn("Optional VPS Blogger candidate verification deferred",JSON.stringify({diagnosticCode,blogId:group.blog_id}));
+  return {processed:0,indexed,error:diagnosticCode};
  }
 }
 
