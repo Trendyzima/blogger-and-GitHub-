@@ -1230,7 +1230,32 @@ jobs:
             const firstIds = new Set(videoEntries.map(entry => entry.id.$t));
             if ((nextVideosData.feed.entry || []).some(entry => firstIds.has(entry.id?.$t))) throw new Error("Public Reels pagination must not repeat an item across adjacent pages.");
           }
-          console.log("Public Reels API passed unauthenticated discovery, creator attribution, safe response shape, public cache policy and pagination. Page entries: " + videoEntries.length + "; public video total: " + videoTotal + ".");
+          let playbackAcceptance = "skipped_no_public_sample";
+          if (videoEntries.length > 0) {
+            const samplePostKey = String(videoEntries[0].id?.$t || "");
+            if (!samplePostKey) throw new Error("The first public Reels sample has no canonical Blogger post key.");
+            const playback = await request("/api/public/blogger-video?postKey=" + encodeURIComponent(samplePostKey), { headers: { "Origin": origin, "Accept": "application/json" } });
+            const playbackData = await playback.json();
+            if (playback.status !== 200 || playbackData.provider !== "blogger" || playbackData.resolved !== true || typeof playbackData.videoUrl !== "string") {
+              throw new Error("A real indexed member-owned Blogger video must resolve to a provider-owned playback URL; got HTTP " + playback.status + " (" + (playbackData.error || "no error") + ").");
+            }
+            let playbackUrl;
+            try { playbackUrl = new URL(playbackData.videoUrl); } catch { throw new Error("Blogger playback resolver returned an invalid media URL."); }
+            const playbackHost = playbackUrl.hostname.toLowerCase();
+            const bloggerCdnHost = playbackHost === "blogger.googleusercontent.com" || playbackHost.endsWith(".blogger.googleusercontent.com") || playbackHost === "bp.blogspot.com" || playbackHost.endsWith(".bp.blogspot.com");
+            const directPath = /\.(mp4|m4v|webm|ogg|ogv)$/i.test(playbackUrl.pathname) || playbackUrl.pathname.toLowerCase().includes("/video/");
+            const directRangeVerified = playbackData.playerMode === "native" && playbackData.rangeVerified === true && bloggerCdnHost && directPath;
+            const tokenizedBloggerPlayer = playbackData.playerMode === "blogger_native" && playbackHost === "www.blogger.com" && playbackUrl.pathname === "/video.g" && (playbackUrl.searchParams.get("token") || "").length >= 8;
+            if (playbackUrl.protocol !== "https:" || playbackUrl.username || playbackUrl.password || playbackUrl.port || (!directRangeVerified && !tokenizedBloggerPlayer)) {
+              throw new Error("Blogger playback resolver returned a URL outside the verified Blogger media/player allowlist.");
+            }
+            if (!((playback.headers.get("cache-control") || "").toLowerCase().includes("no-store"))) throw new Error("Opaque Blogger playback URLs must not be cached.");
+            playbackAcceptance = "verified_" + playbackData.playerMode;
+            console.log("Public Reels playback resolver passed for one real member-owned Blogger post; mode=" + playbackData.playerMode + "; host=" + playbackHost + ".");
+          } else {
+            console.log("Public Reels playback acceptance not proven: the public video index returned no sample video.");
+          }
+          console.log("Public Reels API passed unauthenticated discovery, creator attribution, safe response shape, no-store cache policy and pagination. Page entries: " + videoEntries.length + "; public video total: " + videoTotal + "; playback=" + playbackAcceptance + ".");
           const publicTopics = await request("/api/public/topics", { headers: { "Origin": origin, "Accept": "application/json" } });
           const publicTopicsData = await publicTopics.json();
           if (publicTopics.status !== 200 || !Array.isArray(publicTopicsData.topics)) throw new Error("Global public topic discovery must return an unauthenticated topic array.");
