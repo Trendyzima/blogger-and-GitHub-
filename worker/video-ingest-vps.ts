@@ -144,7 +144,7 @@ export function validateVpsVideoManifest(
     }
     for (const field of ["published", "updated"] as const) {
       const fieldValue = candidate[field];
-      if (fieldValue !== undefined && (typeof fieldValue !== "string" || fieldValue.length > 64 || (fieldValue !== "" && !Number.isFinite(Date.parse(fieldValue)))) {
+      if (fieldValue !== undefined && (typeof fieldValue !== "string" || fieldValue.length > 64 || (fieldValue !== "" && !Number.isFinite(Date.parse(fieldValue))))) {
         throw new Error("vps_ingest_candidate_date_invalid");
       }
     }
