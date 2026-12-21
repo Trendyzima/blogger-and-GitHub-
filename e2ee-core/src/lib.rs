@@ -432,7 +432,9 @@ mod tests {
 
         let sender = DeviceAccount::new();
         let mut recipient = DeviceAccount::new();
-        let bundle = recipient.generate_public_bundle("recipient-device", 2).unwrap();
+        let bundle = recipient
+            .generate_public_bundle("recipient-device", 2)
+            .unwrap();
         let selected = bundle.one_time_prekeys[0].clone();
         let (mut session, _) = sender.begin_session(&bundle, &selected, b"init").unwrap();
         assert!(session.encrypt(&[0u8; MAX_PLAINTEXT_LEN + 1]).is_err());
