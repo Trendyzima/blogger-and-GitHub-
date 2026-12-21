@@ -14,6 +14,14 @@ use vodozemac::{
 
 pub const PROTOCOL_VERSION: &str = "testagram-olm-v1";
 const SIGNING_CONTEXT: &str = "TESTAGRAM-E2EE-KEY-V1";
+const MAX_ENVELOPE_B64_LEN: usize = 64 * 1024;
+const MAX_PLAINTEXT_LEN: usize = 16 * 1024;
+
+fn valid_device_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
 
 #[derive(Debug, Error)]
 pub enum E2eeError {
@@ -89,8 +97,7 @@ impl DeviceAccount {
         device_id: &str,
         one_time_prekey_count: usize,
     ) -> Result<PublicDeviceBundle, E2eeError> {
-        if device_id.is_empty()
-            || device_id.len() > 128
+        if !valid_device_id(device_id)
             || one_time_prekey_count == 0
             || one_time_prekey_count > 50
         {
@@ -192,6 +199,9 @@ impl DeviceAccount {
         first_plaintext: &[u8],
     ) -> Result<(OlmSession, CiphertextEnvelope), E2eeError> {
         verify_public_bundle(bundle)?;
+        if first_plaintext.is_empty() || first_plaintext.len() > MAX_PLAINTEXT_LEN {
+            return Err(E2eeError::InvalidEnvelope);
+        }
         if !bundle.one_time_prekeys.iter().any(|k| k == claimed_prekey) {
             return Err(E2eeError::InvalidBundle);
         }
@@ -225,6 +235,9 @@ impl Default for DeviceAccount {
 impl OlmSession {
     /// Encrypt locally. The returned envelope contains ciphertext only.
     pub fn encrypt(&mut self, plaintext: &[u8]) -> Result<CiphertextEnvelope, E2eeError> {
+        if plaintext.is_empty() || plaintext.len() > MAX_PLAINTEXT_LEN {
+            return Err(E2eeError::InvalidEnvelope);
+        }
         let message = self
             .session
             .encrypt(plaintext)
@@ -253,7 +266,11 @@ pub fn receive_prekey(
     sender_identity_curve25519_key: &str,
     envelope: &CiphertextEnvelope,
 ) -> Result<(OlmSession, Vec<u8>), E2eeError> {
-    if envelope.protocol != PROTOCOL_VERSION || envelope.message_type != 0 {
+    if envelope.protocol != PROTOCOL_VERSION
+        || envelope.message_type != 0
+        || envelope.ciphertext.len() > MAX_ENVELOPE_B64_LEN
+        || sender_identity_curve25519_key.len() > 64
+    {
         return Err(E2eeError::InvalidEnvelope);
     }
     let sender_identity = Curve25519PublicKey::from_base64(sender_identity_curve25519_key)
@@ -273,13 +290,17 @@ pub fn receive_prekey(
 }
 
 pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError> {
-    if bundle.protocol != PROTOCOL_VERSION
-        || bundle.device_id.is_empty()
-        || bundle.device_id.len() > 128
+    if bundle.protocol != PROTOCOL_VERSION {
+        return Err(E2eeError::UnsupportedProtocol);
+    }
+    if !valid_device_id(&bundle.device_id)
+        || bundle.identity_signing_key.len() > 64
+        || bundle.identity_curve25519_key.len() > 64
+        || bundle.identity_signature.len() > 128
         || bundle.one_time_prekeys.is_empty()
         || bundle.one_time_prekeys.len() > 50
     {
-        return Err(E2eeError::UnsupportedProtocol);
+        return Err(E2eeError::InvalidBundle);
     }
 
     let signing_key = Ed25519PublicKey::from_base64(&bundle.identity_signing_key)
@@ -299,7 +320,11 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
         )
         .map_err(|_| E2eeError::InvalidBundle)?;
 
-    if bundle.fallback_key.key_id.is_empty() {
+    if bundle.fallback_key.key_id.is_empty()
+        || bundle.fallback_key.key_id.len() > 32
+        || bundle.fallback_key.public_key.len() > 64
+        || bundle.fallback_key.signature.len() > 128
+    {
         return Err(E2eeError::InvalidBundle);
     }
     let mut one_time_ids = HashSet::new();
@@ -307,7 +332,12 @@ pub fn verify_public_bundle(bundle: &PublicDeviceBundle) -> Result<(), E2eeError
     for (purpose, key) in std::iter::once(("fallback", &bundle.fallback_key))
         .chain(bundle.one_time_prekeys.iter().map(|key| ("one-time", key)))
     {
-        if !public_keys.insert(key.public_key.clone()) {
+        if key.key_id.is_empty()
+            || key.key_id.len() > 32
+            || key.public_key.len() > 64
+            || key.signature.len() > 128
+            || !public_keys.insert(key.public_key.clone())
+        {
             return Err(E2eeError::InvalidBundle);
         }
         Curve25519PublicKey::from_base64(&key.public_key).map_err(|_| E2eeError::InvalidBundle)?;
@@ -338,7 +368,11 @@ fn encode_message(message: OlmMessage) -> CiphertextEnvelope {
 }
 
 fn decode_message(envelope: &CiphertextEnvelope) -> Result<OlmMessage, E2eeError> {
-    if envelope.protocol != PROTOCOL_VERSION || envelope.message_type > 1 {
+    if envelope.protocol != PROTOCOL_VERSION
+        || envelope.message_type > 1
+        || envelope.ciphertext.is_empty()
+        || envelope.ciphertext.len() > MAX_ENVELOPE_B64_LEN
+    {
         return Err(E2eeError::InvalidEnvelope);
     }
     let bytes = base64_decode(&envelope.ciphertext).map_err(|_| E2eeError::InvalidEnvelope)?;
@@ -389,6 +423,13 @@ mod tests {
 
         let next = alice_session.encrypt(b"ratcheted follow-up").unwrap();
         assert_eq!(bob_session.decrypt(&next).unwrap(), b"ratcheted follow-up");
+    }
+
+    #[test]
+    fn malformed_device_ids_and_oversized_payloads_are_rejected() {
+        let mut account = DeviceAccount::new();
+        assert!(account.generate_public_bundle("device\nforged", 2).is_err());
+        assert!(account.generate_public_bundle("valid-device", 2).is_ok());
     }
 
     #[test]
