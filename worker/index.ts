@@ -1420,7 +1420,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
 if(p==="/api/internal/video-discovery/candidates"&&r.method==="POST"){
  const expected=String(e.VIDEO_INGESTION_TOKEN||"");
  if(!expected)return json({error:"Video discovery integration is not configured"},503);
- const supplied=(r.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"");
+ const authorization=r.headers.get("authorization")||"";const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
  const encoder=new TextEncoder();
  const [expectedHash,suppliedHash]=await Promise.all([
   crypto.subtle.digest("SHA-256",encoder.encode(expected)),
@@ -1432,7 +1432,7 @@ if(p==="/api/internal/video-discovery/candidates"&&r.method==="POST"){
  let payload:any;
  try{const bytes=await readBoundedRequestBody(r,256*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}
  catch{return json({error:"Invalid or oversized video discovery batch"},400)}
- if(payload?.schema!=="testagram.video-discovery-candidates.v1"||typeof payload.job_id!=="string"||!Array.isArray(payload.candidates)||payload.candidates.length>500||payload.media_bytes_downloaded!==0)return json({error:"Unsupported video discovery batch"},400);
+ if(payload?.schema!=="testagram.video-discovery-candidates.v1"||typeof payload.job_id!=="string"||!/^[A-Za-z0-9._:-]{8,128}$/.test(payload.job_id)||!Array.isArray(payload.candidates)||payload.candidates.length>500||payload.media_bytes_downloaded!==0)return json({error:"Unsupported video discovery batch"},400);
  const blogIds=[...new Set(payload.candidates.map((item:any)=>typeof item?.blog_id==="string"?item.blog_id.trim():"").filter((value:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(value)))].slice(0,4);
  if(!blogIds.length)return json({ok:true,jobId:payload.job_id,submittedCandidates:payload.candidates.length,matchedBlogs:0,syncedBlogs:0});
  const placeholders=blogIds.map(()=>"?").join(",");
