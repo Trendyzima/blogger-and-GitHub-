@@ -4278,6 +4278,16 @@ async function dispatchVpsVideoIngestion(e:Env){
   ORDER BY COALESCE(state.last_succeeded_at,'') ASC,cb.user_id,cb.blog_id
   LIMIT 1`).first<{user_id:string;blog_id:string}>();
  if(!due)return {disabled:false,dispatched:0,indexed:0};
+ // D1 enforces the global 12/hour budget across Worker restarts and overlapping cron invocations.
+ const nowEpoch=Math.floor(Date.now()/1000);
+ const globalSlot=await e.DB.prepare(`INSERT INTO rate_limits(bucket_key,window_start,hits)
+  VALUES('vps_video_ingest_global',?,1)
+  ON CONFLICT(bucket_key) DO UPDATE SET
+   window_start=CASE WHEN rate_limits.window_start<=? THEN excluded.window_start ELSE rate_limits.window_start END,
+   hits=CASE WHEN rate_limits.window_start<=? THEN 1 ELSE rate_limits.hits+1 END
+  WHERE rate_limits.window_start<=? OR rate_limits.hits<12`)
+  .bind(nowEpoch,nowEpoch-3600,nowEpoch-3600,nowEpoch-3600).run();
+ if(Number(globalSlot.meta?.changes||0)!==1)return {disabled:false,dispatched:0,indexed:0,throttled:true};
  const leaseToken=rnd(18),proposedJobId="job_"+crypto.randomUUID().replaceAll("-","");
  const claim=await e.DB.prepare(`INSERT INTO blogger_vps_video_ingest_state(
    user_id,blog_id,job_id,lease_token,lease_expires_at,last_dispatched_at,updated_at
