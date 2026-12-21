@@ -11,18 +11,18 @@ required = ["APP_CRYPTO_SECRET"]
 
 [vars]
 APP_ORIGIN = "https://blueski.top"
-PUBLIC_HANDLE_ORIGIN = "https://testagram.site"
+PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
 BLOGGER_BLOG_ID = ""
 FEDERATION_ORIGIN = "https://api.blueski.top"
 APP_BASE_PATH = "/"
 EMAIL_AUTH_ENABLED = "false"
 EMAIL_AUTH_SCHEMA_READY = "false"
-AUTH_EMAIL_FROM = "Testagram <no-reply@testagram.site>"
+AUTH_EMAIL_FROM = "Testagram <no-reply@blueski.top>"
 GOOGLE_REDIRECT_URI = "https://api.blueski.top/auth/google/callback"
 YOUTUBE_REDIRECT_URI = "https://api.blueski.top/auth/youtube/callback"
 SESSION_TTL_SECONDS = "604800"
 GEMINI_MODEL = "gemini-flash-latest"
-VAPID_SUBJECT = "mailto:admin@testagram.site"
+VAPID_SUBJECT = "mailto:admin@blueski.top"
 
 [[d1_databases]]
 binding = "DB"
