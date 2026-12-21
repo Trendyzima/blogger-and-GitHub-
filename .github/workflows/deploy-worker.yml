@@ -1243,7 +1243,7 @@ jobs:
             try { playbackUrl = new URL(playbackData.videoUrl); } catch { throw new Error("Blogger playback resolver returned an invalid media URL."); }
             const playbackHost = playbackUrl.hostname.toLowerCase();
             const bloggerCdnHost = playbackHost === "blogger.googleusercontent.com" || playbackHost.endsWith(".blogger.googleusercontent.com") || playbackHost === "bp.blogspot.com" || playbackHost.endsWith(".bp.blogspot.com");
-            const directPath = /\\.(mp4|m4v|webm|ogg|ogv)$/i.test(playbackUrl.pathname) || playbackUrl.pathname.toLowerCase().includes("/video/");
+            const directPath = /\.(mp4|m4v|webm|ogg|ogv)$/i.test(playbackUrl.pathname) || playbackUrl.pathname.toLowerCase().includes("/video/");
             const directRangeVerified = playbackData.playerMode === "native" && playbackData.rangeVerified === true && bloggerCdnHost && directPath;
             const tokenizedBloggerPlayer = playbackData.playerMode === "blogger_native" && playbackHost === "www.blogger.com" && playbackUrl.pathname === "/video.g" && (playbackUrl.searchParams.get("token") || "").length >= 8;
             if (playbackUrl.protocol !== "https:" || playbackUrl.username || playbackUrl.password || playbackUrl.port || (!directRangeVerified && !tokenizedBloggerPlayer)) {
