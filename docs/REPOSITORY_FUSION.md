@@ -1,18 +1,26 @@
-# Testagram six-repository fusion contract
+# Testagram eight-repository fusion contract
 
 ## Current contract and historical notes
 
-The owner-directed integration set is exactly six repositories: Main, Flutter, API, Actions Rank, Federation and CDN. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `c96e713546b12be58518d0276b27d0b53156929d` is the current read-only contract pin. The central API contract repository is pinned at `127418b5eaad7a97f21ab8d18c14fc99dbe5482e` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current v91 ownership, media or source-pin contract.
+The owner-directed integration set is exactly eight repositories: Main, Flutter, API, Actions Rank, Federation, CDN compatibility, The Algorithm and Community Notes. Main is the sole production application/runtime and deploy authority. Actions Rank v91 at `c96e713546b12be58518d0276b27d0b53156929d` is the current read-only contract pin. The central API contract repository is pinned at `ec450adbd5ae62a64d5b8beafbb8b1c1194d9cda` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. The Algorithm is ranking research/offline evaluation only, and Community Notes is note/scoring research/offline evaluation only; neither is a standalone production service. `Testagram-backend-` and `Testagram-data-centre-` are excluded. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current ownership, media or source-pin contract.
 
 The primary For You timeline is a single mixed social stream: text, images, native Blogger videos and eligible public federated posts compete in one candidate pool. Provider and media type are attribution/context, never fixed allocation quotas. The deterministic Main ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, user feedback and duplicate suppression. Following is strictly chronological. Gemini adds cached public-content topic annotations as weak evidence; Actions Rank evaluates algorithm quality asynchronously through GitHub Actions and never owns live ranking or production member data.
 
 ## Single production authority
 
-`Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `testagram.site` and `www.testagram.site`.
+`Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `blueski.top`, `www.blueski.top` and `api.blueski.top`.
 
 ## Actions Rank integration contract
 
 Main CI checks the immutable Actions Rank integration contract at `c96e713546b12be58518d0276b27d0b53156929d` against the current Main source and pinned Federation protocol tree. This makes Actions Rank's ownership, Blogger-only media, feed, AI and privacy requirements a Main release prerequisite; it does not make Actions Rank a runtime.
+
+## Algorithm integration boundary
+
+`Trendyzima/the-algorithm` is pinned as a research source, not a production ranking service. Its upstream source is AGPL-3.0. No source files are copied into Main and no standalone Docker/VPS service is deployed by this architecture. Any code reuse or adaptation requires an explicit AGPL source-offer/compliance review, Worker resource review, deterministic tests and safe fallback. Main remains the live ranking authority; Actions Rank evaluates improvements asynchronously.
+
+## Community Notes integration boundary
+
+`Trendyzima/communitynotes` is pinned as research and offline evaluation input. Its repository license is Apache-2.0; third-party models/data artifacts have separate notices and must be reviewed before reuse. Main owns note records, author attribution, ratings, consensus state, appeals, moderation and APIs. Notes are separate contextual annotations and never silently edit source posts.
 
 ## Blogger media delivery compatibility
 
