@@ -18,6 +18,29 @@ const VERIFY_TTL = 24 * 60 * 60;
 const RESET_TTL = 30 * 60;
 const MOBILE_ACCESS_TTL = 900;
 const MOBILE_REFRESH_TTL = 30 * 24 * 60 * 60;
+const AUTH_BODY_MAX_BYTES = 16 * 1024;
+
+async function authBodyWithinLimit(request: Request) {
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > AUTH_BODY_MAX_BYTES) return false;
+  const stream = request.clone().body;
+  if (!stream) return true;
+  const reader = stream.getReader();
+  let total = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) return true;
+      total += chunk.value.byteLength;
+      if (total > AUTH_BODY_MAX_BYTES) {
+        await reader.cancel();
+        return false;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 const b64 = (value: Uint8Array) =>
   btoa(String.fromCharCode(...value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -276,7 +299,7 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
   const isCode = /^\d{6}$/.test(token);
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (await rateLimited(env, "email-auth-verify-ip", ip, 20, 900) || (isCode && await rateLimited(env, "email-auth-verify-email", email, 8, 900))) return failure("AUTH_RATE_LIMITED", "Too many verification attempts. Request a fresh code and try again later.", 429);
-  if ((!isCode && token.length < 32) || (isCode && !validEmail(email))) {
+  if ((!isCode && (token.length < 32 || token.length > 128)) || (isCode && !validEmail(email))) {
     return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
   }
   const now = Math.floor(Date.now() / 1000);
@@ -356,7 +379,7 @@ async function handleReset(request: Request, env: EmailAuthEnv) {
   const password = String(body?.password || "");
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (await rateLimited(env, "email-auth-reset-complete-ip", ip, 10, 900)) return failure("AUTH_RATE_LIMITED", "Too many password reset attempts. Try again later.", 429);
-  if (token.length < 32 || !validPassword(password)) {
+  if (token.length < 32 || token.length > 128 || !validPassword(password)) {
     return failure("RESET_INVALID", "The reset link is invalid or expired, or the new password does not meet the requirements.", 400);
   }
   const now = Math.floor(Date.now() / 1000);
@@ -388,7 +411,7 @@ async function handleLogin(request: Request, env: EmailAuthEnv) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const email = String(body?.email || "").trim().toLowerCase();
   const password = String(body?.password || "");
-  if (!validEmail(email) || !password) return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
+  if (!validEmail(email) || !password || te.encode(password).length > 128) return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (await rateLimited(env, "email-auth-login-ip", ip, 30, 900) ||
       await rateLimited(env, "email-auth-login-email", email, 10, 900)) {
@@ -436,6 +459,7 @@ export async function handleEmailAuthRequest(request: Request, env: EmailAuthEnv
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   if (!emailEnabled(env)) return failure("EMAIL_AUTH_DISABLED", "Email and password authentication is not available yet. Google sign-in remains available.", 503);
   if (request.method !== "POST") return failure("METHOD_NOT_ALLOWED", "This authentication method is not supported.", 405);
+  if (!await authBodyWithinLimit(request)) return failure("REQUEST_TOO_LARGE", "That authentication request is too large. Check the details and try again.", 413);
   try {
     switch (path) {
       case "/api/auth/signup": return await handleSignup(request, env);
