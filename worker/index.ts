@@ -972,6 +972,20 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
  target.hash="";
  return new Response(null,{status:302,headers:{location:target.href,"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
 }
+async function isAuthorizedVideoIngestionRequest(request:Request,e:Env):Promise<boolean>{
+ const expected=String(e.VIDEO_INGESTION_TOKEN||"");
+ if(!expected)return false;
+ const authorization=request.headers.get("authorization")||"";
+ const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
+ const encoder=new TextEncoder();
+ const [expectedHash,suppliedHash]=await Promise.all([
+  crypto.subtle.digest("SHA-256",encoder.encode(expected)),
+  crypto.subtle.digest("SHA-256",encoder.encode(supplied))
+ ]);
+ const a=new Uint8Array(expectedHash),b=new Uint8Array(suppliedHash);let mismatch=a.length^b.length;
+ for(let i=0;i<Math.max(a.length,b.length);i++)mismatch|=(a[i]||0)^(b[i]||0);
+ return mismatch===0;
+}
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"Testagram-authored video uploads use each creator’s connected Blogger blog. YouTube is not a media storage or playback dependency.",storage:"blogger",supported:false},410);
@@ -1417,18 +1431,25 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
   return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_email||null:null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
  
+if(p==="/api/internal/video-discovery/sources"&&r.method==="GET"){
+ if(!e.VIDEO_INGESTION_TOKEN)return json({error:"Video discovery integration is not configured"},503);
+ if(!await isAuthorizedVideoIngestionRequest(r,e))return json({error:"Unauthorized"},401);
+ const rows=await e.DB.prepare("SELECT cb.blog_id,cb.url FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(privacy.is_private,0)=0 ORDER BY cb.connected_at ASC,cb.blog_id ASC LIMIT 20").bind(platformBloggerBlogId(e)).all<{blog_id:string;url:string}>();
+ const sources:any[]=[];
+ for(const row of rows.results||[]){
+  try{
+   const blogUrl=normalizeBloggerBlogUrl(row.url);
+   if(!blogUrl)continue;
+   const feedUrl=new URL("/feeds/posts/default",blogUrl);
+   feedUrl.searchParams.set("max-results","100");feedUrl.searchParams.set("alt","atom");
+   sources.push({blog_id:row.blog_id,feed_url:feedUrl.toString()});
+  }catch{}
+ }
+ return json({schema:"testagram.video-discovery-sources.v1",sources_count:sources.length,sources});
+}
 if(p==="/api/internal/video-discovery/candidates"&&r.method==="POST"){
- const expected=String(e.VIDEO_INGESTION_TOKEN||"");
- if(!expected)return json({error:"Video discovery integration is not configured"},503);
- const authorization=r.headers.get("authorization")||"";const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
- const encoder=new TextEncoder();
- const [expectedHash,suppliedHash]=await Promise.all([
-  crypto.subtle.digest("SHA-256",encoder.encode(expected)),
-  crypto.subtle.digest("SHA-256",encoder.encode(supplied))
- ]);
- const a=new Uint8Array(expectedHash),b=new Uint8Array(suppliedHash);let mismatch=a.length^b.length;
- for(let i=0;i<Math.max(a.length,b.length);i++)mismatch|=(a[i]||0)^(b[i]||0);
- if(mismatch!==0)return json({error:"Unauthorized"},401);
+ if(!e.VIDEO_INGESTION_TOKEN)return json({error:"Video discovery integration is not configured"},503);
+ if(!await isAuthorizedVideoIngestionRequest(r,e))return json({error:"Unauthorized"},401);
  let payload:any;
  try{const bytes=await readBoundedRequestBody(r,256*1024);payload=JSON.parse(new TextDecoder().decode(bytes))}
  catch{return json({error:"Invalid or oversized video discovery batch"},400)}
