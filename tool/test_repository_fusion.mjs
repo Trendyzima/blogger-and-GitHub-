@@ -110,7 +110,7 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const readme = read("actions-rank-contract/README.md");
   assert.match(readme, /runtime is not duplicated here/i);
   assert.match(readme, /authoritative application repository/i);
-  assert.match(readme, /No VPS/i);
+  assert.match(readme, /no always-on VPS/i);
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
