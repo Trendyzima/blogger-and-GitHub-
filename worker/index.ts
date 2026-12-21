@@ -485,7 +485,6 @@ async function sign(s:string,env:Env){const raw=await deriveSecret(env,"session-
 async function aes(env:Env){const raw=await deriveSecret(env,"oauth-token-encryption");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encrypt(s:string,env:Env){const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aes(env),te.encode(s));return b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
 async function decrypt(s:string,env:Env){const a=un64(s);return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:a.slice(0,12)},await aes(env),a.slice(12)))}
-async function encryptMessage(s:string,env:Env){const raw=await deriveSecret(env,"dm-message-encryption");const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,te.encode(s));return "enc:v1:"+b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
 async function decryptMessage(s:string,env:Env){if(!s.startsWith("enc:v1:"))return s;const raw=await deriveSecret(env,"dm-message-encryption");const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);const data=un64(s.slice(7));return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12)},key,data.slice(12)))}
 
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
@@ -2091,14 +2090,10 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    const unread=conversations.reduce((n,x)=>n+Number(x.unread_count||0),0);
    return json({conversations,unread});
   }
-  const b=await r.json() as {toUserId?:string;body?:string};const body=(b.body||"").trim();
-  if(!b.toUserId||b.toUserId===me.id||!body||body.length>4000)return json({error:"Recipient and message (1–4,000 characters) required"},400);if(!generalAudienceTextAllowed(body))return json({error:"This message is not allowed on Testagram’s general-audience platform"},400);
-  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(b.toUserId).first();if(!target)return json({error:"Flixnet member not found"},404);
-  const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,b.toUserId,b.toUserId,me.id).first();if(blocked)return json({error:"Messaging is unavailable for this account"},403);
-  const id=rnd(16),encrypted=await encryptMessage(body,e);
-  await e.DB.prepare("INSERT INTO direct_messages(id,sender_id,recipient_id,body) VALUES(?,?,?,?)").bind(id,me.id,b.toUserId,encrypted).run();
-  await notifyUser(e,b.toUserId,me.id,"message",id);
-  return json({sent:true,id,createdAt:new Date().toISOString()},201);
+  // Legacy direct-message encryption is server-decryptable. Never accept new plaintext
+  // messages while the client-side E2EE protocol and verified device lifecycle are absent.
+  // Historical rows remain readable through the GET path above and are never relabelled E2EE.
+  return json({error:"End-to-end encrypted messaging is not ready. New messages are disabled until verified device keys and client-side encryption are available.",code:"E2EE_NOT_READY"},503);
  }
  if(p==="/api/search"&&r.method==="GET"&&await rateLimited(r,e,"unified-search",45,60))return json({error:"Search is busy. Please wait a moment and try again."},429);
  if(p==="/api/search"&&r.method==="GET"){
