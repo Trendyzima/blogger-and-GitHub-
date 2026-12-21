@@ -48,10 +48,24 @@ jobs:
           ref: b9edb345fbe577519bee1c5f4380b424e7629375
           path: federation-protocol
           persist-credentials: false
+      - name: Checkout central Testagram API contracts
+        uses: actions/checkout@v4
+        with:
+          repository: Trendyzima/testagram-api
+          ref: 6131bca6d082aece78324bc24a2faedc934bc56b
+          path: api-contracts
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - name: Enforce central API contract against the production Worker candidate
+        env:
+          TESTAGRAM_MAIN_WORKER_SOURCE: ../worker/index.ts
+        working-directory: api-contracts
+        run: |
+          node scripts/check-six-repository-architecture.mjs
+          node scripts/check-main-worker-contract.mjs
       - name: Reject unsafe audit-only D1 mutation combination
         shell: bash
         run: |
