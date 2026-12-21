@@ -488,6 +488,9 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
+      - name: Correct legacy public video classification to Blogger-only
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
       - name: Apply universal Testagram identity migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
@@ -1141,7 +1144,7 @@ jobs:
           const videoTotal = Number(videosData.feed["openSearch$totalResults"]?.$t ?? videoEntries.length);
           if (!Number.isFinite(videoTotal) || videoTotal < videoEntries.length) throw new Error("Public Reels endpoint returned an invalid total or fewer total records than its current page.");
           if (videos.headers.get("access-control-allow-origin") !== origin) throw new Error("Public Reels endpoint must allow the trusted Testagram origin.");
-          if (!(videos.headers.get("cache-control") || "").includes("public")) throw new Error("Public Reels endpoint must use an explicit public cache policy.");
+          if (!((videos.headers.get("cache-control") || "").toLowerCase().includes("no-store"))) throw new Error("Public Reels inventory must bypass browser and CDN caches while background Blogger indexing is active.");
           for (const entry of videoEntries) {
             if (!entry.id?.$t || !entry.content?.$t || !entry.published?.$t || !entry.author?.[0]?.name?.$t) throw new Error("Every public Reels item must include its canonical ID, video content, publication date and creator attribution.");
             if (Object.hasOwn(entry, "owner_id") || Object.hasOwn(entry, "access_token")) throw new Error("Public Reels must not expose internal ownership or credential fields.");

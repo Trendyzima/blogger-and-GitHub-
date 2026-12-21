@@ -15,7 +15,8 @@ const scheduled=worker.slice(worker.indexOf("async function syncPublicCreatorCon
 const repairStart=worker.indexOf("function schedulePublicVideoIndexRepair");
 const repairEnd=worker.indexOf("type CachedPollCounts",repairStart);
 const repair=worker.slice(repairStart,repairEnd);
-for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','syncPublicCreatorContent(e,me.id)'])assert.ok(sync.includes(token),`manual sync contract: ${token}`);
+for(const token of ['current(r,e)','connected_blogs WHERE user_id=?','syncPublicCreatorContent(e,me.id,true)'])assert.ok(sync.includes(token),`manual sync contract: ${token}`);
+assert.ok(scheduled.includes("forceRefresh=false")&&scheduled.includes("?=1 AND COALESCE(privacy.is_private,0)=0")&&scheduled.includes("forceRefresh?1:0")&&scheduled.includes("fullCrawlDue=!state||state.full_crawl_due===1||forceRefresh")&&scheduled.includes("lease_expires_at")&&scheduled.includes("retry_after"),"explicit Reels refresh must bypass only the five-minute freshness window while retaining privacy, lease and retry protections");
 for(const token of ['blogInfo.isPrivate===true','const hasVideo=','blogger_post_owners.owner_id=excluded.owner_id','DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=?'])assert.ok(scheduled.includes(token),`shared ingestion contract: ${token}`);
 assert.ok(scheduled.includes('postsIndexed')&&scheduled.includes('if(hasVideo)indexed++'),"shared creator sync must index every public post while separately counting Blogger videos");
 assert.ok(scheduled.includes('blogger_video_sync_state')&&scheduled.includes('state?.page_token')&&scheduled.includes('page_token=NULL,completed=0')&&scheduled.includes('continueFullCrawl?0:1')&&scheduled.includes('creator_rank<=4')&&scheduled.includes('LIMIT 12')&&scheduled.includes('pagination cursor did not advance')&&scheduled.includes('lease_expires_at')&&scheduled.includes('retry_after'),"shared sync must persist fair paginated cursors, leases and retry backoff across bounded runs");
@@ -23,6 +24,7 @@ assert.ok(worker.includes('import { isBloggerVideoPost } from "./video-classific
 assert.ok(feed.includes("FROM blogger_public_posts")&&feed.includes("provider:\"blogger\"")&&worker.includes("import { isBloggerVideoPost } from \"./video-classification\"")&&feed.includes("p.has_video=1"),"native video feed must serialize only posts classified by the canonical Blogger-host allowlist at ingestion");
 assert.ok(!feed.includes("youtube_public_videos")&&!feed.includes("'youtube' AS provider")&&!feed.includes("https://www.youtube.com/embed/"),"YouTube is not a storage, upload or playback dependency for the native video feed");
 assert.ok(feed.includes("p.has_video=1")&&feed.includes("COALESCE(c.is_private,0)=0")&&feed.includes("upper(cb.role) IN ('ADMIN','AUTHOR')"),"public video feed must preserve creator privacy and connected-blog ownership");
+assert.ok(feed.includes('"cache-control":"no-store"')&&feed.includes('"cloudflare-cdn-cache-control":"no-store"'),"public Reels inventory must bypass browser and CDN caches so background Blogger indexing appears on the next poll");
 assert.ok(feed.includes("p.has_video=1")&&feed.includes("LIMIT ? OFFSET ?")&&feed.includes("openSearch$totalResults")&&!feed.includes("instr(lower(p.content_html)"),"canonical ingestion-time Blogger video classification must drive exact-total pagination, including metadata-only video attachments");
 assert.ok(feed.includes("schedulePublicVideoIndexRepair(r,e,ctx)")&&!feed.includes("await accessToken(")&&!feed.includes("AbortSignal.timeout(8000)"),"the public video response must not wait for cross-account Blogger reconciliation");
 assert.ok(repair.includes("const missing=await e.DB.prepare")&&repair.includes("JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id"),"background video discovery must backfill all connected creators, not only the current account");
@@ -53,6 +55,13 @@ assert.ok(cacheInvalidation.includes('"__testagram_public_posts","v3"')&&!public
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 const migration=readFileSync(new URL("../worker/migrations/20261211_indexed_public_video_classification.sql",import.meta.url),"utf8");
 assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includes('source_updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')&&migration.includes('ADD COLUMN has_video')&&migration.includes('UPDATE blogger_public_posts')&&migration.includes('idx_blogger_public_posts_video_feed'),"fresh and existing D1 databases must receive indexed video classification");
+const reclassification=readFileSync(new URL("../worker/migrations/20261221_blogger_only_video_reclassification.sql",import.meta.url),"utf8");
+assert.ok(reclassification.includes("has_video=0")&&reclassification.includes("has_video=1")&&reclassification.includes("blog_video_class")&&reclassification.includes("b-hbp-video")&&reclassification.includes("blogger.googleusercontent.com")&&reclassification.includes("bp.blogspot.com"),"legacy index repair must retain Blogger-native video markers and Blogger CDN media");
+const positiveUpdateAt=reclassification.indexOf("SET has_video=1");
+const clearFalsePositives=reclassification.slice(0,positiveUpdateAt);
+const markBloggerVideos=reclassification.slice(positiveUpdateAt);
+assert.ok(clearFalsePositives.includes("SET has_video=0")&&clearFalsePositives.includes("youtube.com")&&clearFalsePositives.includes("vimeo.com")&&clearFalsePositives.includes("AND NOT ("),"the corrective migration must clear third-party and generic-extension false positives unless a Blogger marker or host is present");
+assert.ok(markBloggerVideos.includes("SET has_video=1")&&!markBloggerVideos.includes("youtube.com")&&!markBloggerVideos.includes("vimeo.com"),"only Blogger-native markers and Blogger CDN URLs may be positively reclassified as Reels");
 
 const sharedBatch=client.slice(client.indexOf("export async function loadBloggerFeedBatch"),client.indexOf("export async function loadPublicPosts("));
 assert.ok(sharedBatch.includes("loadTestagramPostsPage(safeSize,safeStart,apiBase)")&&sharedBatch.includes("refusing to substitute a single Blogger account.")&&!sharedBatch.includes("loadBloggerFeedPage"),"Home and Posts must use the shared all-creator inventory without a single-blog fallback");
@@ -60,7 +69,7 @@ const videoClient=client.slice(client.indexOf("export async function loadBlogger
 assert.ok(videoClient.includes("Unified member-owned video discovery requires the Testagram API")&&videoClient.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base,true)")&&videoClient.includes('post.provider==="blogger"'),"Reels must use the shared all-creator index and only Blogger-hosted media, with video resolution opt-in");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"opening Reels must sync the signed-in creator and load the dedicated Blogger feed");
 assert.ok(app.includes("const canRefreshOwnBlogs=")&&app.includes("accountUser?.bloggerIds?.length")&&app.includes("On-demand member Blogger video discovery deferred"),"an empty Reels inventory must trigger a bounded owner-scoped sync without changing authentication");
-assert.ok(app.includes("if(syncResult.syncQueued||Number(syncResult.blogs||0)>0)")&&app.includes("applyVideoPage(refreshed)"),"Reels must reload its dedicated inventory after successful member-owned discovery");
+assert.ok(app.includes("for(let attempt=0;attempt<3;attempt++)")&&app.includes("applyVideoPage(refreshed)")&&!app.includes("syncResult.syncQueued"),"Reels must reload its dedicated inventory after owner sync even when no blogs are newly due");
 assert.ok(app.includes("videoFeedCursor")&&app.includes("Load more videos"),"Reels pagination must use an independent video-only cursor");
 
 const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
@@ -72,6 +81,8 @@ assert.ok(scheduled.includes("postsIndexed++")&&scheduled.includes("has_video")&
 const deployWorkerSmoke=readFileSync(new URL("../.github/workflows/deploy-worker.yml",import.meta.url),"utf8");
 assert.ok(deployWorkerSmoke.includes('request("/api/public/videos?maxResults=5&startIndex=1"')&&deployWorkerSmoke.includes("Public Reels endpoint must exist without authentication"),"production smoke tests must verify the public Blogger video endpoint");
 assert.ok(deployWorkerSmoke.includes("Every public Reels item must include its canonical ID")&&deployWorkerSmoke.includes("must not expose internal ownership or credential fields"),"production smoke tests must verify safe public responses");
+assert.ok(deployWorkerSmoke.includes('videos.headers.get("cache-control")')&&deployWorkerSmoke.includes("must bypass browser and CDN caches"),"production Reels smoke must verify the mutable inventory is never served from a stale cache");
 assert.ok(deployWorkerSmoke.includes('request("/api/public/videos?maxResults=5&startIndex=6"')&&deployWorkerSmoke.includes("must not repeat an item across adjacent pages"),"production smoke tests must verify stable pagination");
 assert.ok(deployWorkerSmoke.includes("20261211_indexed_public_video_classification.sql")&&deployWorkerSmoke.includes("SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state"),"deployment must apply and verify the video index schema");
+assert.ok(deployWorkerSmoke.includes("20261221_blogger_only_video_reclassification.sql")&&deployWorkerSmoke.includes("Correct legacy public video classification to Blogger-only"),"approved Worker deployments must apply the corrective Blogger-only index backfill");
 console.log("PASS: Blogger-only native video discovery, verified playback resolution, privacy-safe cross-creator indexing and Reels integration");
