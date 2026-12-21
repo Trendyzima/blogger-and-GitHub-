@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Trendyzima/cdn-
-          ref: e87cdceea5aade36b9dcd9821977422a5d186923
+          ref: b9f52d75f03fc6e912cc427226a77c1b11064008
           path: cdn-compat
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
