@@ -52,7 +52,7 @@ The current `wrangler.toml` is the source of truth:
 - `APP_ORIGIN=https://blueski.top`
 - `APP_BASE_PATH=/`
 - `FEDERATION_ORIGIN=https://api.blueski.top`
-- `PUBLIC_HANDLE_ORIGIN=https://testagram.site` (preserves the existing public WebFinger route until its separate ownership handoff)
+- `PUBLIC_HANDLE_ORIGIN=https://blueski.top` (preserves the existing public WebFinger route until its separate ownership handoff)
 - `GOOGLE_REDIRECT_URI=https://api.blueski.top/auth/google/callback`
 - `YOUTUBE_REDIRECT_URI=https://api.blueski.top/auth/youtube/callback`
 - `SESSION_TTL_SECONDS=604800`
@@ -117,4 +117,4 @@ The scheduled checks validate HTTPS/TLS through strict `curl` certificate verifi
 
 ## Google consent and public launch
 
-The OAuth Web application must register `https://api.blueski.top/auth/google/callback` as an authorized redirect URI. The public Fediverse handle namespace remains `@handle@testagram.site` until its legacy apex WebFinger route can be safely handed off; this Worker release does not change that route. If the optional read-only YouTube integration uses this client, also register `https://api.blueski.top/auth/youtube/callback`. Add `blueski.top` as an authorized domain and `https://blueski.top` as an authorized JavaScript origin. The Blogger connection requests OpenID, email, profile and Blogger API access. Gmail Mail2Blogger authorization is a separate user grant for `gmail.send`. Review Google's current consent-screen verification and publishing requirements before opening access to a wider public population. Blogger quotas and per-blog permissions continue to apply.
+The OAuth Web application must register `https://api.blueski.top/auth/google/callback` as an authorized redirect URI. The public Fediverse handle namespace remains `@handle@blueski.top` until its legacy apex WebFinger route can be safely handed off; this Worker release does not change that route. If the optional read-only YouTube integration uses this client, also register `https://api.blueski.top/auth/youtube/callback`. Add `blueski.top` as an authorized domain and `https://blueski.top` as an authorized JavaScript origin. The Blogger connection requests OpenID, email, profile and Blogger API access. Gmail Mail2Blogger authorization is a separate user grant for `gmail.send`. Review Google's current consent-screen verification and publishing requirements before opening access to a wider public population. Blogger quotas and per-blog permissions continue to apply.
