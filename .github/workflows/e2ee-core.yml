@@ -23,5 +23,12 @@ jobs:
         run: cargo fmt --manifest-path e2ee-core/Cargo.toml -- --check
       - name: Test cryptographic protocol core
         run: cargo test --manifest-path e2ee-core/Cargo.toml
+      - name: Upload generated dependency lockfile for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2ee-core-cargo-lock
+          path: e2ee-core/Cargo.lock
+          if-no-files-found: warn
       - name: Lint
         run: cargo clippy --manifest-path e2ee-core/Cargo.toml --all-targets -- -D warnings
