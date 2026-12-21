@@ -136,7 +136,7 @@ test("Main owns the durable VPS quota, lease, Blogger revalidation and acknowled
   assert.match(worker, /blogger_vps_video_ingest_state/);
   assert.match(worker, /blogger_vps_video_ingest_candidates/);
   assert.match(worker, /processVpsVideoCandidates\(e\)/);
-  assert.match(worker, /LIMIT 20/);
+  assert.match(worker, /LIMIT 10/);
   assert.match(worker, /offset\+=5/);
   assert.match(worker, /datetime\('now','-15 minutes'\)/);
   assert.match(worker, /900\*\(1 << MIN\(failure_count,2\)\)/);
