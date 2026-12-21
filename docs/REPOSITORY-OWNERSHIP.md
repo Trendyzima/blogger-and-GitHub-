@@ -20,10 +20,7 @@ This is the authoritative owner-directed repository boundary for Testagram. Exac
 
 `Trendyzima/Testagram-data-centre-` remains a supporting/legacy repository pending responsibility and data reconciliation. Do not delete it or treat it as an independent production system.
 
-- [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-)
-- [Trendyzima/Testagram-data-centre-](https://github.com/Trendyzima/Testagram-data-centre-)
-
-Their exclusion does not authorize destructive deletion or migration of their historical contents. They are simply outside the approved product architecture.
+Do not delete historical data or migration files in the supporting repository. Reconcile its responsibilities before any retirement.
 
 ## One runtime and one authority model
 
