@@ -42,7 +42,7 @@ Prove duplicate-safe discovery; Main-side ownership and visibility enforcement; 
 
 **This repository owns:** the Testagram webapp, production API, Cloudflare Worker/Pages and D1, identity and authorization, social graph, publishing, Blogger connection/discovery, permanent video metadata catalogue, public feeds, notifications, commerce and production release.
 
-**Video integration:** implement the Main-owned ingestion registration endpoint; validate the existing member's connected Blogger blog and exact post; verify public visibility and canonical video reference; upsert metadata idempotently; expose durable cursor-based public video results; preserve existing Blogger-native playback paths. Do not move authentication or video bytes to InstaBox.
+**Video integration:** this branch adds authenticated Main-owned source-list and candidate-registration endpoints. Main resolves each blog against the existing member grant, re-fetches canonical Blogger posts, verifies public visibility and native video references, and upserts through the existing D1 sync/index path. The public video feed and Blogger-native playback remain Main-owned. Do not move authentication or video bytes to InstaBox.
 
 **Production domains:** blueski.top, www.blueski.top and api.blueski.top. Main is the only production API/runtime authority.
 
