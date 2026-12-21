@@ -94,6 +94,7 @@ test("authentication request boundaries reject oversized payloads and credential
   assert.match(auth, /if \(!await authBodyWithinLimit\(request\)\) return failure\("REQUEST_TOO_LARGE".*413\)/);
   assert.match(auth, /token\.length < 32 \|\| token\.length > 128/);
   assert.match(auth, /te\.encode\(password\)\.length > 128/);
+  assert.match(auth, /passwordHash\(password, "AAAAAAAAAAAAAAAAAAAAAA", EMAIL_AUTH_ITERATIONS\)/);
 });
 
 test("hardening is server-side only and preserves the working authentication interface", () => {
