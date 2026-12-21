@@ -54,6 +54,9 @@ assert.ok(cacheInvalidation.includes('"__testagram_public_posts","v3"')&&!public
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 const migration=readFileSync(new URL("../worker/migrations/20261211_indexed_public_video_classification.sql",import.meta.url),"utf8");
 assert.ok(schema.includes('has_video INTEGER NOT NULL DEFAULT 0')&&schema.includes('source_updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')&&migration.includes('ADD COLUMN has_video')&&migration.includes('UPDATE blogger_public_posts')&&migration.includes('idx_blogger_public_posts_video_feed'),"fresh and existing D1 databases must receive indexed video classification");
+const reclassification=readFileSync(new URL("../worker/migrations/20261221_blogger_only_video_reclassification.sql",import.meta.url),"utf8");
+assert.ok(reclassification.includes("has_video=0")&&reclassification.includes("has_video=1")&&reclassification.includes("blog_video_class")&&reclassification.includes("b-hbp-video")&&reclassification.includes("blogger.googleusercontent.com")&&reclassification.includes("bp.blogspot.com"),"legacy index repair must retain Blogger-native video markers and Blogger CDN media");
+assert.ok(!reclassification.includes("youtube.com")&&!reclassification.includes("vimeo.com"),"legacy Reels reclassification must never count third-party providers as Blogger video inventory");
 
 const sharedBatch=client.slice(client.indexOf("export async function loadBloggerFeedBatch"),client.indexOf("export async function loadPublicPosts("));
 assert.ok(sharedBatch.includes("loadTestagramPostsPage(safeSize,safeStart,apiBase)")&&sharedBatch.includes("refusing to substitute a single Blogger account.")&&!sharedBatch.includes("loadBloggerFeedPage"),"Home and Posts must use the shared all-creator inventory without a single-blog fallback");
