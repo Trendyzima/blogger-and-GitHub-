@@ -150,7 +150,7 @@ export function validateVpsVideoManifest(
     }
     candidates.push({
       post_id: candidate.post_id,
-      post_url: postUrl.href,
+      post_url: candidate.post_url,
       title: candidate.title,
       author: candidate.author,
       published: typeof candidate.published === "string" ? candidate.published : undefined,
