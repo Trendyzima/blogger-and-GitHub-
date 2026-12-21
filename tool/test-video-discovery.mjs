@@ -61,7 +61,7 @@ const videoClient=client.slice(client.indexOf("export async function loadBlogger
 assert.ok(videoClient.includes("Unified member-owned video discovery requires the Testagram API")&&videoClient.includes("loadTestagramPostsPage(fallbackPageSize,safeStart,base,true)")&&videoClient.includes('post.provider==="blogger"'),"Reels must use the shared all-creator index and only Blogger-hosted media, with video resolution opt-in");
 assert.ok(app.includes('"/api/videos/sync"')&&app.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"opening Reels must sync the signed-in creator and load the dedicated Blogger feed");
 assert.ok(app.includes("const canRefreshOwnBlogs=")&&app.includes("accountUser?.bloggerIds?.length")&&app.includes("On-demand member Blogger video discovery deferred"),"an empty Reels inventory must trigger a bounded owner-scoped sync without changing authentication");
-assert.ok(app.includes("if(syncResult.syncQueued||Number(syncResult.blogs||0)>0)")&&app.includes("applyVideoPage(refreshed)"),"Reels must reload its dedicated inventory after successful member-owned discovery");
+assert.ok(app.includes("for(let attempt=0;attempt<3;attempt++)")&&app.includes("applyVideoPage(refreshed)")&&!app.includes("syncResult.syncQueued"),"Reels must reload its dedicated inventory after owner sync even when no blogs are newly due");
 assert.ok(app.includes("videoFeedCursor")&&app.includes("Load more videos"),"Reels pagination must use an independent video-only cursor");
 
 const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
