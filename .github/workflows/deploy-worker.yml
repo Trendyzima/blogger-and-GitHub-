@@ -1026,6 +1026,8 @@ jobs:
             exit 1
           }
           echo "Cloudflare confirms api.blueski.top is enabled and attached to flixnet-api."
+      # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/webfinger*"
+      # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/nodeinfo*"
       - name: Verify canonical federation discovery routes are attached to flixnet-api
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
@@ -1245,20 +1247,20 @@ jobs:
           }
           if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
           if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
-          const canonicalNodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });
-          const canonicalNodeInfoData = await canonicalNodeInfoDiscovery.json();
-          const canonicalNodeInfoType = (canonicalNodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-          if (canonicalNodeInfoDiscovery.status !== 200 || canonicalNodeInfoType !== "application/json") throw new Error("Canonical blueski.top NodeInfo discovery must return HTTP 200 application/json; got " + canonicalNodeInfoDiscovery.status + " (" + canonicalNodeInfoType + ")");
-          if (canonicalNodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("Canonical blueski.top NodeInfo discovery must allow cross-origin reads.");
-          const canonicalNodeInfoLink = (canonicalNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
-          if (!canonicalNodeInfoLink || !String(canonicalNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
-          const nodeInfoDiscovery = await request("/.well-known/nodeinfo");
-          const nodeInfoDiscoveryData = await nodeInfoDiscovery.json();
-          const nodeInfoDiscoveryType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-          if (nodeInfoDiscovery.status !== 200 || nodeInfoDiscoveryType !== "application/json") throw new Error("API-host NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + nodeInfoDiscoveryType + ")");
-          if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("API-host NodeInfo discovery must allow cross-origin reads.");
-          const nodeInfoLink = (nodeInfoDiscoveryData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
-          if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("API-host NodeInfo discovery must advertise the schema 2.0 document.");
+          const nodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });
+          const nodeInfoData = await nodeInfoDiscovery.json();
+          const nodeInfoType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfoDiscovery.status !== 200 || nodeInfoType !== "application/json") throw new Error("Canonical blueski.top NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + nodeInfoType + ")");
+          if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("Canonical blueski.top NodeInfo discovery must allow cross-origin reads.");
+          const nodeInfoLink = (nodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
+          const apiNodeInfoDiscovery = await request("/.well-known/nodeinfo");
+          const apiNodeInfoData = await apiNodeInfoDiscovery.json();
+          const apiNodeInfoType = (apiNodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (apiNodeInfoDiscovery.status !== 200 || apiNodeInfoType !== "application/json") throw new Error("API-host NodeInfo discovery must return HTTP 200 application/json; got " + apiNodeInfoDiscovery.status + " (" + apiNodeInfoType + ")");
+          if (apiNodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("API-host NodeInfo discovery must allow cross-origin reads.");
+          const apiNodeInfoLink = (apiNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!apiNodeInfoLink || !String(apiNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("API-host NodeInfo discovery must advertise the schema 2.0 document.");
           const nodeInfo = await request("/nodeinfo/2.0");
           const nodeInfoData = await nodeInfo.json();
           const nodeInfoType = (nodeInfo.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
