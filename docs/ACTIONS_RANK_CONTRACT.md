@@ -9,7 +9,7 @@ Actions Rank is Testagram's algorithm intelligence and evaluation centre. Its Gi
 | Component | Owns | Must not do |
 |---|---|---|
 | Testagram frontend | Discovery signals over public posts already loaded in the client | Fetch a second feed or expose private data |
-| Main Worker | Authenticated social APIs, Gemini semantic enrichment and immediate per-member live ranking | Send private member data or delegate live feed latency to Actions |
+| Main Worker | Authenticated social APIs, Gemini semantic enrichment, immediate per-member live ranking, Blogger ownership verification and Cloudflare D1 authority | Send private member data or delegate live feed latency to Actions |
 | Blogger | Canonical public posts and media | Become a source for synthetic member activity |
 | GitHub Actions in Testagram repo | Scheduled editorial execution, read-only health, weekly report, CI | Run a VPS, access D1/PostgreSQL, or create a new API |
 | This `actions-rank` repository | GitHub Actions ranking evaluations, synthetic benchmarks, aggregate AI-triggered quality runs, integration contract and CI | Host a production frontend, Worker, API, database, member feed, publisher or deployment |
@@ -37,7 +37,7 @@ Actions Rank is Testagram's algorithm intelligence and evaluation centre. Its Gi
 
 ## Source of truth and release process
 
-- `Trendyzima/blogger-and-GitHub-` is the only repository authorized to deploy `testagram.site` and `www.testagram.site`.
+- `Trendyzima/blogger-and-GitHub-` is the only repository authorized to deploy the production domains `blueski.top`, `www.blueski.top` and `api.blueski.top`.
 - Runtime changes are reviewed and verified there through automation tests, frontend/Worker CI, build, and deployment checks.
 - The machine-readable companion contract is maintained in [actions-rank/integration-contract.json](https://github.com/Trendyzima/actions-rank/blob/main/integration-contract.json).
 - The companion repository's CI checks ownership and rejects application/Worker/API/database/deployment runtime files.
