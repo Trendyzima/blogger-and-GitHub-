@@ -55,11 +55,11 @@ This is the current owner-directed architecture. It supersedes the historical si
 
 ## Immutable integration pins used by Main CI
 
-- API contracts: `a4106d5d414431d93e19017768de79b69093bf10`
-- Actions Rank contract/orchestration: `2cadcfbde7c4daa88d7fcc10c7b6806bb294856d`
+- API contracts: `88a88fc9c20a536c8e01b2e0bb1acfd388e9c1bc`
+- Actions Rank contract/orchestration: `c6486b99d8ede7756997f48f4e6bd3bbd8a608bd`
 - Federation protocol library: `b9edb345fbe577519bee1c5f4380b424e7629375`
 - CDN compatibility suite: `e87cdceea5aade36b9dcd9821977422a5d186923`
-- InstaBox worker source: `d5484d089497bb9b3d92775ea1e5de2602f22c92`
+- InstaBox worker source: `efd700866d7af69ad7488645b811eec79d54c684`
 
 These are immutable PR integration snapshots, not claims that the PRs have been merged or deployed. Update pins deliberately when a dependency changes and re-run the owning repository's checks.
 
