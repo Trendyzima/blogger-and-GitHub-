@@ -92,6 +92,8 @@ A passing local build is not production acceptance. Verify the deployed GitHub P
 
 ## Repository and infrastructure boundaries
 
+See [Transitional Instabox Capacity and Migration Policy](TRANSITIONAL_INSTABOX_CAPACITY_AND_MIGRATION.md) for the free-tier resource guardrails, read-only host assessment, workload inventory and data-preserving cutover sequence.
+
 - Main remains the only production web application, API/runtime, identity authority, authorization authority and D1 owner.
 - GitHub Pages remains the frontend domain delivery surface.
 - Cloudflare Workers/Pages/D1 remain the approved application infrastructure.
