@@ -108,6 +108,6 @@ test("production Worker releases require explicit manual dispatch and never run 
   }
 });
 
-test("preserve the legacy public handle origin until a coordinated WebFinger handoff", () => {
-  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://testagram.site"'));
+test("preserve the canonical public handle origin on blueski.top", () => {
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'));
 });
