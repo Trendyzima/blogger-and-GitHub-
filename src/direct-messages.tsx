@@ -15,7 +15,6 @@ type Props = {
   memberSearch: string;
   threadMessages: ThreadMessage[];
   messageDraft: string;
-  messageBusy: boolean;
   onSignIn: () => void;
   onMemberSearchChange: (value:string) => void;
   onSearchMembers: (event:React.FormEvent<HTMLFormElement>) => void;
@@ -28,7 +27,7 @@ type Props = {
 };
 
 export function DirectMessages(props:Props){
- const {signedIn,accountUser,accountKey,messages,messagesLoading,messageRecipient,messageMembers,memberSearch,threadMessages,messageDraft,messageBusy,onSignIn,onMemberSearchChange,onSearchMembers,onOpenConversation,onBackToInbox,onMessageDraftChange,onSendMessage,renderMessageBody,timeAgo}=props;
+ const {signedIn,accountUser,accountKey,messages,messagesLoading,messageRecipient,messageMembers,memberSearch,threadMessages,messageDraft,onSignIn,onMemberSearchChange,onSearchMembers,onOpenConversation,onBackToInbox,onMessageDraftChange,onSendMessage,renderMessageBody,timeAgo}=props;
  const [conversationQuery,setConversationQuery]=React.useState("");
  const [conversationFilter,setConversationFilter]=React.useState<"all"|"unread">("all");
  React.useEffect(()=>{setConversationQuery("");setConversationFilter("all")},[accountKey]);
