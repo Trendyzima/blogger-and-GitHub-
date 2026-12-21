@@ -166,7 +166,7 @@ jobs:
           expected_variables = {
               "APP_ORIGIN": "https://blueski.top",
               "FEDERATION_ORIGIN": "https://api.blueski.top",
-              "PUBLIC_HANDLE_ORIGIN": "https://testagram.site",
+              "PUBLIC_HANDLE_ORIGIN": "https://blueski.top",
               "GOOGLE_REDIRECT_URI": "https://api.blueski.top/auth/google/callback",
               "YOUTUBE_REDIRECT_URI": "https://api.blueski.top/auth/youtube/callback",
           }
@@ -347,7 +347,7 @@ jobs:
           await validateVapidKeyPair(
             process.env.TESTAGRAM_VAPID_PUBLIC_KEY,
             process.env.TESTAGRAM_VAPID_PRIVATE_KEY,
-            "mailto:admin@testagram.site",
+            "mailto:admin@blueski.top",
           );
           console.log("Optional VAPID public/private key pair and P-256 signing capability verified.");
           NODE
@@ -1157,11 +1157,11 @@ jobs:
           }
           if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
           if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
-          const publicWebfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@testagram.site"));
+          const publicWebfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@blueski.top"));
           const publicWebfingerData = await publicWebfinger.json();
           const publicWebfingerType = (publicWebfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
           if (publicWebfinger.status !== 404 || publicWebfingerData.error !== "Federated account not found") {
-            throw new Error("Canonical @username@testagram.site WebFinger lookup must reach the API handler and return its private-safe unknown-account response; got HTTP " + publicWebfinger.status + " (" + (publicWebfingerData.error || "no error") + ")");
+            throw new Error("Canonical @username@blueski.top WebFinger lookup must reach the API handler and return its private-safe unknown-account response; got HTTP " + publicWebfinger.status + " (" + (publicWebfingerData.error || "no error") + ")");
           }
           if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
           if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
