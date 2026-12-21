@@ -28,6 +28,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "${{ github.event.pull_request.head.ref }}"
+          git rebase "origin/${{ github.event.pull_request.head.ref }}"
           git add e2ee-core/Cargo.lock
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "build: lock E2EE core dependency graph"
