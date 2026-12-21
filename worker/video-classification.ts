@@ -26,6 +26,11 @@ export function isBloggerVideoPost(post:unknown):boolean{
  if(!post||typeof post!=="object")return false;
  const value=post as Record<string,unknown>;
  const html=typeof value.content==="string"?value.content:typeof value.content_html==="string"?value.content_html:"";
+ // Blogger's legacy uploaded-video object is an authoritative marker in content
+ // fetched from the connected Blogger API. Some historical posts expose only
+ // BLOG_video_class/contentid (no src/data URL), so URL-only classification
+ // silently drops genuine Blogger-hosted videos.
+ if(/<(?:object|iframe|embed)[^>]*class=["'][^"']*(?:BLOG_video_class|b-hbp-video)[^"']*["']/i.test(html))return true;
  if(hasBloggerVideoMarkup(html))return true;
  const candidates=[value.video,value.mediaContent,value["media$content"],value.attachments,value.media];
  for(const candidate of candidates){

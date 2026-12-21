@@ -37,3 +37,12 @@ test("does not classify image-only, text-only or audio-only posts as videos",()=
  assert.equal(isBloggerVideoPost({content:'<p>My new article about video editing</p>'}),false);
  assert.equal(isBloggerVideoPost(null),false);
 });
+
+ 
+test("recognizes Blogger legacy uploaded-video object markers without a direct source URL",()=>{
+ for(const content of [
+  '<object class="BLOG_video_class" id="BLOG_video-1" contentid="abc123" width="320" height="266"></object>',
+  '<iframe class="b-hbp-video b-uploaded" data-contentid="abc123"></iframe>',
+  '<embed class="b-hbp-video" data-contentid="abc123">'
+ ]) assert.equal(isBloggerVideoPost({content}),true,content);
+});
