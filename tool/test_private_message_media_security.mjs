@@ -28,7 +28,7 @@ test("direct-message UI remains text-only until private attachment delivery is i
   assert.match(dmUi, /Secure messaging unavailable/);
 });
 
-test("direct-message Worker returns metadata only and rejects all new plaintext sends", () => {
+test("direct-message Worker preserves legacy reads but rejects all new plaintext sends", () => {
   const route = directMessageRoute();
   assert.ok(route.includes('if(r.method==="GET"){'), "legacy GET history remains available");
   assert.match(route, /SELECT id,sender_id,recipient_id,created_at,read_at FROM direct_messages/, "thread reads expose metadata only");
