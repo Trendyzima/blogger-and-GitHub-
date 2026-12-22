@@ -16,7 +16,7 @@ test("public policy URLs are dynamic shells with no embedded policy copy", () =>
     assert.match(html, /policy-viewer\.css/);
     assert.match(html, /Content-Security-Policy/);
     assert.match(html, /id="policy-content"/);
-    assert.doesNotMatch(html, /Effective date:|Blogger-connected media|These Terms of Service/);
+    assert.doesNotMatch(html, /<h1>Privacy Policy|<h1>Terms of Service|<h1>Blogger Media|Effective date:/, "Policy body text must be served by the API, not embedded in the HTML shell");
   }
 });
 
