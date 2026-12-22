@@ -41,7 +41,7 @@ test("fresh D1 installations include the legal document table", () => {
 
 
 test("legal document D1 migration can be audited and applied without running bulk migrations", () => {
-  const workflow = read(".github/workflows/deploy-worker.yml");
+  const workflow = read("../.github/workflows/deploy-worker.yml");
   assert.match(workflow, /apply_legal_documents_migration/);
   assert.match(workflow, /Inspect legal-document D1 migration state \(read-only\)/);
   assert.match(workflow, /d1 migrations list flixnet-social --remote/);
