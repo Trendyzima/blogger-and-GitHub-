@@ -118,7 +118,7 @@ INSERT INTO legal_documents(slug,title,effective_date,version,content_html,publi
 
 <h2>15. Contact</h2>
 <p>Questions about these Terms can be sent to <a href="mailto:testagramreels@gmail.com">testagramreels@gmail.com</a>.</p>
-<p class="muted">Testagram Social is an independent service and is not affiliated with, endorsed by, or operated by Google or Blogger.</p>',1) ON CONFLICT(slug) DO UPDATE SET title=excluded.title,effective_date=excluded.effective_date,version=excluded.version,content_html=excluded.content_html,published=excluded.published,updated_at=CURRENT_TIMESTAMP;
+<p class="muted">Testagram Social is an independent service and is not affiliated with, endorsed by, or operated by Google or Blogger.</p>',1) ON CONFLICT(slug) DO NOTHING;
 INSERT INTO legal_documents(slug,title,effective_date,version,content_html,published) VALUES('blogger-media-policy','Blogger Media & Content Policy','10 December 2026','2026-12-22.1','<p class="muted">Blogger-connected media · Reviewed 10 December 2026</p>
 <h1>Blogger Media & Content Policy</h1>
 <p>This page explains the boundary between Testagram and Blogger when a member connects a Blogger blog or imports media from a Blogger draft. Testagram is an independent service; Blogger is operated by Google and applies its own Content Policy and enforcement decisions.</p>
@@ -178,4 +178,4 @@ INSERT INTO legal_documents(slug,title,effective_date,version,content_html,publi
 <li><a href="https://support.google.com/blogger/answer/42673" rel="noopener noreferrer">Blogger Help: adult-content warnings and blog access</a></li>
 <li><a href="https://support.google.com/blogger/answer/41641" rel="noopener noreferrer">Blogger Help: add images and videos</a></li>
 </ul>
-<p class="muted">Testagram is independent and is not affiliated with, endorsed by, or operated by Google or Blogger. This page describes product scope and community expectations; it is not legal advice and does not limit rights or duties imposed by applicable law.</p>',1) ON CONFLICT(slug) DO UPDATE SET title=excluded.title,effective_date=excluded.effective_date,version=excluded.version,content_html=excluded.content_html,published=excluded.published,updated_at=CURRENT_TIMESTAMP;
+<p class="muted">Testagram is independent and is not affiliated with, endorsed by, or operated by Google or Blogger. This page describes product scope and community expectations; it is not legal advice and does not limit rights or duties imposed by applicable law.</p>',1) ON CONFLICT(slug) DO NOTHING;
