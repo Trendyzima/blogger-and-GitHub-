@@ -23,6 +23,7 @@ type Props = {
   onMessageDraftChange: (value:string) => void;
   onSendMessage: (event:React.FormEvent<HTMLFormElement>) => void;
   renderMessageBody: (body:string) => React.ReactNode;
+  renderMessageBody: (body:string) => React.ReactNode;
   timeAgo: (value:string) => string;
 };
 
