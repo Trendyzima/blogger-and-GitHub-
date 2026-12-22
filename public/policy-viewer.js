@@ -2,6 +2,7 @@
   "use strict";
   const slug = document.body.dataset.policySlug;
   const apiOrigin = "https://api.blueski.top";
+  const allowedClasses = new Set(["muted", "notice", "important", "pill"]);
   const allowedTags = new Set([
     "article", "p", "h1", "h2", "h3", "h4", "ul", "ol", "li", "a",
     "strong", "b", "em", "i", "code", "pre", "blockquote", "table",
@@ -21,6 +22,8 @@
         continue;
       }
       const clean = document.createElement(tag);
+      const safeClasses = (node.getAttribute("class") || "").split(/\\s+/).filter(value => allowedClasses.has(value));
+      if (safeClasses.length) clean.className = safeClasses.join(" ");
       if (tag === "a") {
         const rawHref = node.getAttribute("href") || "";
         try {
