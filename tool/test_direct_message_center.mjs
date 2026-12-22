@@ -7,6 +7,9 @@ const profile=readFileSync("src/member-pages.tsx","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 assert.match(main,/React\.lazy\(\(\)=>import\("\.\/direct-messages"\)/);
 assert.match(main,/DirectMessages signedIn=\{!!accountUser\}/);
+assert.match(main,/const metadataOnlyMessages=\(items:any\[\]\)=>items\.map\(item=>\{const safe=\{\.\.\.item\};delete safe\.body;return safe;\}\)/,"legacy message bodies must be stripped before entering React state");
+assert.match(main,/setMessages\(metadataOnlyMessages\(d\.conversations\|\|\[\]\)\)/,"inbox state must retain metadata only");
+assert.match(main,/setThreadMessages\(metadataOnlyMessages\(d\.messages\|\|\[\]\)\)/,"conversation state must retain metadata only");
 for(const token of ["Private messaging","Direct messages","Find a Testagram member","Loading your inbox","No conversations yet","dm-thread-list","dm-compose","Read","onSearchMembers","onOpenConversation","onSendMessage","conversationQuery","conversationFilter","visibleConversations","Search conversations","Unread only","Filter conversations","No matching conversations","Clear filters"])assert.ok(component.includes(token),token);
 assert.match(component,/message\.sender_id===accountUser\?\.id/);
 assert.match(component,/Message content hidden until secure messaging is verified/,"inbox previews must not expose legacy plaintext");
@@ -58,8 +61,8 @@ assert.match(component,/Secure messaging unavailable/,"the message composer must
 assert.match(worker,/UPDATE direct_messages SET read_at=CURRENT_TIMESTAMP WHERE sender_id=\? AND recipient_id=\? AND read_at IS NULL/,"opening a thread must mark incoming messages read");
 assert.match(worker,/UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching message notifications");
 assert.match(worker,/UPDATE notification_aggregates SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching aggregated message notifications");
-assert.match(main,/setThreadMessages\(d\.messages\|\|\[\]\);setMessages\(v=>v\.map\(x=>x\.user_id===userId\?\{\.\.\.x,unread_count:0\}:x\)\);void refreshNotifications\(\)/,"opening a conversation must refresh the global notification badge");
-assert.match(main,/setThreadMessages\(d\.messages\);void refreshNotifications\(\)/,"polling an open thread must keep the global notification badge synchronized");
+assert.match(main,/setThreadMessages\(metadataOnlyMessages\(d\.messages\|\|\[\]\)\);setMessages\(v=>v\.map\(x=>x\.user_id===userId\?\{\.\.\.x,unread_count:0\}:x\)\);void refreshNotifications\(\)/,"opening a conversation must strip legacy content and refresh the global notification badge");
+assert.match(main,/setThreadMessages\(metadataOnlyMessages\(d\.messages\)\);void refreshNotifications\(\)/,"polling an open thread must strip legacy content and keep the global notification badge synchronized");
 assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60,me\.id\)/,"message sends must be rate limited per authenticated sender");
 assert.match(worker,/rateLimited\(r,e,"direct-messages-send:"\+me\.id,20,60,me\.id\)\|\|await rateLimited\(r,e,"direct-messages-send-ip",60,60,r\.headers\.get\("CF-Connecting-IP"\)\|\|"unknown"\)/,"message sends must be independently rate limited per authenticated sender and source IP");
 
