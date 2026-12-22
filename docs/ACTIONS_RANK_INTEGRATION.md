@@ -1,8 +1,13 @@
 # Actions Rank — fused into the authoritative Testagram repository
 
-**Machine-readable contract version: 91** — the only Testagram-authored video destination is each member's own Blogger blog. Members upload video through Blogger's native editor; Main synchronizes and verifies the exact owner-scoped post before publishing. Direct verified Blogger CDN files use native HTML5/Android playback with byte-range support; opaque Blogger `video.g` tokens remain in Blogger's own player. YouTube/Vimeo upload, embed and playback fallbacks are disabled. Optional read-only external metadata never becomes Testagram-authored media. Main does not relay video bytes; tokenized native-player responses are `no-store` and never enter Worker or CDN caches.
+**Machine-readable contract version: 96** — the only Testagram-authored video destination is each member's own Blogger blog. Members upload video through Blogger's native editor; Main synchronizes and verifies the exact owner-scoped post before publishing. Direct verified Blogger CDN files use native HTML5/Android playback with byte-range support; opaque Blogger `video.g` tokens remain in Blogger's own player. YouTube/Vimeo upload, embed and playback fallbacks are disabled. Optional read-only external metadata never becomes Testagram-authored media. Main does not relay video bytes; tokenized native-player responses are `no-store` and never enter Worker or CDN caches.
 
 The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. The separate [`actions-rank` repository](https://github.com/Trendyzima/actions-rank) is a companion contract and contributor-check repository, not a second runtime.
+
+## Optional bounded Blogger video discovery (v96)
+
+The separate repository-nine VPS worker is optional, metadata-only and disabled until its reviewed Tunnel, Access, HMAC and Main-owned D1 prerequisites are configured. Main owns the durable admission budget (six jobs per rolling hour, 30-minute per-blog cooldown), the 500-row/four-hour D1 candidate queue, and exact Blogger ownership/publication revalidation. Verification runs in batches of ten, concurrency five, with five-second request timeouts. The worker's independent hard ceiling is 12 jobs/hour, 15-minute per-blog cooldown, one concurrent job, 10 MiB/100-file scratch envelope and four-hour maximum TTL; it deletes its manifest after Main durably acknowledges the D1 queue commit. It never stores video bytes, credentials, private content or playback URLs. Blogger remains the durable media origin, and ingestion outages defer only new discovery.
+
 
 ## Architecture and ownership
 
