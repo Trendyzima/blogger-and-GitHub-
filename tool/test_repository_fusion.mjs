@@ -34,17 +34,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(!nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-"));
   assert.match(fusionDocs, /AGPL-3\.0/);
   assert.match(fusionDocs, /Apache-2\.0/);
-  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
-  assert.equal(deployApiPin, apiContractPin, "manual Worker deployment and Main CI must consume the same immutable API contract revision");
-  assert.match(deployWorkflow, /node scripts\\/check-nine-repository-architecture\\.mjs/);
-  const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
-  assert.match(domainSource, /Production website.*blueski\\.top.*www\\.blueski\\.top/s);
-  assert.match(domainSource, /backend.*https:\\/\\/api\\.blueski\\.top/s);
-  assert.match(domainSource, /public ActivityPub\\/WebFinger handle namespace remains `@handle@testagram\\.site` for now/);
-  const wrangler = read("wrangler.toml");
-  assert.match(wrangler, /APP_ORIGIN = "https:\\/\\/blueski\\.top"/);
-  assert.match(wrangler, /FEDERATION_ORIGIN = "https:\\/\\/api\\.blueski\\.top"/);
-  assert.match(wrangler, /pattern = "api\\.blueski\\.top"/);
+
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
@@ -53,6 +43,17 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
+  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.equal(deployApiPin, apiContractPin, "manual Worker deployment and Main CI must consume the same immutable API contract revision");
+  assert.ok(deployWorkflow.includes("node scripts/check-nine-repository-architecture.mjs"));
+  const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
+  assert.ok(domainSource.includes("Production website") && domainSource.includes("blueski.top") && domainSource.includes("www.blueski.top"));
+  assert.ok(domainSource.includes("https://api.blueski.top"));
+  assert.ok(domainSource.includes("public ActivityPub/WebFinger handle namespace remains `@handle@testagram.site` for now"));
+  const wrangler = read("wrangler.toml");
+  assert.ok(wrangler.includes('APP_ORIGIN = "https://blueski.top"'));
+  assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
+  assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
   const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
   assert.equal(cdnPin, "e87cdceea5aade36b9dcd9821977422a5d186923", "Main CI must use the accepted CDN compatibility source pin");
