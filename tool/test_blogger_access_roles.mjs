@@ -105,8 +105,10 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(identityGuard, /legacy_identity_reverified_refresh_pending/, "verified legacy grants must trigger a complete blog rediscovery instead of staying revoked");
   assert.match(identityGuard, /google_identity_reverification_failed/, "unavailable Google identity proof must remain blocked with an explicit recoverable error");
 
-  assert.match(identityGuard, /e\.DB\.batch\(\[/);
-  assert.match(identityGuard, /UPDATE connected_blogs SET role='REVOKED' WHERE user_id=\?/);
+  assert.match(identityGuard, /status='discovery_error'/, "failed live identity proof is recoverable and must not mark the connection revoked");
+  assert.match(identityGuard, /google_identity_reverification_failed/);
+  assert.doesNotMatch(identityGuard, /UPDATE connected_blogs|DELETE FROM connected_blogs/, "a transient identity verification failure must preserve every previously verified blog link");
+  assert.match(identityGuard, /Only a complete successful Blogger discovery may reconcile connected_blogs/);
   assert.match(worker, /collectBloggerPages<BloggerBlogRecord>/, "all account pages must be collected before existing links are changed");
   const discovery = worker.slice(worker.indexOf("async function listAllBloggerBlogs"), worker.indexOf("async function persistConnectedBloggerBlogs"));
   assert.match(discovery, /fetchBloggerApiForUser\(url,userId,e,token,refreshTokenOverride\)/, "blog discovery must use the shared 401 refresh path");
