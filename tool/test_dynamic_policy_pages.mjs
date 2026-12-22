@@ -53,15 +53,18 @@ test("D1 migration and canonical schema include all versioned policy documents",
   assert.doesNotMatch(migration, /ON CONFLICT\(slug\) DO UPDATE/, "re-running a deployment must not overwrite operator-published policy revisions");
   assert.match(schema, /CREATE TABLE IF NOT EXISTS legal_documents/);
 });
-
-
-test("Pages release gate validates published policy versions and all three public dynamic policy URLs", () => {
-  const workflow = read("../.github/workflows/deploy.yml");
-  assert.match(workflow, /POLICY_VERSION=\$\(jq -r '\.version'/);
-  assert.match(workflow, /POLICY_EFFECTIVE_DATE=\$\(jq -r '\.effectiveDate'/);
-  for (const slug of ["privacy", "terms", "blogger-media-policy"]) {
-    assert.ok(workflow.includes('URL="https://blueski.top/$POLICY/"'));
-    assert.ok(workflow.includes('data-policy-slug='));
+test("approved legal-document release is isolated, preserves existing rows and verifies exact public versions", () => {
+  const workerWorkflow = read("../.github/workflows/deploy-worker.yml");
+  const pagesWorkflow = read("../.github/workflows/deploy.yml");
+  assert.match(workerWorkflow, /apply_dynamic_legal_documents:/);
+  assert.match(workerWorkflow, /Inspect existing D1 legal-document state before the approved migration/);
+  assert.match(workerWorkflow, /20261222_dynamic_legal_documents\.sql/);
+  assert.match(workerWorkflow, /inputs\.apply_dynamic_legal_documents/);
+  assert.match(workerWorkflow, /version='2026-12-22\.1' AND published=1/);
+  assert.match(workerWorkflow, /api\.blueski\.top\/api\/legal-documents\/\$slug/);
+  assert.match(pagesWorkflow, /\.version == "2026-12-22\.1"/);
+  for (const slug of slugs) {
+    const path = slug === "blogger-media-policy" ? 'path="/blogger-media-policy/"' : 'path="/' + slug + '/"';
+    assert.ok(pagesWorkflow.includes(path));
   }
-  assert.match(workflow, /policy-viewer\.js/);
 });
