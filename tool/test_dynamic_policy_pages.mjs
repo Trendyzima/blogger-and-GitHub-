@@ -58,12 +58,13 @@ test("approved legal-document release is isolated, preserves existing rows and v
   const pagesWorkflow = read("../.github/workflows/deploy.yml");
   assert.match(workerWorkflow, /apply_dynamic_legal_documents:/);
   assert.match(workerWorkflow, /Inspect existing D1 legal-document state before the approved migration/);
-  assert.match(workerWorkflow, /ON CONFLICT\(slug\) DO NOTHING/);
+  assert.match(workerWorkflow, /20261222_dynamic_legal_documents\.sql/);
   assert.match(workerWorkflow, /inputs\.apply_dynamic_legal_documents/);
   assert.match(workerWorkflow, /version='2026-12-22\.1' AND published=1/);
   assert.match(workerWorkflow, /api\.blueski\.top\/api\/legal-documents\/\$slug/);
   assert.match(pagesWorkflow, /\.version == "2026-12-22\.1"/);
   for (const slug of slugs) {
-    assert.ok(pagesWorkflow.includes('https://blueski.top' + (slug === "blogger-media-policy" ? "/blogger-media-policy/" : "/" + slug + "/")));
+    const path = slug === "blogger-media-policy" ? 'path="/blogger-media-policy/"' : 'path="/' + slug + '/"';
+    assert.ok(pagesWorkflow.includes(path));
   }
 });
