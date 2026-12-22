@@ -63,7 +63,7 @@ INSERT INTO legal_documents(slug,title,effective_date,version,content_html,publi
 
 <h2>13. Contact</h2>
 <p>For privacy questions or data requests, contact <a href="mailto:testagramreels@gmail.com">testagramreels@gmail.com</a>.</p>
-<p class="muted">Testagram Social is an independent service and is not affiliated with, endorsed by, or operated by Google or Blogger.</p>',1) ON CONFLICT(slug) DO UPDATE SET title=excluded.title,effective_date=excluded.effective_date,version=excluded.version,content_html=excluded.content_html,published=excluded.published,updated_at=CURRENT_TIMESTAMP;
+<p class="muted">Testagram Social is an independent service and is not affiliated with, endorsed by, or operated by Google or Blogger.</p>',1) ON CONFLICT(slug) DO NOTHING;
 INSERT INTO legal_documents(slug,title,effective_date,version,content_html,published) VALUES('terms','Terms of Service','5 December 2026','2026-12-22.1','<p class="muted">Effective date: 5 December 2026</p>
 <h1>Terms of Service</h1>
 <p>These Terms of Service ("Terms") govern your access to and use of Testagram Social ("Testagram", "we", "us" or "our") at <a href="https://blueski.top/">https://blueski.top/</a>. By accessing or using Testagram, you agree to these Terms. If you do not agree, do not use the service.</p>
