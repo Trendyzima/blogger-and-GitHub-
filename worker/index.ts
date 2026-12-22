@@ -567,10 +567,11 @@ async function enforceBloggerIdentityBinding(userId:string,e:Env):Promise<boolea
  }catch(error){reverifyError=safeDiagnosticCode(error)}
  bloggerTokenCache.delete(userId);
  const errorCode="google_identity_reverification_failed";
- await e.DB.batch([
-  e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=?").bind(userId),
-  e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'authorization_required',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='authorization_required',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(userId,errorCode)
- ]);
+ // A failed live identity check is not proof that the member lost ownership:
+ // Google/network/D1 failures can be transient. Block token use, but preserve
+ // every previously verified blog role and publishing-history relationship.
+ // Only a complete successful Blogger discovery may reconcile connected_blogs.
+ await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(userId,errorCode).run();
  console.warn("Legacy Blogger identity re-verification failed",reverifyError||"unknown");
  return false;
 }
