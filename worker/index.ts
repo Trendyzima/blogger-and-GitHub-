@@ -990,6 +990,16 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const emailAuthResponse=await handleEmailAuthRequest(r,e);if(emailAuthResponse)return emailAuthResponse;
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api"})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
+ if(p.startsWith("/api/legal-documents/")&&r.method==="GET"){
+  const slug=decodeURIComponent(p.slice("/api/legal-documents/".length));
+  if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
+  const row=await e.DB.prepare("SELECT slug,title,effective_date,version,content_html,updated_at FROM legal_documents WHERE slug=? AND published=1").bind(slug).first<{slug:string;title:string;effective_date:string;version:string;content_html:string;updated_at:string}>();
+  if(!row)return json({error:"Policy document not found"},404);
+  const etag='"'+row.version+":"+row.updated_at+'"';
+  const headers={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=300, stale-while-revalidate=3600","etag":etag,"x-content-type-options":"nosniff"};
+  if(r.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers});
+  return new Response(JSON.stringify({slug:row.slug,title:row.title,effectiveDate:row.effective_date,version:row.version,contentHtml:row.content_html}),{status:200,headers});
+ }
  if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
  if(p==="/auth/google/mobile/start"&&r.method==="GET"){
   const state=u.searchParams.get("state")||"",challenge=u.searchParams.get("code_challenge")||"",redirectUri=u.searchParams.get("redirect_uri")||"";
