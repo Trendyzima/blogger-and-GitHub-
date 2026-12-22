@@ -120,6 +120,8 @@ jobs:
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test nine-repository fusion contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
+      - name: Test nine-repository fusion mesh and event safety
+        run: node --test tool/test_repository_fusion_mesh.mjs
       - name: Test YouTube source isolation from Blogger-native playback
         run: node --experimental-strip-types tool/test_youtube_source_sync.mjs
       - name: Test Main mobile OAuth PKCE and rotating sessions

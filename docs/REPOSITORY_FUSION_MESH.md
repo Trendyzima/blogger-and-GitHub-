@@ -1,0 +1,129 @@
+# Testagram nine-repository fusion mesh
+
+## Purpose
+
+The nine repositories form one product through a contract-driven spider mesh. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
+
+**Two hubs, one product:** Main owns product behavior and production state. `testagram-api` owns the canonical interface and event-contract definitions. Neither hub duplicates the other's authority.
+
+## The nine nodes
+
+| Node | Repository | Owns | Publishes to the mesh |
+|---|---|---|---|
+| Main | `Trendyzima/blogger-and-GitHub-` | Sole webapp, Worker, D1, identity, authorization, publishing, feeds, moderation and release authority | API implementation evidence, runtime contract, compatibility results |
+| Flutter | `Trendyzima/testagram-flutter-client-` | Android/native client and client state | API compatibility feedback and client conformance results |
+| API | `Trendyzima/testagram-api` | OpenAPI, schemas, SDKs, event envelopes, versioning and compatibility policy | Immutable API/event contract releases |
+| Actions Rank | `Trendyzima/actions-rank` | GitHub Actions orchestration, cross-repo CI and offline evaluation | Fan-out checks, deterministic evaluation reports, compatibility status |
+| Federation | `Trendyzima/federation` | ActivityPub/WebFinger protocol primitives and conformance fixtures | Versioned protocol package and conformance evidence |
+| CDN compatibility | `Trendyzima/cdn-` | Blogger-origin playback/range/cache compatibility fixtures | Compatibility results; never a media origin |
+| Algorithm | `Trendyzima/the-algorithm` | Ranking research and deterministic offline components | Reviewed evaluation inputs; no production service |
+| Community Notes | `Trendyzima/communitynotes` | Notes/scoring research and offline evaluation | Reviewed methodology/evaluation outputs; no product database |
+| Video staging | `Trendyzima/Testagram-backend-` | Bounded temporary video-feed ingestion/staging lane only | Untrusted candidate metadata and short-lived staging references |
+
+The nine-node list is exact. `Testagram-data-centre-` and `federated-content` are not additional mesh nodes.
+
+## Spider topology and communication paths
+
+```mermaid
+flowchart TD
+  API[testagram-api<br/>contracts and event schemas]
+  MAIN[Main<br/>sole product runtime]
+  CI[Actions Rank<br/>CI and offline evaluation]
+  FL[Flutter<br/>Android client]
+  FED[Federation<br/>protocol library]
+  CDN[CDN compatibility<br/>Blogger playback fixtures]
+  ALG[The Algorithm<br/>offline ranking research]
+  NOTES[Community Notes<br/>offline notes research]
+  VIDEO[Backend repo<br/>bounded video staging]
+
+  API <--> MAIN
+  API --> FL
+  API --> CI
+  API --> FED
+  API --> CDN
+  CI <--> MAIN
+  CI <--> FL
+  CI <--> FED
+  CI <--> CDN
+  CI <--> ALG
+  CI <--> NOTES
+  MAIN <--> FED
+  MAIN <--> CDN
+  MAIN --> VIDEO
+  ALG --> CI
+  NOTES --> CI
+  VIDEO --> MAIN
+```
+
+The diagram represents contract and verification relationships. It does not authorize direct database access, runtime-to-runtime calls, or unreviewed code copying.
+
+### Required communication paths
+
+1. **Main ↔ API:** Main implements reviewed API/event contracts; API checks route/schema compatibility. A contract release is pinned by immutable commit SHA.
+2. **Main ↔ Flutter:** Flutter consumes generated/reviewed Main API contracts. Client conformance feedback returns through CI, not a private backend endpoint.
+3. **Main ↔ Actions Rank:** Actions Rank checks out Main read-only at the exact candidate SHA, runs cross-repository gates, and reports pass/fail evidence. It never deploys Main or writes D1.
+4. **Main ↔ Federation:** Main consumes the protocol library at an immutable SHA. Protocol fixtures and Main runtime tests run together.
+5. **Main ↔ CDN compatibility:** Main's Blogger-native playback behavior is checked against range, seeking, token and cache-isolation fixtures. CDN compatibility code is not deployed as a media proxy.
+6. **Algorithm → Actions Rank → Main:** Ranking research is evaluated offline. Only reviewed, deterministic, resource-bounded outputs may be proposed to Main; Main retains candidate selection, authorization, ranking execution and fallback.
+7. **Community Notes → Actions Rank → Main:** Research/evaluation outputs are checked offline. Main alone owns note records, ratings, permissions, moderation, appeals and persistence.
+8. **Video staging → Main:** The video worker may submit untrusted candidate metadata and short-lived staging references. Main independently re-fetches and verifies blog/post ownership, visibility, idempotency and canonical Blogger references before any durable catalogue update. Staging is not a permanent media origin or general backend.
+9. **Actions Rank → all affected nodes:** A contract or source-pin change fans out compatibility checks to direct dependants, then reports the exact commit, workflow, result and failing contract path.
+
+## Event envelope
+
+Cross-repository notifications use a small, versioned, non-sensitive envelope. The canonical schema belongs in `testagram-api`; this Main document describes the operational contract.
+
+Required fields:
+
+- `schema_version`: positive integer.
+- `event_id`: globally unique opaque identifier for deduplication.
+- `event_type`: allow-listed event name such as `contract.released`, `repository.changed`, `compatibility.completed` or `evaluation.completed`.
+- `producer`: one of the nine registered repository IDs.
+- `source_commit`: full immutable 40-character Git commit SHA.
+- `contract_version`: version of the relevant API/event contract.
+- `occurred_at`: UTC RFC 3339 timestamp.
+- `correlation_id`: opaque identifier linking one fan-out cycle.
+- `payload_ref`: optional immutable artifact reference; no embedded secrets or private user data.
+
+Consumers must validate schema and producer allow-lists, deduplicate by `event_id`, reject stale/unknown contract versions, and treat all payloads as untrusted. Notifications are at-least-once; handlers must be idempotent. A failed notification is retried with bounded exponential backoff and dead-lettered for operator review rather than silently discarded.
+
+## Transport and trust boundaries
+
+- GitHub Actions is the repository control plane. Use GitHub-native workflow triggers and repository dispatch only where a scoped GitHub App/token is explicitly configured.
+- Use least-privilege `contents: read` for source checkouts. Grant dispatch permission only to the specific automation that needs it. Never pass a broad PAT through repository events.
+- Event payloads contain commit IDs, contract versions, correlation IDs and public CI artifact references only. Never include OAuth grants, cookies, API keys, signing keys, emails, private posts, private feed history, or raw behavioral histories.
+- Do not execute commands, expressions, URLs, or workflow names supplied by an event payload. Resolve targets from a checked-in allow-list.
+- Pin cross-repository dependencies to immutable SHAs; record the source SHA and contract version in every result.
+- A missing/offline repository degrades the integration status to `pending` or `blocked`; it never silently counts as compatible.
+- No cross-repository workflow may deploy production, mutate DNS, write production D1, or modify member Blogger content.
+
+## End-to-end flow
+
+1. A repository change opens or updates a PR.
+2. Its own CI validates local tests, license boundaries and security policy.
+3. The contract publisher identifies changed public contracts and emits a minimal event after validation.
+4. Actions Rank resolves the dependency graph from the checked-in registry and fans out read-only compatibility jobs to direct dependants.
+5. Each dependant validates against the exact source SHA and reports a signed-by-GitHub workflow result with correlation ID, contract version and artifact references.
+6. Actions Rank aggregates results into a single mesh status: `pass`, `pending`, `blocked` or `fail`.
+7. Main's release gate accepts only required, compatible, immutable pins. It does not accept a missing result as success.
+8. Production deployment remains a separate, explicitly approved Main workflow.
+
+## Delivery guarantees and observability
+
+- **Ordering:** do not assume global event ordering. Compare source commit ancestry and contract versions.
+- **Idempotency:** duplicate event IDs produce no duplicate work or writes.
+- **Retries:** bounded retries with jitter; no infinite loops or keepalive jobs.
+- **Backpressure:** concurrency and queue limits are enforced by Actions Rank; coalesce superseded events for the same repository/contract.
+- **Traceability:** every event and result carries `event_id`, `correlation_id`, producer, source SHA, consumer SHA and contract version.
+- **Failure visibility:** publish a concise summary listing affected repositories, failed checks, exact SHAs and remediation links.
+- **Security:** workflows use read-only checkout by default, no secrets in artifacts, no untrusted PR code with privileged write tokens.
+
+## Implementation stages
+
+1. **Contract registry:** land the machine-readable dependency graph and envelope schemas in `testagram-api`; validate all nine node IDs and every edge.
+2. **Main integration gate:** consume the immutable registry in Main CI and reject stale/missing pins.
+3. **Fan-out orchestrator:** Actions Rank runs idempotent, read-only checks for changed nodes and direct dependants; add bounded retries and result aggregation.
+4. **Repository adapters:** add a small contract-validation workflow to each of the nine repositories. No repo imports another repo's private implementation.
+5. **Release evidence:** require the complete compatibility matrix before a coordinated release; keep production deployment separately approved.
+
+This document and its tests establish the target topology and guardrails. They do not claim that cross-repository dispatch credentials, live fan-out, or every repository adapter are already installed. Those are subsequent implementation steps.
