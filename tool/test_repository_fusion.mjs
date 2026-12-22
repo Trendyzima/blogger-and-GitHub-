@@ -43,7 +43,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
-  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.equal(deployApiPin, apiContractPin, "manual Worker deployment and Main CI must consume the same immutable API contract revision");
   assert.ok(deployWorkflow.includes("node scripts/check-nine-repository-architecture.mjs"));
   const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
