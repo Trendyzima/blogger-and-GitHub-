@@ -21,10 +21,17 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
-  assert.match(fusionDocs, /exactly eight repositories/i);
+  assert.match(fusionDocs, /exactly nine repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
-  assert.match(fusionDocs, /Testagram-backend-` and `Testagram-data-centre-` are excluded/);
+  assert.match(fusionDocs, /Testagram-backend-`.*optional.*video-discovery worker/i);
+  assert.match(fusionDocs, /Testagram-data-centre-` remains supporting\/legacy/);
+  const nineRepoRegistry = JSON.parse(read("api-contracts/contracts/registry/nine-repository-architecture.json"));
+  assert.equal(nineRepoRegistry.repositories.length, 9);
+  assert.ok(nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-backend-"));
+  assert.ok(nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/federation"));
+  assert.ok(!nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/federated-content"));
+  assert.ok(!nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-"));
   assert.match(fusionDocs, /AGPL-3\.0/);
   assert.match(fusionDocs, /Apache-2\.0/);
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
@@ -756,7 +763,7 @@ test("communities enforce private access and provide owner governance and Quora-
 });
 
 
-test("eight-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+test("nine-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const actionsContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
