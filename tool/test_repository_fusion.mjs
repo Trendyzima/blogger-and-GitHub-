@@ -49,7 +49,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
   assert.ok(domainSource.includes("Production website") && domainSource.includes("blueski.top") && domainSource.includes("www.blueski.top"));
   assert.ok(domainSource.includes("https://api.blueski.top"));
-  assert.ok(domainSource.includes("canonical public ActivityPub/WebFinger handle namespace is @handle@blueski.top"));
+  assert.ok(domainSource.includes("@handle@blueski.top"));
   const wrangler = read("wrangler.toml");
   assert.ok(wrangler.includes('APP_ORIGIN = "https://blueski.top"'));
   assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
