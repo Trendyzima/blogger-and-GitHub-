@@ -8,7 +8,7 @@ const worker=readFileSync("worker/index.ts","utf8");
 assert.match(main,/React\.lazy\(\(\)=>import\("\.\/direct-messages"\)/);
 assert.match(main,/DirectMessages signedIn=\{!!accountUser\}/);
 for(const token of ["Private messaging","Direct messages","Find a Testagram member","Loading your inbox","No conversations yet","dm-thread-list","dm-compose","Read","onSearchMembers","onOpenConversation","onSendMessage","renderMessageBody","conversationQuery","conversationFilter","visibleConversations","Search conversations","Unread only","Filter conversations","No matching conversations","Clear filters"])assert.ok(component.includes(token),token);
-assert.match(component,/message\.sender_id===accountUser\?\.id/);
+assert.match(component,/message\.sender_id===accountUser\?\.id/);\nassert.match(component,/Message content hidden until secure messaging is verified/,"inbox previews must not expose legacy plaintext");\nassert.match(component,/Message unavailable until secure messaging is verified/,"thread history must remain hidden until device-key verification");\nassert.ok(!component.includes("renderMessageBody(message.body)")&&!component.includes("message.body.toLowerCase()")&&!component.includes("<small>{message.body}</small>"),"web UI must never render or search legacy plaintext message bodies");
 assert.match(component,/className=\{"dm-layout"\s*\+\s*\(messageRecipient\s*\?\s*" has-active-thread"/);
 const routeCss=readFileSync("src/route-experience-refresh.css","utf8");
 assert.match(routeCss,/\.dm-layout\.has-active-thread \.dm-inbox\{display:none\}/);
