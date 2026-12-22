@@ -19,7 +19,7 @@ test("public legal document API is GET-only, allow-listed and read-only", () => 
   assert.doesNotMatch(route, /current\(r,e\)|INSERT INTO|UPDATE legal_documents|DELETE FROM/);
 });
 
-test("legal document migration preserves three reviewed policy bodies", () => {
+test("legal document migration preserves three reviewed policy bodies without overwriting published revisions", () => {
   const migration = read("../worker/migrations/20261222_dynamic_legal_documents.sql");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS legal_documents/);
   assert.equal((migration.match(/INSERT INTO legal_documents/g) || []).length, 3);
@@ -29,7 +29,8 @@ test("legal document migration preserves three reviewed policy bodies", () => {
   assert.match(migration, /Information we collect/);
   assert.match(migration, /Eligibility and your account/);
   assert.match(migration, /Blogger is the policy and hosting authority/);
-  assert.match(migration, /ON CONFLICT\(slug\) DO UPDATE/);
+  assert.match(migration, /ON CONFLICT\(slug\) DO NOTHING/);
+  assert.doesNotMatch(migration, /ON CONFLICT\(slug\) DO UPDATE/);
 });
 
 test("fresh D1 installations include the legal document table", () => {

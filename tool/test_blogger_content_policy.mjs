@@ -35,9 +35,13 @@ test("technical media validation remains separate from content classification", 
   assert.match(bridge, /Never use real non-consensual intimate imagery or sexual content involving minors as test fixtures/i);
 });
 
-const policyPage = readFileSync("public/blogger-media-policy/index.html", "utf8");
+const policyPage = readFileSync("worker/migrations/20261222_dynamic_legal_documents.sql", "utf8");
+const policyShell = readFileSync("public/blogger-media-policy/index.html", "utf8");
 
 test("public Blogger policy page respects account ownership and Blogger enforcement boundaries", () => {
+  assert.match(policyShell, /data-policy-slug="blogger-media-policy"/);
+  assert.match(policyShell, /policy-viewer\.js/);
+  assert.doesNotMatch(policyShell, /does not crawl every Blogger account|Non-consensual intimate imagery|Child sexual abuse and exploitation/);
   assert.match(policyPage, /does not crawl every Blogger account/i);
   assert.match(policyPage, /not.*bulk deletion/i);
   assert.match(policyPage, /blog-level setting/i);
