@@ -103,6 +103,7 @@ test("production Worker releases require explicit manual dispatch and never run 
   assert.ok(!trigger.includes("push:"), "normal main pushes must never deploy the Worker or apply D1 migrations");
   assert.doesNotMatch(workflow, /Wait for same-commit release quality gates/,
     "manual Worker release must not depend on a same-commit push workflow gate");
+  assert.match(workflow, /audit_only:[\\s\\S]*?default: true/, "manual Worker release must default to read-only audit mode");
   for (const input of ["apply_d1_migrations:", "apply_blogger_video_migration:", "preflight_blogger_video_migration:", "audit_only:", "sync_worker_secrets:"]) {
     assert.ok(trigger.includes(input), input + " must remain an explicit operator-controlled input");
   }
