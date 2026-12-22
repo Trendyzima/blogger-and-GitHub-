@@ -125,11 +125,14 @@ jobs:
               fi
               for policy in privacy terms blogger-media-policy; do
                 POLICY_RESPONSE=$(curl --fail --silent --show-error --max-time 15 "https://api.blueski.top/api/legal-documents/$policy" 2>/dev/null || true)
-                if ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
+                if ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
                   echo "WAIT: dynamic $policy policy document is not published by the Main Worker; Pages cutover remains safely blocked."
                   sleep 30
                   continue 2
                 fi
+                POLICY_VERSION=$(jq -r '.version' <<<"$POLICY_RESPONSE")
+                POLICY_EFFECTIVE_DATE=$(jq -r '.effectiveDate' <<<"$POLICY_RESPONSE")
+                echo "PASS: dynamic $policy API version=$POLICY_VERSION effective_date=$POLICY_EFFECTIVE_DATE"
               done
               echo "PASS: Blueski Worker health and shared creator-owned public feed are ready."
               echo "All same-commit release gates passed."
@@ -208,18 +211,19 @@ jobs:
               exit 1
             fi
           done
-          echo "GitHub Pages certificate is approved, HTTPS is enforced, and both production hostnames passed TLS-verified HTTPS requests."
-          for slug in privacy terms blogger-media-policy; do
-            case "$slug" in
-              privacy) path="/privacy/" ;;
-              terms) path="/terms/" ;;
-              blogger-media-policy) path="/blogger-media-policy/" ;;
-            esac
-            PAGE=$(curl --fail --silent --show-error --location --max-time 30 "https://blueski.top$path")
-            grep -Fq "data-policy-slug=\"$slug\"" <<<"$PAGE" || { echo "Deployed $path page does not declare its canonical dynamic policy slug."; exit 1; }
-            grep -Fq "policy-viewer.js" <<<"$PAGE" || { echo "Deployed $path page does not load the dynamic policy viewer."; exit 1; }
-            echo "PASS: https://blueski.top$path serves the dynamic $slug policy shell."
+          for POLICY in privacy terms blogger-media-policy; do
+            URL="https://blueski.top/$POLICY/"
+            BODY=$(mktemp)
+            STATUS=$(curl --silent --show-error --location --max-time 30 --output "$BODY" --write-out "%{http_code}" "$URL")
+            if [[ "$STATUS" != "200" ]] || ! grep -Fq "data-policy-slug=\\"$POLICY\\"" "$BODY" || ! grep -Fq '<script src="/policy-viewer.js" defer></script>' "$BODY"; then
+              echo "Public policy page failed dynamic-shell verification: $URL (HTTP $STATUS)."
+              rm -f "$BODY"
+              exit 1
+            fi
+            echo "PASS: $URL serves the dynamic policy viewer shell."
+            rm -f "$BODY"
           done
+          echo "GitHub Pages certificate is approved, HTTPS is enforced, both production hostnames passed TLS verification, and all three dynamic policy pages passed deployment checks."
 
   performance-audit:
     name: Measure cold and warm mobile performance
