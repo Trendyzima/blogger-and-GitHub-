@@ -30,7 +30,9 @@ export function MemberProfile({apiBase,userId,viewerId,signedIn,onSignIn,onOpenP
  const [ownedProfilePosts,setOwnedProfilePosts]=React.useState<Post[]>([]);
  const [ownedProfilePostsLoaded,setOwnedProfilePostsLoaded]=React.useState(false);
  const [ownedProfilePostsLoading,setOwnedProfilePostsLoading]=React.useState(false);
- const [ownedProfilePostsHasMore,setOwnedProfilePostsHasMore]=React.useState(false);\n const [ownedProfilePostsError,setOwnedProfilePostsError]=React.useState("");\n const [ownedProfilePostsRetry,setOwnedProfilePostsRetry]=React.useState(0);
+ const [ownedProfilePostsHasMore,setOwnedProfilePostsHasMore]=React.useState(false);
+ const [ownedProfilePostsError,setOwnedProfilePostsError]=React.useState("");
+ const [ownedProfilePostsRetry,setOwnedProfilePostsRetry]=React.useState(0);
  React.useEffect(()=>{setVisiblePostCount(8);setVisibleConnectionCount(20);},[userId,tab,postQuery,postKind,postOrder]);
  React.useEffect(()=>{const handleProfileUpdated=(event:Event)=>{const detail=(event as CustomEvent<{userId?:string;avatarUrl?:string}>).detail;if(detail?.userId!==userId)return;const avatar=detail.avatarUrl||null;setMember(current=>current?{...current,avatar_url:avatar}:current);setConnections(items=>items.map(item=>item.id===userId?{...item,avatar_url:avatar}:item));setProfileRefreshKey(value=>value+1)};window.addEventListener("testagram:profile-updated",handleProfileUpdated);return()=>window.removeEventListener("testagram:profile-updated",handleProfileUpdated)},[userId]);
  React.useEffect(()=>{let active=true;setLoading(true);setMember(null);setError("");setCoverFailed(false);fetch(apiBase+"/api/members?userId="+encodeURIComponent(userId),{credentials:"include"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Profile unavailable");return d.member as Member}).then(m=>{if(active){setMember(m);setFollowing(!!m.is_following)}}).catch(e=>{if(active)setError(e instanceof Error?e.message:"Profile unavailable")}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[apiBase,userId,profileRefreshKey]);
