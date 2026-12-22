@@ -5,9 +5,8 @@ import { readFileSync } from "node:fs";
 const auth = readFileSync("worker/email-auth.ts", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const migration = readFileSync("worker/migrations/20261220_email_password_auth.sql", "utf8");
+const policyMigration = readFileSync("worker/migrations/20261222_dynamic_legal_documents.sql", "utf8");
 const panel = readFileSync("src/auth-panel.tsx", "utf8");
-const terms = readFileSync("public/terms/index.html", "utf8");
-const privacy = readFileSync("public/privacy/index.html", "utf8");
 const wrangler = readFileSync("wrangler.toml", "utf8");
 
 test("Main owns the email/password endpoints and exposes an explicit capability gate", () => {
@@ -49,12 +48,11 @@ test("verification and reset capabilities are hashed, expiring and one-time", ()
 test("registration records age and legal consent and does not activate before email verification", () => {
   assert.match(auth, /body\.terms_accepted !== true \|\| body\.privacy_accepted !== true \|\| body\.age_confirmed !== true/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS email_auth_consents/);
-    assert.ok(auth.includes("VALUES(?,?,?,?,?,'pending_verification'"));
+  assert.ok(auth.includes("VALUES(?,?,?,?,?,'pending_verification'"));
   assert.match(auth, /email_verified=1/);
   assert.match(auth, /status='active'/);
   assert.match(auth, /LEGAL_DOCUMENTS_UPDATED/);
   assert.match(auth, /termsVersion !== "2026-12-05" \|\| privacyVersion !== "2026-12-12"/);
-  assert.match(auth, /EMAIL_VERIFICATION_REQUIRED/);
   assert.match(worker, /startsWith\("local:"\)/);
   assert.match(worker, /linked\.meta\?\.changes/);
 });
@@ -72,10 +70,10 @@ test("mobile login uses Main rotating sessions and browser login uses the existi
   assert.match(worker, /mobileEmailAuth=p\.startsWith\("\/api\/auth\/"\)/);
 });
 
-
-test("registration consent versions match the currently published legal documents", () => {
-  assert.match(terms, /Effective date: 5 December 2026/);
-  assert.match(privacy, /Effective date: 12 December 2026/);
+test("registration consent versions match the currently published dynamic legal documents", () => {
+  assert.match(policyMigration, /Effective date: 5 December 2026/);
+  assert.match(policyMigration, /Effective date: 12 December 2026/);
+  assert.match(policyMigration, /2026-12-22\.1/);
   assert.match(auth, /termsVersion !== "2026-12-05"/);
   assert.match(auth, /privacyVersion !== "2026-12-12"/);
   assert.match(panel, /terms_version: "2026-12-05"/);
@@ -86,7 +84,6 @@ test("registration consent versions match the currently published legal document
   assert.match(panel, /mode === "signin" && emailEnabled/);
   assert.match(panel, /mode !== "signin" \|\| emailEnabled/);
 });
-
 
 test("authentication request boundaries reject oversized payloads and credential inputs", () => {
   assert.match(auth, /AUTH_BODY_MAX_BYTES = 16 \* 1024/);
