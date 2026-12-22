@@ -991,7 +991,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api"})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
  if(p.startsWith("/api/legal-documents/")&&r.method==="GET"){
-  const slug=decodeURIComponent(p.slice("/api/legal-documents/".length));
+  const slug=p.slice("/api/legal-documents/".length);
   if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
   const row=await e.DB.prepare("SELECT slug,title,effective_date,version,content_html,updated_at FROM legal_documents WHERE slug=? AND published=1").bind(slug).first<{slug:string;title:string;effective_date:string;version:string;content_html:string;updated_at:string}>();
   if(!row)return json({error:"Policy document not found"},404);
