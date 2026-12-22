@@ -31,8 +31,8 @@ test("direct-message UI remains text-only until private attachment delivery is i
 test("direct-message Worker preserves legacy reads but rejects all new plaintext sends", () => {
   const route = directMessageRoute();
   assert.ok(route.includes('if(r.method==="GET"){'), "legacy GET history remains available");
-  assert.match(route, /SELECT id,sender_id,recipient_id,created_at,read_at FROM direct_messages/, "thread reads expose metadata only");
-  assert.ok(route.includes("SELECT m.id,m.sender_id,m.recipient_id,m.created_at,other.id AS user_id"), "inbox reads expose metadata only");
+  assert.match(route, /SELECT id,sender_id,recipient_id,strftime\(\x27%Y-%m-%dT%H:%M:%fZ\x27,created_at\) AS created_at,CASE WHEN read_at IS NULL THEN NULL ELSE strftime\(\x27%Y-%m-%dT%H:%M:%fZ\x27,read_at\) END AS read_at FROM direct_messages/, "thread reads expose metadata only with RFC 3339 timestamps");
+  assert.ok(route.includes("SELECT m.id,m.sender_id,m.recipient_id,strftime('%Y-%m-%dT%H:%M:%fZ',m.created_at) AS created_at,other.id AS user_id"), "inbox reads expose metadata only with RFC 3339 timestamps");
   assert.doesNotMatch(route, /decryptMessage|body:await/, "legacy message plaintext must never be decrypted for browser delivery");
   assert.ok(route.includes('code:"E2EE_NOT_READY"},503'), "new plaintext sends fail closed");
   assert.doesNotMatch(route, /r\\.json\\(\\) as \\{toUserId\\?:string;body\\?:string\\}/);
