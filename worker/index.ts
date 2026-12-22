@@ -4314,8 +4314,9 @@ async function dispatchVpsVideoIngestion(e:Env){
   const pending=await e.DB.prepare("SELECT COUNT(*) AS count FROM blogger_vps_video_ingest_candidates WHERE status='pending' AND expires_at>datetime('now')")
    .first<{count:number}>();
   let capacity=Math.max(0,500-Number(pending?.count||0));
+  let capacityExhausted=false;
   for(const candidate of manifest.candidates){
-   if(capacity<=0)break;
+   if(capacity<=0){capacityExhausted=true;break;}
    const ownership=await e.DB.prepare(`SELECT owner.blogger_post_id
     FROM blogger_post_owners owner
     JOIN connected_blogs cb ON cb.blog_id=owner.blog_id AND cb.user_id=owner.owner_id
@@ -4341,6 +4342,9 @@ async function dispatchVpsVideoIngestion(e:Env){
    queued+=changed;
    capacity-=changed;
   }
+  // Never delete the VPS manifest while candidates remain unqueued. A later
+  // poll can resume from the same immutable job after D1 capacity is available.
+  if(capacityExhausted)throw Error("vps_ingest_queue_capacity_exhausted");
   // The durable D1 candidate queue is the acknowledgment boundary. It contains
   // metadata only; Main verifies the exact Blogger post in a separate bounded batch.
   await acknowledgeVpsVideoManifest(e,state.job_id);
