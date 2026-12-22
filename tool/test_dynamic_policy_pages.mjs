@@ -53,3 +53,15 @@ test("D1 migration and canonical schema include all versioned policy documents",
   assert.doesNotMatch(migration, /ON CONFLICT\(slug\) DO UPDATE/, "re-running a deployment must not overwrite operator-published policy revisions");
   assert.match(schema, /CREATE TABLE IF NOT EXISTS legal_documents/);
 });
+
+
+test("Pages release gate validates published policy versions and all three public dynamic policy URLs", () => {
+  const workflow = read("../.github/workflows/deploy.yml");
+  assert.match(workflow, /POLICY_VERSION=\$\(jq -r '\.version'/);
+  assert.match(workflow, /POLICY_EFFECTIVE_DATE=\$\(jq -r '\.effectiveDate'/);
+  for (const slug of ["privacy", "terms", "blogger-media-policy"]) {
+    assert.ok(workflow.includes('URL="https://blueski.top/$POLICY/"'));
+    assert.ok(workflow.includes('data-policy-slug='));
+  }
+  assert.match(workflow, /policy-viewer\.js/);
+});

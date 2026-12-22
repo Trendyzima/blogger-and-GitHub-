@@ -52,7 +52,10 @@ test("registration records age and legal consent and does not activate before em
   assert.match(auth, /email_verified=1/);
   assert.match(auth, /status='active'/);
   assert.match(auth, /LEGAL_DOCUMENTS_UPDATED/);
-  assert.match(auth, /termsVersion !== "2026-12-05" \|\| privacyVersion !== "2026-12-12"/);
+  assert.match(auth, /SELECT version FROM legal_documents WHERE slug='terms' AND published=1/);
+  assert.match(auth, /SELECT version FROM legal_documents WHERE slug='privacy' AND published=1/);
+  assert.ok(auth.includes("termsVersion !== currentTermsVersion || privacyVersion !== currentPrivacyVersion"));
+  assert.match(auth, /LEGAL_DOCUMENTS_UNAVAILABLE/);
   assert.match(worker, /startsWith\("local:"\)/);
   assert.match(worker, /linked\.meta\?\.changes/);
 });
@@ -73,16 +76,19 @@ test("mobile login uses Main rotating sessions and browser login uses the existi
 test("registration consent versions match the currently published dynamic legal documents", () => {
   assert.match(policyMigration, /Effective date: 5 December 2026/);
   assert.match(policyMigration, /Effective date: 12 December 2026/);
-  assert.match(policyMigration, /2026-12-22\.1/);
-  assert.match(auth, /termsVersion !== "2026-12-05"/);
-  assert.match(auth, /privacyVersion !== "2026-12-12"/);
-  assert.match(panel, /terms_version: "2026-12-05"/);
-  assert.match(panel, /privacy_version: "2026-12-12"/);
-  assert.match(panel, /payload\?\.diagnosticCode/);
-  assert.match(panel, /payload\?\.requestId/);
-  assert.match(panel, /Reference: /);
-  assert.match(panel, /mode === "signin" && emailEnabled/);
-  assert.match(panel, /mode !== "signin" \|\| emailEnabled/);
+  assert.ok(policyMigration.includes("'2026-12-22.1'"));
+  assert.ok(auth.includes("SELECT version FROM legal_documents WHERE slug='terms' AND published=1"));
+  assert.ok(auth.includes("SELECT version FROM legal_documents WHERE slug='privacy' AND published=1"));
+  assert.ok(auth.includes("termsVersion !== currentTermsVersion || privacyVersion !== currentPrivacyVersion"));
+  assert.ok(panel.includes('readPublishedVersion("terms")'));
+  assert.ok(panel.includes('readPublishedVersion("privacy")'));
+  assert.ok(panel.includes("terms_version: termsVersion"));
+  assert.ok(panel.includes("privacy_version: privacyVersion"));
+  assert.ok(panel.includes("payload?.diagnosticCode"));
+  assert.ok(panel.includes("payload?.requestId"));
+  assert.ok(panel.includes("Reference: "));
+  assert.ok(panel.includes('mode === "signin" && emailEnabled'));
+  assert.ok(panel.includes('mode !== "signin" || emailEnabled'));
 });
 
 test("authentication request boundaries reject oversized payloads and credential inputs", () => {

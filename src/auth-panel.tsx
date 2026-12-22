@@ -113,6 +113,22 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
         }
       }
       if (mode === "signup") {
+        const readPublishedVersion = async (slug: "terms" | "privacy") => {
+          const response = await fetch(apiBase + "/api/legal-documents/" + slug, {
+            credentials: "omit",
+            cache: "no-store",
+            headers: { accept: "application/json" },
+          });
+          const document = await response.json().catch(() => ({}));
+          if (!response.ok || typeof document?.version !== "string" || !document.version.trim()) {
+            throw new Error("Testagram could not load the current Terms and Privacy Policy. Please try again later.");
+          }
+          return document.version.trim();
+        };
+        const [termsVersion, privacyVersion] = await Promise.all([
+          readPublishedVersion("terms"),
+          readPublishedVersion("privacy"),
+        ]);
         await request("/api/auth/signup", {
           email: email.trim().toLowerCase(),
           username: username.trim().replace(/^@/, "").toLowerCase(),
@@ -121,8 +137,8 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
           terms_accepted: true,
           privacy_accepted: true,
           age_confirmed: true,
-          terms_version: "2026-12-05",
-          privacy_version: "2026-12-12",
+          terms_version: termsVersion,
+          privacy_version: privacyVersion,
         });
         setPassword("");
         setConfirmPassword("");

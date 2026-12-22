@@ -268,9 +268,24 @@ async function handleSignup(request: Request, env: EmailAuthEnv) {
   const salt = randomToken(16);
   const hash = await passwordHash(password, salt);
   const now = Math.floor(Date.now() / 1000);
-  const termsVersion = String(body.terms_version || "2026-12-05").slice(0, 32);
-  const privacyVersion = String(body.privacy_version || "2026-12-12").slice(0, 32);
-  if (termsVersion !== "2026-12-05" || privacyVersion !== "2026-12-12") {
+  let currentTermsVersion = "";
+  let currentPrivacyVersion = "";
+  try {
+    const [termsDocument, privacyDocument] = await Promise.all([
+      env.DB.prepare("SELECT version FROM legal_documents WHERE slug='terms' AND published=1").first<{ version: string }>(),
+      env.DB.prepare("SELECT version FROM legal_documents WHERE slug='privacy' AND published=1").first<{ version: string }>(),
+    ]);
+    currentTermsVersion = String(termsDocument?.version || "");
+    currentPrivacyVersion = String(privacyDocument?.version || "");
+  } catch {
+    return failure("LEGAL_DOCUMENTS_UNAVAILABLE", "Testagram cannot verify the current Terms and Privacy Policy. Please try again later.", 503);
+  }
+  if (!currentTermsVersion || !currentPrivacyVersion) {
+    return failure("LEGAL_DOCUMENTS_UNAVAILABLE", "The current Terms and Privacy Policy are temporarily unavailable. Please try again later.", 503);
+  }
+  const termsVersion = String(body.terms_version || "").trim().slice(0, 32);
+  const privacyVersion = String(body.privacy_version || "").trim().slice(0, 32);
+  if (termsVersion !== currentTermsVersion || privacyVersion !== currentPrivacyVersion) {
     return failure("LEGAL_DOCUMENTS_UPDATED", "Review and accept the current Testagram Terms of Service and Privacy Policy before creating your account.", 409);
   }
   await env.DB.batch([
