@@ -109,6 +109,11 @@ test("production Worker releases require explicit manual dispatch and never run 
   }
 });
 
-test("preserve the legacy public handle origin until a coordinated WebFinger handoff", () => {
-  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://testagram.site"'));
+test("canonical Blueski public handle origin and discovery routes stay on Main", () => {
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'));
+  assert.ok(wrangler.includes('APP_ORIGIN = "https://blueski.top"'));
+  assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
+  assert.doesNotMatch(wrangler, /testagram\\.site/, "retired domain must not be advertised in Worker configuration");
 });
