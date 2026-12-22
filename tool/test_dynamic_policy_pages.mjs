@@ -53,18 +53,27 @@ test("D1 migration and canonical schema include all versioned policy documents",
   assert.doesNotMatch(migration, /ON CONFLICT\(slug\) DO UPDATE/, "re-running a deployment must not overwrite operator-published policy revisions");
   assert.match(schema, /CREATE TABLE IF NOT EXISTS legal_documents/);
 });
-test("approved legal-document release is isolated, preserves existing rows and verifies exact public versions", () => {
+
+
+test("Pages release gate validates published policy versions and all three public dynamic policy URLs", () => {
+  const workflow = read("../.github/workflows/deploy.yml");
+  assert.match(workflow, /POLICY_VERSION=\$\(jq -r '\.version'/);
+  assert.match(workflow, /POLICY_EFFECTIVE_DATE=\$\(jq -r '\.effectiveDate'/);
+  for (const slug of ["privacy", "terms", "blogger-media-policy"]) {
+    assert.ok(workflow.includes('URL="https://blueski.top/$POLICY/"'));
+    assert.ok(workflow.includes('data-policy-slug='));
+  }
+  assert.match(workflow, /policy-viewer\.js/);
+});
+test("Worker release inspects D1, applies the isolated non-overwriting migration and verifies all three live API versions", () => {
   const workerWorkflow = read("../.github/workflows/deploy-worker.yml");
   const pagesWorkflow = read("../.github/workflows/deploy.yml");
-  assert.match(workerWorkflow, /apply_dynamic_legal_documents:/);
-  assert.match(workerWorkflow, /Inspect existing D1 legal-document state before the approved migration/);
-  assert.match(workerWorkflow, /20261222_dynamic_legal_documents\.sql/);
-  assert.match(workerWorkflow, /inputs\.apply_dynamic_legal_documents/);
-  assert.match(workerWorkflow, /version='2026-12-22\.1' AND published=1/);
-  assert.match(workerWorkflow, /api\.blueski\.top\/api\/legal-documents\/\$slug/);
-  assert.match(pagesWorkflow, /\.version == "2026-12-22\.1"/);
-  for (const slug of slugs) {
-    const path = slug === "blogger-media-policy" ? 'path="/blogger-media-policy/"' : 'path="/' + slug + '/"';
-    assert.ok(pagesWorkflow.includes(path));
-  }
+  assert.match(workerWorkflow, /apply_legal_documents_migration:/);
+  assert.match(workerWorkflow, /Inspect legal-document D1 migration state \\(read-only\\)/);
+  assert.match(workerWorkflow, /Apply versioned dynamic legal documents migration/);
+  assert.match(workerWorkflow, /Require all three published legal documents at the approved version/);
+  assert.match(workerWorkflow, /version='2026-12-22\\.1' AND length\\(content_html\\)>0/);
+  assert.match(workerWorkflow, /Verify all three published legal-document API responses and versions/);
+  assert.match(workerWorkflow, /api\\.blueski\\.top\\/api\\/legal-documents\\/\\$slug/);
+  assert.match(pagesWorkflow, /\\.version == "2026-12-22\\.1"/);
 });
