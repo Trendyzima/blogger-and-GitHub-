@@ -6,7 +6,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("public legal document API is GET-only, allow-listed and read-only", () => {
   const worker = read("../worker/index.ts");
-  const start = worker.indexOf('if(p.startsWith("/api/legal-documents/")&&r.method==="GET"){');
+  const start = worker.indexOf('if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){');
   assert.notEqual(start, -1, "Main Worker legal document route exists");
   const end = worker.indexOf('if(p==="/api/capabilities"', start);
   assert.ok(end > start, "legal document route precedes the normal API handlers");
