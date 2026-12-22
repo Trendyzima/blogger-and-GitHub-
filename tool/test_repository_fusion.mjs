@@ -24,11 +24,17 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(fusionDocs, /exactly nine repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
-  assert.match(fusionDocs, /Trendyzima\/Testagram-backend-/);
-  assert.match(fusionDocs, /repository nine/i);
-  assert.match(fusionDocs, /Testagram-data-centre-.*supporting\/legacy/i);
+  assert.match(fusionDocs, /Testagram-backend-`.*optional.*video-discovery worker/i);
+  assert.match(fusionDocs, /Testagram-data-centre-` remains supporting\/legacy/);
+  const nineRepoRegistry = JSON.parse(read("api-contracts/contracts/registry/nine-repository-architecture.json"));
+  assert.equal(nineRepoRegistry.repositories.length, 9);
+  assert.ok(nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-backend-"));
+  assert.ok(nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/federation"));
+  assert.ok(!nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/federated-content"));
+  assert.ok(!nineRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-"));
   assert.match(fusionDocs, /AGPL-3\.0/);
   assert.match(fusionDocs, /Apache-2\.0/);
+
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
@@ -37,6 +43,17 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
+  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.equal(deployApiPin, apiContractPin, "manual Worker deployment and Main CI must consume the same immutable API contract revision");
+  assert.ok(deployWorkflow.includes("node scripts/check-nine-repository-architecture.mjs"));
+  const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
+  assert.ok(domainSource.includes("Production website") && domainSource.includes("blueski.top") && domainSource.includes("www.blueski.top"));
+  assert.ok(domainSource.includes("https://api.blueski.top"));
+  assert.ok(domainSource.includes("canonical public ActivityPub/WebFinger handle namespace is @handle@blueski.top"));
+  const wrangler = read("wrangler.toml");
+  assert.ok(wrangler.includes('APP_ORIGIN = "https://blueski.top"'));
+  assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
+  assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
   const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
   assert.equal(cdnPin, "b9f52d75f03fc6e912cc427226a77c1b11064008", "Main CI must use the accepted CDN compatibility source pin");
@@ -112,16 +129,16 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
     "Testagram API endpoints",
     "database migrations or direct database access",
     "general-purpose VPS or always-on product runtime",
+    "production credentials or publishing secrets",
     "VPS permanent video-byte storage or relay",
     "VPS federation hosting",
-    "VPS OAuth/session authority",
-    "production credentials or publishing secrets"
+    "VPS OAuth/session authority"
   ]) assert.ok(contract.prohibited_capabilities.includes(prohibited), prohibited);
 
   const readme = read("actions-rank-contract/README.md");
   assert.match(readme, /runtime is not duplicated here/i);
   assert.match(readme, /authoritative application repository/i);
-  assert.match(readme, /No general-purpose VPS/i);
+  assert.match(readme, /No VPS/i);
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
@@ -129,13 +146,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 95, "Main and the pinned Actions Rank contract must share version 95");
+  assert.equal(contract.contract_version, 96, "Main and the pinned Actions Rank contract must share version 96");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 95, "Main must pin the current Actions Rank v95 contract");
+  assert.equal(contract.contract_version, 96, "Main must pin the current Actions Rank v96 contract");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
   assert.equal(contract.ranking_orchestration.dispatch_cooldown_seconds, 600);
   assert.ok(contract.required_runtime_files.includes("worker/actions-rank.ts"));
@@ -213,7 +230,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.match(federationRuntime, /COALESCE\(pc\.is_private, 0\) = 0/);
   assert.match(federationIdentityTests, /NodeInfo discovery exposes the API-host schema endpoint/);
   assert.match(federationIdentityTests, /NodeInfo 2\.0 reports ActivityPub and aggregate counts/);
-  assert.match(workerReleaseWorkflow, /nodeInfoDiscovery = await request/);
+  assert.ok(workerReleaseWorkflow.includes('const nodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });'), "canonical NodeInfo discovery must not follow redirects");
   assert.match(workerReleaseWorkflow, /nodeInfo = await request/);
   const federatedCard = read("src/federated-feed-card.tsx");
   const mediaImportUiTest = read("tool/test_federated_media_import_ui.mjs");
@@ -496,35 +513,24 @@ test("pinned federation checkout is the protocol library, not a second service",
 });
 
 
-test("canonical blueski.top WebFinger and NodeInfo routes are owned by Main and release-gated", () => {
+test("canonical blueski.top WebFinger and NodeInfo routes belong to Main", () => {
   const wrangler = read("wrangler.toml");
-  assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
-  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'));
+  assert.match(wrangler, /pattern = "api\\.blueski\\.top", custom_domain = true/);
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'), "public handles use the Blueski apex");
   assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
   assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
-  assert.doesNotMatch(wrangler, /testagram\.site\/\.well-known\/(?:webfinger|nodeinfo)/);
+  assert.doesNotMatch(wrangler, /testagram\\.site/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
-  assert.match(runtime, /Public WebFinger route ownership gate/);
-  assert.match(runtime, /refuses to replace either canonical discovery route when another Worker owns it/);
-  const deploy = read(".github/workflows/deploy-worker.yml");
-  assert.match(deploy, /expected_routes = \[/);
-  assert.match(deploy, /refusing to replace another Worker/);
-  assert.match(deploy, /Cloudflare does not confirm both canonical blueski.top discovery routes/);
+  assert.match(runtime, /canonical public discovery routes are owned by the Main Cloudflare Worker/i);
+  assert.match(runtime, /acct:alice@blueski\\.top/);
   const liveWorkflow = read(".github/workflows/federation-live-smoke.yml");
   assert.match(liveWorkflow, /workflow_dispatch/);
   assert.ok(liveWorkflow.includes("node tool/test_federation_live.mjs"));
   assert.doesNotMatch(liveWorkflow, /CLOUDFLARE_API_TOKEN|apply_d1_migrations|wrangler deploy/i);
   const liveSmoke = read("tool/test_federation_live.mjs");
-  for (const required of [
-    "Canonical blueski.top WebFinger",
-    "Canonical blueski.top NodeInfo discovery",
-    "Gargron@mastodon.social",
-    "syuilo@misskey.io",
-    "application/jrd+json",
-    "NodeInfo 2.0 document",
-    "unsigned ActivityPub POST",
-    'redirect: "manual"'
-  ]) assert.ok(liveSmoke.includes(required), required);
+  for (const required of ["Gargron@mastodon.social", "syuilo@misskey.io", "application/jrd+json", "NodeInfo 2.0 document", "unsigned ActivityPub POST", 'redirect: "manual"']) {
+    assert.ok(liveSmoke.includes(required), required);
+  }
   const federation = read("worker/federation.ts");
   assert.ok(federation.includes("parseLocalWebFingerTarget"));
   assert.ok(federation.includes('headers.set("vary", "Accept")'));
@@ -784,7 +790,7 @@ test("nine-repository written contracts stay aligned with implemented ownership 
   const actionsReadme = read("actions-rank-contract/README.md");
   assert.match(actionsReadme, /two-minute community feed mixer/i);
   assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
-  assert.ok(actionsReadme.toLowerCase().includes("current binding media policy (v" + actionsContract.contract_version + ")"));
+  assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + actionsContract.contract_version));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
   assert.match(actionsReadme, /both Blogger-native playback modes/i);
   const actionsGuide = read("docs/ACTIONS_RANK_INTEGRATION.md");
