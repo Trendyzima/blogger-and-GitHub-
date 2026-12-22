@@ -14,7 +14,7 @@ The owner-directed integration set is exactly nine repositories:
 1. `Trendyzima/blogger-and-GitHub-` — `TESTAGRAM-MAIN`: sole production application, Cloudflare Worker/D1 runtime, identity, publishing, media ownership and deployment authority.
 2. `Trendyzima/testagram-flutter-client-` — `TESTAGRAM-FLUTTER`: native Android client; consumes reviewed Main APIs only.
 3. `Trendyzima/testagram-api` — `TESTAGRAM-API-CONTRACTS`: canonical OpenAPI, schemas, SDKs, route inventory and compatibility; no gateway/runtime.
-4. `Trendyzima/actions-rank` — `TESTAGRAM-ACTIONS-RANK`: GitHub Actions orchestration, cross-repository CI and offline evaluation; no production runtime.
+4. `Trendyzima/actions-rank` — `TESTAGRAM-ACTIONS-RANK`: GitHub Actions cross-repository CI, contract verification and offline ranking evaluation; no production runtime or video-ingestion authority.
 5. `Trendyzima/federation` — `TESTAGRAM-FEDERATION`: ActivityPub/WebFinger protocol library and conformance; Main owns production endpoints and state.
 6. `Trendyzima/cdn-` — `TESTAGRAM-CDN-COMPAT`: Blogger-origin media compatibility fixtures; no canonical storage, byte proxy requirement or API.
 7. `Trendyzima/the-algorithm` — `TESTAGRAM-ALGORITHM`: ranking research and deterministic components; no standalone Docker/VPS service.
@@ -137,7 +137,7 @@ Pull requests targeting `main` and pushes to `main` run `.github/workflows/testa
 
 ## GitHub Actions discovery and editorial automation
 
-The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required. The companion [Actions Rank repository](https://github.com/Trendyzima/actions-rank) holds the v85 machine-readable ownership contract and CI guard only; it cannot deploy or run a second Testagram runtime.
+The `actions-rank` concept is fused into this authoritative repository; no separate automation service or new Testagram API layer is required. The companion [Actions Rank repository](https://github.com/Trendyzima/actions-rank) holds the v96 machine-readable ownership contract and CI guard only; it cannot deploy or run a second Testagram runtime.
 
 - **Trending and hashtag discovery:** the existing Trending and Hashtags screens calculate hashtag and topic suggestions directly from posts already loaded in Testagram. No new Testagram endpoint, separate feed fetcher or data service is required.
 - **Editorial publishing:** scheduled GitHub Actions select only human-approved entries from `content/editorial/` and publish through the existing Blogger OAuth integration. The global and publishing-specific switches default OFF.
