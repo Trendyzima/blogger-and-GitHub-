@@ -41,7 +41,7 @@ Every route that presents changing member, creator, community or social data mus
 | Marketplace and monetization | Main commerce, seller, order and creator-ledger APIs; authoritative balances stay server-side |
 | Federation | Main federation APIs and approved ActivityPub federation integration |
 | Settings, moderation, curation and custom feeds | Main account preferences, moderation, list and feed APIs |
-| About, terms and privacy | Versioned product/legal content; these informational documents may be static, but links and policy version must be current |
+| About | Live product/session data and route navigation through the React application |\n| Privacy, terms and Blogger media policy | Versioned D1 legal documents served by the public Main API and rendered by the dynamic policy viewer; HTML shells contain no policy body copy |
 
 This table is an implementation contract, not a claim that every endpoint or production workflow has already passed acceptance.
 
@@ -68,3 +68,12 @@ This table is an implementation contract, not a claim that every endpoint or pro
 ## Change safety
 
 Do not rewrite authentication, OAuth callbacks, D1 ownership, Blogger grants, DNS or production secrets as part of UI hydration work. Make route changes incrementally, preserve deep links and browser history, and never remove a working route merely because its backend request is temporarily unavailable.
+
+
+## Dynamic public policy routes
+
+- `/privacy/`, `/terms/` and `/blogger-media-policy/` are dynamic document viewers, not standalone policy-content pages.
+- The canonical policy records are versioned rows in D1 `legal_documents`; the public read-only endpoint is `GET /api/legal-documents/{privacy|terms|blogger-media-policy}`.
+- The browser viewer validates the requested slug, fetches from `https://api.blueski.top`, renders only allow-listed HTML elements and attributes, and exposes a retry state when the API is unavailable.
+- Policy body text must not be copied back into the public HTML shells. Policy changes must be reviewed and delivered through a versioned D1 migration.
+- Before the dynamic viewer is enabled on production Pages, the Worker migration and API code must be deployed together. Do not publish the new shells while the production API lacks the legal-document endpoint.
