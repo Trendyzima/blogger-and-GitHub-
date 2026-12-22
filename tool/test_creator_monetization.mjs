@@ -61,6 +61,11 @@ assert.ok(app.includes('page==="monetization"&&<DeferredSectionBoundary><React.S
 assert.ok(app.includes('page==="monetization"&&<DeferredSectionBoundary><React.Suspense'));
 assert.match(css,/@media\(max-width:760px\)/);
 assert.match(css,/@media\(max-width:420px\)/);
+
+assert.match(ui,/\[loadError,setLoadError\]/,"Creator Studio must expose failed dashboard loads separately from a genuinely empty dashboard");
+assert.match(ui,/setLoadError\(reason\)/);
+assert.match(ui,/role="alert"><p>\{loadError\}<\/p><button type="button" onClick=\{\(\)=>void refresh\(\)\}>Retry creator dashboard/);
+
 console.log('PASS: creator offers, explicit payment activation gate, reconciled transaction ledger, truthful payout state and responsive Creator Studio wiring');
 
 assert.match(schema, /creator_exclusive_content/);

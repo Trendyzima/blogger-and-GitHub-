@@ -17,6 +17,12 @@ assert.match(worker,/q\.seller_id!==me\.id/);
 assert.match(css,/market-product-community/);
 assert.match(css,/market-seller-listings/);
 assert.match(css,/@media\(max-width:620px\)/);
+
+assert.match(ui,/\[privateError,setPrivateError\]/,"Marketplace private account failures must not be rendered as empty account data");
+assert.match(ui,/setCart\(\[\]\);setOrders\(\[\]\);setSales\(\[\]\);setSavedProducts\(\[\]\);setSellerProducts\(\[\]\);setSellerInsights\(null\);if\(!signedIn\|\|!apiBase\)return/,"Clear prior account data before fetching the current member account");
+assert.match(ui,/\[apiBase,signedIn,ownerId\]/,"Reload private marketplace data when the authenticated owner changes");
+assert.match(ui,/role="alert">\{privateError\} <button type="button" onClick=\{\(\)=>void loadPrivate\(\)\}>Retry account data/);
+
 console.log("PASS: Marketplace product photos use the shared Blogger picker and server-side media ownership checks.");
 
 
