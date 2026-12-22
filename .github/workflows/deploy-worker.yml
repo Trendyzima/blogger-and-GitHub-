@@ -810,7 +810,7 @@ jobs:
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
       - name: Inspect existing D1 legal-document state before the approved migration
-        if: \${{ inputs.apply_dynamic_legal_documents }}
+        if: ${{ inputs.apply_dynamic_legal_documents }}
         shell: bash
         run: |
           set -euo pipefail
@@ -822,13 +822,13 @@ jobs:
             echo "The legal_documents table is absent; the approved migration will create it and seed the three missing slugs."
           fi
       - name: Apply versioned dynamic legal documents migration
-        if: \${{ github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_dynamic_legal_documents }}
+        if: ${{ github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_dynamic_legal_documents }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
       - name: Verify versioned dynamic legal documents schema
-        if: \${{ github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_dynamic_legal_documents }}
+        if: ${{ github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_dynamic_legal_documents }}
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published FROM legal_documents LIMIT 0"
       - name: Require all three approved legal documents to be published at the reviewed version
-        if: \${{ github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_dynamic_legal_documents }}
+        if: ${{ github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_dynamic_legal_documents }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1064,7 +1064,7 @@ jobs:
           }
           echo "Cloudflare confirms api.blueski.top is enabled and attached to flixnet-api."
       - name: Verify all three published legal-document API responses and versions
-        if: \${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
