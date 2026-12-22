@@ -32,7 +32,7 @@ test("direct-message Worker preserves legacy reads but rejects all new plaintext
   const route = directMessageRoute();
   assert.ok(route.includes('if(r.method==="GET"){'), "legacy GET history remains available");
   assert.match(route, /SELECT id,sender_id,recipient_id,created_at,read_at FROM direct_messages/, "thread reads expose metadata only");
-  assert.match(route, /SELECT m\\.id,m\\.sender_id,m\\.recipient_id,m\\.created_at,other\\.id AS user_id/, "inbox reads expose metadata only");
+  assert.ok(route.includes("SELECT m.id,m.sender_id,m.recipient_id,m.created_at,other.id AS user_id"), "inbox reads expose metadata only");
   assert.doesNotMatch(route, /decryptMessage|body:await/, "legacy message plaintext must never be decrypted for browser delivery");
   assert.ok(route.includes('code:"E2EE_NOT_READY"},503'), "new plaintext sends fail closed");
   assert.doesNotMatch(route, /r\\.json\\(\\) as \\{toUserId\\?:string;body\\?:string\\}/);
