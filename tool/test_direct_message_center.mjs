@@ -45,7 +45,10 @@ const messageRouteStart=worker.indexOf('if(p==="/api/messages"');
 const messageRouteEnd=worker.indexOf('if(p==="/api/search"',messageRouteStart);
 const messageRoute=worker.slice(messageRouteStart,messageRouteEnd);
 assert.ok(!messageRoute.includes("await notifyUser"),"the fail-closed message POST must not notify or persist a plaintext message");
-assert.match(worker,/async function decryptMessage\(/,"legacy server-encrypted history remains readable without relabelling it E2EE");
+assert.match(messageRoute,/SELECT id,sender_id,recipient_id,created_at,read_at FROM direct_messages/,"thread reads must return metadata only");
+assert.match(messageRoute,/SELECT m\.id,m\.sender_id,m\.recipient_id,m\.created_at,other\.id AS user_id/,"inbox reads must return metadata only");
+assert.ok(!messageRoute.includes("decryptMessage")&&!messageRoute.includes("body:await"),"the web API must not decrypt or return legacy plaintext message bodies");
+assert.doesNotMatch(worker,/async function decryptMessage\(/,"the Worker must not decrypt legacy message plaintext for browser delivery");
 
 assert.ok(sendHandler.includes("Your draft has not been sent"),"web client must not submit plaintext messages");
 assert.ok(!sendHandler.includes('/api/messages",{method:"POST"'),"web client must never POST plaintext message bodies");
