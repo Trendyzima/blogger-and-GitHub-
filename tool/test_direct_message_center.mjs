@@ -49,8 +49,8 @@ const messageRouteStart=worker.indexOf('if(p==="/api/messages"');
 const messageRouteEnd=worker.indexOf('if(p==="/api/search"',messageRouteStart);
 const messageRoute=worker.slice(messageRouteStart,messageRouteEnd);
 assert.ok(!messageRoute.includes("await notifyUser"),"the fail-closed message POST must not notify or persist a plaintext message");
-assert.match(messageRoute,/SELECT id,sender_id,recipient_id,created_at,read_at FROM direct_messages/,"thread reads must return metadata only");
-assert.match(messageRoute,/SELECT m\.id,m\.sender_id,m\.recipient_id,m\.created_at,other\.id AS user_id/,"inbox reads must return metadata only");
+assert.match(messageRoute,/SELECT id,sender_id,recipient_id,strftime\(\x27%Y-%m-%dT%H:%M:%fZ\x27,created_at\) AS created_at,CASE WHEN read_at IS NULL THEN NULL ELSE strftime\(\x27%Y-%m-%dT%H:%M:%fZ\x27,read_at\) END AS read_at FROM direct_messages/,"thread reads must return metadata-only RFC 3339 timestamps");
+assert.match(messageRoute,/SELECT m\.id,m\.sender_id,m\.recipient_id,strftime\(\x27%Y-%m-%dT%H:%M:%fZ\x27,m\.created_at\) AS created_at,other\.id AS user_id/,"inbox reads must return metadata-only RFC 3339 timestamps");
 assert.ok(!messageRoute.includes("decryptMessage")&&!messageRoute.includes("body:await"),"the web API must not decrypt or return legacy plaintext message bodies");
 assert.doesNotMatch(worker,/async function decryptMessage\(/,"the Worker must not decrypt legacy message plaintext for browser delivery");
 
