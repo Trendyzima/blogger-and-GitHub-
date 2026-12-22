@@ -2,7 +2,7 @@ import React from "react";
 import "./direct-messages.css";
 
 type Conversation = {id:string;user_id:string;sender_id:string;recipient_id:string;body:string;created_at:string;display_name:string;avatar_url:string|null;unread_count:number};
-type ThreadMessage = {id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null};
+type ThreadMessage = {id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null;deleted_at?:string|null};
 type MessageMember = {id:string;display_name:string;avatar_url:string|null;username:string|null;bio:string};
 type Props = {
   signedIn: boolean;
