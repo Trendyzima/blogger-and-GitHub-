@@ -14,7 +14,7 @@ The owner-directed integration set is exactly nine repositories:
 1. `Trendyzima/blogger-and-GitHub-` — `TESTAGRAM-MAIN`: sole production application, Cloudflare Worker/D1 runtime, identity, publishing, media ownership and deployment authority.
 2. `Trendyzima/testagram-flutter-client-` — `TESTAGRAM-FLUTTER`: native Android client; consumes reviewed Main APIs only.
 3. `Trendyzima/testagram-api` — `TESTAGRAM-API-CONTRACTS`: canonical OpenAPI, schemas, SDKs, route inventory and compatibility; no gateway/runtime.
-4. `Trendyzima/actions-rank` — `TESTAGRAM-ACTIONS-RANK`: GitHub Actions orchestration, cross-repository CI and offline evaluation; no production runtime.
+4. `Trendyzima/actions-rank` — `TESTAGRAM-ACTIONS-RANK`: GitHub Actions cross-repository CI, contract verification and offline ranking evaluation; no production runtime or video-ingestion authority.
 5. `Trendyzima/federation` — `TESTAGRAM-FEDERATION`: ActivityPub/WebFinger protocol library and conformance; Main owns production endpoints and state.
 6. `Trendyzima/cdn-` — `TESTAGRAM-CDN-COMPAT`: Blogger-origin media compatibility fixtures; no canonical storage, byte proxy requirement or API.
 7. `Trendyzima/the-algorithm` — `TESTAGRAM-ALGORITHM`: ranking research and deterministic components; no standalone Docker/VPS service.
