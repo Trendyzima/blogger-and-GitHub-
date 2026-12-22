@@ -1488,7 +1488,6 @@ jobs:
       - name: Confirm read-only audit-only completion
         if: ${{ inputs.audit_only }}
         run: echo "Read-only route audit completed. No D1 migrations, Worker deployment, secrets, DNS or routes were changed."
-) END AS legal_documents_ready FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')"
       - name: Verify required D1 social tables
         shell: bash
         run: |
