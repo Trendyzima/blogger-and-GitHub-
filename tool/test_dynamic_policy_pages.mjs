@@ -68,12 +68,12 @@ test("Pages release gate validates published policy versions and all three publi
 test("Worker release inspects D1, applies the isolated non-overwriting migration and verifies all three live API versions", () => {
   const workerWorkflow = read("../.github/workflows/deploy-worker.yml");
   const pagesWorkflow = read("../.github/workflows/deploy.yml");
-  assert.match(workerWorkflow, /apply_legal_documents_migration:/);
-  assert.match(workerWorkflow, /Inspect legal-document D1 migration state \\(read-only\\)/);
-  assert.match(workerWorkflow, /Apply versioned dynamic legal documents migration/);
-  assert.match(workerWorkflow, /Require all three published legal documents at the approved version/);
-  assert.match(workerWorkflow, /version='2026-12-22\\.1' AND length\\(content_html\\)>0/);
-  assert.match(workerWorkflow, /Verify all three published legal-document API responses and versions/);
-  assert.match(workerWorkflow, /api\\.blueski\\.top\\/api\\/legal-documents\\/\\$slug/);
-  assert.match(pagesWorkflow, /\\.version == "2026-12-22\\.1"/);
+  assert.ok(workerWorkflow.includes("apply_legal_documents_migration:"));
+  assert.ok(workerWorkflow.includes("Inspect legal-document D1 migration state (read-only)"));
+  assert.ok(workerWorkflow.includes("Apply versioned dynamic legal documents migration"));
+  assert.ok(workerWorkflow.includes("Require all three published legal documents at the approved version"));
+  assert.ok(workerWorkflow.includes("version='2026-12-22.1' AND length(content_html)>0"));
+  assert.ok(workerWorkflow.includes("Verify all three published legal-document API responses and versions"));
+  assert.ok(workerWorkflow.includes("https://api.blueski.top/api/legal-documents/$slug"));
+  assert.ok(pagesWorkflow.includes('.version == "2026-12-22.1"'));
 });
