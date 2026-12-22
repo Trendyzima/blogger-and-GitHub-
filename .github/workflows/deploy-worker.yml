@@ -798,14 +798,14 @@ jobs:
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_feed_engagement_versions.sql
       - name: Add complete member profile detail fields
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
       - name: Apply versioned dynamic legal documents migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
       - name: Verify versioned dynamic legal documents schema
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published FROM legal_documents LIMIT 0"
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
       - name: Verify required D1 social tables
         shell: bash
         run: |
