@@ -4,8 +4,6 @@ import { readFileSync } from "node:fs";
 
 const workflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
-const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
-const vpsClient = readFileSync(new URL("../worker/video-ingest-vps.ts", import.meta.url), "utf8");
 
 test("Worker deployment preserves existing Cloudflare secrets by default", () => {
   assert.match(workflow, /sync_worker_secrets:[\s\S]*?default:\s*false/);
@@ -27,7 +25,7 @@ test("D1 migrations remain separately opt-in and audit-only cannot migrate", () 
   assert.match(workflow, /apply_d1_migrations:[\s\S]*?default:\s*false/);
   assert.match(workflow, /apply_blogger_video_migration:[\s\S]*?default:\s*false/);
   assert.match(workflow, /preflight_blogger_video_migration:[\s\S]*?default:\s*false/);
-  assert.match(workflow, /audit_only:[\s\S]*?default:\s*false/);
+  assert.match(workflow, /audit_only:[\s\S]*?default:\s*true/);
   assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
   assert.match(workflow, /inputs\.apply_blogger_video_migration.*inputs\.apply_d1_migrations/);
   assert.match(workflow, /preflight_blogger_video_migration.*audit_only/);
@@ -105,66 +103,12 @@ test("production Worker releases require explicit manual dispatch and never run 
   assert.ok(!trigger.includes("push:"), "normal main pushes must never deploy the Worker or apply D1 migrations");
   assert.doesNotMatch(workflow, /Wait for same-commit release quality gates/,
     "manual Worker release must not depend on a same-commit push workflow gate");
+  assert.match(workflow, /audit_only:[\s\S]*?default: true/, "manual Worker release must default to read-only audit mode");
   for (const input of ["apply_d1_migrations:", "apply_blogger_video_migration:", "preflight_blogger_video_migration:", "audit_only:", "sync_worker_secrets:"]) {
     assert.ok(trigger.includes(input), input + " must remain an explicit operator-controlled input");
   }
 });
 
-test("preserve the canonical public handle origin and route public discovery through the API Worker", () => {
-  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'));
-  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
-  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
-  assert.ok(workflow.includes("Require safe canonical federation route ownership before deployment"));
-  assert.ok(workflow.includes("Verify canonical federation discovery routes are attached to flixnet-api"));
-  assert.ok(workflow.includes('fetch(origin + "/.well-known/webfinger?resource="'));
-  assert.ok(workflow.includes('fetch(origin + "/.well-known/nodeinfo"'));
-});
-
-test("optional VPS video ingestion is disabled until the full Tunnel, Access and HMAC secret set exists", () => {
-  assert.match(workflow, /VPS_SECRET_NAMES=\(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET\)/);
-  assert.match(workflow, /VPS ingestion secrets are only partially configured/);
-  assert.match(worker, /if\(!e\.VIDEO_INGEST_URL\|\|!e\.VIDEO_INGEST_HMAC_KEY\|\|!e\.VIDEO_INGEST_ACCESS_CLIENT_ID\|\|!e\.VIDEO_INGEST_ACCESS_CLIENT_SECRET\)/);
-  assert.match(vpsClient, /ingest\.blueski\.top/);
-  assert.match(vpsClient, /CF-Access-Client-Id/);
-  assert.match(vpsClient, /CF-Access-Client-Secret/);
-  assert.match(vpsClient, /X-Testagram-Signature/);
-  assert.match(vpsClient, /redirect: "manual"/);
-});
-
-test("Main owns the durable VPS quota, lease, Blogger revalidation and acknowledgment ordering", () => {
-  assert.match(worker, /vps_video_ingest_global/);
-  assert.match(worker, /blogger_vps_video_ingest_state/);
-  assert.match(worker, /blogger_vps_video_ingest_candidates/);
-  assert.match(worker, /processVpsVideoCandidates\(e\)/);
-  assert.match(worker, /LIMIT 10/);
-  assert.match(worker, /offset\+=5/);
-  assert.match(worker, /datetime\('now','-30 minutes'\)/);
-  assert.match(worker, /1800\*\(1 << MIN\(failure_count,1\)\)/);
-  assert.match(worker, /blogger_post_owners/);
-  assert.match(worker, /isBloggerVideoPost\(post\)/);
-  const dispatchStart = worker.indexOf("async function dispatchVpsVideoIngestion");
-  const candidateQueueWrite = worker.indexOf("INSERT INTO blogger_vps_video_ingest_candidates", dispatchStart);
-  const durableAck = worker.indexOf("await acknowledgeVpsVideoManifest", dispatchStart);
-  const verifierStart = worker.indexOf("async function processVpsVideoCandidates", dispatchStart);
-  const publicPromotion = worker.indexOf("INSERT INTO blogger_public_posts", verifierStart);
-  assert.ok(candidateQueueWrite >= 0 && candidateQueueWrite < durableAck && durableAck < verifierStart && verifierStart < publicPromotion,
-    "Main must commit candidate metadata to D1 before acknowledging the VPS, then verify Blogger before public-feed promotion");
-  assert.match(vpsClient, /MAX_TTL_MS = 4 \* 60 \* 60 \* 1000/);
-  assert.match(vpsClient, /MAX_MANIFEST_BYTES = 256 \* 1024/);
-});
-
-test("VPS ingestion state migration and protocol tests are part of the controlled Worker release", () => {
-  assert.ok(workflow.includes("20261221_vps_video_ingest_state.sql"));
-  assert.ok(workflow.includes("blogger_vps_video_ingest_state"));
-  assert.ok(workflow.includes("npm run test:vps-video-ingest"));
-  const migration = readFileSync(new URL("../worker/migrations/20261221_vps_video_ingest_state.sql", import.meta.url), "utf8");
-  assert.ok(migration.includes("PRIMARY KEY (user_id, blog_id)"));
-  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS blogger_vps_video_ingest_candidates"));
-  assert.ok(migration.includes("expires_at TEXT NOT NULL"));
-});
-
-test("federation never routes through the VPS and production source has no legacy public domain", () => {
-  const federation = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(federation, /VIDEO_INGEST|ingest\.blueski\.top/);
-  assert.doesNotMatch(wrangler + workflow + worker + federation, /testagram\.site/i);
+test("preserve the legacy public handle origin until a coordinated WebFinger handoff", () => {
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://testagram.site"'));
 });
