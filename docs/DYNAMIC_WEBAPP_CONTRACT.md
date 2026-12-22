@@ -49,7 +49,8 @@ This table is an implementation contract, not a claim that every endpoint or pro
 
 - The React entry point is `src/main.tsx`; its production API origin is pinned to `https://api.blueski.top`.
 - `src/blogger.ts` fetches public posts and the unified public video feed from Main API endpoints and explicitly refuses to substitute one central Blogger account.
-- The webapp already has live API-backed profile, follow, federation interaction, community, Page, Q&A and conversation flows. Continue these implementations; do not replace working features with static mock pages.\n- Message inbox/thread metadata remains API-backed, but legacy plaintext previews and bodies must stay hidden. The browser must not render or search server-decrypted legacy message content; secure composition remains fail-closed until the web client has verified device-key registration, recipient-key verification, recovery and end-to-end decryption. Keep this consistent with Flutter.
+- The webapp already has live API-backed profile, follow, federation interaction, community, Page, Q&A and conversation flows. Continue these implementations; do not replace working features with static mock pages.
+- Message inbox/thread metadata remains API-backed, but legacy plaintext previews and bodies must stay hidden. The browser must not render or search server-decrypted legacy message content; secure composition remains fail-closed until the web client has verified device-key registration, recipient-key verification, recovery and end-to-end decryption. Keep this consistent with Flutter.
 - Existing lazy-loaded route modules and `APP_ROUTES` remain the web navigation model. Route-by-route production acceptance still needs to prove that each screen's data source, loading/error/empty state and mutations work against the deployed API.
 - The production root `CNAME` currently contains `blueski.top`; `.github/workflows/deploy.yml` builds the Vite app and includes CNAME in the Pages artifact.
 
