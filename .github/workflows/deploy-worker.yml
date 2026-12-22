@@ -835,9 +835,16 @@ jobs:
       - name: Verify versioned dynamic legal documents schema
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published FROM legal_documents ORDER BY slug"
-      - name: Require all three published legal documents
+      - name: Require all three published legal documents at the approved version
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN COUNT(*)=3 AND SUM(published)=3 AND SUM(CASE WHEN length(version)>0 AND length(content_html)>0 THEN 1 ELSE 0 END)=3 THEN 1 ELSE json_extract('invalid-json', '
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERIFY_JSON=$(npx wrangler d1 execute flixnet-social --remote --json --command="SELECT COUNT(*) AS total, SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END) AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')")
+          jq -e '[.. | objects | select(has("total") and has("approved")) | select(.total == 3 and .approved == 3)] | length > 0' <<<"$VERIFY_JSON" >/dev/null || {
+            echo "All three legal documents must be published at version 2026-12-22.1. Existing rows are preserved; this migration will not overwrite them."
+            exit 1
+          }
       - name: Verify required D1 social tables
         shell: bash
         run: |
@@ -1064,6 +1071,19 @@ jobs:
             exit 1
           }
           echo "Cloudflare confirms api.blueski.top is enabled and attached to flixnet-api."
+      - name: Verify all three published legal-document API responses and versions
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for slug in privacy terms blogger-media-policy; do
+            response=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/legal-documents/$slug")
+            jq -e --arg slug "$slug" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$response" >/dev/null || {
+              echo "The Main API did not return the approved published $slug document at version 2026-12-22.1."
+              exit 1
+            }
+            echo "PASS: $slug version 2026-12-22.1 is published by api.blueski.top."
+          done
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/webfinger*"
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/nodeinfo*"
       - name: Verify canonical federation discovery routes are attached to flixnet-api
