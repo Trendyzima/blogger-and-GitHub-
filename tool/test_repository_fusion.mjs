@@ -515,14 +515,14 @@ test("pinned federation checkout is the protocol library, not a second service",
 
 test("canonical blueski.top WebFinger and NodeInfo routes belong to Main", () => {
   const wrangler = read("wrangler.toml");
-  assert.match(wrangler, /pattern = "api\\.blueski\\.top", custom_domain = true/);
+  assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
   assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'), "public handles use the Blueski apex");
   assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
   assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
-  assert.doesNotMatch(wrangler, /testagram\\.site/);
+  assert.doesNotMatch(wrangler, /testagram\.site/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
   assert.match(runtime, /canonical public discovery routes are owned by the Main Cloudflare Worker/i);
-  assert.match(runtime, /acct:alice@blueski\\.top/);
+  assert.match(runtime, /acct:alice@blueski\.top/);
   const liveWorkflow = read(".github/workflows/federation-live-smoke.yml");
   assert.match(liveWorkflow, /workflow_dispatch/);
   assert.ok(liveWorkflow.includes("node tool/test_federation_live.mjs"));
@@ -815,6 +815,6 @@ test("NodeInfo registration policy matches the live smoke and deployed Worker", 
   assert.match(federation, /openRegistrations:\s*true/);
   assert.match(identity, /openRegistrations,\s*true/);
   assert.match(liveSmoke, /openRegistrations,\s*true/);
-  assert.match(deploy, /nodeInfoData\.openRegistrations !== true/);
-  assert.doesNotMatch(deploy, /nodeInfoData\.openRegistrations !== false/);
+  assert.match(deploy, /nodeInfoDocumentData\.openRegistrations !== true/);
+  assert.doesNotMatch(deploy, /nodeInfoDocumentData\.openRegistrations !== false/);
 });
