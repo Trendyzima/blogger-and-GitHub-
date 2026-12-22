@@ -23,7 +23,7 @@ test("production search smoke test matches the Worker response contract", () => 
   assert.ok(smoke, "deployment smoke test must validate search result groups");
   const smokeKeys = [...smoke[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(smokeKeys, expectedKeys, "deployment smoke test must validate exactly the search response groups");
-  assert.match(deploy, /const publicWebfinger = await fetch\(origin .*webfingerProbe \+ "@blueski\.top"/);
+  assert.match(deploy, /const webfinger = await request\(.*webfingerProbe \+ "@blueski\.top"/);
   assert.match(deploy, /const publicWebfinger = await fetch\(origin .*webfingerProbe \+ "@blueski\.top"/);
   assert.match(deploy, /publicWebfingerData\.error !== "Federated account not found"/);
   assert.match(deploy, /publicWebfingerType !== "application\/jrd\+json"/);
