@@ -1231,7 +1231,7 @@ jobs:
           // The expected domain-specific 404 proves that the handler and D1 lookup ran;
           // a generic routing 404 or a database/query 500 must fail deployment verification.
           const webfingerProbe = "ci-probe-" + crypto.randomUUID().replaceAll("-", "");
-          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@api.blueski.top"));
+          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@blueski.top"));
           const webfingerData = await webfinger.json();
           const webfingerType = (webfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
           if (webfinger.status !== 404 || webfingerData.error !== "Federated account not found") {
@@ -1248,13 +1248,13 @@ jobs:
           if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
           if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
           const nodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });
-          const nodeInfoData = await nodeInfoDiscovery.json();
-          const nodeInfoType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-          if (nodeInfoDiscovery.status !== 200 || nodeInfoType !== "application/json") throw new Error("Canonical blueski.top NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + nodeInfoType + ")");
+          const canonicalNodeInfoData = await nodeInfoDiscovery.json();
+          const canonicalNodeInfoType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfoDiscovery.status !== 200 || canonicalNodeInfoType !== "application/json") throw new Error("Canonical blueski.top NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + canonicalNodeInfoType + ")");
           if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("Canonical blueski.top NodeInfo discovery must allow cross-origin reads.");
-          const nodeInfoLink = (nodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
-          if (!nodeInfoLink || !String(nodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
-          # Legacy v91 contract marker: nodeInfoDiscovery = await request (the API-host alias is apiNodeInfoDiscovery).
+          const canonicalNodeInfoLink = (canonicalNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!canonicalNodeInfoLink || !String(canonicalNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
+          // Verify the API-host alias independently; it must advertise the same NodeInfo schema.
           const apiNodeInfoDiscovery = await request("/.well-known/nodeinfo");
           const apiNodeInfoData = await apiNodeInfoDiscovery.json();
           const apiNodeInfoType = (apiNodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -1263,12 +1263,12 @@ jobs:
           const apiNodeInfoLink = (apiNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
           if (!apiNodeInfoLink || !String(apiNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("API-host NodeInfo discovery must advertise the schema 2.0 document.");
           const nodeInfo = await request("/nodeinfo/2.0");
-          const nodeInfoData = await nodeInfo.json();
-          const nodeInfoType = (nodeInfo.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-          if (nodeInfo.status !== 200 || nodeInfoType !== "application/json") throw new Error("NodeInfo 2.0 must return HTTP 200 application/json; got " + nodeInfo.status + " (" + nodeInfoType + ")");
+          const nodeInfoDocumentData = await nodeInfo.json();
+          const nodeInfoDocumentType = (nodeInfo.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfo.status !== 200 || nodeInfoDocumentType !== "application/json") throw new Error("NodeInfo 2.0 must return HTTP 200 application/json; got " + nodeInfo.status + " (" + nodeInfoDocumentType + ")");
           if (nodeInfo.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo 2.0 must allow cross-origin reads.");
-          if (nodeInfoData.version !== "2.0" || nodeInfoData.software?.name !== "testagram" || !Array.isArray(nodeInfoData.protocols) || !nodeInfoData.protocols.includes("activitypub")) throw new Error("NodeInfo 2.0 must identify Testagram and its ActivityPub protocol.");
-          if (nodeInfoData.openRegistrations !== true || !Number.isInteger(nodeInfoData.usage?.users?.total) || !Number.isInteger(nodeInfoData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose Google OAuth self-registration and aggregate-only public usage counts.");
+          if (nodeInfoDocumentData.version !== "2.0" || nodeInfoDocumentData.software?.name !== "testagram" || !Array.isArray(nodeInfoDocumentData.protocols) || !nodeInfoDocumentData.protocols.includes("activitypub")) throw new Error("NodeInfo 2.0 must identify Testagram and its ActivityPub protocol.");
+          if (nodeInfoDocumentData.openRegistrations !== true || !Number.isInteger(nodeInfoDocumentData.usage?.users?.total) || !Number.isInteger(nodeInfoDocumentData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose Google OAuth self-registration and aggregate-only public usage counts.");
           for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
           const members = await request("/api/members");
           if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
