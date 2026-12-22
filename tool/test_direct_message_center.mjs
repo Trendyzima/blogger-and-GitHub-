@@ -12,6 +12,7 @@ assert.match(component,/message\.sender_id===accountUser\?\.id/);
 assert.match(component,/Message content hidden until secure messaging is verified/,"inbox previews must not expose legacy plaintext");
 assert.match(component,/Message unavailable until secure messaging is verified/,"thread history must remain hidden until device-key verification");
 assert.ok(!component.includes("renderMessageBody")&&!component.includes("message.body"),"web UI must not receive, render or search legacy plaintext message bodies");
+assert.ok(!component.includes("message phrase"),"conversation search copy must not imply message-body search");
 assert.match(component,/className=\{"dm-layout"\s*\+\s*\(messageRecipient\s*\?\s*" has-active-thread"/);
 const routeCss=readFileSync("src/route-experience-refresh.css","utf8");
 assert.match(routeCss,/\.dm-layout\.has-active-thread \.dm-inbox\{display:none\}/);
