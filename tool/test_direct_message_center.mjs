@@ -49,7 +49,7 @@ assert.match(worker,/async function decryptMessage\(/,"legacy server-encrypted h
 
 assert.ok(sendHandler.includes("Your draft has not been sent"),"web client must not submit plaintext messages");
 assert.ok(!sendHandler.includes('/api/messages",{method:"POST"'),"web client must never POST plaintext message bodies");
-assert.match(component,/Legacy history only · secure sending is not ready/,"the UI must clearly distinguish legacy history from E2EE");
+assert.match(component,/Message history is protected · secure sending is not ready/,"the UI must clearly distinguish legacy history from E2EE");
 assert.match(component,/Secure messaging unavailable/,"the message composer must remain disabled until E2EE is ready");
 assert.match(worker,/UPDATE direct_messages SET read_at=CURRENT_TIMESTAMP WHERE sender_id=\? AND recipient_id=\? AND read_at IS NULL/,"opening a thread must mark incoming messages read");
 assert.match(worker,/UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=\? AND kind='message' AND read_at IS NULL AND entity_key IN \(SELECT id FROM direct_messages WHERE sender_id=\? AND recipient_id=\?\)/,"opening a thread must clear matching message notifications");
