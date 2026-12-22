@@ -490,11 +490,11 @@ jobs:
           npx wrangler d1 migrations list flixnet-social --remote
           echo "Published legal-document rows (content bodies and user data are not selected):"
           if result=$(npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published,updated_at FROM legal_documents ORDER BY slug" 2>&1); then
-            printf '%s\\n' "$result"
+            printf '%s\n' "$result"
           elif grep -qi "no such table: legal_documents" <<<"$result"; then
             echo "legal_documents table is not installed yet; the isolated migration can create it."
           else
-            printf '%s\\n' "$result"
+            printf '%s\n' "$result"
             echo "Unable to distinguish a missing legal-document table from a D1 inspection failure."
             exit 1
           fi
