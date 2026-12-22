@@ -41,7 +41,8 @@ Every route that presents changing member, creator, community or social data mus
 | Marketplace and monetization | Main commerce, seller, order and creator-ledger APIs; authoritative balances stay server-side |
 | Federation | Main federation APIs and approved ActivityPub federation integration |
 | Settings, moderation, curation and custom feeds | Main account preferences, moderation, list and feed APIs |
-| About | Live product/session data and route navigation through the React application |\n| Privacy, terms and Blogger media policy | Versioned D1 legal documents served by the public Main API and rendered by the dynamic policy viewer; HTML shells contain no policy body copy |
+| About | Live product/session data and route navigation through the React application |
+| Privacy, terms and Blogger media policy | Versioned D1 legal documents served by the public Main API and rendered by the dynamic policy viewer; HTML shells contain no policy body copy |
 
 This table is an implementation contract, not a claim that every endpoint or production workflow has already passed acceptance.
 
