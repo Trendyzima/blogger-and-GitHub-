@@ -76,17 +76,19 @@ test("mobile login uses Main rotating sessions and browser login uses the existi
 test("registration consent versions match the currently published dynamic legal documents", () => {
   assert.match(policyMigration, /Effective date: 5 December 2026/);
   assert.match(policyMigration, /Effective date: 12 December 2026/);
+  assert.match(policyMigration, /2026-12-22\\.1/);
+  assert.ok(auth.includes("SELECT version FROM legal_documents WHERE slug='terms' AND published=1"));
+  assert.ok(auth.includes("SELECT version FROM legal_documents WHERE slug='privacy' AND published=1"));
+  assert.ok(auth.includes("termsVersion !== currentTermsVersion || privacyVersion !== currentPrivacyVersion"));
+  assert.ok(panel.includes('readPublishedVersion("terms")'));
   assert.ok(panel.includes('readPublishedVersion("privacy")'));
   assert.ok(panel.includes("terms_version: termsVersion"));
   assert.ok(panel.includes("privacy_version: privacyVersion"));
-  assert.match(auth, /privacyVersion !== "2026-12-12"/);
-  assert.match(panel, /terms_version: "2026-12-05"/);
-  assert.match(panel, /privacy_version: "2026-12-12"/);
-  assert.match(panel, /payload\?\.diagnosticCode/);
-  assert.match(panel, /payload\?\.requestId/);
+  assert.match(panel, /payload\\?\\.diagnosticCode/);
+  assert.match(panel, /payload\\?\\.requestId/);
   assert.match(panel, /Reference: /);
   assert.match(panel, /mode === "signin" && emailEnabled/);
-  assert.match(panel, /mode !== "signin" \|\| emailEnabled/);
+  assert.match(panel, /mode !== "signin" \\|\\| emailEnabled/);
 });
 
 test("authentication request boundaries reject oversized payloads and credential inputs", () => {
