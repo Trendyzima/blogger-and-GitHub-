@@ -49,7 +49,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
   assert.ok(domainSource.includes("Production website") && domainSource.includes("blueski.top") && domainSource.includes("www.blueski.top"));
   assert.ok(domainSource.includes("https://api.blueski.top"));
-  assert.ok(domainSource.includes("public ActivityPub/WebFinger handle namespace remains `@handle@testagram.site` for now"));
+  assert.ok(domainSource.includes("@handle@blueski.top"));
   const wrangler = read("wrangler.toml");
   assert.ok(wrangler.includes('APP_ORIGIN = "https://blueski.top"'));
   assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
@@ -230,7 +230,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.match(federationRuntime, /COALESCE\(pc\.is_private, 0\) = 0/);
   assert.match(federationIdentityTests, /NodeInfo discovery exposes the API-host schema endpoint/);
   assert.match(federationIdentityTests, /NodeInfo 2\.0 reports ActivityPub and aggregate counts/);
-  assert.match(workerReleaseWorkflow, /nodeInfoDiscovery = await request/);
+  assert.ok(workerReleaseWorkflow.includes('const nodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });'), "canonical NodeInfo discovery must not follow redirects");
   assert.match(workerReleaseWorkflow, /nodeInfo = await request/);
   const federatedCard = read("src/federated-feed-card.tsx");
   const mediaImportUiTest = read("tool/test_federated_media_import_ui.mjs");
@@ -513,14 +513,16 @@ test("pinned federation checkout is the protocol library, not a second service",
 });
 
 
-test("public WebFinger route remains with the legacy fail-closed Worker until explicit handoff", () => {
+test("canonical blueski.top WebFinger and NodeInfo routes belong to Main", () => {
   const wrangler = read("wrangler.toml");
   assert.match(wrangler, /pattern = "api\.blueski\.top", custom_domain = true/);
-  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://testagram.site"'), "public Fediverse handles stay on the legacy origin until WebFinger route handoff");
-  assert.doesNotMatch(wrangler, /pattern = "(?:www\.)?testagram\.site\/\.well-known\/webfinger/);
+  assert.ok(wrangler.includes('PUBLIC_HANDLE_ORIGIN = "https://blueski.top"'), "public handles use the Blueski apex");
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/webfinger*"'));
+  assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
+  assert.doesNotMatch(wrangler, /testagram\.site/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
-  assert.match(runtime, /Public WebFinger route ownership gate/);
-  assert.match(runtime, /separate, reviewed Cloudflare change after protocol acceptance/);
+  assert.match(runtime, /canonical public discovery routes are owned by the Main Cloudflare Worker/i);
+  assert.match(runtime, /acct:alice@blueski\.top/);
   const liveWorkflow = read(".github/workflows/federation-live-smoke.yml");
   assert.match(liveWorkflow, /workflow_dispatch/);
   assert.ok(liveWorkflow.includes("node tool/test_federation_live.mjs"));
@@ -813,6 +815,6 @@ test("NodeInfo registration policy matches the live smoke and deployed Worker", 
   assert.match(federation, /openRegistrations:\s*true/);
   assert.match(identity, /openRegistrations,\s*true/);
   assert.match(liveSmoke, /openRegistrations,\s*true/);
-  assert.match(deploy, /nodeInfoData\.openRegistrations !== true/);
-  assert.doesNotMatch(deploy, /nodeInfoData\.openRegistrations !== false/);
+  assert.match(deploy, /nodeInfoDocumentData\.openRegistrations !== true/);
+  assert.doesNotMatch(deploy, /nodeInfoDocumentData\.openRegistrations !== false/);
 });

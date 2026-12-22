@@ -84,7 +84,7 @@ test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker c
 
 test('Wrangler supplies the documented default VAPID subject without adding another required repository Secret', () => {
   const source = read('wrangler.toml');
-  assert.ok(source.includes('VAPID_SUBJECT = "mailto:admin@testagram.site"'));
+  assert.ok(source.includes('VAPID_SUBJECT = "mailto:admin@blueski.top"'));
 });
 
 test('README documents optional platform editorial Blogger configuration separately from member publishing', () => {

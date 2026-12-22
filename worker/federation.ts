@@ -123,7 +123,7 @@ const origin = (env: FederationEnv) => {
   const value = env.FEDERATION_ORIGIN || "https://api.blueski.top";
   return new URL(requireHttpsUrl(value, "federation origin")).origin;
 };
-const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.PUBLIC_HANDLE_ORIGIN || "https://testagram.site", "public federation handle origin")).origin;
+const publicOrigin = (env: FederationEnv) => new URL(requireHttpsUrl(env.PUBLIC_HANDLE_ORIGIN || "https://blueski.top", "public federation handle origin")).origin;
 const actorUrl = (env: FederationEnv, userId: string) => origin(env) + "/ap/actors/" + encodeURIComponent(userId);
 
 // Undo must use the same actor identifier as the original activity. Accept the
@@ -719,7 +719,7 @@ export type LocalWebFingerTarget = { username: string; handle: string; host: str
 export function parseLocalWebFingerTarget(
   resource: string,
   federationOrigin: string,
-  publicHandleOrigin = "https://testagram.site"
+  publicHandleOrigin = "https://blueski.top"
 ): LocalWebFingerTarget | null {
   const match = /^acct:([A-Za-z0-9_.-]{3,64})@([A-Za-z0-9.-]{1,253})$/i.exec(String(resource || ""));
   if (!match) return null;
@@ -738,7 +738,7 @@ export function parseLocalWebFingerTarget(
 export function parseLocalWebFingerResource(
   resource: string,
   federationOrigin: string,
-  publicHandleOrigin = "https://testagram.site"
+  publicHandleOrigin = "https://blueski.top"
 ): string | null {
   return parseLocalWebFingerTarget(resource, federationOrigin, publicHandleOrigin)?.username ?? null;
 }
@@ -1153,7 +1153,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const account = await localAccount(env,user.id);
     return json({ enabled:!!account?.enabled, acceptFollowRequests:account ? !!account.accept_follow_requests : true,
       actorUrl:account?.enabled ? account.actor_url : null,
-      webfingerHandle:account?.enabled ? account.username + "@" + new URL(origin(env)).hostname : null,
+      webfingerHandle:account?.enabled ? account.username + "@" + new URL(publicOrigin(env)).hostname : null,
       mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/settings" && request.method === "POST") {
@@ -1185,7 +1185,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     }
     const updated = await localAccount(env,user.id);
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
-      webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(origin(env)).hostname : null,
+      webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(publicOrigin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
   if (path === "/api/federation/media/import-status" && request.method === "GET") {

@@ -127,3 +127,8 @@ Main remains responsible for the immediate per-member Community feed: fetching c
 Actions Rank is the companion algorithm-evaluation and automation organ. GitHub Actions runs its scheduled, manual and event-triggered evaluations, checks the versioned integration contract, and reports feed-quality regressions. It does not become a second application runtime, API, database, always-on service or VPS. Its evaluations inform reviewed ranking improvements; GitHub Actions does not sit in the synchronous feed-delivery path.
 
 The Social Desk Notifications column is independently refreshed through Main's existing authenticated `/api/notifications` endpoint while the Desk is visible, with a 30-second refresh interval and a refresh on visibility restoration. This notification cadence is separate from the Community feed's two-minute active refresh window.
+
+
+## Repository nine VPS boundary
+
+Actions Rank does not run on or depend on a VPS. The separately scoped repository-nine ingestion worker may stage only short-lived Blogger feed metadata for Main; it does not store video bytes or participate in ranking, federation, identity, or feed delivery. Main remains the sole production runtime and validates every candidate before D1 promotion. The VPS has a four-hour maximum metadata TTL and deletes accepted items immediately after Main acknowledges durable D1 acceptance.
