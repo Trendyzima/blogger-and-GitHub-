@@ -49,6 +49,7 @@ test("D1 migration and canonical schema include all versioned policy documents",
     assert.match(migration, new RegExp(`' ${slug} '`.replaceAll(" ", "")));
   }
   assert.match(migration, /Effective date:|Blogger Media & Content Policy|Terms of Service/);
-  assert.match(migration, /ON CONFLICT\(slug\) DO UPDATE/);
+  assert.match(migration, /ON CONFLICT\(slug\) DO NOTHING/);
+  assert.doesNotMatch(migration, /ON CONFLICT\(slug\) DO UPDATE/, "re-running a deployment must not overwrite operator-published policy revisions");
   assert.match(schema, /CREATE TABLE IF NOT EXISTS legal_documents/);
 });
