@@ -47,6 +47,6 @@ test("legal document D1 migration can be audited and applied without running bul
   assert.match(workflow, /d1 migrations list flixnet-social --remote/);
   assert.match(workflow, /SELECT slug,version,published,updated_at FROM legal_documents ORDER BY slug/);
   assert.match(workflow, /inputs\.apply_legal_documents_migration/);
-  assert.match(workflow, /ON CONFLICT\(slug\) DO NOTHING/);
+  assert.match(workflow, /Existing published rows are preserved with ON CONFLICT DO NOTHING/);
   assert.match(workflow, /Require all three published legal documents/);
 });
