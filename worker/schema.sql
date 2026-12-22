@@ -1702,3 +1702,13 @@ CREATE TABLE IF NOT EXISTS email_auth_consents (
   age_confirmed_at TEXT NOT NULL,
   accepted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- Public legal content is versioned in D1 and rendered by the dynamic policy viewer.
+CREATE TABLE IF NOT EXISTS legal_documents (
+ slug TEXT PRIMARY KEY CHECK(slug IN ('privacy','terms','blogger-media-policy')),
+ title TEXT NOT NULL,
+ effective_date TEXT NOT NULL,
+ version TEXT NOT NULL,
+ content_html TEXT NOT NULL,
+ published INTEGER NOT NULL DEFAULT 1 CHECK(published IN (0,1)),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

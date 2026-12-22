@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("public legal document API is GET-only, allow-listed and read-only", () => {
+  const worker = read("../worker/index.ts");
+  const start = worker.indexOf('if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){');
+  assert.notEqual(start, -1, "Main Worker legal document route exists");
+  const end = worker.indexOf('if(p==="/api/capabilities"', start);
+  assert.ok(end > start, "legal document route precedes the normal API handlers");
+  const route = worker.slice(start, end);
+  assert.match(route, /\["privacy","terms","blogger-media-policy"\]/);
+  assert.match(route, /SELECT slug,title,effective_date,version,content_html,updated_at FROM legal_documents WHERE slug=\? AND published=1/);
+  assert.match(route, /If-None-Match/);
+  assert.match(route, /status:304/);
+  assert.match(route, /max-age=300, stale-while-revalidate=3600/);
+  assert.doesNotMatch(route, /current\(r,e\)|INSERT INTO|UPDATE legal_documents|DELETE FROM/);
+});
+
+test("legal document migration preserves three reviewed policy bodies", () => {
+  const migration = read("../worker/migrations/20261222_dynamic_legal_documents.sql");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS legal_documents/);
+  assert.equal((migration.match(/INSERT INTO legal_documents/g) || []).length, 3);
+  for (const slug of ["privacy", "terms", "blogger-media-policy"]) {
+    assert.ok(migration.includes("'" + slug + "'"), "missing policy seed: " + slug);
+  }
+  assert.match(migration, /Information we collect/);
+  assert.match(migration, /Eligibility and your account/);
+  assert.match(migration, /Blogger is the policy and hosting authority/);
+  assert.match(migration, /ON CONFLICT\(slug\) DO UPDATE/);
+});
+
+test("fresh D1 installations include the legal document table", () => {
+  const schema = read("../worker/schema.sql");
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS legal_documents/);
+  assert.match(schema, /CHECK\(published IN \(0,1\)\)/);
+});
