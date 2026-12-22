@@ -25,7 +25,7 @@ test("D1 migrations remain separately opt-in and audit-only cannot migrate", () 
   assert.match(workflow, /apply_d1_migrations:[\s\S]*?default:\s*false/);
   assert.match(workflow, /apply_blogger_video_migration:[\s\S]*?default:\s*false/);
   assert.match(workflow, /preflight_blogger_video_migration:[\s\S]*?default:\s*false/);
-  assert.match(workflow, /audit_only:[\s\S]*?default:\s*false/);
+  assert.match(workflow, /audit_only:[\s\S]*?default:\s*true/);
   assert.match(workflow, /inputs\.audit_only.*inputs\.apply_d1_migrations|inputs\.apply_d1_migrations.*inputs\.audit_only/);
   assert.match(workflow, /inputs\.apply_blogger_video_migration.*inputs\.apply_d1_migrations/);
   assert.match(workflow, /preflight_blogger_video_migration.*audit_only/);
@@ -103,6 +103,7 @@ test("production Worker releases require explicit manual dispatch and never run 
   assert.ok(!trigger.includes("push:"), "normal main pushes must never deploy the Worker or apply D1 migrations");
   assert.doesNotMatch(workflow, /Wait for same-commit release quality gates/,
     "manual Worker release must not depend on a same-commit push workflow gate");
+  assert.match(workflow, /audit_only:[\s\S]*?default: true/, "manual Worker release must default to read-only audit mode");
   for (const input of ["apply_d1_migrations:", "apply_blogger_video_migration:", "preflight_blogger_video_migration:", "audit_only:", "sync_worker_secrets:"]) {
     assert.ok(trigger.includes(input), input + " must remain an explicit operator-controlled input");
   }
