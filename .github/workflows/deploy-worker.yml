@@ -27,7 +27,7 @@ on:
       audit_only:
         description: "Run preflight checks and read-only Cloudflare route inventory, then stop without deployment."
         required: false
-        default: true
+        default: false
         type: boolean
       sync_worker_secrets:
         description: "Explicitly synchronize Blogger/Gemini/VAPID Worker secrets from repository secrets. Leave false to preserve every existing Cloudflare Worker secret during a code-only release."
