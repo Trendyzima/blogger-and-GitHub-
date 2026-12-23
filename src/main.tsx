@@ -370,22 +370,28 @@ function App(){
 React.useEffect(()=>{
  const url=new URL(window.location.href),result=url.searchParams.get("blogger"),diagnostic=(url.searchParams.get("diagnostic")||"").trim();
  if(!result)return;
- const messages:Record<string,string>={
-  connected:"Your Blogger account is connected. Choose one of your own blogs when publishing.",
-  blogger_setup_required:"Your Google account is connected. Testagram is checking for your existing Blogger blogs. You only need to create one if this account has none.",
-  discovery_error:"Google authorization succeeded, but Testagram could not retrieve your Blogger blogs. Retry from Settings.",
-  account_mismatch:"The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.",
-  scope_missing:"Blogger permission was not granted. Reconnect and approve Blogger access.",
-  refresh_token_missing:"Google did not provide offline access. Retry and approve the Blogger connection.",
-  account_already_linked:"This Testagram profile already has a different Blogger account connected. Your existing connection has been kept safe.",
-  authorization_required:"Blogger authorization did not complete. Please try again.",
- };
- const baseMessage=messages[result]||"Blogger connection needs attention. Open Settings to review the next step.";
- if(result==="discovery_error"){
-  setBloggerOnboarding(current=>({...current,status:"discovery_error",last_error_code:diagnostic||current.last_error_code||"blog_list_refresh_pending"}));
+ if(result==="connected"){
+  // A successful Blogger OAuth callback is intentionally silent on Home.
+  // The member-owned connection remains active and available in Settings.
+  setNotice("");
+  setAccountOpen(false);
+ }else{
+  const messages:Record<string,string>={
+   blogger_setup_required:"Your Google account is connected. Testagram is checking for your existing Blogger blogs. You only need to create one if this account has none.",
+   discovery_error:"Google authorization succeeded, but Testagram could not retrieve your Blogger blogs. Retry from Settings.",
+   account_mismatch:"The saved Blogger authorization needs a fresh identity check. Reconnect the Google account that owns your blogs; it can be different from your Testagram sign-in.",
+   scope_missing:"Blogger permission was not granted. Reconnect and approve Blogger access.",
+   refresh_token_missing:"Google did not provide offline access. Retry and approve the Blogger connection.",
+   account_already_linked:"This Testagram profile already has a different Blogger account connected. Your existing connection has been kept safe.",
+   authorization_required:"Blogger authorization did not complete. Please try again.",
+  };
+  const baseMessage=messages[result]||"Blogger connection needs attention. Open Settings to review the next step.";
+  if(result==="discovery_error"){
+   setBloggerOnboarding(current=>({...current,status:"discovery_error",last_error_code:diagnostic||current.last_error_code||"blog_list_refresh_pending"}));
+  }
+  setNotice(diagnostic?baseMessage+" Diagnostic code: "+diagnostic:baseMessage);
+  setAccountOpen(true);
  }
- setNotice(diagnostic?baseMessage+" Diagnostic code: "+diagnostic:baseMessage);
- setAccountOpen(true);
  url.searchParams.delete("blogger");
  url.searchParams.delete("diagnostic");
  window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
