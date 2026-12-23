@@ -166,7 +166,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         start = next(i for i, line in enumerate(lines) if line.strip() == "- name: Apply isolated member profile details migration (preserve existing rows)")
         run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
         end = next(i for i in range(run + 1, len(lines)) if lines[i].startswith("      - name: "))
-        script = "\\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\\n"
+        script = "\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\n"
         result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
