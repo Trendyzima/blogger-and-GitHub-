@@ -29,6 +29,7 @@ VAPID_SUBJECT = "mailto:admin@blueski.top"
 [[d1_databases]]
 binding = "DB"
 database_name = "flixnet-social"
+migrations_dir = "worker/migrations"
 database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
 # APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
