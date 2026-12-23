@@ -398,11 +398,17 @@ test("Blogger-native video feed excludes YouTube as a storage or playback depend
   assert.ok(!nativeFeed.includes("youtube_public_videos"));
   assert.ok(!nativeFeed.includes("'youtube' AS provider"));
 });
-test("Blogger Reels cards identify the canonical Blogger media origin",()=>{
-  assert.ok(main.includes('className="short-video-provider" data-provider={p.provider||"blogger"}'));
-  assert.ok(main.includes('p.provider==="blogger"?"Blogger":"Testagram"'));
-  assert.ok(css.includes(".short-video-provider")&&css.includes("text-transform: uppercase"));
-  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"provider attribution must not replace the shared player");
+test("Reels cards hide provider acknowledgements while preserving native playback",()=>{
+  assert.ok(main.includes('className="short-video-provider">Community video</span>'));
+  assert.ok(!main.includes('className="short-video-provider" data-provider='));
+  assert.ok(!main.includes('p.provider==="blogger"?"Blogger":"Testagram"'));
+  assert.ok(css.includes(".short-video-provider"));
+  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"presentation changes must not replace the shared player");
+});
+test("homepage hides Blogger platform and provider acknowledgements without removing Blogger integration",()=>{
+  assert.ok(!main.includes('<section className="side-panel status-panel">'));
+  assert.ok(!main.includes('<small>{timeAgo(p.published)} <span>·</span> {p.provider==="blogger"?"Blogger":"Testagram"}</small>'));
+  assert.ok(main.includes("loadBloggerFeedBatch")&&main.includes("loadBloggerVideoFeedBatch"),"Blogger feed ingestion remains connected to the homepage and video feed");
 });
 
  
