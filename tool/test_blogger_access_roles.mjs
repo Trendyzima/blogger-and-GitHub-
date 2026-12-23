@@ -213,7 +213,7 @@ test("saved Blogger token refresh reports bounded failure stages without leaking
 
 
 test("Blogger upstream HTTP 5xx failures retain a stable provider diagnostic and request trace", () => {
-  assert.match(worker, /google http 5\d\d/);
+  assert.match(worker, /google http 5\\d\\d/);
   assert.match(worker, /blogger_provider_http_5xx/);
   const discovery = worker.slice(worker.indexOf('refreshStage="blog_discovery"'), worker.indexOf('// Return only aggregate reconciliation diagnostics'));
   assert.match(discovery, /failureStage:"blog_discovery"/);
