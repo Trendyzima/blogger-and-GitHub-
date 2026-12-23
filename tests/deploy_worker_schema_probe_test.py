@@ -17,6 +17,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertNotIn("branches: [main]", trigger)
         self.assertNotIn("Wait for same-commit release quality gates", worker_workflow)
         self.assertIn("apply_d1_migrations:", trigger)
+        self.assertIn("apply_member_profile_details_migration:", trigger)
         self.assertIn("audit_only:", trigger)
         self.assertIn("sync_worker_secrets:", trigger)
         self.assertIn("inputs.apply_d1_migrations", worker_workflow)
@@ -144,6 +145,30 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("name IN (${table_list})) <> ${expected_count}", workflow)
         self.assertNotIn('for table in "${required_tables[@]}"; do', workflow)
         self.assertTrue(table_list.split(), "The required D1 table list must not be empty")
+
+    def test_isolated_member_profile_migration_is_guarded_and_additive(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        guard = workflow.split("- name: Reject unsafe audit-only D1 mutation combination", 1)[1].split("- name: Run shared-ingestion", 1)[0]
+        self.assertIn("inputs.apply_member_profile_details_migration", guard)
+        self.assertIn("inputs.apply_d1_migrations", guard)
+        step = workflow.split("- name: Apply isolated member profile details migration (preserve existing rows)", 1)[1].split("- name: Apply versioned dynamic legal documents migration", 1)[0]
+        self.assertIn("SELECT user_id FROM member_profile_details LIMIT 0", step)
+        self.assertIn("SELECT ${column} FROM member_profile_details LIMIT 0", step)
+        self.assertIn("ALTER TABLE member_profile_details ADD COLUMN", step)
+        self.assertNotIn("UPDATE member_profile_details", step)
+        self.assertNotIn("DELETE FROM member_profile_details", step)
+        self.assertNotIn("DROP TABLE", step)
+        self.assertIn("SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json", step)
+
+    def test_isolated_member_profile_migration_script_passes_bash_syntax_validation(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        lines = workflow.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.strip() == "- name: Apply isolated member profile details migration (preserve existing rows)")
+        run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+        end = next(i for i in range(run + 1, len(lines)) if lines[i].startswith("      - name: "))
+        script = "\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\n"
+        result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_required_d1_probe_block_passes_bash_syntax_validation(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")

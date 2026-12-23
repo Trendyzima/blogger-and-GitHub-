@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_member_profile_details_migration:
+        description: "Apply only missing member profile presentation columns required by the current Worker. Adds columns without rewriting existing profile records."
+        required: false
+        default: false
+        type: boolean
       apply_blogger_video_migration:
         description: "Apply only the Blogger-only Reels classification repair. Requires the existing Blogger video schema and owner mappings to pass read-only preflight; does not run unrelated identity/auth migrations."
         required: false
@@ -80,6 +85,10 @@ jobs:
           fi
           if [[ "${{ inputs.apply_legal_documents_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
             echo "The isolated legal-document migration requires audit_only=false and both bulk and Blogger-video migration inputs=false."
+            exit 1
+          fi
+          if [[ "${{ inputs.apply_member_profile_details_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" ) ]]; then
+            echo "The isolated member-profile migration cannot be combined with bulk D1 migrations or audit-only mode."
             exit 1
           fi
           if [[ "${{ inputs.apply_blogger_video_migration }}" == "true" && ( "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.audit_only }}" == "true" ) ]]; then
@@ -829,6 +838,28 @@ jobs:
       - name: Add complete member profile detail fields
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
+      - name: Apply isolated member profile details migration (preserve existing rows)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_member_profile_details_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The base table must already exist. Add only missing presentation columns;
+          # never recreate the table, rewrite profile records, or run unrelated migrations.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id FROM member_profile_details LIMIT 0" >/dev/null
+          for definition in \
+            "headline TEXT NOT NULL DEFAULT ''" \
+            "pronouns TEXT NOT NULL DEFAULT ''" \
+            "profile_category TEXT NOT NULL DEFAULT ''" \
+            "profile_fields_json TEXT NOT NULL DEFAULT '{}'" \
+            "social_links_json TEXT NOT NULL DEFAULT '{}'"
+          do
+            column="${definition%% *}"
+            if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT ${column} FROM member_profile_details LIMIT 0" >/dev/null 2>&1; then
+              echo "Adding missing member_profile_details.${column} column."
+              npx wrangler d1 execute flixnet-social --remote --command="ALTER TABLE member_profile_details ADD COLUMN ${definition}"
+            fi
+          done
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0"
       - name: Apply versioned dynamic legal documents migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
