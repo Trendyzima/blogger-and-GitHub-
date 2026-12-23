@@ -78,13 +78,12 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
   assert.match(app, /\[refresh,page,bloggerSyncRevision\]/);
 });
 
-test("the profile exposes the stored Blogger discovery diagnostic instead of hiding it behind a generic warning", () => {
-  assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<>\s*<p className="account-footnote" role="alert">Google authorization completed, but Testagram could not retrieve your Blogger blogs\. Error reference:/);
-  assert.match(app, /bloggerOnboarding\.last_error_code\|\|"BLOGGER_DISCOVERY_FAILED"/);
-  assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
-  assert.match(app, /preserving your existing connections while it retries discovery/);
+test("the profile presents safe recovery guidance without exposing internal Blogger diagnostics", () => {
+  assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<>\s*<p className="account-footnote" role="status">Your Google sign-in is complete, but we couldn't finish loading your Blogger blogs just yet/);
+  assert.doesNotMatch(app, /Error reference: <b>\{bloggerOnboarding\.last_error_code/);
+  assert.match(app, /last_error_code:diagnostic/);
   assert.match(app, /Retry Blogger discovery/);
-  assert.match(app, /Your existing member-owned blogs and posts have not been changed/);
+  assert.match(app, /Your existing blogs, connections and posts are safe/);
 });
 
 test("the profile never tells an account to create a blog before a fresh discovery attempt", () => {
@@ -221,16 +220,18 @@ test("Blogger API failure hints collapse disabled-service details into a safe di
 });
 
 
-test("Blogger profile never renders an unrecorded diagnostic while discovery is recovering", () => {
+test("Blogger profile retains diagnostics internally but keeps OAuth notices member-safe", () => {
   const callback = app.slice(app.indexOf('const url=new URL(window.location.href),result=url.searchParams.get("blogger")'), app.indexOf('const validConnectedBlogs=', app.indexOf('const url=new URL(window.location.href),result=url.searchParams.get("blogger")')));
   assert.match(callback, /last_error_code:diagnostic\|\|current\.last_error_code\|\|"blog_list_refresh_pending"/);
-  assert.doesNotMatch(app, /last_error_code\|\|"not recorded"/);
+  assert.match(callback, /console\.warn\("\[Testagram\] Blogger OAuth callback diagnostic"/);
+  assert.match(callback, /setNotice\(baseMessage\)/);
+  assert.doesNotMatch(callback, /Diagnostic code:/);
   assert.match(app, /blog_list_refresh_pending/);
-  assert.match(app, /preserving your existing connections while it retries discovery/);
+  assert.match(app, /Your existing blogs, connections and posts are safe/);
 });
 
 
-test("manual Blogger refresh preserves HTTP status and edge request diagnostics for non-JSON failures", () => {
+test("manual Blogger refresh keeps forensic diagnostics in logs and shows a safe recovery message", () => {
   const start = app.indexOf("const refreshBloggerBlogs=async()=>");
   const end = app.indexOf("React.useEffect(()=>{if(!selectedPage)", start);
   assert.ok(start >= 0 && end > start, "manual Blogger refresh handler must exist");
@@ -240,8 +241,10 @@ test("manual Blogger refresh preserves HTTP status and edge request diagnostics 
   assert.match(refresh, /blogger_refresh_non_json_http_/);
   assert.ok(refresh.includes('"blogger_refresh_internal_http_"+response.status'));
   assert.match(refresh, /response\.headers\.get\("cf-ray"\)/);
-  assert.match(refresh, /" HTTP "\+response\.status/);
-  assert.match(refresh, /data\.requestId\|\|edgeRequestId/);
+  assert.match(refresh, /console\.warn\("\[Testagram\] Blogger discovery request failed"/);
+  assert.match(refresh, /requestId:data\.requestId\|\|edgeRequestId/);
+  assert.match(refresh, /We couldn't finish connecting to Blogger just now/);
+  assert.doesNotMatch(refresh, /Diagnostic code:|Reference:/);
 });
 
 
