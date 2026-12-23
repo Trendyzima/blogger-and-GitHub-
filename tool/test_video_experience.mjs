@@ -408,7 +408,7 @@ test("Reels cards hide provider acknowledgements while preserving native playbac
 test("homepage hides Blogger platform and provider acknowledgements without removing Blogger integration",()=>{
   assert.ok(!main.includes('<section className="side-panel status-panel">'));
   assert.ok(!main.includes('<small>{timeAgo(p.published)} <span>·</span> {p.provider==="blogger"?"Blogger":"Testagram"}</small>'));
-  assert.ok(main.includes('p.provider==="blogger"')||main.includes('provider:"blogger"'),"Blogger provider metadata remains available to the feed pipeline");
+  assert.ok(main.includes("loadBloggerFeedBatch")&&main.includes("loadBloggerVideoFeedBatch"),"Blogger feed ingestion remains connected to the homepage and video feed");
 });
 
  
