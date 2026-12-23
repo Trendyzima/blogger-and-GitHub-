@@ -50,3 +50,13 @@ test("legal document D1 migration can be audited and applied without running bul
   assert.match(workflow, /Existing published rows are preserved with ON CONFLICT DO NOTHING/);
   assert.match(workflow, /Require all three published legal documents/);
 });
+
+test("manual Worker release workflow contains each D1 and deployment stage exactly once", () => {
+  const workflow = read("../.github/workflows/deploy-worker.yml");
+  const stepNames = [...workflow.matchAll(/^      - name: (.+)$/gm)].map(match => match[1]);
+  assert.equal(new Set(stepNames).size, stepNames.length, "Worker deployment workflow must not repeat D1, deploy or verification steps");
+  assert.equal(stepNames.filter(name => name === "Verify required D1 social tables").length, 1);
+  assert.equal(stepNames.filter(name => name === "Deploy Cloudflare Worker").length, 1);
+  assert.equal(stepNames.filter(name => name === "Verify Worker custom domain is attached and enabled").length, 1);
+  assert.equal(stepNames.filter(name => name === "Verify all three published legal-document API responses and versions").length, 1);
+});
