@@ -1,4 +1,6 @@
-# Six-repository Testagram integration
+# Historical six-repository Testagram integration (superseded)
+
+> **Historical reference only.** This six-repository snapshot is superseded by [`TESTAGRAM_INTEGRATION.md`](../TESTAGRAM_INTEGRATION.md) and [`REPOSITORY_FUSION.md`](REPOSITORY_FUSION.md). The current architecture contains exactly nine repositories. Production domains are `blueski.top`, `www.blueski.top` and `api.blueski.top`; references below to `testagram.site` are historical and must not be used for deployment, OAuth callbacks, DNS or API configuration. Preserve this file for migration history; do not treat it as an active release contract.
 
 Main is the **sole Testagram product runtime** and production authority for testagram.site and www.testagram.site. It owns the Cloudflare Worker, D1, member identity, authorization, posts, publishing, media ownership, feed discovery, moderation and production release.
 

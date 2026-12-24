@@ -4,6 +4,14 @@
 
 The nine repositories form one product through a contract-driven spider mesh. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
 
+## Current verified implementation state — 2026-12-24
+
+- All nine repositories have a fusion-mesh adapter on their current main branch. The eight external adapters call the same immutable Actions Rank reusable verifier `0df8f526b59511f9b6d70eb5320ae718b95c7755`; Actions Rank uses its local reusable workflow.
+- Actions Rank v99 at `ec88275ddc1f72cbb33c030253977c2047f97068` runs the strict current-main sweep and nine-repository fusion checks. The current Main, Flutter, API, Federation, CDN, Algorithm, Community Notes and bounded video-worker mainline adapter checks have passed.
+- The CI/control-plane event ledger has completed a controlled end-to-end receipt test: event `f3b9c1a4-7e26-4d85-9a31-6c0e2f8b4d57`, digest `9c4e63f09db83fd0cee8566992c87f3b17ab6bedfc8994e2d5aacd3984d389b6`, with nine distinct accepted repository receipts. Automated read-only reconciliation run `51481898288` reported complete: 9 accepted, 0 missing, 0 conflicts, 0 pending and 0 unverified.
+- This is verified CI/control-plane integration, **not a production runtime event bus**. Receivers poll the metadata-only ledger on a schedule (nominally every 15 minutes); delivery is eventual and GitHub schedule delays are possible. No cross-repository event can deploy production or mutate D1.
+- Production event-transport activation remains disabled pending accepted retention/archival behavior and a separate security/activation review. The Main-to-Actions Rank aggregate-only feed-ranking signal is a separate product workflow and must not be described as mesh runtime transport.
+
 **Two hubs, one product:** Main owns product behavior and production state. `testagram-api` owns the canonical interface and event-contract definitions. Neither hub duplicates the other's authority.
 
 ## The nine nodes
@@ -111,12 +119,13 @@ Consumers must validate schema and producer allow-lists, deduplicate by `event_i
 ## Delivery guarantees and observability
 
 - **Ordering:** do not assume global event ordering. Compare source commit ancestry and contract versions.
-- **Idempotency:** duplicate event IDs produce no duplicate work or writes.
-- **Retries:** bounded retries with jitter; no infinite loops or keepalive jobs.
-- **Backpressure:** concurrency and queue limits are enforced by Actions Rank; coalesce superseded events for the same repository/contract.
+- **Delivery:** receiver adapters poll the metadata-only ledger on a schedule (nominally every 15 minutes); delivery is eventual, not real-time, and schedule delays must remain visible.
+- **Idempotency:** duplicate event IDs produce no duplicate work or writes; the same event ID with a different digest is a conflict.
+- **Retries:** scheduled polling provides eventual retry. There is no separate cross-repository runtime retry worker; do not claim bounded exponential dispatch retries.
+- **Backpressure:** publisher, ledger and receiver work remain bounded; missing or delayed receipts stay pending/blocked and never count as success.
 - **Traceability:** every event and result carries `event_id`, `correlation_id`, producer, source SHA, consumer SHA and contract version.
-- **Failure visibility:** publish a concise summary listing affected repositories, failed checks, exact SHAs and remediation links.
-- **Security:** workflows use read-only checkout by default, no secrets in artifacts, no untrusted PR code with privileged write tokens.
+- **Failure visibility:** reconciliation reports missing nodes, rejected receipts, conflicts, pending events and unverified events separately.
+- **Security:** workflows use read-only checkout by default; only each receiver's own acknowledgment job gets repository-scoped write access; no secrets or private user data in events/artifacts.
 
 ## Implementation stages
 
@@ -126,4 +135,4 @@ Consumers must validate schema and producer allow-lists, deduplicate by `event_i
 4. **Repository adapters:** add a small contract-validation workflow to each of the nine repositories. No repo imports another repo's private implementation.
 5. **Release evidence:** require the complete compatibility matrix before a coordinated release; keep production deployment separately approved.
 
-This document and its tests establish the target topology and guardrails. They do not claim that cross-repository dispatch credentials, live fan-out, or every repository adapter are already installed. Those are subsequent implementation steps.
+The contract registry, Main integration gate, Actions Rank orchestrator, and all nine repository adapters are implemented and covered by current-main CI. The controlled event/receipt/reconciliation test is complete. Production runtime event transport is deliberately not implemented or activated; retention/archival acceptance and a separate security review remain prerequisites. This document distinguishes those states rather than treating CI receipt success as production event-bus acceptance.
