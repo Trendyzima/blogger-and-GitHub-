@@ -35,6 +35,15 @@ test("Social Desk offers the six useful timeline and activity column types", () 
   }
 });
 
+test("Social Desk loads owner-scoped saved searches and runs them through the canonical search route", () => {
+  assert.match(component, /kind: "saved-searches"/);
+  assert.match(component, /fetch\(apiBase\.replace\(\/\\\\\/+\$\/, ""\) \+ "\/api\/saved-searches"/);
+  assert.match(component, /column\.kind === "saved-searches"/);
+  assert.match(component, /onOpenSavedSearch\(search\.query\)/);
+  assert.match(app, /onOpenSavedSearch=\{search=>\{const clean=search\.trim\(\);if\(!clean\)return;setQuery\(clean\);setSearchScope\("all"\);setPage\("search"\)/);
+  assert.match(app, /params:\{q:clean,scope:"all"\}/);
+});
+
 test("Social Desk supports account-scoped persistence and bounded layout", () => {
   assert.match(component, /testagram:social-desk:v1:/);
   assert.match(component, /MAX_COLUMNS = 8/);
