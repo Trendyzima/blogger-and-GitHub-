@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federation
-          ref: b9edb345fbe577519bee1c5f4380b424e7629375
+          ref: c7b13a454272bcb1dec79013122beb34bc7f1ec8
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: b9f52d75f03fc6e912cc427226a77c1b11064008
+          ref: 9358fc6e16db87c3ddfd9b81db2eb1a2b58b6133
           path: cdn-compat
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
