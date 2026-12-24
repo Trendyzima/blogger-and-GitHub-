@@ -230,3 +230,8 @@
 
 .social-desk-column[data-column-kind="notifications"] .social-desk-column-header small{color:var(--accent,#2457d6);font-weight:850;letter-spacing:.07em}
 .social-desk-column[data-column-kind="notifications"] .social-desk-column-header small::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.12)}
+
+.social-desk-feed-reason{margin:0 10px 8px;padding:7px 9px;border-radius:8px;background:var(--surface-soft,#f8fafc);color:var(--muted,#687386);font-size:11px;line-height:1.5}
+.social-desk-feed-reason summary{cursor:pointer;color:var(--accent,#2457d6);font-weight:700}
+.social-desk-feed-reason ul{display:grid;gap:4px;margin:7px 0 0;padding-left:18px}
+.social-desk-feed-reason li{overflow-wrap:anywhere}
