@@ -158,7 +158,8 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 | 6 | `Trendyzima/cdn-` | Blogger-origin compatibility, authorized byte delivery contracts, range/cache behavior, safe media URL validation, purge/expiry and media smoke tests. | Not a new permanent media origin. Blogger remains canonical for member-published media; CDN cannot grant access. |
 | 7 | `Trendyzima/the-algorithm` | Approved, adapted ranking/candidate algorithms for feeds, creator/topic discovery and media recommendations; reason codes and deterministic bounded ordering. | Ranking only. Do not bulk-copy or deploy upstream components without provenance/licence/security review. Never authorise visibility or own user records. |
 | 8 | `Trendyzima/communitynotes` | Collaborative context-note scoring/reputation research and evaluation, adapted behind Testagram-owned contracts for disputed/misleading-content context. | Advisory context layer, not a truth oracle or automatic account/content enforcement authority. Human review, provenance, appeals and bias evaluation remain required. |
-| 9 | `Trendyzima/Testagram-backend-` | Forensic source of legacy capabilities, migration tests/contracts and the explicitly bounded temporary video-ingestion/staging role while functionality moves to Cloudflare. | Not a competing production backend. No new general-purpose product runtime; no permanent media origin. Temporary video data must have quotas, TTL cleanup and observable reclamation. |\n| 10 | `Trendyzima/Testagram-data-centre-` | Data-lifecycle, migration, retention, recovery, deletion, privacy and resource-boundary conformance fixtures; forensic source inventory and reusable contracts after review. | Supporting verification repository only. No production runtime, public API, identity/session authority, independent database, permanent media origin or VPS service. |
+| 9 | `Trendyzima/Testagram-backend-` | Forensic source of legacy capabilities, migration tests/contracts and the explicitly bounded temporary video-ingestion/staging role while functionality moves to Cloudflare. | Not a competing production backend. No new general-purpose product runtime; no permanent media origin. Temporary video data must have quotas, TTL cleanup and observable reclamation. |
+| 10 | `Trendyzima/Testagram-data-centre-` | Data-lifecycle, migration, retention, recovery, deletion, privacy and resource-boundary conformance fixtures; forensic source inventory and reusable contracts after review. | Supporting verification repository only. No production runtime, public API, identity/session authority, independent database, permanent media origin or VPS service. |
 
 ### Cross-repository ownership for each major workstream
 
@@ -173,7 +174,8 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 | Stories and live media delivery | Main | Flutter, API, CDN, legacy backend only for bounded ingest migration/staging |
 | Feed explainability and quality | Main + the-algorithm | actions-rank, API, Flutter |
 | Community context notes | Main | communitynotes, API, Flutter, actions-rank |
-| Legacy feature migration and temporary video staging | Main | Testagram-backend-, API, CDN, Flutter, Data Centre (read-only migration/retention conformance) |\n| Data lifecycle, migration, retention, deletion and recovery conformance | Data Centre (fixtures and boundary checks) | Main, API, Actions Rank, CDN, Testagram-backend- |
+| Legacy feature migration and temporary video staging | Main | Testagram-backend-, API, CDN, Flutter, Data Centre (read-only migration/retention conformance) |
+| Data lifecycle, migration, retention, deletion and recovery conformance | Data Centre (fixtures and boundary checks) | Main, API, Actions Rank, CDN, Testagram-backend- |
 
 ## 3. Shared cross-platform requirements
 
