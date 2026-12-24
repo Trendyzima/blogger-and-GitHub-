@@ -1,20 +1,21 @@
-# Testagram nine-repository fusion mesh
+# Testagram ten-node fusion mesh (nine core repositories + one supporting repository)
 
 ## Purpose
 
-The nine repositories form one product through a contract-driven spider mesh. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
+The ten integrated repositories form one product through a contract-driven spider mesh: nine core product/integration repositories plus the supporting Data Centre repository. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
 
 ## Current verified implementation state — 2026-12-24
 
-- All nine repositories have a fusion-mesh adapter on their current main branch. The eight external adapters call the same immutable Actions Rank reusable verifier `0df8f526b59511f9b6d70eb5320ae718b95c7755`; Actions Rank uses its local reusable workflow.
-- Actions Rank v99 at `ec88275ddc1f72cbb33c030253977c2047f97068` runs the strict current-main sweep and nine-repository fusion checks. The current Main, Flutter, API, Federation, CDN, Algorithm, Community Notes and bounded video-worker mainline adapter checks have passed.
-- The CI/control-plane event ledger has completed a controlled end-to-end receipt test: event `f3b9c1a4-7e26-4d85-9a31-6c0e2f8b4d57`, digest `9c4e63f09db83fd0cee8566992c87f3b17ab6bedfc8994e2d5aacd3984d389b6`, with nine distinct accepted repository receipts. Automated read-only reconciliation run `51481898288` reported complete: 9 accepted, 0 missing, 0 conflicts, 0 pending and 0 unverified.
+- The canonical API registry and Actions Rank fusion sweep contain ten nodes: nine core repositories plus `Trendyzima/Testagram-data-centre-` as a supporting data-lifecycle and migration-conformance node.
+- The latest ten-node sweep after the Flutter and Actions Rank merges passed all ten repository-verification jobs. Actions Rank commit `80a1c18628a2deb7a770da3d6da7578149182164` is the event-publisher correction that completed the ten-node event contract.
+- All nine receiver adapters now use the shared immutable Actions Rank verifier `3938c8377da6b06771a431e5663e74afd8bc4144`; Data Centre's adapter correction merged in PR #178, and the matching ten-node sweep expectation merged in PR #265. Actions Rank uses its local reusable workflow.
+- Read-only reconciliation run `51633000014` verified two controlled events: `5e4670a3-09e3-4425-af24-438b44161a51` (digest `d069f78590479d6169234e0f612d1ef46a7b0bb5866e798532990fe802f7f968`) and `f3b9c1a4-7e26-4d85-9a31-6c0e2f8b4d57` (digest `9c4e63f09db83fd0cee8566992c87f3b17ab6bedfc8994e2d5aacd3984d389b6`). Both reconciled 10/10 accepted receipts, 0 missing, 0 conflicts and no repository fetch failures.
 - This is verified CI/control-plane integration, **not a production runtime event bus**. Receivers poll the metadata-only ledger on a schedule (nominally every 15 minutes); delivery is eventual and GitHub schedule delays are possible. No cross-repository event can deploy production or mutate D1.
 - Production event-transport activation remains disabled pending accepted retention/archival behavior and a separate security/activation review. The Main-to-Actions Rank aggregate-only feed-ranking signal is a separate product workflow and must not be described as mesh runtime transport.
 
 **Two hubs, one product:** Main owns product behavior and production state. `testagram-api` owns the canonical interface and event-contract definitions. Neither hub duplicates the other's authority.
 
-## The nine nodes
+## The ten integration nodes (nine core + one supporting)
 
 | Node | Repository | Owns | Publishes to the mesh |
 |---|---|---|---|
@@ -27,8 +28,10 @@ The nine repositories form one product through a contract-driven spider mesh. Th
 | Algorithm | `Trendyzima/the-algorithm` | Ranking research and deterministic offline components | Reviewed evaluation inputs; no production service |
 | Community Notes | `Trendyzima/communitynotes` | Notes/scoring research and offline evaluation | Reviewed methodology/evaluation outputs; no product database |
 | Video staging | `Trendyzima/Testagram-backend-` | Bounded temporary video-feed ingestion/staging lane only | Untrusted candidate metadata and short-lived staging references |
+| Data Centre | `Trendyzima/Testagram-data-centre-` | Supporting data-lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance | Infrastructure inventory and conformance evidence; no production runtime or durable media authority |
 
-The nine-node list is exact. `Testagram-data-centre-` and `federated-content` are not additional mesh nodes.
+The ten-node integration list is exact. The first nine entries are the core product/integration set; Data Centre is the tenth supporting node. `federated-content` is a content domain, not an additional repository.
+
 
 ## Spider topology and communication paths
 
@@ -43,6 +46,7 @@ flowchart TD
   ALG[The Algorithm<br/>offline ranking research]
   NOTES[Community Notes<br/>offline notes research]
   VIDEO[Backend repo<br/>bounded video staging]
+  DATA[Data Centre<br/>data lifecycle and migration conformance]
 
   API <--> MAIN
   API --> FL
@@ -61,6 +65,8 @@ flowchart TD
   ALG --> CI
   NOTES --> CI
   VIDEO --> MAIN
+  CI <--> DATA
+  DATA --> CI
 ```
 
 The diagram represents contract and verification relationships. It does not authorize direct database access, runtime-to-runtime calls, or unreviewed code copying.
@@ -75,7 +81,8 @@ The diagram represents contract and verification relationships. It does not auth
 6. **Algorithm → Actions Rank → Main:** Ranking research is evaluated offline. Only reviewed, deterministic, resource-bounded outputs may be proposed to Main; Main retains candidate selection, authorization, ranking execution and fallback.
 7. **Community Notes → Actions Rank → Main:** Research/evaluation outputs are checked offline. Main alone owns note records, ratings, permissions, moderation, appeals and persistence.
 8. **Video staging → Main:** The video worker may submit untrusted candidate metadata and short-lived staging references. Main independently re-fetches and verifies blog/post ownership, visibility, idempotency and canonical Blogger references before any durable catalogue update. Staging is not a permanent media origin or general backend.
-9. **Actions Rank → all affected nodes:** A contract or source-pin change fans out compatibility checks to direct dependants, then reports the exact commit, workflow, result and failing contract path.
+9. **Data Centre ↔ Actions Rank:** Data Centre supplies data-lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance evidence; it does not become a production data plane or media origin.
+10. **Actions Rank → all affected nodes:** A contract or source-pin change fans out compatibility checks to direct dependants, then reports the exact commit, workflow, result and failing contract path.
 
 ## Event envelope
 
@@ -86,14 +93,14 @@ Required fields:
 - `schema_version`: positive integer.
 - `event_id`: globally unique opaque identifier for deduplication.
 - `event_type`: allow-listed event name such as `contract.released`, `repository.changed`, `compatibility.completed` or `evaluation.completed`.
-- `producer`: one of the nine registered repository IDs.
+- `producer`: one of the ten registered repository IDs.
 - `source_commit`: full immutable 40-character Git commit SHA.
 - `contract_version`: version of the relevant API/event contract.
 - `occurred_at`: UTC RFC 3339 timestamp.
 - `correlation_id`: opaque identifier linking one fan-out cycle.
 - `payload_ref`: optional immutable artifact reference; no embedded secrets or private user data.
 
-Consumers must validate schema and producer allow-lists, deduplicate by `event_id`, reject stale/unknown contract versions, and treat all payloads as untrusted. Notifications are at-least-once; handlers must be idempotent. A failed notification is retried with bounded exponential backoff and dead-lettered for operator review rather than silently discarded.
+Consumers must validate schema and producer allow-lists, deduplicate by `event_id`, reject stale/unknown contract versions, and treat all payloads as untrusted. Notifications are at-least-once; handlers must be idempotent. Missed or delayed receipts remain pending/blocked and are checked again by scheduled polling; this GitHub-ledger transport does not claim a bounded exponential dispatch worker or a runtime dead-letter queue.
 
 ## Transport and trust boundaries
 
@@ -129,10 +136,10 @@ Consumers must validate schema and producer allow-lists, deduplicate by `event_i
 
 ## Implementation stages
 
-1. **Contract registry:** land the machine-readable dependency graph and envelope schemas in `testagram-api`; validate all nine node IDs and every edge.
+1. **Contract registry:** land the machine-readable dependency graph and envelope schemas in `testagram-api`; validate all ten node IDs and every edge.
 2. **Main integration gate:** consume the immutable registry in Main CI and reject stale/missing pins.
 3. **Fan-out orchestrator:** Actions Rank runs idempotent, read-only checks for changed nodes and direct dependants; add bounded retries and result aggregation.
-4. **Repository adapters:** add a small contract-validation workflow to each of the nine repositories. No repo imports another repo's private implementation.
+4. **Repository adapters:** add a small contract-validation workflow to each of the ten integrated repositories. No repo imports another repo's private implementation.
 5. **Release evidence:** require the complete compatibility matrix before a coordinated release; keep production deployment separately approved.
 
-The contract registry, Main integration gate, Actions Rank orchestrator, and all nine repository adapters are implemented and covered by current-main CI. The controlled event/receipt/reconciliation test is complete. Production runtime event transport is deliberately not implemented or activated; retention/archival acceptance and a separate security review remain prerequisites. This document distinguishes those states rather than treating CI receipt success as production event-bus acceptance.
+The contract registry, Main integration gate, Actions Rank orchestrator, and all ten repository adapters are implemented and covered by current-main CI. The controlled event/receipt/reconciliation test is complete. Production runtime event transport is deliberately not implemented or activated; retention/archival acceptance and a separate security review remain prerequisites. This document distinguishes those states rather than treating CI receipt success as production event-bus acceptance.

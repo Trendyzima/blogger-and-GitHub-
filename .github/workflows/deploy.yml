@@ -135,6 +135,35 @@ jobs:
                 echo "PASS: dynamic $policy API version=$POLICY_VERSION effective_date=$POLICY_EFFECTIVE_DATE"
               done
               echo "PASS: Blueski Worker health and shared creator-owned public feed are ready."
+              # Verify the live dynamic Page directory and, when one exists, its slug and post routes.
+              # These are read-only public endpoints; this gate does not create or mutate Pages.
+              PUBLIC_PAGES=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/pages" 2>/dev/null || true)
+              if ! jq -e '(.pages | type == "array") and all(.pages[]; (.id | type == "string") and (.slug | type == "string") and (.name | type == "string") and (.followers | type == "number"))' <<<"$PUBLIC_PAGES" >/dev/null 2>&1; then
+                echo "WAIT: public dynamic Pages directory is unavailable or has an invalid response envelope."
+                sleep 30
+                continue
+              fi
+              PAGE_COUNT=$(jq '.pages | length' <<<"$PUBLIC_PAGES")
+              if (( PAGE_COUNT > 0 )); then
+                PAGE_ID=$(jq -r '.pages[0].id' <<<"$PUBLIC_PAGES")
+                PAGE_SLUG=$(jq -r '.pages[0].slug' <<<"$PUBLIC_PAGES")
+                PAGE_SLUG_ENCODED=$(jq -rn --arg value "$PAGE_SLUG" '$value | @uri')
+                PAGE_LOOKUP=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/pages?slug=$PAGE_SLUG_ENCODED" 2>/dev/null || true)
+                if ! jq -e --arg id "$PAGE_ID" --arg slug "$PAGE_SLUG" '[.pages[]? | select(.id == $id and .slug == $slug)] | length == 1' <<<"$PAGE_LOOKUP" >/dev/null 2>&1; then
+                  echo "WAIT: public Page slug lookup does not resolve to its canonical Page."
+                  sleep 30
+                  continue
+                fi
+                PAGE_POSTS=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/pages/posts?pageId=$PAGE_ID" 2>/dev/null || true)
+                if ! jq -e '(.posts | type == "array") and all(.posts[]; (.id | type == "string") and (.body | type == "string") and (.created_at | type == "string"))' <<<"$PAGE_POSTS" >/dev/null 2>&1; then
+                  echo "WAIT: public Page post stream is unavailable or has an invalid response envelope."
+                  sleep 30
+                  continue
+                fi
+                echo "PASS: dynamic Page directory, canonical slug lookup and Page post stream ($PAGE_COUNT public Pages)."
+              else
+                echo "PASS: dynamic Page directory returned a valid empty public catalogue; no public Page has been published yet."
+              fi
               echo "All same-commit release gates passed."
               exit 0
             fi

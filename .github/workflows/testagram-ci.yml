@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: ec88275ddc1f72cbb33c030253977c2047f97068
+          ref: 5260623af0871ba1f3452540efcbd20c9fb42cd4
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -62,7 +62,7 @@ jobs:
       - name: Run pinned Actions Rank cross-repository integration contract
         working-directory: actions-rank-contract
         run: python3 tool/verify_integration_contract.py
-      - name: Audit central API contracts and nine-repository ownership
+      - name: Audit nine-core production ownership and supporting Data Centre boundary
         working-directory: api-contracts
         run: node scripts/check-nine-repository-architecture.mjs
       - name: Verify candidate Main Worker implements centrally contracted routes
@@ -120,9 +120,9 @@ jobs:
           npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
       - name: Check bounded public-feed benchmark syntax
         run: node --check tool/benchmark_public_feed.mjs
-      - name: Test nine-repository fusion contract
+      - name: Test nine-core production ownership plus supporting Data Centre contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
-      - name: Test nine-repository fusion mesh and event safety
+      - name: Test ten-node fusion mesh and event safety
         run: node --test tool/test_repository_fusion_mesh.mjs
       - name: Test YouTube source isolation from Blogger-native playback
         run: node --experimental-strip-types tool/test_youtube_source_sync.mjs

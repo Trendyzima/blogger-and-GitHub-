@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
 
-test("nine-repository fusion mesh names the exact nine canonical nodes", () => {
+test("ten-repository fusion mesh names nine core repositories and the supporting Data Centre node", () => {
   const mesh = read("docs/REPOSITORY_FUSION_MESH.md");
   const expected = [
     "Trendyzima/blogger-and-GitHub-",
@@ -15,11 +15,13 @@ test("nine-repository fusion mesh names the exact nine canonical nodes", () => {
     "Trendyzima/cdn-",
     "Trendyzima/the-algorithm",
     "Trendyzima/communitynotes",
-    "Trendyzima/Testagram-backend-"
+    "Trendyzima/Testagram-backend-",
+    "Trendyzima/Testagram-data-centre-"
   ];
   for (const repository of expected) assert.ok(mesh.includes(repository), repository);
-  assert.match(mesh, /The nine-node list is exact/);
-  assert.match(mesh, /Testagram-data-centre-/);
+  assert.match(mesh, /ten integration nodes/i);
+  assert.match(mesh, /nine core \+ one supporting/i);
+  assert.match(mesh, /data-lifecycle, migration, retention, deletion, recovery, privacy/i);
   assert.match(mesh, /federated-content/);
   assert.match(mesh, /Main alone owns note records/);
   assert.match(mesh, /Main independently re-fetches and verifies/);
@@ -35,7 +37,8 @@ test("mesh event envelope is versioned, traceable, idempotent and non-sensitive"
   assert.match(mesh, /deduplicate by `event_id`/);
   assert.match(mesh, /Never include OAuth grants/);
   assert.match(mesh, /at-least-once/);
-  assert.match(mesh, /bounded exponential backoff/);
+  assert.match(mesh, /scheduled polling/);
+  assert.match(mesh, /pending\/blocked/);
 });
 
 test("mesh preserves Main as the only production runtime and deployment authority", () => {
@@ -52,11 +55,12 @@ test("mesh preserves Main as the only production runtime and deployment authorit
   assert.match(mesh, /immutable SHAs/);
 });
 
-test("legacy integration overview is aligned with the nine-repository mesh", () => {
+test("integration overview records all ten integrated repositories and the core/supporting boundary", () => {
   const integration = read("TESTAGRAM_INTEGRATION.md");
-  assert.match(integration, /nine-repository/i);
-  assert.doesNotMatch(integration, /eight-repository/i);
+  assert.match(integration, /ten-repository/i);
+  assert.match(integration, /nine core \+ one supporting/i);
   assert.match(integration, /Trendyzima\/Testagram-backend-/);
   assert.match(integration, /Trendyzima\/the-algorithm/);
   assert.match(integration, /Trendyzima\/communitynotes/);
+  assert.match(integration, /Trendyzima\/Testagram-data-centre-/);
 });
