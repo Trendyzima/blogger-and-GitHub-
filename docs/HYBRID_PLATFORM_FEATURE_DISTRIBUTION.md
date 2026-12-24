@@ -1,17 +1,17 @@
 # Testagram hybrid platform feature distribution
 
-**Status:** Source-audited product scope and nine-repository implementation contract. This is not a claim that every listed capability is shipped.
-**Reference families:** X, Quora, Bluesky, Mastodon and Facebook.
+**Status:** Source-audited product scope and ten-participant implementation contract: nine core product repositories plus the Data Centre supporting node. This is not a claim that every listed capability is shipped.
+**Reference families:** X, TikTok, Bluesky, Mastodon, Facebook, Instagram, Threads and Quora.
 **Production authority:** `blogger-and-GitHub-` on Cloudflare Workers/Pages + D1.
 **Canonical publishing:** Each member publishes through their own verified Blogger blog.
 
 ## Product rule
 
-Testagram is one product with one identity, content, permission, moderation and notification model. The five platforms are capability references, not separate clones. Do not copy protected branding, proprietary UI, private APIs or source code without an explicit licence and provenance review. Do not scrape those services or require users to link competitor accounts to use native Testagram features.
+Testagram is one product with one identity, content, permission, moderation and notification model. The eight platforms are capability references, not separate clones. Do not copy protected branding, proprietary UI, private APIs or source code without an explicit licence and provenance review. Do not scrape those services or require users to link competitor accounts to use native Testagram features.
 
 A feature is complete only when its UI, authenticated Main API, persistence, owner/audience checks, moderation, notifications, deletion/export behavior, accessibility, tests and release gates all agree. A screen, migration, route name, mock or passing isolated unit test is not end-to-end proof.
 
-## 1. Five-platform feature inventory
+## 1. Eight-platform feature inventory
 
 ### X-inspired public conversation and creator workspace
 
@@ -93,15 +93,60 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 - Marketplace completeness: seller onboarding/trust, inventory, variants, saved searches, location-aware discovery, buyer/seller messaging, order lifecycle, dispute/refund handling, delivery status and fraud controls. Keep money movement behind existing approved payment/ledger contracts; do not invent payment success.
 - Messaging improvements: group conversations, message requests, attachment safety, edit/delete/report, read receipts and notification controls, only where the Main API supports each operation.
 
+### TikTok-inspired short-form video, creator tools and LIVE
+
+**Existing source-backed foundations**
+- Vertical Reels/Watch feed with For You, Following and Latest modes, topic filtering, creator-aware discovery, watch history and visibility-aware autoplay.
+- Native Blogger video playback, captions, source-owner attribution and creator profiles.
+- Creator analytics, content discovery, notification controls, marketplace product listings and personalized ranking foundations.
+
+**Genuine gaps / partial work**
+- Real creator-owned video ingestion: local preview is not an upload, and the current Blogger video path still requires the member's native Blogger editor. Complete an approved, verified ingestion path without introducing a permanent VPS or third-party media origin.
+- Creator playlists/series with ordered episodes, access rules, progress and completion state.
+- Permissioned Duet/Stitch-style collaboration: source-owner opt-in, clip-range permissions, attribution, original-post linkage, revocation/takedown propagation and moderation. Never download or rehost another creator's video without authorization.
+- LIVE broadcasting: scheduled/live/ended lifecycle, multi-host/guest roles, real-time chat, moderation, captions, safety/eligibility rules, consent and bounded media lifecycle. This remains blocked until the ingest, delivery, moderation and operational design is approved and tested.
+- Creator camera/effects and sound tools must use original or properly licensed assets; do not copy TikTok's proprietary effects or assume music rights.
+- Gifts, paid Series and creator rewards remain blocked until creator-payment compliance, ledger, recipient verification and payout execution are independently approved.
+
+### Instagram-inspired visual storytelling and creator collaboration
+
+**Existing source-backed foundations**
+- Multi-image posts, member-owned media, Reels, creator/member profiles, profile branding, hashtags, insights foundations and Marketplace product discovery.
+- Shared Blogger media picker and verified member-owned media selection for supported public surfaces.
+
+**Genuine gaps / partial work**
+- Ephemeral Stories are not implemented end-to-end. The Home stories rail is a community-post highlights surface, not an Instagram-style story object.
+- Close-friends/private story audiences, viewer lists, reactions/replies, story stickers/polls, expiry, deletion, highlights, archive and owner-controlled sharing.
+- Collaborative/co-authored posts with explicit invitations, acceptance, ownership attribution, edit permissions, notification and takedown behavior.
+- Creator broadcast channels and announcement subscriptions with clear posting/member roles, opt-in notifications, mute/leave and moderation controls.
+- Product tags and creator/brand collaboration disclosure integrated with the existing Marketplace; paid placement must be labeled and cannot silently influence organic ranking.
+- Advanced photo editing, filters and layout tools should be original Testagram capabilities, not copied proprietary Instagram assets or effects.
+- Private messaging remains disabled for new sends until verified device-to-device end-to-end encryption is implemented; do not expose group messaging as ready before that gate passes.
+
+### Threads-inspired conversation controls and personalized feeds
+
+**Existing source-backed foundations**
+- Text-first posts, nested threads, replies, quote posts, topics, custom feeds, saved searches, Social Desk columns and ActivityPub/Fediverse discovery.
+- User-directed feed preferences and ranking explanations on the web surfaces.
+
+**Genuine gaps / partial work**
+- Per-post reply and quote controls: everyone, followed accounts, mentioned accounts or author-approved replies, with server-side enforcement on create, quote and notification paths.
+- Reply approval queues, filtered reply views and thread-level mute controls with author/moderator audit history.
+- Profile topic cards and richer topic-to-community navigation without creating duplicate topic systems.
+- Time-bounded feed-intent controls: let members request more/less of topics or creators, set expiry and inspect/reset active preferences; keep chronological Following available.
+- Shareable public custom-feed metadata, feed provenance, moderation policy, version history and safe import/export.
+- Group conversations and richer messaging controls only after the same verified E2EE, device lifecycle, block/report, attachment-safety and deletion requirements are met.
+- ActivityPub interoperability remains distinct from AT Protocol. Threads' Fediverse sharing does not make ActivityPub actors into AT Protocol DIDs or prove Bluesky compatibility.
+
 ## 1A. Forensic integration findings that change the gap classification
 
 - **Social Desk is not missing:** Main already has an eight-column configurable workspace with account-scoped local/server persistence, version conflict reconciliation, keyboard controls and reorder/drag support. Extend its column types; do not replace it.
-- **Feed explanations are partially implemented:** Main computes per-item ranking reasons and the Home feed renders them. Social Desk accepted a feedReason prop but did not display it; this programme adds that missing web presentation. Flutter still needs a verified equivalent contract/UI.
+- **Feed explanations are partially implemented:** Main computes per-item ranking reasons and both the Home feed and Social Desk render them. This web capability is already present and must not be rebuilt. Flutter still needs a verified equivalent contract/UI.
 - **Stories are not end-to-end:** Main's Home `stories-panel` is actually a 24-hour community-post highlights rail with a Create post action, not an ephemeral story object. Flutter BackendApi contains draft/story methods and mocked HTTP tests, but those tests only assert request paths against MockClient. The Main Worker tree has no /api/social/stories or /api/social/drafts handler, and the legacy backend capability router has no corresponding story/draft dispatch. A legacy story idempotency migration exists, but a migration is not a working API. Treat Stories and native social drafts as unimplemented at the production API boundary until Main handlers, D1 lifecycle, access control, expiry and real integration tests exist.
 - **Audio Spaces are not end-to-end:** Flutter explicitly renders an unavailable/recovery placeholder and says the Main API does not expose Audio Spaces or payment reconciliation. Legacy wallet/audio-space migrations and capability code are migration evidence, not proof that the production Main API can serve rooms.
 - **Facebook Page/Group/Event/Marketplace foundations exist, but each still needs route-to-screen-to-persistence acceptance.** A page directory, event card or marketplace listing alone is not a complete Facebook-style lifecycle.
 
-## 2. Nine-repository responsibility and delivery map
+## 2. Ten-participant responsibility and delivery map
 
 | # | Repository | Owns in this programme | Explicit boundary |
 |---|---|---|---|
@@ -114,6 +159,7 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 | 7 | `Trendyzima/the-algorithm` | Approved, adapted ranking/candidate algorithms for feeds, creator/topic discovery and media recommendations; reason codes and deterministic bounded ordering. | Ranking only. Do not bulk-copy or deploy upstream components without provenance/licence/security review. Never authorise visibility or own user records. |
 | 8 | `Trendyzima/communitynotes` | Collaborative context-note scoring/reputation research and evaluation, adapted behind Testagram-owned contracts for disputed/misleading-content context. | Advisory context layer, not a truth oracle or automatic account/content enforcement authority. Human review, provenance, appeals and bias evaluation remain required. |
 | 9 | `Trendyzima/Testagram-backend-` | Forensic source of legacy capabilities, migration tests/contracts and the explicitly bounded temporary video-ingestion/staging role while functionality moves to Cloudflare. | Not a competing production backend. No new general-purpose product runtime; no permanent media origin. Temporary video data must have quotas, TTL cleanup and observable reclamation. |
+| 10 | `Trendyzima/Testagram-data-centre-` | Data-lifecycle, migration, retention, recovery, deletion, privacy and resource-boundary conformance fixtures; forensic source inventory and reusable contracts after review. | Supporting verification repository only. No production runtime, public API, identity/session authority, independent database, permanent media origin or VPS service. |
 
 ### Cross-repository ownership for each major workstream
 
@@ -128,7 +174,8 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 | Stories and live media delivery | Main | Flutter, API, CDN, legacy backend only for bounded ingest migration/staging |
 | Feed explainability and quality | Main + the-algorithm | actions-rank, API, Flutter |
 | Community context notes | Main | communitynotes, API, Flutter, actions-rank |
-| Legacy feature migration and temporary video staging | Main | Testagram-backend-, API, CDN, Flutter |
+| Legacy feature migration and temporary video staging | Main | Testagram-backend-, API, CDN, Flutter, Data Centre (read-only migration/retention conformance) |
+| Data lifecycle, migration, retention, deletion and recovery conformance | Data Centre (fixtures and boundary checks) | Main, API, Actions Rank, CDN, Testagram-backend- |
 
 ## 3. Shared cross-platform requirements
 
