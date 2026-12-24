@@ -55,24 +55,62 @@ jobs:
           jq -e '.ok == true and .service == "flixnet-api"' <<<"$body" >/dev/null
           echo "api.blueski.top: Worker health contract passed; TLS verified by curl"
 
-      - name: Check D1-backed unauthenticated API reads
+      - name: Check unauthenticated account bootstrap
         shell: bash
         run: |
           set -euo pipefail
-          me=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --max-time 20 https://api.blueski.top/api/me)
-          jq -e '.user == null' <<<"$me" >/dev/null
-          pages=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --max-time 20 https://api.blueski.top/api/pages)
-          jq -e '.pages | type == "array"' <<<"$pages" >/dev/null
-          echo "Unauthenticated /api/me and public /api/pages D1-backed reads passed."
+          body_file=$(mktemp)
+          trap 'rm -f "$body_file"' EXIT
+          status=$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 20 --output "$body_file" --write-out '%{http_code}' \
+            https://api.blueski.top/api/me)
+          if [[ "$status" != "200" ]]; then
+            echo "::error::GET /api/me returned HTTP $status"
+            jq -c '{diagnosticCode:(.diagnosticCode // .error.code // null),requestId:(.requestId // null),failureStage:(.failureStage // null)}' "$body_file" 2>/dev/null || true
+            exit 1
+          fi
+          jq -e '.user == null' "$body_file" >/dev/null || {
+            echo "::error::GET /api/me returned HTTP 200 but violated the unauthenticated account contract"
+            jq -c '{diagnosticCode:(.diagnosticCode // .error.code // null),requestId:(.requestId // null)}' "$body_file" 2>/dev/null || true
+            exit 1
+          }
+          echo "Unauthenticated /api/me account bootstrap passed."
+
+      - name: Check public Pages API independently
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          body_file=$(mktemp)
+          trap 'rm -f "$body_file"' EXIT
+          status=$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 20 --output "$body_file" --write-out '%{http_code}' \
+            https://api.blueski.top/api/pages)
+          if [[ "$status" != "200" ]]; then
+            echo "::error::GET /api/pages returned HTTP $status"
+            jq -c '{diagnosticCode:(.diagnosticCode // .error.code // null),requestId:(.requestId // null),failureStage:(.failureStage // null)}' "$body_file" 2>/dev/null || true
+            exit 1
+          fi
+          jq -e '.pages | type == "array"' "$body_file" >/dev/null || {
+            echo "::error::GET /api/pages returned an invalid pages payload"
+            exit 1
+          }
+          echo "Public Pages API passed."
 
       - name: Check public Blogger feed discovery
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
-          body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --max-time 30 \
+          body_file=$(mktemp)
+          trap 'rm -f "$body_file"' EXIT
+          status=$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
+            --max-time 30 --output "$body_file" --write-out '%{http_code}' \
             'https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1')
-          jq -e '.feed.title and (.feed.entry | type == "array") and .feed["openSearch$totalResults"]' <<<"$body" >/dev/null
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Public Blogger feed returned HTTP $status"
+            jq -c '{diagnosticCode:(.diagnosticCode // .error.code // null),requestId:(.requestId // null),failureStage:(.failureStage // null)}' "$body_file" 2>/dev/null || true
+            exit 1
+          fi
+          jq -e '.feed.title and (.feed.entry | type == "array") and .feed["openSearch$totalResults"]' "$body_file" >/dev/null
           echo "Shared creator-owned public posts endpoint returned a valid Blogger feed document."
