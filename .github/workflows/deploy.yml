@@ -137,7 +137,7 @@ jobs:
                 POLICY_STATUS=$(curl --silent --show-error --max-time 15 -o "$POLICY_BODY" -w "%{http_code}" "https://api.blueski.top/api/legal-documents/$policy" 2>/dev/null || true)
                 POLICY_RESPONSE=$(cat "$POLICY_BODY")
                 rm -f "$POLICY_BODY"
-                if ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
+                if [[ "$POLICY_STATUS" != "200" ]] || ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
                   POLICY_REASON=$(jq -r '.diagnosticCode // .error // "invalid_response"' <<<"$POLICY_RESPONSE" 2>/dev/null | cut -c1-80)
                   echo "WAIT: dynamic $policy document contract not ready (HTTP=$POLICY_STATUS reason=${POLICY_REASON:-invalid_response}); Pages cutover remains safely blocked."
                   sleep 30
