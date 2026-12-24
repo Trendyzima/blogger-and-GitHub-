@@ -111,6 +111,7 @@ jobs:
           npm run test:video-creator-experience
           npm run test:explore-studio
           npm run test:hashtag-discovery
+          npm run test:question-answer-discovery
           npm run test:social-desk-sync
           npm run test:profile-discovery
           npm run test:blogger-media-bridge
@@ -1018,6 +1019,7 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM testagram_native_posts INDEXED BY idx_testagram_native_posts_feed WHERE status='published' ORDER BY published_at DESC LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,answer_id,url,title,source_name,excerpt FROM answer_citations LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_recursive LIMIT 0" >/dev/null
