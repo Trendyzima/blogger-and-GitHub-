@@ -3224,3 +3224,14 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 @media(prefers-reduced-motion:reduce){
   .account-modal .account-option{transition:none}
 }
+
+
+/* Evidence citations attached to knowledge answers. */
+.answer-citations{display:grid;gap:9px;margin:14px 0;padding:12px;border:1px solid var(--line,#d9dee7);border-radius:12px;background:var(--surface-muted,rgba(127,127,127,.045))}
+.answer-citations>b{font-size:.9rem}
+.answer-citations>article{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line,#d9dee7);min-width:0}
+.answer-citations a{font-weight:650;overflow-wrap:anywhere}
+.answer-citations small,.answer-citations p{margin:0;color:var(--muted,#687386);font-size:.84rem}
+.answer-citations form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) auto;gap:8px}
+.answer-citations input{min-width:0;width:100%}
+@media(max-width:680px){.answer-citations form{grid-template-columns:1fr}.answer-citations form button{width:100%}}

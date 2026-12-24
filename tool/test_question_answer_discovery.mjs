@@ -40,3 +40,26 @@ assert.match(css,/question-starter-kit/);
 assert.match(css,/question-discovery-toolbar/);
 assert.match(css,/question-quick-filters/);
 console.log("Question answer search, featured/accepted ranking and chronological/score sorting checks passed.");
+
+
+const citationWorker=worker;
+const citationSchema=readFileSync("worker/schema.sql","utf8");
+const citationMigration=readFileSync("worker/migrations/20261224_answer_citations.sql","utf8");
+assert.match(citationSchema,/CREATE TABLE IF NOT EXISTS answer_citations/);
+assert.match(citationMigration,/CREATE TABLE IF NOT EXISTS answer_citations/);
+assert.match(citationSchema,/UNIQUE\(answer_id,url\)/);
+assert.match(citationMigration,/ON DELETE CASCADE/);
+assert.match(citationWorker,/if\(p==="\/api\/answers\/citations"&&\(r\.method==="GET"\|\|r\.method==="POST"\|\|r\.method==="DELETE"\)\)/);
+assert.match(citationWorker,/Only the answer author can manage its citations/);
+assert.match(citationWorker,/parsed\.protocol!=="https:"/);
+assert.match(citationWorker,/parsed\.username\|\|parsed\.password\|\|privateHost/);
+assert.match(citationWorker,/cm\.privacy='private'/);
+assert.match(citationWorker,/user_blocks/);
+assert.match(citationWorker,/This source is already attached to the answer/);
+assert.match(main,/\/api\/answers\/citations\?answerIds=/);
+assert.match(main,/addAnswerCitation/);
+assert.match(main,/deleteAnswerCitation/);
+assert.match(main,/Sources and references/);
+assert.match(main,/rel="noopener noreferrer"/);
+assert.match(css,/\.answer-citations/);
+console.log("Answer citations: additive migration, privacy gates, author permissions, HTTPS validation, UI and duplicate protection passed.");
