@@ -93,6 +93,14 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 - Marketplace completeness: seller onboarding/trust, inventory, variants, saved searches, location-aware discovery, buyer/seller messaging, order lifecycle, dispute/refund handling, delivery status and fraud controls. Keep money movement behind existing approved payment/ledger contracts; do not invent payment success.
 - Messaging improvements: group conversations, message requests, attachment safety, edit/delete/report, read receipts and notification controls, only where the Main API supports each operation.
 
+## 1A. Forensic integration findings that change the gap classification
+
+- **Social Desk is not missing:** Main already has an eight-column configurable workspace with account-scoped local/server persistence, version conflict reconciliation, keyboard controls and reorder/drag support. Extend its column types; do not replace it.
+- **Feed explanations are partially implemented:** Main computes per-item ranking reasons and the Home feed renders them. Social Desk accepted a feedReason prop but did not display it; this programme adds that missing web presentation. Flutter still needs a verified equivalent contract/UI.
+- **Stories are not end-to-end:** Flutter BackendApi contains draft/story methods and mocked HTTP tests, but those tests only assert request paths against MockClient. The Main Worker tree has no /api/social/stories or /api/social/drafts handler, and the legacy backend capability router has no corresponding story/draft dispatch. A legacy story-idempotency migration exists, but a migration is not a working API. Treat Stories and native social drafts as unimplemented at the production API boundary until Main handlers, D1 lifecycle, access control, expiry and real integration tests exist.
+- **Audio Spaces are not end-to-end:** Flutter explicitly renders an unavailable/recovery placeholder and says the Main API does not expose Audio Spaces or payment reconciliation. Legacy wallet/audio-space migrations and capability code are migration evidence, not proof that the production Main API can serve rooms.
+- **Facebook Page/Group/Event/Marketplace foundations exist, but each still needs route-to-screen-to-persistence acceptance.** A page directory, event card or marketplace listing alone is not a complete Facebook-style lifecycle.
+
 ## 2. Nine-repository responsibility and delivery map
 
 | # | Repository | Owns in this programme | Explicit boundary |
