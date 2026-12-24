@@ -76,7 +76,7 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
     const start = deploy.indexOf("- name: " + name);
     const end = deploy.indexOf("\n      - name:", start);
     const step = deploy.slice(start, end < 0 ? undefined : end);
-    assert.ok(step.includes("github.event_name == 'push' || !inputs.audit_only"), name + " must run on push and skip audit-only dispatches");
+    assert.ok(step.includes("github.event_name == 'push' || inputs.deploy_worker"), name + " must run on push and skip audit-only dispatches");
   }
   let currentStep = "";
   const stepIfCounts = new Map();
