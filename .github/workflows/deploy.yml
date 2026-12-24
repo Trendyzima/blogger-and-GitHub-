@@ -114,19 +114,32 @@ jobs:
                 continue
               fi
               PUBLIC_FEED_HEADERS=$(mktemp)
-              PUBLIC_FEED=$(curl --fail --silent --show-error --max-time 25 -H "Origin: https://blueski.top" -D "$PUBLIC_FEED_HEADERS" "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" 2>/dev/null || true)
+              PUBLIC_FEED_BODY=$(mktemp)
+              PUBLIC_FEED_STATUS=$(curl --silent --show-error --max-time 25 -H "Origin: https://blueski.top" -D "$PUBLIC_FEED_HEADERS" -o "$PUBLIC_FEED_BODY" -w "%{http_code}" "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" 2>/dev/null || true)
+              PUBLIC_FEED=$(cat "$PUBLIC_FEED_BODY")
+              rm -f "$PUBLIC_FEED_BODY"
               PUBLIC_FEED_CACHE=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' "$PUBLIC_FEED_HEADERS" | tr -d '\r')
               PUBLIC_FEED_MARKER=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{print toupper($2);exit}' "$PUBLIC_FEED_HEADERS" | tr -d '\r')
               PUBLIC_FEED_ORIGIN=$(awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2;exit}' "$PUBLIC_FEED_HEADERS" | tr -d '\r')
-              if ! jq -e '.feed.title and (.feed.entry | type == "array") and (.feed["openSearch$totalResults"] | type == "object")' <<<"$PUBLIC_FEED" >/dev/null 2>&1 || [[ "$PUBLIC_FEED_CACHE" != *no-store* ]] || [[ "$PUBLIC_FEED_MARKER" != "BYPASS" ]] || [[ "$PUBLIC_FEED_ORIGIN" != "https://blueski.top" ]]; then
-                echo "WAIT: api.blueski.top feed envelope, no-store cache contract or trusted CORS origin is not ready; Pages cutover remains safely blocked."
+              rm -f "$PUBLIC_FEED_HEADERS"
+              if jq -e '.feed.title and (.feed.entry | type == "array") and (.feed["openSearch$totalResults"] | type == "object")' <<<"$PUBLIC_FEED" >/dev/null 2>&1; then
+                PUBLIC_FEED_ENVELOPE=valid
+              else
+                PUBLIC_FEED_ENVELOPE=invalid
+              fi
+              if [[ "$PUBLIC_FEED_STATUS" != "200" || "$PUBLIC_FEED_ENVELOPE" != "valid" || "$PUBLIC_FEED_CACHE" != *no-store* || "$PUBLIC_FEED_MARKER" != "BYPASS" || "$PUBLIC_FEED_ORIGIN" != "https://blueski.top" ]]; then
+                echo "WAIT: public feed contract not ready (HTTP=$PUBLIC_FEED_STATUS envelope=$PUBLIC_FEED_ENVELOPE cache_control=${PUBLIC_FEED_CACHE:-missing} x_testagram_cache=${PUBLIC_FEED_MARKER:-missing} allow_origin=${PUBLIC_FEED_ORIGIN:-missing}); Pages cutover remains safely blocked."
                 sleep 30
                 continue
               fi
               for policy in privacy terms blogger-media-policy; do
-                POLICY_RESPONSE=$(curl --fail --silent --show-error --max-time 15 "https://api.blueski.top/api/legal-documents/$policy" 2>/dev/null || true)
-                if ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
-                  echo "WAIT: dynamic $policy policy document is not published by the Main Worker; Pages cutover remains safely blocked."
+                POLICY_BODY=$(mktemp)
+                POLICY_STATUS=$(curl --silent --show-error --max-time 15 -o "$POLICY_BODY" -w "%{http_code}" "https://api.blueski.top/api/legal-documents/$policy" 2>/dev/null || true)
+                POLICY_RESPONSE=$(cat "$POLICY_BODY")
+                rm -f "$POLICY_BODY"
+                if [[ "$POLICY_STATUS" != "200" ]] || ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
+                  POLICY_REASON=$(jq -r '.diagnosticCode // .error // "invalid_response"' <<<"$POLICY_RESPONSE" 2>/dev/null | cut -c1-80)
+                  echo "WAIT: dynamic $policy document contract not ready (HTTP=$POLICY_STATUS reason=${POLICY_REASON:-invalid_response}); Pages cutover remains safely blocked."
                   sleep 30
                   continue 2
                 fi
