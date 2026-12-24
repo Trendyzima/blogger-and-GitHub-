@@ -100,7 +100,7 @@ Required fields:
 - `correlation_id`: opaque identifier linking one fan-out cycle.
 - `payload_ref`: optional immutable artifact reference; no embedded secrets or private user data.
 
-Consumers must validate schema and producer allow-lists, deduplicate by `event_id`, reject stale/unknown contract versions, and treat all payloads as untrusted. Notifications are at-least-once; handlers must be idempotent. A failed notification is retried with bounded exponential backoff and dead-lettered for operator review rather than silently discarded.
+Consumers must validate schema and producer allow-lists, deduplicate by `event_id`, reject stale/unknown contract versions, and treat all payloads as untrusted. Notifications are at-least-once; handlers must be idempotent. Missed or delayed receipts remain pending/blocked and are checked again by scheduled polling; this GitHub-ledger transport does not claim a bounded exponential dispatch worker or a runtime dead-letter queue.
 
 ## Transport and trust boundaries
 
