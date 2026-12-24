@@ -3259,7 +3259,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/topics"&&r.method==="GET"&&await rateLimited(r,e,"topic-search",180,60))return json({error:"Topic search is busy. Please wait a moment and try again."},429);
  if(p==="/api/topics"&&r.method==="GET"){
   const me=await current(r,e),needle=(u.searchParams.get("q")||"").trim().replace(/^#/,"").normalize("NFKC").toLocaleLowerCase().slice(0,40);
-  if(needle.length<2)return json({topics:[]});
+  if(needle.length===1)return json({topics:[]});
   const [questionRows,bloggerRows,federatedRows,followedRows]=await Promise.all([
    e.DB.prepare("SELECT topics FROM questions q WHERE q.status='open' AND NOT EXISTS(SELECT 1 FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=q.id AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?)) ORDER BY q.created_at DESC LIMIT 500").bind(me?.id||"").all<{topics:string}>(),
    e.DB.prepare("SELECT p.labels_json FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE COALESCE(c.is_private,0)=0 ORDER BY p.published_at DESC LIMIT 500").all<{labels_json:string}>(),
