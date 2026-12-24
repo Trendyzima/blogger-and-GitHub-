@@ -96,7 +96,7 @@
     "test:vps-video-ingest": "node --experimental-strip-types tool/test_vps_video_ingestion.mjs"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b9edb345fbe577519bee1c5f4380b424e7629375.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/c7b13a454272bcb1dec79013122beb34bc7f1ec8.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
