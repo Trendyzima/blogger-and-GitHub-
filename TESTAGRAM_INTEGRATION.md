@@ -1,8 +1,8 @@
-# Testagram nine-repository integration
+# Testagram ten-repository integration
 
-This repository remains the sole production product runtime and source of truth. The nine repositories communicate through the contract-driven fusion mesh documented in [REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md). The mesh is a versioned, read-only compatibility and orchestration fabric; it does not create nine runtimes or duplicate product state.
+This repository remains the sole production product runtime and source of truth. The ten integrated repositories communicate through the contract-driven fusion mesh documented in [REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md): nine core product/integration repositories plus one supporting Data Centre repository. The mesh is a versioned, read-only compatibility and orchestration fabric; it does not create ten runtimes or duplicate product state.
 
-## Nine-repository ownership
+## Ten-repository ownership (nine core + one supporting)
 
 1. `Trendyzima/blogger-and-GitHub-` — product UI, Cloudflare Worker/D1, identity, authorization, social graph, feeds, publishing, media verification, production APIs and deployment.
 2. `Trendyzima/testagram-flutter-client-` — Android client; consumes Main's contracted APIs.
@@ -13,6 +13,7 @@ This repository remains the sole production product runtime and source of truth.
 7. `Trendyzima/the-algorithm` — ranking algorithms, feature research and deterministic evaluation components; no standalone production service.
 8. `Trendyzima/communitynotes` — community-note contribution/scoring research and offline evaluation; Main owns product records, identity, permissions, moderation and UI.
 9. `Trendyzima/Testagram-backend-` — tightly bounded temporary video-feed ingestion/staging support only; not a general backend, permanent media origin, identity authority or second database. Main independently verifies all candidates and owns durable product state.
+10. `Trendyzima/Testagram-data-centre-` — supporting data-lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance; not a production runtime, database authority or durable media origin.
 
 ## Runtime and ownership invariants
 
