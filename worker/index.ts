@@ -3138,7 +3138,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   let parsed:URL;try{parsed=new URL(rawUrl)}catch{return json({error:"Citation must be a valid HTTPS URL"},400)}
   const host=parsed.hostname.toLowerCase().replace(/^\[|\]$/g,"");
   const privateHost=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||host.includes(":")||/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
-  if(parsed.protocol!=="https:"||parsed.username||parsed.password||privateHost)return json({error:"Citation must use a public HTTPS hostname without embedded credentials"},400);
+  if(parsed.protocol!=="https:"||parsed.username||parsed.password||!host.includes(".")||privateHost)return json({error:"Citation must use a public HTTPS hostname without embedded credentials"},400);
   parsed.hash="";const url=parsed.href;
   const title=String(b.title||"").trim().slice(0,180),sourceName=String(b.sourceName||"").trim().slice(0,120),excerpt=String(b.excerpt||"").trim().slice(0,600);
   try{
