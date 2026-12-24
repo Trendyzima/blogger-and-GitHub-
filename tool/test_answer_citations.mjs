@@ -27,4 +27,6 @@ assert.match(main,/deleteAnswerCitation/);
 assert.match(main,/Sources and references/);
 assert.match(main,/rel="noopener noreferrer"/);
 assert.match(css,/\.answer-citations/);
+assert.ok(deploy.includes("npm run test:question-answer-discovery"));
+assert.ok(deploy.includes("SELECT id,answer_id,url,title,source_name,excerpt FROM answer_citations LIMIT 0"));
 console.log("Answer citations: migration, privacy gates, author permissions, HTTPS validation, UI and duplicate protection passed.");
