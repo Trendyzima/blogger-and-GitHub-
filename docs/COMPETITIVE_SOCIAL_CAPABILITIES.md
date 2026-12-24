@@ -139,21 +139,19 @@ This document distinguishes existing source-backed capabilities from new work an
 - Creator and community analytics with privacy-aware aggregation and CSV export.
 - Mobile-first performance, route-level loading, offline-safe shell, deep links, keyboard navigation and responsive desktop layouts.
 
-## Release gates and repository responsibilities
+## Release gates and nine-repository responsibilities
 
 | Repository | Must own | Must never own |
 |---|---|---|
-| `blogger-and-GitHub-` | Frontend, Worker, D1, user identity, APIs, ranking runtime, Blogger publishing, moderation and product UI | A central member publishing blog, alternate identity provider or second runtime |
-| `testagram-flutter-client-` | Android screens, navigation, interaction state and accessibility | Direct database/protocol access or permission decisions |
-| `testagram-api` | OpenAPI, schemas, SDKs and versioned events | Runtime gateway or product database |
-| `actions-rank` | Read-only CI, source pins and ranking quality evaluation | Production feed API or member data |
-| `federation` | ActivityPub and separately designed AT Protocol primitives | Local identity, visibility or moderation authority |
-| `cdn-` | Blogger-origin compatibility, byte delivery and cache/range tests | Canonical media ownership or access decisions |
-| `the-algorithm` | Bounded candidate ranking and explainable score outputs | Canonical records, authorization or feed pagination |
-| `communitynotes` | Advisory context-note scoring/evaluation | Automatic truth or enforcement authority |
-| `Testagram-backend-` | Legacy capability migration evidence and bounded temporary video staging | Competing production backend or permanent media origin |
-| `federation` | ActivityPub serialization, parsing, signing primitives and conformance fixtures | Member database, production API, D1, Blogger media ingestion or independent deployment |
-| `actions-rank` | Read-only contracts, feature wiring checks, ranking evaluation and CI orchestration | Production endpoints, direct D1 access, user data, credentials or publishing |
+| blogger-and-GitHub- | Main UI, Cloudflare Worker/D1, identity, canonical authorization, Blogger publishing, product APIs and moderation | Central Blogger publisher, second production runtime or permanent VPS media origin |
+| testagram-flutter-client- | Android UX, navigation, interaction state and accessibility | Database access, protocol credentials or permission decisions |
+| testagram-api | OpenAPI, schemas, SDKs, events, compatibility and capability traceability | Runtime gateway or product database |
+| actions-rank | Source pins, read-only contracts, feature wiring and ranking evaluation/CI | Production feed API, direct D1 access or member data |
+| federation | ActivityPub primitives and a separately designed AT Protocol adapter | Local identity, canonical content, visibility or moderation authority |
+| cdn- | Blogger-origin compatibility, authorized byte delivery, range/cache behavior and media smoke tests | Canonical media ownership or access decisions |
+| the-algorithm | Bounded ranking/candidate scoring and explainable outputs | Canonical records, authorization, pagination or user data |
+| communitynotes | Advisory context-note scoring/evaluation and contributor-diversity research | Truth oracle or automatic account/content enforcement |
+| Testagram-backend- | Legacy capability migration evidence and bounded temporary video staging | Competing production backend, general-purpose runtime or permanent media origin |
 
 Each feature's acceptance checklist must cover:
 - UI route, mobile layout, keyboard flow, loading/error/empty states and accessibility.
