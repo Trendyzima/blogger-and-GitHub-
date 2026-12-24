@@ -42,8 +42,10 @@ jobs:
           ZONE_TYPE=$(jq -r '.result[]? | select(.name=="blueski.top") | .type' <<<"$ZONES" | head -n1)
           [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the exact blueski.top zone and owning account."; exit 1; }
           [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || { echo "blueski.top must be active and full-authoritative for this production audit."; exit 1; }
-          DB_LIST=$(curl -fsS --max-time 30 "$API/accounts/$ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}")
-          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 database lookup failed."; exit 1; }
+          DB_LIST=$(curl -fsS --max-time 30 "$API/accounts/$ACCOUNT_ID/d1/database?page=1&per_page=100" "${AUTH[@]}")
+          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 database lookup failed."; jq -c '{errors, result_type:(.result|type)}' <<<"$DB_LIST"; exit 1; }
+          echo "D1 database names visible in the blueski.top owning account:"
+          jq -r '.result[]?.name // empty' <<<"$DB_LIST"
           DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
           [[ "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The existing flixnet-social D1 database was not found; refusing to create or substitute a database."; exit 1; }
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
