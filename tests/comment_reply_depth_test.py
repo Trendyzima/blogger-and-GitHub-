@@ -56,10 +56,24 @@ class BoundedCommentReplyDepthTests(unittest.TestCase):
                 (parent, "movable"),
             )
 
+    def test_hidden_ancestor_still_counts_toward_depth_limit(self):
+        parent = None
+        for level in range(1, 9):
+            reply_id = f"hidden-depth-{level}"
+            self.add_reply(reply_id, parent)
+            parent = reply_id
+        self.db.execute(
+            "UPDATE social_comment_replies SET status='hidden' WHERE id=?",
+            ("hidden-depth-4",),
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "maximum depth of 8"):
+            self.add_reply("hidden-depth-9", parent)
+
     def test_worker_enforces_depth_before_persisting(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
         self.assertIn('if((ancestors.results||[]).length>=8)', worker)
         self.assertIn('code:"REPLY_DEPTH_LIMIT"', worker)
+        self.assertNotIn("WHERE p.status='visible') SELECT user_id FROM ancestors", worker)
 
     def test_forward_cursor_uses_after_semantics_and_rejects_partial_pair(self):
         worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
