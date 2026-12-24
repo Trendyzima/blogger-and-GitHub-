@@ -19,6 +19,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_comment_reply_depth_migration:
+        description: "Apply only the bounded recursive comment-reply depth triggers. Requires explicit approval and does not deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       apply_blogger_video_migration:
         description: "Apply only the Blogger-only Reels classification repair. Requires the existing Blogger video schema and owner mappings to pass read-only preflight; does not run unrelated identity/auth migrations."
         required: false
@@ -94,6 +99,10 @@ jobs:
           fi
           if [[ "${{ inputs.apply_member_profile_details_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" ) ]]; then
             echo "The isolated member-profile migration cannot be combined with bulk D1 migrations or audit-only mode."
+            exit 1
+          fi
+          if [[ "${{ inputs.apply_comment_reply_depth_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
+            echo "The isolated comment-reply depth migration cannot be combined with audit-only, bulk D1, or other isolated migrations."
             exit 1
           fi
           if [[ "${{ inputs.apply_blogger_video_migration }}" == "true" && ( "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.audit_only }}" == "true" ) ]]; then
@@ -559,6 +568,12 @@ jobs:
       - name: Apply social reply media and reaction schema migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
+      - name: Apply bounded recursive comment reply depth migration
+        if: ${{ inputs.apply_comment_reply_depth_migration && !inputs.audit_only }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update') ORDER BY name"
       - name: Apply D1 schema
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
