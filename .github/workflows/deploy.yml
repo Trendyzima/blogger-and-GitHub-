@@ -129,6 +129,7 @@ jobs:
               fi
               if [[ "$PUBLIC_FEED_STATUS" != "200" || "$PUBLIC_FEED_ENVELOPE" != "valid" || "$PUBLIC_FEED_CACHE" != *no-store* || "$PUBLIC_FEED_MARKER" != "BYPASS" || "$PUBLIC_FEED_ORIGIN" != "https://blueski.top" ]]; then
                 echo "WAIT: public feed contract not ready (HTTP=$PUBLIC_FEED_STATUS envelope=$PUBLIC_FEED_ENVELOPE cache_control=${PUBLIC_FEED_CACHE:-missing} x_testagram_cache=${PUBLIC_FEED_MARKER:-missing} allow_origin=${PUBLIC_FEED_ORIGIN:-missing}); Pages cutover remains safely blocked."
+                jq -c '{diagnosticCode:(.diagnosticCode // .error.code // null),requestId:(.requestId // null),failureStage:(.failureStage // null)}' <<<"$PUBLIC_FEED" 2>/dev/null || true
                 sleep 30
                 continue
               fi
