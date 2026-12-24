@@ -15,7 +15,14 @@ assert.match(main,/pageSectionFromHash/);
 assert.match(main,/encodeURIComponent\(selectedPage\.slug\)/);
 assert.match(main,/\/api\/pages/);
 assert.match(main,/\/api\/pages\/posts/);
-assert.match(main,/\/api\/pages\/follow/);
+assert.match(main,/\\/api\\/pages\\/follow/);
+assert.ok(main.includes('const refreshPages=async()=>'),"Page discovery must refresh from the live API.");
+assert.ok(main.includes('const refreshPagePosts=async()=>'),"Open Page archives must refresh from the live API.");
+assert.ok(main.includes('window.setInterval(()=>void refreshPages(),60000)'),"Page discovery must refresh periodically while visible.");
+assert.ok(main.includes('window.setInterval(()=>void refreshPagePosts(),60000)'),"Page posts must refresh periodically while visible.");
+assert.ok(main.includes('cache:"no-store"'),"Dynamic Page reads must bypass stale browser caches.");
+assert.ok(main.includes("Preserve last successful Page posts"),"Transient refresh failures must not erase the last good Page archive.");
+
 for(const route of ["Overview","Posts","About","Followers","Team","Insights"])assert.ok(experience.includes(route),"Missing Page route: "+route);
 assert.match(experience,/\/api\/pages\/followers/);
 assert.match(worker,/\/api\/pages\/followers/);
