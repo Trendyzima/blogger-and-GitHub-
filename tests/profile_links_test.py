@@ -167,8 +167,11 @@ class ProfileLinksSchemaTest(unittest.TestCase):
         self.assertIn("p.status='published'", route)
         self.assertIn("FROM youtube_public_videos p", route)
         self.assertIn("p.privacy_status='public' AND p.embeddable=1", route)
-        self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", route)
-        self.assertIn("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?", route)
+        # Visibility policy is shared by canonical post detail and recursive comment handlers.
+        visibility = worker[worker.index("async function checkSocialPostVisibility"):worker.index("type CachedBloggerToken")]
+        self.assertIn("NOT EXISTS(SELECT 1 FROM user_blocks", visibility)
+        self.assertIn("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?", visibility)
+        self.assertIn("checkSocialPostVisibility(e.DB,postKey,viewerId)", route)
         self.assertIn("profiles:{id:row.owner_id", route)
         self.assertIn("media_urls:", route)
         self.assertIn("Post not found", route)
