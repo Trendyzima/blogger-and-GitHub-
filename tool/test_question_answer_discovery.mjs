@@ -4,6 +4,8 @@ const main=readFileSync("src/main.tsx","utf8");
 const css=readFileSync("src/style.css","utf8")+"\\n"+readFileSync("src/quality-polish.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 const knowledgeFilters=worker.slice(worker.indexOf('if(p==="/api/questions"&&r.method==="GET")'),worker.indexOf('if(p==="/api/questions"&&r.method==="POST")'));
+const topicDiscovery=worker.slice(worker.indexOf('if(p==="/api/topics"&&r.method==="GET")'),worker.indexOf('if(p==="/api/topics/follow"'));
+assert.ok(topicDiscovery.includes("if(needle.length===1)return json({topics:[]});")&&topicDiscovery.includes("!needle"),"topic discovery must expose ranked topics before the user starts typing");
 assert.ok(knowledgeFilters.includes('mine=u.searchParams.get("mine")==="true"')&&knowledgeFilters.includes('following=u.searchParams.get("following")==="true"')&&knowledgeFilters.includes('topicsFollowing=u.searchParams.get("topicsFollowing")==="true"'),"Main must expose the native knowledge filters used by Flutter");
 assert.ok(knowledgeFilters.includes("question_follows qf")&&knowledgeFilters.includes("followed_topics ft"),"following and followed-topic filters must use existing Main tables");
 assert.ok(knowledgeFilters.includes("LEFT JOIN testagram_member_profiles mp ON mp.user_id=u.id")&&knowledgeFilters.includes("AS username"),"question authors must expose their canonical member handle");
