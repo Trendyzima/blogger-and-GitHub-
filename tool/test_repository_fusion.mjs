@@ -1,8 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
+
+test("critical GitHub Actions use immutable Node 24-compatible pins", () => {
+  const pinnedActions = new Set([
+    "actions/checkout",
+    "actions/setup-node",
+    "actions/setup-go",
+    "actions/setup-python",
+    "actions/configure-pages",
+    "actions/upload-pages-artifact",
+    "actions/deploy-pages",
+    "actions/upload-artifact"
+  ]);
+  const workflowFiles = readdirSync(".github/workflows").filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"));
+  for (const file of workflowFiles) {
+    const source = read(`.github/workflows/${file}`);
+    for (const line of source.split("\n")) {
+      const match = line.match(/uses:\s*(actions\/(?:checkout|setup-node|setup-go|setup-python|configure-pages|upload-pages-artifact|deploy-pages|upload-artifact))@([^\s#]+)(?:\s+#\s*(v\d+\.\d+\.\d+))?/);
+      if (!match || !pinnedActions.has(match[1])) continue;
+      assert.match(match[2], /^[a-f0-9]{40}$/, `${file} must pin ${match[1]} to an immutable commit SHA`);
+      assert.ok(match[3], `${file} must document the upstream release tag for ${match[1]}`);
+    }
+  }
+});
+
 const federationCommit = "b9edb345fbe577519bee1c5f4380b424e7629375";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
