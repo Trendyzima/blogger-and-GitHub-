@@ -6,6 +6,7 @@ const schema=readFileSync("worker/schema.sql","utf8");
 const migration=readFileSync("worker/migrations/20261224_answer_citations.sql","utf8");
 const main=readFileSync("src/main.tsx","utf8");
 const css=readFileSync("src/style.css","utf8");
+const deploy=readFileSync(".github/workflows/deploy-worker.yml","utf8");
 
 assert.match(schema,/CREATE TABLE IF NOT EXISTS answer_citations/);
 assert.match(migration,/CREATE TABLE IF NOT EXISTS answer_citations/);
