@@ -531,6 +531,1083 @@ jobs:
             echo "Unable to distinguish a missing legal-document table from a D1 inspection failure."
             exit 1
           fi
+      - name: Audit production D1 schema contracts (read-only)
+        if: ${{ inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_ARGS=(d1 execute flixnet-social --remote --config ./wrangler.toml)
+          echo "Production D1 object inventory (schema metadata only; no member records):"
+          npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
+          echo "Checking critical Worker schema contracts using SELECT-only probes:"
+          missing=0
+          probe() {
+            local label="$1" migration="$2" sql="$3" result
+            if result=$(npx wrangler "${DB_ARGS[@]}" --command="$sql" 2>&1); then
+              echo "PASS: $label"
+            elif grep -Eqi "no such table|no such column|no such index|has no column named" <<<"$result"; then
+              echo "MISSING/DRIFT: $label | candidate repair: $migration"
+              missing=$((missing+1))
+            else
+              echo "AUDIT ERROR while checking $label:"
+              printf '%s\\n' "$result"
+              exit 1
+            fi
+          }
+          probe "users account identity" "worker/schema.sql" "SELECT id,google_sub,email,email_verified,display_name FROM users LIMIT 0"
+          probe "cookie session storage" "worker/schema.sql" "SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0"
+          probe "permanent Testagram handles" "20261210_testagram_permanent_handles.sql" "SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
+          probe "unified member profile view" "20261210_testagram_permanent_handles.sql" "SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
+          probe "verified email identity" "20261209_testagram_universal_identity.sql" "SELECT id,user_id,email,is_primary,verified_at FROM testagram_email_identities LIMIT 0"
+          probe "Blogger media identity" "20261209_testagram_universal_identity.sql" "SELECT id,user_id,identity_key,status FROM testagram_media_identities LIMIT 0"
+          probe "Blogger media destinations" "20261209_testagram_universal_identity.sql" "SELECT id,media_identity_id,provider,blog_id,status FROM testagram_media_storage_destinations LIMIT 0"
+          probe "native mobile sessions" "20261216_mobile_auth.sql" "SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
+          probe "native mobile refresh tokens" "20261216_mobile_auth.sql" "SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
+          probe "mobile Blogger OAuth transactions" "20261218_mobile_blogger_oauth_transactions.sql" "SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0"
+          probe "member profile presentation columns" "20261219_member_profile_details.sql" "SELECT headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0"
+          probe "published policy document records" "20261222_dynamic_legal_documents.sql" "SELECT slug,version,published,updated_at FROM legal_documents LIMIT 0"
+          probe "local comment reply hierarchy" "20261208_recursive_social_comment_replies.sql" "SELECT id,parent_reply_id FROM social_comment_replies LIMIT 0"
+          probe "bounded comment reply insert/update triggers" "20261224_bounded_comment_reply_depth.sql" "SELECT CASE WHEN COUNT(*)=2 THEN 1 ELSE json_extract('invalid-json', '
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token is unavailable."; exit 1; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          ZONE=$(curl -fsS --max-time 30 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID")
+          jq -e '.success == true' <<<"$ZONE" >/dev/null || { echo "Cloudflare parent-zone lookup failed."; exit 1; }
+          ZONE_NAME=$(jq -r '.result.name // empty' <<<"$ZONE")
+          ZONE_STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
+          ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
+          [[ "$ZONE_NAME" == "blueski.top" && "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone is not active for blueski.top (name=$ZONE_NAME status=$ZONE_STATUS)."; exit 1; }
+          [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for blueski.top; partial/CNAME mode is not supported."; exit 1; }
+          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          REQUIRED_NS=$(printf '%s\n' ernest.ns.cloudflare.com melody.ns.cloudflare.com | sort -u)
+          diff -u <(printf '%s\n' "$REQUIRED_NS") <(printf '%s\n' "$EXPECTED_NS") || {
+            echo "The active Cloudflare zone is not assigned the approved nameserver pair. Worker release is blocked."
+            exit 1
+          }
+          NS_CLOUDFLARE=$(dig +short NS blueski.top @1.1.1.1 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          NS_GOOGLE=$(dig +short NS blueski.top @8.8.8.8 | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          echo "Cloudflare assigned authoritative nameservers:"
+          printf '%s\n' "$EXPECTED_NS"
+          echo "Public authoritative nameservers (Cloudflare 1.1.1.1):"
+          printf "%s\n" "$NS_CLOUDFLARE"
+          echo "Public authoritative nameservers (Google 8.8.8.8):"
+          printf "%s\n" "$NS_GOOGLE"
+          [[ -n "$EXPECTED_NS" && -n "$NS_CLOUDFLARE" && -n "$NS_GOOGLE" ]] || { echo "Nameserver data is missing; no production release permitted."; exit 1; }
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || { echo "Cloudflare is not authoritative at 1.1.1.1. No production release permitted."; exit 1; }
+          diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || { echo "Cloudflare is not authoritative at 8.8.8.8. No production release permitted."; exit 1; }
+      - name: Upgrade D1 for recursive social comment replies
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_recursive_social_comment_replies.sql
+          fi
+      - name: Apply social reply media and reaction schema migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
+      - name: Apply bounded recursive comment reply depth migration
+        if: ${{ inputs.apply_comment_reply_depth_migration && !inputs.audit_only }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update') ORDER BY name"
+      - name: Apply D1 schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+      - name: Apply qualified social post views migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_social_post_views.sql
+      - name: Apply encrypted Mail2Blogger credential and address tables
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
+      - name: Upgrade public video discovery schema when needed
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_video_discovery.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state LIMIT 0"
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT has_video FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_indexed_public_video_classification.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT has_video FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)"
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT source_updated_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_shared_public_ingestion_topics.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_post_last_seen.sql
+          fi
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_sync_crawl_marker.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0"
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,retry_after FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
+      - name: Apply bounded VPS video-ingestion state migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null 2>&1 || ! npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_vps_video_ingest_state.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
+      - name: Read-only Blogger video migration and ownership preflight
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_blogger_video_migration || inputs.preflight_blogger_video_migration) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # SELECT-only preflight: no D1, ownership, Blogger, or OAuth mutation.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id,content_html,has_video FROM blogger_public_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_video_feed WHERE has_video=1 ORDER BY published_at DESC LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id,role FROM connected_blogs LIMIT 0" >/dev/null
+          # Every candidate row must already have an exact matching owner map.
+          # A missing or conflicting mapping blocks reclassification rather than
+          # guessing which member owns a Blogger post.
+          npx wrangler d1 execute flixnet-social --remote --command="WITH candidates AS (
+            SELECT p.post_key,p.owner_id,p.blog_id,p.blogger_post_id
+            FROM blogger_public_posts p
+            WHERE
+              (p.has_video=1 AND (
+                instr(lower(p.content_html),'youtube.com')>0 OR
+                instr(lower(p.content_html),'youtube-nocookie.com')>0 OR
+                instr(lower(p.content_html),'youtu.be/')>0 OR
+                instr(lower(p.content_html),'vimeo.com/')>0 OR
+                instr(lower(p.content_html),'.mp4')>0 OR
+                instr(lower(p.content_html),'.m4v')>0 OR
+                instr(lower(p.content_html),'.webm')>0 OR
+                instr(lower(p.content_html),'.ogv')>0 OR
+                instr(lower(p.content_html),'.ogg')>0
+              ) AND NOT (
+                instr(lower(p.content_html),'blog_video_class')>0 OR
+                instr(lower(p.content_html),'b-hbp-video')>0 OR
+                instr(lower(p.content_html),'www.blogger.com/video.g?token=')>0 OR
+                ((instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND (
+                  instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR
+                  instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR
+                  instr(lower(p.content_html),'.ogg')>0 OR instr(lower(p.content_html),'/video/')>0
+                ))
+              ))
+              OR
+              (p.has_video=0 AND (
+                instr(lower(p.content_html),'blog_video_class')>0 OR
+                instr(lower(p.content_html),'b-hbp-video')>0 OR
+                instr(lower(p.content_html),'www.blogger.com/video.g?token=')>0 OR
+                ((instr(lower(p.content_html),'blogger.googleusercontent.com')>0 OR instr(lower(p.content_html),'bp.blogspot.com')>0) AND (
+                  instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR
+                  instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR
+                  instr(lower(p.content_html),'.ogg')>0 OR instr(lower(p.content_html),'/video/')>0
+                ))
+              ))
+          )
+          SELECT CASE WHEN EXISTS(
+            SELECT 1 FROM candidates c
+            LEFT JOIN blogger_post_owners o ON o.post_key=c.post_key
+            WHERE o.post_key IS NULL OR o.owner_id<>c.owner_id OR o.blog_id<>c.blog_id OR o.blogger_post_id<>c.blogger_post_id
+          ) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS candidate_owner_mapping_audit" >/dev/null
+          echo "Read-only Blogger video schema and candidate post-owner checks passed; no account identifiers, post content or credentials were emitted."
+      - name: Correct legacy public video classification to Blogger-only
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_blogger_video_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
+      - name: Apply universal Testagram identity migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+      - name: Apply permanent Testagram handle migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
+      - name: Apply isolated Testagram identity and permanent-handle migrations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_testagram_identity_migration && !inputs.audit_only }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS users_missing_handles"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view"
+      - name: Apply Google sign-in and Blogger onboarding migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
+      - name: Apply native Blogger OAuth transaction migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: |
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0"
+      - name: Apply connected Blogger Google identity migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_blogger_connected_google_identity.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"
+      - name: Require fresh Blogger Google identity proof for existing connections
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_google_identity_reverification.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0"
+      - name: Bind Mail2Blogger Gmail credentials to the verified account
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
+      - name: Require matching Google identity for Mail2Blogger credentials
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
+      - name: Apply and verify Main mobile OAuth session schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261216_mobile_auth.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash,user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
+      - name: Verify mobile OAuth schema before Worker deployment
+        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        run: |
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT access_token_hash FROM mobile_sessions LIMIT 0"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,consumed_at FROM mobile_refresh_tokens LIMIT 0"
+      - name: Apply Testagram encrypted media device registry
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_media_devices.sql
+      - name: Apply Blogger media upload idempotency ledger
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
+      - name: Apply Blogger media upload reconciliation metadata
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_reconciliation.sql
+          fi
+      - name: Ensure Blogger upload marker uniqueness
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
+      - name: Verify complete Blogger media upload reconciliation schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
+      - name: Apply Blogger media cross-key deduplication guard
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT request_fingerprint FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            echo "Media upload ledger is not ready; refusing to apply its fingerprint guard."; exit 1
+          fi
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
+      - name: Apply Mail2Blogger media upload reconciliation columns
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql
+          fi
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0"
+      - name: Verify Mail2Blogger upload ledger schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
+      - name: Apply Fediverse media import lifecycle schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
+      - name: Verify Fediverse media import metadata-only schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
+      - name: Apply saved searches schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_saved_searches.sql
+      - name: Verify saved searches schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0"
+      - name: Apply starter-pack feed bundle schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_starter_pack_custom_feeds.sql
+          fi
+      - name: Verify starter-pack feed bundle schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"
+      - name: Apply Social Desk account workspace schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_social_desk_layouts.sql
+      - name: Verify Social Desk account workspace schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"
+      - name: Apply YouTube source synchronization schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_youtube_source_sync.sql
+      - name: Verify YouTube source metadata-only schema
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT video_id,owner_id,channel_id,canonical_url,privacy_status,metadata_refreshed_at FROM youtube_public_videos LIMIT 0"
+      - name: Apply Blogger media source synchronization ledger
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT source_updated_at FROM blogger_media_sources LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_blogger_media_source_sync.sql
+          fi
+      - name: Audit existing Testagram tenant ownership data
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (
+            (SELECT COUNT(*) FROM media_assets a LEFT JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id WHERE b.blog_id IS NULL) +
+            (SELECT COUNT(*) FROM media_upload_jobs j LEFT JOIN connected_blogs b ON b.blog_id=j.blog_id AND b.user_id=j.owner_id LEFT JOIN testagram_media_identities m ON m.id=j.media_identity_id AND m.user_id=j.owner_id LEFT JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE b.blog_id IS NULL OR m.id IS NULL OR (j.media_asset_id IS NOT NULL AND a.id IS NULL)) +
+            (SELECT COUNT(*) FROM testagram_media_storage_destinations d LEFT JOIN testagram_media_identities m ON m.id=d.media_identity_id LEFT JOIN connected_blogs b ON b.blog_id=d.blog_id AND b.user_id=m.user_id WHERE m.id IS NULL OR b.blog_id IS NULL) +
+            (SELECT COUNT(*) FROM publish_requests p LEFT JOIN connected_blogs b ON b.blog_id=p.blog_id AND b.user_id=p.owner_id WHERE b.blog_id IS NULL) +
+            (SELECT COUNT(*) FROM blogger_post_owners p LEFT JOIN connected_blogs b ON b.blog_id=p.blog_id AND b.user_id=p.owner_id WHERE b.blog_id IS NULL) +
+            (SELECT COUNT(*) FROM blogger_public_posts p LEFT JOIN blogger_post_owners o ON o.post_key=p.post_key AND o.owner_id=p.owner_id AND o.blog_id=p.blog_id AND o.blogger_post_id=p.blogger_post_id WHERE o.post_key IS NULL) +
+            (SELECT COUNT(*) FROM quote_posts q LEFT JOIN blogger_post_owners p ON p.post_key=q.quote_post_key AND p.owner_id=q.quoted_by WHERE p.post_key IS NULL)
+          ) > 0 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS ownership_audit" >/dev/null
+          echo "Verified existing Testagram media, publishing and post-owner records have no cross-account ownership mismatches."
+      - name: Enforce Testagram account ownership boundaries
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
+      - name: Close remaining Testagram tenant ownership boundaries
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
+      - name: Apply social action-count indexes
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
+      - name: Apply feed engagement cache-version table
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_feed_engagement_versions.sql
+      - name: Add complete member profile detail fields
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
+      - name: Apply isolated member profile details migration (preserve existing rows)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_member_profile_details_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The base table must already exist. Add only missing presentation columns;
+          # never recreate the table, rewrite profile records, or run unrelated migrations.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id FROM member_profile_details LIMIT 0" >/dev/null
+          for definition in \
+            "headline TEXT NOT NULL DEFAULT ''" \
+            "pronouns TEXT NOT NULL DEFAULT ''" \
+            "profile_category TEXT NOT NULL DEFAULT ''" \
+            "profile_fields_json TEXT NOT NULL DEFAULT '{}'" \
+            "social_links_json TEXT NOT NULL DEFAULT '{}'"
+          do
+            column="${definition%% *}"
+            if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT ${column} FROM member_profile_details LIMIT 0" >/dev/null 2>&1; then
+              echo "Adding missing member_profile_details.${column} column."
+              npx wrangler d1 execute flixnet-social --remote --command="ALTER TABLE member_profile_details ADD COLUMN ${definition}"
+            fi
+          done
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0"
+      - name: Apply versioned dynamic legal documents migration
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
+      - name: Verify versioned dynamic legal documents schema
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published FROM legal_documents ORDER BY slug"
+      - name: Require all three published legal documents at the approved version
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERIFY_JSON=$(npx wrangler d1 execute flixnet-social --remote --json --command="SELECT COUNT(*) AS total, SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END) AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')")
+          jq -e '[.. | objects | select(has("total") and has("approved")) | select(.total == 3 and .approved == 3)] | length > 0' <<<"$VERIFY_JSON" >/dev/null || {
+            echo "All three legal documents must be published at version 2026-12-22.1. Existing rows are preserved; this migration will not overwrite them."
+            exit 1
+          }
+      - name: Verify required D1 social tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          required_tables=(
+            answers
+            answer_votes
+            accepted_answers
+            community_members
+            community_posts
+            community_join_requests
+            community_bans
+            community_post_states
+            community_audit_log
+            community_question_links
+            community_settings
+            community_role_permissions
+            community_discussion_replies
+            community_discussion_subscriptions
+            community_discussion_reactions
+            answer_revisions
+            community_member_expertise
+            community_appeals
+            featured_answers
+            community_submissions
+            community_events
+            community_event_rsvps
+            custom_feeds
+            custom_feed_follows
+            user_feed_preferences
+            user_feed_learning
+            feed_topic_annotations
+            media_assets
+            blogger_media_sources
+            media_upload_jobs
+            youtube_public_videos
+            federated_media_import_jobs
+            testagram_email_identities
+            testagram_profiles
+            sessions
+            mobile_sessions
+            member_profile_branding
+            testagram_media_identities
+            testagram_media_storage_destinations
+            blogger_onboarding
+            blogger_mail_credentials
+            blogger_mail2blogger_settings
+            rate_limits
+            blogger_post_owners
+            blogger_public_posts
+            testagram_native_posts
+            blogger_video_sync_state
+            blogger_comment_sync_state
+            federation_accounts
+            federation_remote_actors
+            federation_follows
+            federation_activities
+            federation_objects
+            federation_local_objects
+            federation_delivery_jobs
+            federation_domain_limits
+            federation_domain_delivery_attempts
+            federation_remote_likes
+            federation_remote_blocks
+            federation_local_replies
+            federation_local_interactions
+            federation_remote_announces
+            federation_remote_local_announces
+            federation_moderation
+            page_posts
+            page_team_audit
+            report_reviews
+            member_profile_details
+            member_profile_controls
+            member_profile_links
+            social_comment_replies
+            follow_requests
+            market_products
+            market_cart_items
+            market_orders
+            market_order_items
+            notification_preferences
+            notification_events
+            notification_aggregates
+            push_subscriptions
+            push_jobs
+            push_deliveries
+            seller_verifications
+            market_payments
+            creator_offers
+            creator_offer_prices
+            creator_transactions
+            creator_transaction_components
+            creator_checkout_idempotency
+            creator_ledger_accounts
+            creator_journals
+            creator_journal_lines
+            creator_memberships
+            creator_exclusive_content
+            market_delivery_events
+            market_refunds
+            social_lists
+            social_list_members
+            starter_packs
+            starter_pack_members
+            starter_pack_feeds
+            user_social_desk_layouts
+            polls
+            poll_options
+            poll_votes
+            muted_users
+            muted_keywords
+            answer_comments
+            quote_posts
+            market_saved_products
+            market_collections
+            market_collection_items
+            market_product_questions
+            market_product_reviews
+            market_review_helpful
+          )
+          # Verify the complete table set in one D1 round trip. A per-table Wrangler
+          # loop created more than 100 sequential remote requests and could stall
+          # production releases without adding stronger schema guarantees.
+          table_list=$(printf "'%s'," "${required_tables[@]}")
+          table_list=${table_list%,}
+          expected_count=${#required_tables[@]}
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (${table_list})) <> ${expected_count} THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_required_tables" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_handles" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id_hash,user_id,expires_at FROM sessions LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,action,previous_role,next_role FROM page_team_audit LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT original_post_key,original_title,original_author FROM quote_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash FROM testagram_native_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM testagram_native_posts INDEXED BY idx_testagram_native_posts_feed WHERE status='published' ORDER BY published_at DESC LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,answer_id,url,title,source_name,excerpt FROM answer_citations LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_recursive LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_reply LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM saved_posts INDEXED BY idx_saved_posts_post WHERE post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,version FROM feed_engagement_versions LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,creator_id,offer_id,status FROM creator_exclusive_content LIMIT 0" >/dev/null
+          echo "Required rate-limit, post-owner, Page-post, Blogger-media metadata, quote-post, profile-link, threaded-reply, creator price, immutable ledger, membership and federation tables/views exist."
+      - name: Report privacy-safe Blogger synchronization inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          # D1 permits at most five terms in a compound SELECT. Keep every
+          # privacy-safe inventory metric as an independent, auditable query.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'oauth_grants' AS metric,COUNT(*) AS value FROM oauth_credentials"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'writable_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role) IN ('ADMIN','AUTHOR')"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'revoked_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role)='REVOKED'"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'sync_state_rows' AS metric,COUNT(*) AS value FROM blogger_video_sync_state"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_public_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'eligible_indexed_blogger_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_blogger_posts_without_writable_blog' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'accounts_with_oauth_no_writable_blogs' AS metric,COUNT(*) AS value FROM oauth_credentials oc WHERE NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=oc.user_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'post_owner_rows' AS metric,COUNT(*) AS value FROM blogger_post_owners"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_posts_with_owner_mapping_mismatch' AS metric,COUNT(*) AS value FROM blogger_public_posts p LEFT JOIN blogger_post_owners o ON o.post_key=p.post_key WHERE o.post_key IS NULL OR o.owner_id<>p.owner_id OR o.blog_id<>p.blog_id OR o.blogger_post_id<>p.blogger_post_id"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_never_synced' AS metric,COUNT(*) AS value FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_with_pending_cursor' AS metric,COUNT(*) AS value FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT status,last_error_code,COUNT(*) AS value FROM blogger_onboarding GROUP BY status,last_error_code"
+          # A linked Blogger Google account may differ from the Testagram sign-in account. Report proof completeness and aggregate identity separation; do not label different Google identities as an authorization mismatch.
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NOT NULL AND b.google_sub IS NOT NULL AND b.google_email IS NOT NULL THEN 1 ELSE 0 END) AS verified_linked_blogger_identities,SUM(CASE WHEN b.google_identity_verified_at IS NULL OR b.google_sub IS NULL OR b.google_email IS NULL THEN 1 ELSE 0 END) AS missing_linked_blogger_identity_proof,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS linked_blogger_accounts_different_from_testagram_signin FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
+          echo "Reported aggregate Blogger authorization, identity-proof, eligible-index, connected-blog and sync-state counts only; no user IDs, emails, blog names or tokens are emitted."
+      - name: Require safe canonical federation route ownership before deployment
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        env:
+          ROUTE_OWNERSHIP_VERIFIED: ${{ steps.route_audit.outputs.route_ownership_verified }}
+        run: |
+          test "$ROUTE_OWNERSHIP_VERIFIED" = "true" || {
+            echo "Cannot deploy federation routes without a successful read-only Cloudflare route ownership check."
+            exit 1
+          }
+      - name: Deploy Cloudflare Worker
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        env:
+          BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
+        run: |
+          set -euo pipefail
+          BLOGGER_BLOG_ID_ARGS=()
+          if [[ -n "$BLOGGER_BLOG_ID_INPUT" ]]; then
+            BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
+            BLOGGER_BLOG_ID_ARGS=(--var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID")
+            echo "Optional platform editorial Blogger destination configured (value masked)."
+          else
+            echo "No platform Blogger destination configured; connected member-owned blogs remain the publishing authority."
+          fi
+          if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
+            test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
+            trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
+            echo "Explicit Worker secret synchronization requested; applying the reviewed Blogger/Gemini/VAPID set."
+            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}"
+          else
+            echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
+            npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}"
+          fi
+      - name: Verify Worker custom domain is attached and enabled
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
+          DOMAINS=$(curl -fsS --max-time 30 -G \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode "hostname=api.blueski.top" \
+            --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success == true' <<<"$DOMAINS" >/dev/null || { echo "Cloudflare Worker custom-domain inventory failed."; exit 1; }
+          jq -e --arg hostname "api.blueski.top" --arg zone "$CLOUDFLARE_ZONE_ID" '
+            [.result[]? | select(
+              .hostname == $hostname and
+              .service == "flixnet-api" and
+              .zone_id == $zone and
+              .zone_name == "blueski.top" and
+              .enabled == true
+            )] | length == 1
+          ' <<<"$DOMAINS" >/dev/null || {
+            echo "The flixnet-api custom domain is not attached and enabled on api.blueski.top in the blueski.top zone."
+            exit 1
+          }
+          echo "Cloudflare confirms api.blueski.top is enabled and attached to flixnet-api."
+      - name: Verify all three published legal-document API responses and versions
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for slug in privacy terms blogger-media-policy; do
+            response=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/legal-documents/$slug")
+            jq -e --arg slug "$slug" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$response" >/dev/null || {
+              echo "The Main API did not return the approved published $slug document at version 2026-12-22.1."
+              exit 1
+            }
+            echo "PASS: $slug version 2026-12-22.1 is published by api.blueski.top."
+          done
+      # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/webfinger*"
+      # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/nodeinfo*"
+      - name: Verify canonical federation discovery routes are attached to flixnet-api
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
+          ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
+          jq -e --arg webfinger "blueski.top/.well-known/webfinger*" --arg nodeinfo "blueski.top/.well-known/nodeinfo*" '
+            [.result[]? | select(.script == "flixnet-api") | .pattern] as $owned |
+            ($owned | index($webfinger)) != null and ($owned | index($nodeinfo)) != null
+          ' <<<"$ROUTES" >/dev/null || {
+            echo "Cloudflare does not confirm both canonical blueski.top discovery routes are attached to flixnet-api."
+            jq -c '.errors // .result // .' <<<"$ROUTES"
+            exit 1
+          }
+          echo "Cloudflare confirms WebFinger and NodeInfo discovery routes on blueski.top are attached to flixnet-api."
+      - name: Verify all required Worker runtime secrets after atomic deployment
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler secret list > /tmp/flixnet-worker-secrets-after-deploy.json
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null || {
+              echo "Required Worker secret $name is missing after deployment."
+              exit 1
+            }
+          done
+          HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
+          HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
+          [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || { echo "VAPID public/private secret pair is incomplete after deployment."; exit 1; }
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_COUNT=0
+          for name in "${VPS_SECRET_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+              VPS_SECRET_COUNT=$((VPS_SECRET_COUNT+1))
+            fi
+          done
+          if [[ "$VPS_SECRET_COUNT" != "0" && "$VPS_SECRET_COUNT" != "${#VPS_SECRET_NAMES[@]}" ]]; then
+            echo "VPS ingestion secret set is incomplete after deployment."
+            exit 1
+          fi
+          echo "Mandatory Blogger OAuth and APP_CRYPTO_SECRET runtime credentials are present. Gemini and VAPID are optional capabilities; values were not retrieved."
+      - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          DB_ID=$(python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          print(config["d1_databases"][0]["database_id"])
+          PY
+          )
+          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/flixnet-api/settings")
+          jq -e --arg db "$DB_ID" '.success == true and any(.result.bindings[]?; .type == "d1" and .name == "DB" and .database_id == $db)' <<<"$SETTINGS" >/dev/null || {
+            echo "Deployed Worker D1 binding does not point to the existing flixnet-social database."
+            jq -c '.errors // .result.bindings // .' <<<"$SETTINGS"
+            exit 1
+          }
+          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/flixnet-api/schedules")
+          jq -e '.success == true and (.result.schedules | length == 1) and .result.schedules[0].cron == "*/5 * * * *"' <<<"$SCHEDULES" >/dev/null || {
+            echo "Deployed Worker Cron Trigger does not match the single five-minute schedule."
+            jq -c '.errors // .result.schedules // .' <<<"$SCHEDULES"
+            exit 1
+          }
+          echo "Cloudflare control plane confirms DB binding to the existing flixnet-social database and exactly one */5 * * * * Cron Trigger."
+      - name: Verify native publishing capability is deployed
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.blueski.top"
+          STATUS=$(curl -sS --max-time 20 -o /tmp/testagram-capabilities.json -w '%{http_code}' "$API/api/capabilities")
+          [[ "$STATUS" == "200" ]] || { echo "Publishing capabilities expected HTTP 200; received $STATUS"; exit 1; }
+          jq -e '
+            .service == "testagram-api" and
+            .capabilities.nativeTextPublishing == true and
+            .capabilities.nativeMediaPublishing == true and
+            .capabilities.bloggerImagePublishing == true and
+            .capabilities.bloggerVideoPublishing == true and
+            .capabilities.bloggerVideoDirectUpload == false and
+            .capabilities.bloggerVideoEditorHandoff == true and
+            .capabilities.combinedTextAndMediaPublishing == true and
+            .capabilities.mediaStorage == "creator-owned-blogger"
+          ' /tmp/testagram-capabilities.json >/dev/null || {
+            echo "Production Worker must expose the complete creator-owned Blogger native-media publishing contract.";
+            cat /tmp/testagram-capabilities.json;
+            exit 1;
+          }
+          echo "Production Worker confirms text + Blogger images + Blogger-native editor video handoff + combined publishing; direct video-byte upload remains intentionally unsupported."
+      - name: Verify Worker health and OAuth start redirect
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        env:
+          EXPECTED_CLIENT_ID_SHA256: ${{ steps.config_validation.outputs.client_id_sha256 }}
+        run: |
+          set -euo pipefail
+          API="https://api.blueski.top"
+          HEALTH_STATUS=$(curl -sS --max-time 20 -o /tmp/flixnet-health.json -w '%{http_code}' "$API/health")
+          [[ "$HEALTH_STATUS" == "200" ]] || { echo "Worker health expected HTTP 200; received $HEALTH_STATUS"; exit 1; }
+          jq -e '.ok == true and .service == "flixnet-api"' /tmp/flixnet-health.json >/dev/null || { echo "Worker health payload was unexpected."; exit 1; }
+          echo "Worker health: HTTP 200."
+          OAUTH_STATUS=$(curl -sS --max-time 20 -D /tmp/flixnet-oauth-headers -o /dev/null -w '%{http_code}' "$API/auth/google/start")
+          [[ "$OAUTH_STATUS" == "302" ]] || { echo "OAuth start expected HTTP 302; received $OAUTH_STATUS"; exit 1; }
+          LOCATION=$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
+          COOKIE_LINE=$(awk 'BEGIN{IGNORECASE=1} /^set-cookie:[[:space:]]*flixnet_oauth=/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
+          [[ -n "$COOKIE_LINE" ]] || { echo "OAuth start did not set the PKCE state cookie."; exit 1; }
+          node - "$LOCATION" "$EXPECTED_CLIENT_ID_SHA256" "$COOKIE_LINE" <<'NODE'
+          const { createHash } = require("node:crypto");
+          const u = new URL(process.argv[2]);
+          const cookieLine = process.argv[4] || "";
+          const cookieValue = cookieLine.match(/flixnet_oauth=([^;]+)/)?.[1] || "";
+          const [cookieState, verifier] = cookieValue.split(".");
+          if (!cookieState || cookieState !== u.searchParams.get("state") || !verifier || verifier.length < 43) throw new Error("OAuth state and PKCE verifier cookie do not match the Google authorization request");
+          if (!/HttpOnly/i.test(cookieLine) || !/Secure/i.test(cookieLine) || !/SameSite=Lax/i.test(cookieLine) || !/Path=\/auth\/google/i.test(cookieLine)) throw new Error("OAuth state cookie security attributes are incomplete");
+          if (u.origin !== "https://accounts.google.com" || u.pathname !== "/o/oauth2/v2/auth") throw new Error("OAuth start did not redirect to Google's authorization endpoint");
+          const actualClientId = u.searchParams.get("client_id") || "";
+          const actualHash = createHash("sha256").update(actualClientId).digest("hex");
+          const expectedHash = process.argv[3];
+          console.log("GitHub client ID SHA-256:", expectedHash);
+          console.log("Worker client ID SHA-256:", actualHash);
+          if (actualHash !== expectedHash) throw new Error("Worker client ID does not match the GitHub Actions client ID.");
+          if (u.searchParams.get("redirect_uri") !== "https://api.blueski.top/auth/google/callback") throw new Error("OAuth callback URL does not match the required production callback");
+          if (u.searchParams.get("code_challenge_method") !== "S256") throw new Error("PKCE S256 is missing");
+          console.log("OAuth start: Google redirect, client ID, callback URL and PKCE verified.");
+          NODE
+          GOOGLE_AUTH_STATUS=$(curl -sS -L --max-time 30 -o /tmp/testagram-google-auth.html -w '%{http_code}' "$LOCATION")
+          [[ "$GOOGLE_AUTH_STATUS" == "200" ]] || { echo "Google authorization endpoint did not return its login/consent page; HTTP $GOOGLE_AUTH_STATUS"; exit 1; }
+          if grep -Eqi 'redirect_uri_mismatch|invalid_client|deleted_client' /tmp/testagram-google-auth.html; then
+            echo "Google rejected the authorization request or registered callback URL. Check the active Web OAuth client and its authorized redirect URI."
+            exit 1
+          fi
+          echo "Google authorization endpoint accepted the client and callback URL; sign-in page is reachable."
+      - name: Verify callback token exchange accepts the OAuth client
+        if: ${{ inputs.deploy_worker && steps.config_validation.outputs.oauth_client_valid == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.blueski.top"
+          COOKIE_LINE=$(awk 'BEGIN{IGNORECASE=1} /^set-cookie:[[:space:]]*flixnet_oauth=/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/flixnet-oauth-headers)
+          COOKIE_VALUE=$(printf '%s' "$COOKIE_LINE" | sed -E 's/^flixnet_oauth=([^;]+).*/\1/')
+          STATE="${COOKIE_VALUE%%.*}"
+          [[ -n "$STATE" && "$COOKIE_VALUE" == *.* ]] || { echo "OAuth state cookie could not be parsed."; exit 1; }
+          STATUS=$(curl -sS --max-time 20 -o /tmp/flixnet-callback.json -w '%{http_code}' \
+            -H "Cookie: flixnet_oauth=$COOKIE_VALUE" \
+            "$API/auth/google/callback?state=$STATE&code=testagram-preflight-invalid-code")
+          ERROR=$(jq -r '.error // empty' /tmp/flixnet-callback.json)
+          [[ "$STATUS" == "401" && "$ERROR" == *"invalid_grant"* ]] || { echo "Callback exchange did not produce the expected invalid_grant for the fake code. HTTP $STATUS; error: ${ERROR:-none}"; exit 1; }
+          echo "Callback exchange reached Google and accepted the configured OAuth client; fake authorization code correctly rejected."
+      - name: Smoke test public and protected API boundaries
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const base = "https://api.blueski.top";
+          const origin = "https://blueski.top";
+          async function request(path, options = {}) {
+            return fetch(base + path, { ...options, redirect: "manual" });
+          }
+          const me = await request("/api/me");
+          if (me.status !== 200 || (await me.json()).user !== null) throw new Error("Unauthenticated /api/me must return HTTP 200 with user=null");
+          const pages = await request("/api/pages");
+          const pagesData = await pages.json();
+          if (pages.status !== 200 || !Array.isArray(pagesData.pages) || pagesData.pages.some(page => Number(page.is_following) !== 0)) throw new Error("Unauthenticated Pages discovery must return follow-aware rows without exposing a member follow state");
+          const feeds = await request("/api/custom-feeds");
+          if (feeds.status !== 200 || !Array.isArray((await feeds.json()).feeds)) throw new Error("Public custom-feed directory must return HTTP 200");
+          const feedPreferences = await request("/api/feed-preferences");
+          const feedPreferencesData = await feedPreferences.json();
+          if (feedPreferences.status !== 200 || !Array.isArray(feedPreferencesData.pinnedFeedIds) || feedPreferencesData.defaultFeedId !== "") throw new Error("Unauthenticated feed preferences must return an empty, private-safe arrangement");
+          const communities = await request("/api/communities?limit=5&sort=popular");
+          const communitiesData = await communities.json();
+          if (communities.status !== 200 || !Array.isArray(communitiesData.communities) || typeof communitiesData.hasMore !== "boolean") throw new Error("Community discovery must return a bounded page and pagination metadata");
+          const questions = await request("/api/questions?limit=5&sort=popular");
+          const questionsData = await questions.json();
+          if (questions.status !== 200 || !Array.isArray(questionsData.questions) || typeof questionsData.hasMore !== "boolean") throw new Error("Question discovery must return a bounded page and pagination metadata");
+          const mutes = await request("/api/mutes");
+          if (mutes.status !== 401) throw new Error("Private mute settings must require authentication");
+          const curation = await request("/api/curation");
+          const curationData = await curation.json();
+          if (curation.status !== 200 || !Array.isArray(curationData.lists) || !Array.isArray(curationData.packs)) throw new Error("Public curation directory must return lists and packs arrays");
+          const answerComments = await request("/api/answers/comments?answerId=missing");
+          const answerCommentsData = await answerComments.json();
+          if (answerComments.status !== 200 || !Array.isArray(answerCommentsData.comments) || answerCommentsData.comments.length !== 0) throw new Error("Answer comment lookup must return an empty comments array for an unknown answer");
+          const polls = await request("/api/polls");
+          if (polls.status !== 200 || typeof (await polls.json()).polls !== "object") throw new Error("Public poll lookup must return HTTP 200 with a polls object");
+          const market = await request("/api/market/products");
+          if (market.status !== 200 || !Array.isArray((await market.json()).products)) throw new Error("Public Marketplace catalog must return HTTP 200 with products array");
+          const search = await request("/api/search?q=testagram");
+          if (search.status !== 200) throw new Error("Unified search must return HTTP 200");
+          const searchData = await search.json();
+          const federatedDiscovery = await request("/api/federation/discovery?limit=1");
+          if (federatedDiscovery.status !== 401) throw new Error("Federated discovery endpoint must exist and require authentication; got HTTP " + federatedDiscovery.status);
+          const instanceDiscovery = await request("/api/federation/instances?domain=mastodon.social");
+          if (instanceDiscovery.status !== 401) throw new Error("Mastodon instance discovery must exist and require authentication; got HTTP " + instanceDiscovery.status);
+          // Probe the public WebFinger route with an unpredictable, nonexistent handle.
+          // The expected domain-specific 404 proves that the handler and D1 lookup ran;
+          // a generic routing 404 or a database/query 500 must fail deployment verification.
+          const webfingerProbe = "ci-probe-" + crypto.randomUUID().replaceAll("-", "");
+          const webfinger = await request("/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@blueski.top"));
+          const webfingerData = await webfinger.json();
+          const webfingerType = (webfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (webfinger.status !== 404 || webfingerData.error !== "Federated account not found") {
+            throw new Error("WebFinger must reach the federation handler and return its private-safe unknown-account response; got HTTP " + webfinger.status + " (" + (webfingerData.error || "no error") + ")");
+          }
+          if (webfingerType !== "application/jrd+json") throw new Error("WebFinger must return application/jrd+json; got " + (webfingerType || "no content type"));
+          if (webfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("WebFinger JRD must allow cross-origin discovery.");
+          const publicWebfinger = await fetch(origin + "/.well-known/webfinger?resource=" + encodeURIComponent("acct:" + webfingerProbe + "@blueski.top"), { redirect: "manual" });
+          const publicWebfingerData = await publicWebfinger.json();
+          const publicWebfingerType = (publicWebfinger.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (publicWebfinger.status !== 404 || publicWebfingerData.error !== "Federated account not found") {
+            throw new Error("Canonical @username@blueski.top WebFinger lookup must reach the API handler and return its private-safe unknown-account response; got HTTP " + publicWebfinger.status + " (" + (publicWebfingerData.error || "no error") + ")");
+          }
+          if (publicWebfingerType !== "application/jrd+json") throw new Error("Public-handle WebFinger must return application/jrd+json; got " + (publicWebfingerType || "no content type"));
+          if (publicWebfinger.headers.get("access-control-allow-origin") !== "*") throw new Error("Public-handle WebFinger JRD must allow cross-origin discovery.");
+          const nodeInfoDiscovery = await fetch(origin + "/.well-known/nodeinfo", { redirect: "manual" });
+          const canonicalNodeInfoData = await nodeInfoDiscovery.json();
+          const canonicalNodeInfoType = (nodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfoDiscovery.status !== 200 || canonicalNodeInfoType !== "application/json") throw new Error("Canonical blueski.top NodeInfo discovery must return HTTP 200 application/json; got " + nodeInfoDiscovery.status + " (" + canonicalNodeInfoType + ")");
+          if (nodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("Canonical blueski.top NodeInfo discovery must allow cross-origin reads.");
+          const canonicalNodeInfoLink = (canonicalNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!canonicalNodeInfoLink || !String(canonicalNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("Canonical blueski.top NodeInfo discovery must advertise the schema 2.0 document.");
+          // Verify the API-host alias independently; it must advertise the same NodeInfo schema.
+          const apiNodeInfoDiscovery = await request("/.well-known/nodeinfo");
+          const apiNodeInfoData = await apiNodeInfoDiscovery.json();
+          const apiNodeInfoType = (apiNodeInfoDiscovery.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (apiNodeInfoDiscovery.status !== 200 || apiNodeInfoType !== "application/json") throw new Error("API-host NodeInfo discovery must return HTTP 200 application/json; got " + apiNodeInfoDiscovery.status + " (" + apiNodeInfoType + ")");
+          if (apiNodeInfoDiscovery.headers.get("access-control-allow-origin") !== "*") throw new Error("API-host NodeInfo discovery must allow cross-origin reads.");
+          const apiNodeInfoLink = (apiNodeInfoData.links || []).find(link => link.rel === "http://nodeinfo.diaspora.software/ns/schema/2.0");
+          if (!apiNodeInfoLink || !String(apiNodeInfoLink.href || "").endsWith("/nodeinfo/2.0")) throw new Error("API-host NodeInfo discovery must advertise the schema 2.0 document.");
+          const nodeInfo = await request("/nodeinfo/2.0");
+          const nodeInfoDocumentData = await nodeInfo.json();
+          const nodeInfoDocumentType = (nodeInfo.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (nodeInfo.status !== 200 || nodeInfoDocumentType !== "application/json") throw new Error("NodeInfo 2.0 must return HTTP 200 application/json; got " + nodeInfo.status + " (" + nodeInfoDocumentType + ")");
+          if (nodeInfo.headers.get("access-control-allow-origin") !== "*") throw new Error("NodeInfo 2.0 must allow cross-origin reads.");
+          if (nodeInfoDocumentData.version !== "2.0" || nodeInfoDocumentData.software?.name !== "testagram" || !Array.isArray(nodeInfoDocumentData.protocols) || !nodeInfoDocumentData.protocols.includes("activitypub")) throw new Error("NodeInfo 2.0 must identify Testagram and its ActivityPub protocol.");
+          if (nodeInfoDocumentData.openRegistrations !== true || !Number.isInteger(nodeInfoDocumentData.usage?.users?.total) || !Number.isInteger(nodeInfoDocumentData.usage?.localPosts)) throw new Error("NodeInfo 2.0 must expose Google OAuth self-registration and aggregate-only public usage counts.");
+          for (const key of ["people", "posts", "federatedPosts", "communities", "questions", "answers", "pages", "media", "hashtags"]) if (!Array.isArray(searchData[key])) throw new Error("Unified search is missing result group: " + key);
+          const members = await request("/api/members");
+          if (members.status !== 200 || !Array.isArray((await members.json()).members)) throw new Error("Public member directory must return HTTP 200");
+          const suggested = await request("/api/members/suggested");
+          if (suggested.status !== 200 || !Array.isArray((await suggested.json()).suggestions)) throw new Error("Suggested members endpoint must return HTTP 200");
+          for (const path of ["/api/members?userId=ci-missing-member", "/api/followers?userId=ci-missing-member", "/api/following?userId=ci-missing-member"]) {
+            const r = await request(path);
+            if (r.status !== 404) throw new Error(path + " must return HTTP 404 for an unknown member; got " + r.status);
+          }
+          const missingPage = await request("/api/pages/posts?pageId=ci-missing-page");
+          if (missingPage.status !== 404) throw new Error("Missing public Page timeline must return HTTP 404");
+          const moderation = await request("/api/moderation/reports");
+          if (moderation.status !== 403) throw new Error("Moderation review API must deny non-moderators with HTTP 403");
+          for (const path of ["/api/bookmarks", "/api/messages", "/api/notifications", "/api/media", "/api/follows", "/api/profile/settings", "/api/follow-requests", "/api/creator/analytics", "/api/market/cart", "/api/market/orders", "/api/market/orders?mode=sales", "/api/notifications/preferences", "/api/market/seller/verification", "/api/market/payments?orderId=ci-missing", "/api/market/orders/delivery?orderId=ci-missing"]) {
+            const r = await request(path);
+            if (r.status !== 401) throw new Error(path + " must reject unauthenticated reads with HTTP 401; got " + r.status);
+          }
+          for (const path of ["/api/posts", "/api/comments", "/api/reactions", "/api/reposts", "/api/messages", "/api/reports", "/api/communities", "/api/questions", "/api/answers", "/api/pages", "/api/pages/posts", "/api/profile/settings", "/api/follow-requests", "/api/notifications/read", "/api/notifications/preferences", "/api/moderation/verification", "/api/market/products", "/api/market/cart", "/api/market/orders", "/api/market/orders/status", "/api/lists", "/api/starter-packs", "/api/polls", "/api/mutes", "/api/mutes/keywords", "/api/answers/comments"]) {
+            const r = await request(path, { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
+            if (r.status !== 401) throw new Error(path + " must reject unauthenticated writes with HTTP 401; got " + r.status);
+          }
+          // Direct media URL registration is intentionally retired; keep its
+          // explicit 410 contract separate from authenticated write endpoints.
+          const retiredMediaRegistration = await request("/api/media", { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
+          if (retiredMediaRegistration.status !== 410) throw new Error("Retired direct Blogger media registration must return HTTP 410; got " + retiredMediaRegistration.status);
+          const moderationWrite = await request("/api/moderation/reports", { method: "POST", headers: { "Origin": origin, "Content-Type": "application/json" }, body: "{}" });
+          if (moderationWrite.status !== 403) throw new Error("Moderation review writes must deny non-moderators with HTTP 403");
+          const preflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "PATCH", "Access-Control-Request-Headers": "content-type,x-csrf-token" } });
+          if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) throw new Error("Allowed-origin CORS preflight failed");
+          const methods = preflight.headers.get("access-control-allow-methods") || "";
+          if (methods !== "PATCH") throw new Error("CORS preflight must authorize only PATCH; got " + methods);
+          for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE"]) {
+            const methodPreflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": method, "Access-Control-Request-Headers": "content-type,x-csrf-token" } });
+            const allowed = methodPreflight.headers.get("access-control-allow-methods") || "";
+            if (methodPreflight.status !== 204 || methodPreflight.headers.get("access-control-allow-origin") !== origin || allowed !== method) {
+              throw new Error("CORS preflight must authorize only the requested " + method + " method; got " + allowed);
+            }
+          }
+          const allowedHeaders = (preflight.headers.get("access-control-allow-headers") || "").toLowerCase();
+          if (!allowedHeaders.includes("content-type") || !allowedHeaders.includes("x-csrf-token")) throw new Error("CORS preflight did not allow the required request headers");
+          if (preflight.headers.get("access-control-allow-credentials") !== "true") throw new Error("Credentialed CORS must be enabled for the trusted app origin");
+          const rejectedPreflight = await request("/api/me", { method: "OPTIONS", headers: { "Origin": origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-unauthorized-header" } });
+          if (rejectedPreflight.headers.get("access-control-allow-origin")) throw new Error("CORS must not authorize unapproved request headers");
+          const blocked = await request("/api/reports", { method: "POST", headers: { "Origin": "https://attacker.example", "Content-Type": "application/json" }, body: "{}" });
+          if (blocked.status !== 403) throw new Error("Disallowed-origin write must return HTTP 403; got " + blocked.status);
+          // The shared creator-owned /api/public/posts contract is checked below.
+          // Do not gate releases on the legacy single-blog /api/public/feed route.
+          const videos = await request("/api/public/videos?maxResults=5&startIndex=1", { headers: { "Origin": origin, "Accept": "application/json" } });
+          const videosData = await videos.json();
+          if (videos.status !== 200 || !videosData.feed || (videosData.feed.entry !== undefined && !Array.isArray(videosData.feed.entry))) throw new Error("Public Reels endpoint must exist without authentication and return a valid Atom JSON feed; got HTTP " + videos.status);
+          const videoEntries = videosData.feed.entry || [];
+          const videoTotal = Number(videosData.feed["openSearch$totalResults"]?.$t ?? videoEntries.length);
+          if (!Number.isFinite(videoTotal) || videoTotal < videoEntries.length) throw new Error("Public Reels endpoint returned an invalid total or fewer total records than its current page.");
+          if (videos.headers.get("access-control-allow-origin") !== origin) throw new Error("Public Reels endpoint must allow the trusted Testagram origin.");
+          if (!((videos.headers.get("cache-control") || "").toLowerCase().includes("no-store"))) throw new Error("Public Reels inventory must bypass browser and CDN caches while background Blogger indexing is active.");
+          for (const entry of videoEntries) {
+            if (!entry.id?.$t || !entry.content?.$t || !entry.published?.$t || !entry.author?.[0]?.name?.$t) throw new Error("Every public Reels item must include its canonical ID, video content, publication date and creator attribution.");
+            if (Object.hasOwn(entry, "owner_id") || Object.hasOwn(entry, "access_token")) throw new Error("Public Reels must not expose internal ownership or credential fields.");
+          }
+          if (videoTotal > videoEntries.length) {
+            const nextVideos = await request("/api/public/videos?maxResults=5&startIndex=6", { headers: { "Origin": origin, "Accept": "application/json" } });
+            const nextVideosData = await nextVideos.json();
+            if (nextVideos.status !== 200 || !nextVideosData.feed || (nextVideosData.feed.entry !== undefined && !Array.isArray(nextVideosData.feed.entry))) throw new Error("Public Reels pagination must return a valid second page.");
+            const firstIds = new Set(videoEntries.map(entry => entry.id.$t));
+            if ((nextVideosData.feed.entry || []).some(entry => firstIds.has(entry.id?.$t))) throw new Error("Public Reels pagination must not repeat an item across adjacent pages.");
+          }
+          let playbackAcceptance = "skipped_no_public_sample";
+          if (videoEntries.length > 0) {
+            const samplePostKey = String(videoEntries[0].id?.$t || "");
+            if (!samplePostKey) throw new Error("The first public Reels sample has no canonical Blogger post key.");
+            const playback = await request("/api/public/blogger-video?postKey=" + encodeURIComponent(samplePostKey), { headers: { "Origin": origin, "Accept": "application/json" } });
+            const playbackData = await playback.json();
+            if (playback.status !== 200 || playbackData.provider !== "blogger" || playbackData.resolved !== true || typeof playbackData.videoUrl !== "string") {
+              throw new Error("A real indexed member-owned Blogger video must resolve to a provider-owned playback URL; got HTTP " + playback.status + " (" + (playbackData.error || "no error") + ").");
+            }
+            let playbackUrl;
+            try { playbackUrl = new URL(playbackData.videoUrl); } catch { throw new Error("Blogger playback resolver returned an invalid media URL."); }
+            const playbackHost = playbackUrl.hostname.toLowerCase();
+            const bloggerCdnHost = playbackHost === "blogger.googleusercontent.com" || playbackHost.endsWith(".blogger.googleusercontent.com") || playbackHost === "bp.blogspot.com" || playbackHost.endsWith(".bp.blogspot.com");
+            const directPath = /\.(mp4|m4v|webm|ogg|ogv)$/i.test(playbackUrl.pathname) || playbackUrl.pathname.toLowerCase().includes("/video/");
+            const directRangeVerified = playbackData.playerMode === "native" && playbackData.rangeVerified === true && bloggerCdnHost && directPath;
+            const tokenizedBloggerPlayer = playbackData.playerMode === "blogger_native" && playbackHost === "www.blogger.com" && playbackUrl.pathname === "/video.g" && (playbackUrl.searchParams.get("token") || "").length >= 8;
+            if (playbackUrl.protocol !== "https:" || playbackUrl.username || playbackUrl.password || playbackUrl.port || (!directRangeVerified && !tokenizedBloggerPlayer)) {
+              throw new Error("Blogger playback resolver returned a URL outside the verified Blogger media/player allowlist.");
+            }
+            if (!((playback.headers.get("cache-control") || "").toLowerCase().includes("no-store"))) throw new Error("Opaque Blogger playback URLs must not be cached.");
+            playbackAcceptance = "verified_" + playbackData.playerMode;
+            console.log("Public Reels playback resolver passed for one real member-owned Blogger post; mode=" + playbackData.playerMode + "; host=" + playbackHost + ".");
+          } else {
+            throw new Error("REELS_ACCEPTANCE_BLOCKED: /api/public/videos returned no real member-owned Blogger video sample. Empty-index smoke tests are not production playback acceptance.");
+          }
+          if (playbackAcceptance === "skipped_no_public_sample") {
+            throw new Error("REELS_ACCEPTANCE_BLOCKED: a real Blogger playback sample is required.");
+          }
+          console.log("Public Reels API passed unauthenticated discovery, creator attribution, safe response shape, no-store cache policy, pagination and real Blogger playback URL resolution. Page entries: " + videoEntries.length + "; public video total: " + videoTotal + "; playback=" + playbackAcceptance + ".");
+          const publicTopics = await request("/api/public/topics", { headers: { "Origin": origin, "Accept": "application/json" } });
+          const publicTopicsData = await publicTopics.json();
+          if (publicTopics.status !== 200 || !Array.isArray(publicTopicsData.topics)) throw new Error("Global public topic discovery must return an unauthenticated topic array.");
+          if (publicTopics.headers.get("access-control-allow-origin") !== origin || !(publicTopics.headers.get("cache-control") || "").includes("public")) throw new Error("Global public topic discovery must use trusted CORS and a public cache policy.");
+          for (const topic of publicTopicsData.topics) if (typeof topic.name !== "string" || !Number.isFinite(Number(topic.count)) || Number(topic.count) < 0 || !Number.isFinite(Number(topic.recent)) || !Number.isFinite(Number(topic.previous))) throw new Error("Global public topic discovery returned an invalid topic aggregate.");
+          console.log("Global public topic discovery passed unauthenticated aggregation, safe topic metrics, CORS and cache policy. Topics: " + publicTopicsData.topics.length + ".");
+          const publicPosts = await request("/api/public/posts?maxResults=5&startIndex=1", { headers: { "Origin": origin, "Accept": "application/json" } });
+          const publicPostsData = await publicPosts.json();
+          if (publicPosts.status !== 200 || !publicPostsData.feed || (publicPostsData.feed.entry !== undefined && !Array.isArray(publicPostsData.feed.entry))) throw new Error("Shared public posts endpoint must exist without authentication and return a valid feed; got HTTP " + publicPosts.status);
+          const publicPostEntries = publicPostsData.feed.entry || [];
+          const publicPostTotal = Number(publicPostsData.feed["openSearch$totalResults"]?.$t ?? publicPostEntries.length);
+          if (!Number.isFinite(publicPostTotal) || publicPostTotal < publicPostEntries.length) throw new Error("Shared public posts endpoint returned an invalid total.");
+          const publicPostsCacheControl = publicPosts.headers.get("cache-control") || "";
+          const publicPostsCacheMarker = publicPosts.headers.get("x-testagram-cache") || "";
+          console.log("Shared public posts runtime diagnostics: " + JSON.stringify({ status: publicPosts.status, entries: publicPostEntries.length, total: publicPostTotal, cacheControl: publicPostsCacheControl, cacheMarker: publicPostsCacheMarker, allowOrigin: publicPosts.headers.get("access-control-allow-origin") }));
+          if (publicPosts.headers.get("access-control-allow-origin") !== origin || !publicPostsCacheControl.toLowerCase().includes("no-store") || publicPostsCacheMarker !== "BYPASS") throw new Error("Shared public posts must use trusted CORS and the no-store cache-bypass contract.");
+          for (const entry of publicPostEntries) {
+            if (!entry.id?.$t || !entry.content?.$t || !entry.published?.$t || !entry.author?.[0]?.name?.$t) throw new Error("Every public post must include canonical ID, content, publication date and creator attribution.");
+            if (Object.hasOwn(entry, "owner_id") || Object.hasOwn(entry, "access_token")) throw new Error("Public posts must not expose internal ownership or credential fields.");
+          }
+          if (publicPostTotal > publicPostEntries.length) {
+            const nextPublicPosts = await request("/api/public/posts?maxResults=5&startIndex=6", { headers: { "Origin": origin, "Accept": "application/json" } });
+            const nextPublicPostsData = await nextPublicPosts.json();
+            if (nextPublicPosts.status !== 200 || !nextPublicPostsData.feed || (nextPublicPostsData.feed.entry !== undefined && !Array.isArray(nextPublicPostsData.feed.entry))) throw new Error("Shared public posts pagination must return a valid second page.");
+            const firstPublicIds = new Set(publicPostEntries.map(entry => entry.id.$t));
+            if ((nextPublicPostsData.feed.entry || []).some(entry => firstPublicIds.has(entry.id?.$t))) throw new Error("Shared public posts pagination must not repeat an item across adjacent pages.");
+          }
+          console.log("Shared all-format public posts API passed unauthenticated discovery, creator attribution, privacy-safe response shape and pagination. Page entries: " + publicPostEntries.length + "; public total: " + publicPostTotal + ".");
+                    console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
+          NODE
+      - name: Verify shared creator-owned public posts no-store behavior
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.blueski.top"
+          URL="$API/api/public/posts?maxResults=1&startIndex=1"
+          ORIGIN="https://blueski.top"
+          for attempt in 1 2 3; do
+            STATUS=$(curl -sS --max-time 30 -H "Origin: $ORIGIN" -H "Accept: application/json" -D "/tmp/testagram-feed-headers-$attempt" -o "/tmp/testagram-feed-$attempt.json" -w '%{http_code}' "$URL")
+            [[ "$STATUS" == "200" ]] || { echo "Shared public posts feed expected HTTP 200; received $STATUS"; exit 1; }
+            jq -e '.feed and (.feed | type == "object")' "/tmp/testagram-feed-$attempt.json" >/dev/null || { echo "Shared public posts response did not contain a feed object."; exit 1; }
+          done
+          CACHE_CONTROL=$(awk -F': ' 'tolower($1)=="cache-control"{print tolower($2);exit}' /tmp/testagram-feed-headers-3)
+          CF_STATUS=$(awk -F': ' 'tolower($1)=="cf-cache-status"{print toupper($2);exit}' /tmp/testagram-feed-headers-3 | tr -d '\r')
+          APP_STATUS=$(awk -F': ' 'tolower($1)=="x-testagram-cache"{print toupper($2);exit}' /tmp/testagram-feed-headers-3 | tr -d '\r')
+          ALLOW_ORIGIN=$(awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2;exit}' /tmp/testagram-feed-headers-3 | tr -d '\r')
+          [[ "$CACHE_CONTROL" == *no-store* ]] || { echo "Shared public posts must return Cache-Control: no-store (received: $CACHE_CONTROL)."; exit 1; }
+          [[ "$APP_STATUS" == "BYPASS" ]] || { echo "Shared public posts must report X-Testagram-Cache: BYPASS (received: $APP_STATUS)."; exit 1; }
+          [[ "$CF_STATUS" != "HIT" ]] || { echo "Cloudflare unexpectedly served a cached shared public posts response."; exit 1; }
+          [[ "$ALLOW_ORIGIN" == "$ORIGIN" ]] || { echo "Shared public posts CORS origin mismatch (received: $ALLOW_ORIGIN)."; exit 1; }
+          ENTRIES=$(jq -r '.feed.entry // [] | length' /tmp/testagram-feed-3.json)
+          TOTAL=$(jq -r '.feed["openSearch$totalResults"]["$t"] // "unknown"' /tmp/testagram-feed-3.json)
+          echo "Shared public posts no-store verification passed: entries=$ENTRIES total=$TOTAL CF=$CF_STATUS Testagram=$APP_STATUS."
+      - name: Verify live federation interoperability after Worker deployment
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
+        env:
+          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}
+        run: npm run test:federation-live
+
+      - name: Run read-only live federation smoke for audit-only preflight
+        if: ${{ inputs.audit_only }}
+        run: npm run test:federation-live
+      - name: Confirm read-only audit-only completion
+        if: ${{ inputs.audit_only }}
+        run: echo "Read-only route audit completed. No D1 migrations, Worker deployment, secrets, DNS or routes were changed."
+) END FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update')"
+          probe "Blogger public feed schema" "20261211_public_video_discovery.sql / 20261211_indexed_public_video_classification.sql" "SELECT post_key,owner_id,blog_id,content_html,thumbnail_url,has_video FROM blogger_public_posts LIMIT 0"
+          probe "temporary VPS video-ingest state" "20261221_vps_video_ingest_state.sql" "SELECT user_id,blog_id,lease_token,lease_expires_at,retry_after FROM blogger_vps_video_ingest_state LIMIT 0"
+          probe "temporary VPS video-ingest candidates" "20261221_vps_video_ingest_state.sql" "SELECT id,user_id,blog_id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
+          echo "Read-only schema contract audit finished. Missing/incompatible probes: $missing"
+          echo "Use the migration history and exact probe results to select isolated repairs; this step never applies D1 changes."
+          echo "d1_schema_audit_complete=true" >> "$GITHUB_OUTPUT"
       - name: Verify Cloudflare parent zone mode before Worker release
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
