@@ -4,12 +4,13 @@ import type { SocialPost } from "./blogger";
 import type { CommunityFeedEntry, FederatedDiscoveryPost } from "./organic-feed";
 import type { NotificationItem } from "./notification-center";
 
-type ColumnKind = "home" | "federation" | "notifications" | "trending" | "saved" | "feeds" | "communities" | "questions";
+type ColumnKind = "home" | "federation" | "notifications" | "trending" | "saved" | "saved-searches" | "feeds" | "communities" | "questions";
 type DeskColumn = { id: string; kind: ColumnKind };
 type Trend = { tag: string; count?: number; rising?: boolean; emerging?: boolean; velocityPerHour?: number };
 type Feed = { id: string; name: string; description?: string; followers?: number };
 type Community = { id: string; name?: string; title?: string; description?: string; members?: number; member_count?: number; members_count?: number };
 type Question = { id: string; title: string; body?: string; display_name?: string; created_at?: string; topics?: string };
+type SavedSearch = { id: string; name: string; query: string; created_at?: string; updated_at?: string };
 type Props = {
   accountKey: string;
   apiBase: string;
@@ -29,6 +30,7 @@ type Props = {
   onOpenNotification: (notification: NotificationItem) => void;
   onOpenHashtag: (tag: string) => void;
   onOpenFeed: (feedId: string) => void;
+  onOpenSavedSearch: (query: string) => void;
   onRefresh: () => void;
   onRefreshNotifications: () => Promise<void>;
   renderActors: (notification: NotificationItem) => React.ReactNode;
@@ -50,6 +52,7 @@ const OPTIONS: Array<{ kind: ColumnKind; label: string; description: string }> =
   { kind: "notifications", label: "Notifications", description: "Grouped account activity" },
   { kind: "trending", label: "Trending", description: "Topics gaining momentum" },
   { kind: "saved", label: "Saved posts", description: "Your saved conversations" },
+  { kind: "saved-searches", label: "Saved searches", description: "Your saved discovery queries" },
   { kind: "feeds", label: "Custom feeds", description: "Your followed and curated timelines" },
   { kind: "communities", label: "Communities", description: "Topic-led spaces and groups" },
   { kind: "questions", label: "Questions", description: "Knowledge and expert answers" },
@@ -118,6 +121,10 @@ function makeId(kind: ColumnKind): string {
 }
 function columnLabel(kind: ColumnKind): string {
   return OPTIONS.find(option => option.kind === kind)?.label || "Timeline";
+}
+function normalizeSavedSearches(value: unknown): SavedSearch[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item: any) => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.query === "string" && item.name.length <= 60 && item.query.length <= 240).slice(0, 50) as SavedSearch[];
 }
 function excerpt(value: string, limit = 150): string {
   const container = document.createElement("div");
@@ -206,7 +213,7 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
 
 export function SocialDesk({
   accountKey, apiBase, entries, federatedPosts, notifications, trends, savedKeys, posts, feeds, communities, questions,
-  onOpenCommunity, onOpenQuestion, onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onRefresh, onRefreshNotifications,
+  onOpenCommunity, onOpenQuestion, onOpenPost, onOpenFederated, onOpenNotification, onOpenHashtag, onOpenFeed, onOpenSavedSearch, onRefresh, onRefreshNotifications,
   renderActors, onLike, onReply, onRepost, onShare, onOpenCreator, onCreatePost, reactionState, repostState, commentCounts, timeAgo,
 }: Props) {
   const storageKey = "testagram:social-desk:v1:" + encodeURIComponent(accountKey || "anonymous");
@@ -229,6 +236,21 @@ export function SocialDesk({
   const [draggedId, setDraggedId] = React.useState("");
   const addSelect = React.useRef<HTMLSelectElement | null>(null);
   const columnRefs = React.useRef<Record<string, HTMLElement | null>>({});
+  const [savedSearches, setSavedSearches] = React.useState<SavedSearch[]>([]);
+
+  React.useEffect(() => {
+    if (!syncEnabled) { setSavedSearches([]); return; }
+    const controller = new AbortController();
+    setSavedSearches([]);
+    fetch(apiBase.replace(/\/+$/, "") + "/api/saved-searches", {
+      credentials: "include", cache: "no-store", headers: { accept: "application/json" }, signal: controller.signal,
+    }).then(async response => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Saved searches could not be loaded");
+      setSavedSearches(normalizeSavedSearches(data.searches));
+    }).catch(() => { if (!controller.signal.aborted) setSavedSearches([]); });
+    return () => controller.abort();
+  }, [apiBase, accountKey, syncEnabled]);
 
   React.useEffect(() => {
     const local = readColumns(storageKey);
@@ -442,6 +464,7 @@ export function SocialDesk({
           {column.kind === "notifications" && (notifications.length ? notifications.slice(0, 40).map(item => <button type="button" className={"social-desk-notification" + (item.read_at ? "" : " is-unread")} key={item.id} onClick={() => onOpenNotification(item)}><div className="social-desk-notification-actors">{renderActors(item)}</div><span><b>{item.display_name || "Testagram member"}</b><small>{item.kind.replaceAll("_", " ")}{Number(item.event_count || 1) > 1 ? " · " + item.event_count + " events" : ""}</small><time>{timeAgo(item.created_at)}</time></span></button>) : <p className="social-desk-empty">You're all caught up.</p>)}
           {column.kind === "trending" && (trends.length ? trends.slice(0, 40).map(item => <button type="button" className="social-desk-trend" key={item.tag} onClick={() => onOpenHashtag(item.tag)}><span><b>#{item.tag}</b><small>{item.emerging ? "Emerging topic" : item.rising ? "Rising conversation" : "Community topic"}</small></span><strong>{Number(item.count || 0).toLocaleString()}<small>posts</small></strong></button>) : <p className="social-desk-empty">Trending topics will appear as conversations grow.</p>)}
           {column.kind === "saved" && (savedPosts.length ? savedPosts.slice().reverse().slice(0, 40).map(post => <EntryButton key={post.url} entry={{ source: "blogger", post }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} onLike={onLike} onReply={onReply} onRepost={onRepost} onShare={onShare} onOpenCreator={onOpenCreator} reactionState={reactionState} repostState={repostState} commentCounts={commentCounts} timeAgo={timeAgo}/>) : <p className="social-desk-empty">Bookmark posts to build your reading queue.</p>)}
+          {column.kind === "saved-searches" && (savedSearches.length ? savedSearches.map(search => <button type="button" className="social-desk-feed" key={search.id} onClick={() => onOpenSavedSearch(search.query)}><span><b>{search.name}</b><small>{search.query}</small></span><strong>↗<small>Run search</small></strong></button>) : <p className="social-desk-empty">Save a search in Explore to pin it here.</p>)}
           {column.kind === "feeds" && (feeds.length ? feeds.map(feed => <button type="button" className="social-desk-feed" key={feed.id} onClick={() => onOpenFeed(feed.id)}><span><b>{feed.name}</b><small>{feed.description || "Community-curated timeline"}</small></span><strong>{Number(feed.followers || 0).toLocaleString()}<small>followers</small></strong></button>) : <p className="social-desk-empty">Create or follow a custom feed to pin it here.</p>)}
           {column.kind === "communities" && (communities.length ? communities.map(community => <button type="button" className="social-desk-feed" key={community.id} onClick={() => onOpenCommunity(community.id)}><span><b>{community.name || community.title || "Community"}</b><small>{community.description || "Topic-led discussion space"}</small></span><strong>{Number(community.members || community.member_count || community.members_count || 0).toLocaleString()}<small>members</small></strong></button>) : <p className="social-desk-empty">Communities you join or discover will appear here.</p>)}
           {column.kind === "questions" && (questions.length ? questions.slice(0, 40).map(question => <button type="button" className="social-desk-feed" key={question.id} onClick={() => onOpenQuestion(question)}><span><b>{question.title}</b><small>{question.display_name || "Community member"} · {String(question.topics || "").split(",").filter(Boolean).slice(0, 2).join(" · ") || "Question and answer"}</small></span><strong>Q<small>open</small></strong></button>) : <p className="social-desk-empty">Interesting community questions will appear here.</p>)}

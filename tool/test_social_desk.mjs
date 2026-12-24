@@ -28,11 +28,21 @@ test("mobile Action Hub launcher does not compete with the persistent create con
   assert.ok(app.includes('className="mobile-create"'));
 });
 
-test("Social Desk offers the six useful timeline and activity column types", () => {
-  for (const kind of ["home", "federation", "notifications", "trending", "saved", "feeds", "communities", "questions"]) {
+test("Social Desk offers nine useful timeline and activity column types", () => {
+  for (const kind of ["home", "federation", "notifications", "trending", "saved", "saved-searches", "feeds", "communities", "questions"]) {
     assert.match(component, new RegExp('kind: "' + kind + '"'));
     assert.match(component, new RegExp('column.kind === "' + kind + '"'));
   }
+});
+
+test("Social Desk loads owner-scoped saved searches and runs them through the canonical search route", () => {
+  assert.ok(component.includes('kind: "saved-searches"'));
+  assert.ok(component.includes('/api/saved-searches'));
+  assert.ok(component.includes('setSavedSearches(normalizeSavedSearches(data.searches))'));
+  assert.ok(component.includes('column.kind === "saved-searches"'));
+  assert.ok(component.includes('onOpenSavedSearch(search.query)'));
+  assert.ok(app.includes('onOpenSavedSearch={search=>{const clean=search.trim();if(!clean)return;setQuery(clean);setSearchScope("all");setPage("search")'));
+  assert.ok(app.includes('params:{q:clean,scope:"all"}'));
 });
 
 test("Social Desk supports account-scoped persistence and bounded layout", () => {
