@@ -51,7 +51,7 @@ jobs:
         with:
           go-version-file: cdn-compat/go.mod
           cache: true
-          cache-dependency-path: cdn-compat/go.sum
+          cache-dependency-path: cdn-compat/go.mod
       - name: Run Blogger media delivery compatibility tests
         working-directory: cdn-compat
         run: go test ./...

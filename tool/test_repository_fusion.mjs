@@ -4,6 +4,12 @@ import { readFileSync, readdirSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
 
+test("Go dependency cache keys off the checked-in module manifest", () => {
+  const ciWorkflow = read(".github/workflows/testagram-ci.yml");
+  assert.ok(ciWorkflow.includes("cache-dependency-path: cdn-compat/go.mod"));
+  assert.ok(!ciWorkflow.includes("cache-dependency-path: cdn-compat/go.sum"));
+});
+
 test("critical GitHub Actions use immutable Node 24-compatible pins", () => {
   const pinnedActions = new Set([
     "actions/checkout",
