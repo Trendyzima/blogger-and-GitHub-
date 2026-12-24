@@ -206,7 +206,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
   try{
    const params=new URLSearchParams(parentReplyId?{parentReplyId}:{parentCommentId:rootCommentId});
    params.set("limit","30");
-   if(append&&cursor){params.set("beforeCreatedAt",cursor.createdAt);params.set("beforeId",cursor.id)}
+   if(append&&cursor){params.set("afterCreatedAt",cursor.createdAt);params.set("afterId",cursor.id)}
    const response=await fetch(API_BASE+"/api/comment-replies?"+params.toString(),{credentials:"include",cache:"no-store"});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||"Replies could not be loaded");
