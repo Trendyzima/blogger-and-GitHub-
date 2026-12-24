@@ -1,0 +1,82 @@
+name: Dynamic Pages quality gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/main.tsx"
+      - "src/page-*.tsx"
+      - "src/page-*.css"
+      - "src/style.css"
+      - "worker/index.ts"
+      - "worker/schema.sql"
+      - "worker/migrations/**"
+      - "tool/test-page-*.mjs"
+      - "tool/test-pages-*.mjs"
+      - "tool/test_dynamic_policy_*.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dynamic-pages-ci.yml"
+      - ".github/workflows/deploy.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/main.tsx"
+      - "src/page-*.tsx"
+      - "src/page-*.css"
+      - "src/style.css"
+      - "worker/index.ts"
+      - "worker/schema.sql"
+      - "worker/migrations/**"
+      - "tool/test-page-*.mjs"
+      - "tool/test-pages-*.mjs"
+      - "tool/test_dynamic_policy_*.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dynamic-pages-ci.yml"
+      - ".github/workflows/deploy.yml"
+  schedule:
+    - cron: "41 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dynamic-pages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dynamic-pages:
+    name: Dynamic Pages regression, accessibility and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify dynamic Page directory, profiles, navigation and public routes
+        run: npm run test:pages-ui
+
+      - name: Verify Page Studio roles, permissions, analytics and audit history
+        run: npm run test:page-studio
+
+      - name: Verify Page discovery branding and responsive presentation
+        run: npm run test:pages-branding
+
+      - name: Verify dynamic policy page rendering contracts
+        run: npm run test:dynamic-policy-pages
+
+      - name: Typecheck and production-build the dynamic Pages application
+        run: npm run build
