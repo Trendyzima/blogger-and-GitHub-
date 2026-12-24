@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federation
-          ref: b9edb345fbe577519bee1c5f4380b424e7629375
+          ref: c7b13a454272bcb1dec79013122beb34bc7f1ec8
           path: federation-protocol
           persist-credentials: false
       - name: Checkout central Testagram API contracts
