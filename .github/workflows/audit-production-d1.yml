@@ -1,0 +1,55 @@
+name: Read-only production D1 audit
+on:
+  push:
+    branches:
+      - 'ops/d1-audit/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-d1-read-only-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout authoritative Main repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install pinned repository dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Resolve the existing production D1 database without mutation
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is unavailable."; exit 1; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+          echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES=$(curl -fsS --max-time 30 "$API/zones?name=blueski.top" "${AUTH[@]}")
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare zone lookup failed."; exit 1; }
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)
+          ACCOUNT_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)
+          ZONE_STATUS=$(jq -r '.result[]? | select(.name=="blueski.top") | .status' <<<"$ZONES" | head -n1)
+          ZONE_TYPE=$(jq -r '.result[]? | select(.name=="blueski.top") | .type' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the exact blueski.top zone and owning account."; exit 1; }
+          [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || { echo "blueski.top must be active and full-authoritative for this production audit."; exit 1; }
+          DB_LIST=$(curl -fsS --max-time 30 "$API/accounts/$ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}")
+          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 database lookup failed."; exit 1; }
+          DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
+          [[ "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The existing flixnet-social D1 database was not found; refusing to create or substitute a database."; exit 1; }
+          sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
+          echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "Resolved the existing production D1 database; no database or Worker changes were made."
+      - name: Read remote D1 migration history
+        run: npx wrangler d1 migrations list flixnet-social --remote --config ./wrangler.toml
+      - name: Inspect production schema contracts (SELECT only)
+        run: bash tool/audit-production-d1.sh
