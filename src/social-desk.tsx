@@ -144,7 +144,7 @@ function isDirectBloggerVideo(value?: string): boolean {
 }
 
 function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRepost, onShare, onOpenCreator, reactionState, repostState, commentCounts, timeAgo }: {
-  entry: CommunityFeedEntry;
+  entry: CommunityFeedEntry & { feedReason?: string[] };
   onOpenPost: (post: SocialPost) => void;
   onOpenFederated: (url: string) => void;
   onLike: (post: SocialPost) => void;
@@ -186,6 +186,7 @@ function EntryButton({ entry, onOpenPost, onOpenFederated, onLike, onReply, onRe
         {entry.source === "federation" && !!entry.post.attachments?.length && <span className="social-desk-entry-excerpt">{entry.post.attachments.length} federated media attachment{entry.post.attachments.length===1?"":"s"} · Open conversation to view</span>}
         {!!entry.post.labels?.length && <span className="social-desk-entry-tags">{entry.post.labels.slice(0, 3).map(tag => <small key={tag}>#{tag}</small>)}</span>}
       </button>
+      {!!entry.feedReason?.length && <details className="social-desk-feed-reason"><summary>Why am I seeing this?</summary><ul>{entry.feedReason.slice(0, 6).map((reason, index) => <li key={index}>{reason}</li>)}</ul></details>}
       <footer className="social-desk-entry-actions" aria-label="Post engagement">
         {bloggerPost ? <>
           <button type="button" className={reaction?.liked ? "is-active" : ""} onClick={() => onLike(bloggerPost)} aria-label={reaction?.liked ? "Unlike post" : "Like post"} aria-pressed={!!reaction?.liked}><span aria-hidden="true">♡</span><b>{Number(reaction?.count || 0).toLocaleString()}</b><small>Like</small></button>
@@ -437,7 +438,7 @@ export function SocialDesk({
         </header>
         <div className="social-desk-column-body">
           {column.kind === "home" && (entries.length ? entries.slice(0, 30).map(entry => <EntryButton key={entry.post.url} entry={entry} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} onLike={onLike} onReply={onReply} onRepost={onRepost} onShare={onShare} onOpenCreator={onOpenCreator} reactionState={reactionState} repostState={repostState} commentCounts={commentCounts} timeAgo={timeAgo}/>) : <p className="social-desk-empty">Your unified timeline will appear here.</p>)}
-          {column.kind === "federation" && (federatedPosts.length ? federatedPosts.slice(0, 30).map(post => <EntryButton key={post.url} entry={{ source: "federation", post }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} onLike={onLike} onReply={onReply} onRepost={onRepost} onShare={onShare} onOpenCreator={onOpenCreator} reactionState={reactionState} repostState={repostState} commentCounts={commentCounts} timeAgo={timeAgo}/>) : <p className="social-desk-empty">No federated posts are available in this view yet.</p>)}
+          {column.kind === "federation" && (federatedPosts.length ? federatedPosts.slice(0, 30).map(post => { const rankedEntry = entries.find(item => item.source === "federation" && item.post.url === post.url); return <EntryButton key={post.url} entry={{ source: "federation", post, feedReason: rankedEntry?.feedReason }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} onLike={onLike} onReply={onReply} onRepost={onRepost} onShare={onShare} onOpenCreator={onOpenCreator} reactionState={reactionState} repostState={repostState} commentCounts={commentCounts} timeAgo={timeAgo}/>; }) : <p className="social-desk-empty">No federated posts are available in this view yet.</p>)}
           {column.kind === "notifications" && (notifications.length ? notifications.slice(0, 40).map(item => <button type="button" className={"social-desk-notification" + (item.read_at ? "" : " is-unread")} key={item.id} onClick={() => onOpenNotification(item)}><div className="social-desk-notification-actors">{renderActors(item)}</div><span><b>{item.display_name || "Testagram member"}</b><small>{item.kind.replaceAll("_", " ")}{Number(item.event_count || 1) > 1 ? " · " + item.event_count + " events" : ""}</small><time>{timeAgo(item.created_at)}</time></span></button>) : <p className="social-desk-empty">You're all caught up.</p>)}
           {column.kind === "trending" && (trends.length ? trends.slice(0, 40).map(item => <button type="button" className="social-desk-trend" key={item.tag} onClick={() => onOpenHashtag(item.tag)}><span><b>#{item.tag}</b><small>{item.emerging ? "Emerging topic" : item.rising ? "Rising conversation" : "Community topic"}</small></span><strong>{Number(item.count || 0).toLocaleString()}<small>posts</small></strong></button>) : <p className="social-desk-empty">Trending topics will appear as conversations grow.</p>)}
           {column.kind === "saved" && (savedPosts.length ? savedPosts.slice().reverse().slice(0, 40).map(post => <EntryButton key={post.url} entry={{ source: "blogger", post }} onOpenPost={onOpenPost} onOpenFederated={onOpenFederated} onLike={onLike} onReply={onReply} onRepost={onRepost} onShare={onShare} onOpenCreator={onOpenCreator} reactionState={reactionState} repostState={repostState} commentCounts={commentCounts} timeAgo={timeAgo}/>) : <p className="social-desk-empty">Bookmark posts to build your reading queue.</p>)}
