@@ -67,7 +67,7 @@ console.log("PASS: functional Page categories, filtered result counts, profile n
 
 const deploy=readFileSync(new URL("../.github/workflows/deploy.yml",import.meta.url),"utf8");
 assert.match(deploy,/PUBLIC_PAGES=\$\(curl[^\n]*\/api\/pages/,"Pages release gate must probe the live public Page directory");
-assert.match(deploy,/\/api\/pages\?slug=\$PAGE_SLUG/,"Pages release gate must verify canonical dynamic slug resolution");
+assert.match(deploy,/\/api\/pages\?slug=\$PAGE_SLUG_ENCODED/,"Pages release gate must URL-encode and verify canonical dynamic slug resolution");
 assert.match(deploy,/\/api\/pages\/posts\?pageId=\$PAGE_ID/,"Pages release gate must verify the live public Page post stream");
 assert.match(deploy,/dynamic Page directory, canonical slug lookup and Page post stream/);
 assert.match(deploy,/valid empty public catalogue/,"An empty public Page catalogue is valid and must not block release");
