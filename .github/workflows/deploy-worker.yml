@@ -9,6 +9,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_testagram_identity_migration:
+        description: "Apply only the idempotent Testagram universal-identity and permanent-handle migrations, then verify the account-bootstrap tables and read model. Requires explicit approval; does not deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       apply_legal_documents_migration:
         description: "Apply only the versioned Privacy, Terms and Blogger Media Policy seed migration. Existing published rows are preserved with ON CONFLICT DO NOTHING."
         required: false
@@ -91,6 +96,10 @@ jobs:
         run: |
           if [[ "${{ inputs.audit_only }}" == "true" && "${{ inputs.apply_d1_migrations }}" == "true" ]]; then
             echo "Audit-only mode cannot apply D1 migrations."
+            exit 1
+          fi
+          if [[ "${{ inputs.apply_testagram_identity_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
+            echo "The isolated Testagram identity migration requires audit_only=false and all other migration inputs=false."
             exit 1
           fi
           if [[ "${{ inputs.apply_legal_documents_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
@@ -689,6 +698,14 @@ jobs:
       - name: Apply permanent Testagram handle migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
+      - name: Apply isolated Testagram identity and permanent-handle migrations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_testagram_identity_migration && !inputs.audit_only }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS users_missing_handles FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT type,name FROM sqlite_master WHERE name='testagram_member_profiles' AND type='view'"
       - name: Apply Google sign-in and Blogger onboarding migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
@@ -936,6 +953,9 @@ jobs:
             federated_media_import_jobs
             testagram_email_identities
             testagram_profiles
+            sessions
+            mobile_sessions
+            member_profile_branding
             testagram_media_identities
             testagram_media_storage_destinations
             blogger_onboarding
@@ -1024,6 +1044,10 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (${table_list})) <> ${expected_count} THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_required_tables" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_handles" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT id_hash,user_id,expires_at FROM sessions LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0" >/dev/null
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
           npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
