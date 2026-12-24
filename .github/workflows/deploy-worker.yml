@@ -320,17 +320,22 @@ jobs:
           echo "Resolved active Cloudflare parent zone blueski.top (type=$ZONE_TYPE)."
       - name: Provision Testagram D1 metadata database
         shell: bash
+        env:
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           DB_LIST=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
           echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; grant D1 Edit to this existing token:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
-          DB_ID=$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)
-          if [[ -z "$DB_ID" || "$DB_ID" == "null" ]]; then
-            echo "Expected the existing production D1 database flixnet-social; refusing to create a new database during a release."
+          DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)}"
+          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "$DB_LIST" | jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}'
+            echo "Expected the existing production D1 database flixnet-social. If listing is permission-filtered, set repository variable CLOUDFLARE_D1_DATABASE_ID to its existing UUID; refusing to create a new database during a release."
             exit 1
           fi
+          DB_INFO=$(curl -fsS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}")
+          jq -e --arg id "$DB_ID" '.success==true and .result.name=="flixnet-social" and .result.uuid==$id' <<<"$DB_INFO" >/dev/null || { echo "The supplied or discovered D1 UUID does not identify flixnet-social in the production account."; exit 1; }
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "D1 metadata database is ready; original media bytes remain in Blogger."
       - name: Preflight existing Worker secrets without changing them
