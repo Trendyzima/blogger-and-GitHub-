@@ -11,7 +11,6 @@ WHEN NEW.parent_reply_id IS NOT NULL AND (
   SELECT parent.id,parent.parent_reply_id,ancestors.depth+1
   FROM social_comment_replies parent
   JOIN ancestors ON parent.id=ancestors.parent_reply_id
-  WHERE 1=1
  )
  SELECT COALESCE(MAX(depth),0) FROM ancestors
 ) >= 8
