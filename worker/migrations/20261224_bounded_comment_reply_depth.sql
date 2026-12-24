@@ -6,12 +6,12 @@ BEFORE INSERT ON social_comment_replies
 WHEN NEW.parent_reply_id IS NOT NULL AND (
  WITH RECURSIVE ancestors(id,parent_reply_id,depth) AS (
   SELECT id,parent_reply_id,1 FROM social_comment_replies
-  WHERE id=NEW.parent_reply_id AND status='visible'
+  WHERE id=NEW.parent_reply_id
   UNION ALL
   SELECT parent.id,parent.parent_reply_id,ancestors.depth+1
   FROM social_comment_replies parent
   JOIN ancestors ON parent.id=ancestors.parent_reply_id
-  WHERE parent.status='visible'
+  WHERE 1=1
  )
  SELECT COALESCE(MAX(depth),0) FROM ancestors
 ) >= 8
