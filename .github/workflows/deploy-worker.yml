@@ -541,7 +541,7 @@ jobs:
           npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
           echo "Checking critical Worker schema contracts using SELECT-only probes:"
           missing=0
-          missing_details=""
+          : > "$RUNNER_TEMP/d1-missing.txt"
           probe() {
             local label="$1" migration="$2" sql="$3" result
             if result=$(npx wrangler "${DB_ARGS[@]}" --command="$sql" 2>&1); then
@@ -549,7 +549,7 @@ jobs:
             elif grep -Eqi "no such table|no such column|no such index|has no column named|malformed JSON" <<<"$result"; then
               echo "MISSING/DRIFT: $label | candidate repair: $migration"
               missing=$((missing+1))
-              missing_details+=
+              printf -- '- %s -> %s\\n' "$label" "$migration" >> "$RUNNER_TEMP/d1-missing.txt"
             else
               echo "AUDIT ERROR while checking $label:"
               printf '%s\n' "$result"
