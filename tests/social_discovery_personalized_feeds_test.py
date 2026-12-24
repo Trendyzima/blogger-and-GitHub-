@@ -146,6 +146,8 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
           CREATE TABLE community_question_links(question_id TEXT,community_id TEXT);
           CREATE TABLE communities(id TEXT PRIMARY KEY,privacy TEXT);
           CREATE TABLE community_members(community_id TEXT,user_id TEXT);
+          CREATE TABLE question_follows(question_id TEXT,user_id TEXT);
+          CREATE TABLE followed_topics(user_id TEXT,topic_key TEXT,topic_name TEXT);
           CREATE TABLE user_blocks(blocker_id TEXT,blocked_id TEXT);
           INSERT INTO users VALUES
             ('author','Author',NULL),('viewer','Viewer',NULL),
