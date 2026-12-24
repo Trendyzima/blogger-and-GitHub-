@@ -17,6 +17,7 @@ assert.match(worker,/parsed\.protocol!=="https:"/);
 assert.match(worker,/parsed\.username\|\|parsed\.password\|\|privateHost/);
 assert.match(worker,/cm\.privacy='private'/);
 assert.match(worker,/user_blocks/);
+assert.ok(!worker.slice(worker.indexOf('if(p==="/api/answers/citations"'),worker.indexOf('if(p==="/api/answers/revisions"')).includes("submitted_by_name"));
 assert.match(worker,/This source is already attached to the answer/);
 assert.match(main,/\/api\/answers\/citations\?answerIds=/);
 assert.match(main,/addAnswerCitation/);
