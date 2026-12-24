@@ -23,7 +23,7 @@
     "test:creator-exclusive-content": "node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v",
     "test:page-studio": "node tool/test-page-studio.mjs",
     "test:marketplace-discovery": "node tool/test-marketplace-discovery.mjs && node tool/test-member-profile-studio.mjs",
-    "test:question-answer-discovery": "node tool/test_question_answer_discovery.mjs",
+    "test:question-answer-discovery": "node tool/test_question_answer_discovery.mjs && node tool/test_answer_citations.mjs",
     "test:creator-ledger-studio": "node --experimental-strip-types tool/test_creator_ledger_studio.mjs && node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v",
     "test:community-discussion-discovery": "node tool/test_community_discussion_discovery.mjs",
     "test:notification-center-discovery": "node tool/test_notification_center_discovery.mjs",
@@ -93,7 +93,8 @@
     "db:migrate-blogger-sync-leases": "wrangler d1 execute flixnet-social --remote --command=\"SELECT lease_token,retry_after FROM blogger_video_sync_state LIMIT 0\" >/dev/null 2>&1 || wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql",
     "db:migrate-mobile-blogger-oauth": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql",
     "test:scale-readiness": "node --test tool/test_scale_readiness.mjs",
-    "test:vps-video-ingest": "node --experimental-strip-types tool/test_vps_video_ingestion.mjs"
+    "test:vps-video-ingest": "node --experimental-strip-types tool/test_vps_video_ingestion.mjs",
+    "db:migrate-answer-citations": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261224_answer_citations.sql"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b9edb345fbe577519bee1c5f4380b424e7629375.tar.gz",
