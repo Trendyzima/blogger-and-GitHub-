@@ -16,6 +16,10 @@ assert.ok(worker.includes("The Page owner cannot be changed or removed from the 
 assert.ok(studio.includes('aria-label={"Change role for "+member.display_name}'));
 assert.ok(worker.includes("Page owner or admin access required"));
 assert.ok(worker.includes('rateLimited(r,e,"write:page-create",5,60,me.id)'),"Page creation must be rate-limited");
+assert.ok(worker.includes("Page request exceeds the 16 KB limit"),"Page creation JSON must be size-bounded");
+assert.ok(worker.includes("Page post request exceeds the 16 KB limit"),"Page post JSON must be size-bounded");
+assert.ok(worker.includes("Page team request exceeds the 4 KB limit"),"Page team JSON must be size-bounded");
+assert.ok(worker.includes("Page follow request exceeds the 2 KB limit"),"Page follow JSON must be size-bounded");
 const pagePostStart=worker.indexOf('if(p==="/api/pages/posts"&&r.method==="POST")');
 const pageFollowStart=worker.indexOf('if(p==="/api/pages/follow"&&',pagePostStart);
 assert.ok(pagePostStart>=0&&pageFollowStart>pagePostStart,"Page post and follow handlers must remain explicit");
