@@ -6,11 +6,13 @@ Testagram is the social platform: members have Testagram identities, profiles, t
 
 ## Repository ownership and project scope
 
-The owner-directed nine-repository integration scope and ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md). Main remains the sole product/runtime authority; Flutter, API contracts, Actions Rank, Federation and CDN compatibility are integrated through versioned contracts.
+The owner-directed ten-node fusion mesh (nine core repositories plus the supporting Data Centre node) and ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md) and [docs/REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md). All ten nodes participate in CI/contract verification; Main remains the sole product/runtime authority.
 
-## Canonical nine-repository integration scope
+## Canonical ten-node fusion mesh (nine core repositories plus one supporting node)
 
-The owner-directed integration set is exactly nine repositories:
+The nine core repositories own product, client, protocol, research and bounded video-staging responsibilities. `Trendyzima/Testagram-data-centre-` is the tenth supporting node for data-lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance. All ten participate in the CI fusion mesh; Data Centre is not a separate production runtime.
+
+The nine core repositories are:
 1. `Trendyzima/blogger-and-GitHub-` — `TESTAGRAM-MAIN`: sole production application, Cloudflare Worker/D1 runtime, identity, publishing, media ownership and deployment authority.
 2. `Trendyzima/testagram-flutter-client-` — `TESTAGRAM-FLUTTER`: native Android client; consumes reviewed Main APIs only.
 3. `Trendyzima/testagram-api` — `TESTAGRAM-API-CONTRACTS`: canonical OpenAPI, schemas, SDKs, route inventory and compatibility; no gateway/runtime.
@@ -21,7 +23,7 @@ The owner-directed integration set is exactly nine repositories:
 8. `Trendyzima/communitynotes` — `TESTAGRAM-COMMUNITY-NOTES`: contextual notes, ratings, consensus and offline evaluation; Main owns records and authorization.
 9. `Trendyzima/Testagram-backend-` — `TESTAGRAM-BACKEND-MIGRATION-SOURCE`: existing Go/PostgreSQL backend source and reported Instabox VPS deployment; migration inventory and source only, not a target production runtime.
 
-`Trendyzima/Testagram-backend-` is repository nine and the existing backend source reported by the owner to be running on the Instabox VPS. Its current README/workflows conflict with that live-state report, so the deployed process, commit, database, jobs and traffic must be verified directly before migration or shutdown. It is a temporary migration source, not an approved target runtime. `Trendyzima/Testagram-data-centre-` remains supporting/legacy and is not an independent production system.
+`Trendyzima/Testagram-backend-` is core repository nine: an isolated, optional video-feed metadata ingestion/staging worker only. It is not the general-purpose product backend, identity authority, durable media origin or permanent API runtime. `Trendyzima/Testagram-data-centre-` is supporting node ten; it contributes conformance fixtures and source inventory without becoming an independent production system.
 
 Main remains the only production runtime and source of truth. Flutter, API contracts, Actions Rank, Federation, CDN compatibility, ranking research and Community Notes integrate through versioned contracts and immutable source pins. An optional Instabox VPS is approved only for bounded Blogger video-feed metadata ingestion/injection, with a four-hour maximum scratch TTL and hard resource quotas. It is not a general backend, permanent media origin, playback proxy or federation runtime. Cloudflare remains authoritative and the platform must function when the VPS is offline. See [docs/BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md](docs/BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md).
 
