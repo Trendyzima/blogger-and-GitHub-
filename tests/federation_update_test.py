@@ -42,7 +42,7 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn("applyVerifiedImportedMedia", self.runtime)
         self.assertIn('storage:"blogger",importRequired:false,importStatus:"verified"', self.runtime)
         self.assertIn('referrerPolicy="no-referrer"', self.ui)
-        self.assertIn('attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)', self.ui)
+        self.assertIn(r'attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)', self.ui)
 
     def test_public_note_update_refreshes_content_and_attachments(self):
         self.assertIn("content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=COALESCE(?,in_reply_to),visibility='public',attachments_json=?,deleted=0", self.runtime)
