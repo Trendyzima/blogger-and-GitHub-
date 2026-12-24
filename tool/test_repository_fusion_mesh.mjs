@@ -37,7 +37,8 @@ test("mesh event envelope is versioned, traceable, idempotent and non-sensitive"
   assert.match(mesh, /deduplicate by `event_id`/);
   assert.match(mesh, /Never include OAuth grants/);
   assert.match(mesh, /at-least-once/);
-  assert.match(mesh, /bounded exponential backoff/);
+  assert.match(mesh, /scheduled polling/);
+  assert.match(mesh, /pending\/blocked/);
 });
 
 test("mesh preserves Main as the only production runtime and deployment authority", () => {
