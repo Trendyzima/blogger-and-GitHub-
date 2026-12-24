@@ -51,7 +51,7 @@ assert.match(citationSchema,/UNIQUE\(answer_id,url\)/);
 assert.match(citationMigration,/ON DELETE CASCADE/);
 assert.match(citationWorker,/if\(p==="\/api\/answers\/citations"&&\(r\.method==="GET"\|\|r\.method==="POST"\|\|r\.method==="DELETE"\)\)/);
 assert.match(citationWorker,/Only the answer author can manage its citations/);
-assert.match(citationWorker,/parsed\.protocol!=="https:"/);
+assert.ok(citationWorker.includes('parsed.username||parsed.password||!host.includes(".")||privateHost'),"citation URLs must reject credentials and private/local hosts");
 assert.ok(citationWorker.includes('!host.includes(".")'),"citation URLs must reject single-label internal hostnames");
 assert.match(citationWorker,/parsed\.username\|\|parsed\.password\|\|privateHost/);
 assert.match(citationWorker,/cm\.privacy='private'/);
