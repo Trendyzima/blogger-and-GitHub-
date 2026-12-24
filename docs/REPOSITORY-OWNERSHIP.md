@@ -1,6 +1,6 @@
-# Canonical Testagram nine-repository ownership
+# Canonical Testagram nine-core plus one supporting repository ownership
 
-This is the authoritative owner-directed repository boundary for Testagram. Exactly nine repositories participate in the integrated Testagram programme. Main owns the sole product runtime and Cloudflare/D1 authority; the VPS is an auxiliary, bounded video-ingestion worker only. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not nine separate production systems.
+This is the authoritative owner-directed repository boundary for Testagram. Nine repositories own the core product/client/protocol responsibilities, and `Trendyzima/Testagram-data-centre-` is the tenth supporting integration repository. All ten participate in the CI mesh, but Main owns the sole product runtime and Cloudflare/D1 authority; the VPS is an auxiliary, bounded video-ingestion worker only. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not ten separate production systems.
 
 ## The nine integrated repositories
 
@@ -16,11 +16,16 @@ This is the authoritative owner-directed repository boundary for Testagram. Exac
 | [Trendyzima/communitynotes](https://github.com/Trendyzima/communitynotes) | `TESTAGRAM-COMMUNITY-NOTES` | Community context, notes/rating/scoring research and offline evaluation. Main owns product records, permissions, moderation, appeals and APIs. |
 | [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | `TESTAGRAM-VIDEO-INGESTION-SOURCE` | Ninth repository: source for the isolated, metadata-only Blogger video-feed ingestion worker on the Instabox VPS. The historical Go/PostgreSQL/Compose stack is not a second product backend. |
 
-## Supporting / legacy repository
+## Tenth repository: supporting Data Centre source and conformance
 
-`Trendyzima/Testagram-data-centre-` remains a supporting/legacy repository pending responsibility and data reconciliation. Do not delete it or treat it as an independent production system.
+`Trendyzima/Testagram-data-centre-` is the tenth repository in the programme, but it is not a tenth core product runtime. Its defined responsibilities are:
 
-Do not delete historical data or migration files in the supporting repository. Reconcile its responsibilities before any retirement.
+- Preserve historical media/video/realtime infrastructure source for forensic comparison; do not delete its source or migration history.
+- Participate in the ten-node Actions Rank control-plane mesh through an immutable source pin and a repository-local, metadata-only acknowledgment branch.
+- Run read-only architecture-boundary checks that keep its standalone PostgreSQL/B2/R2 media service, FFmpeg/HLS video platform, node agents and historical realtime Worker out of production.
+- Supply reference material only. Any compatible capability must first be redesigned as a Main-owned versioned contract and implemented in the appropriate core repository.
+
+Its standalone media and video services are explicitly archive-only; the obsolete realtime Worker route has been removed. Data Centre has no production API, database, identity/session authority, durable media origin, client-facing SDK, or deployment authority. Do not delete the repository or treat it as an independent production system.
 
 ## One runtime and one authority model
 
@@ -39,7 +44,7 @@ Do not delete historical data or migration files in the supporting repository. R
 
 1. API registry and OpenAPI define each reviewed contract, including ownership, auth, visibility, error and compatibility semantics.
 2. Producer changes are implemented in Main or the relevant protocol/research library; consumer changes are coordinated in Flutter or other approved consumers.
-3. Actions Rank checks immutable commit SHAs, schemas, producer/consumer compatibility, privacy invariants and deterministic feed/notes quality fixtures.
+3. Actions Rank checks immutable commit SHAs, schemas, producer/consumer compatibility, privacy invariants and deterministic feed/notes quality fixtures. Its ten-node mesh sweep validates all nine core repositories plus the supporting Data Centre receiver; acknowledgments remain metadata-only CI evidence.
 4. Each repository runs its own CI. A green documentation-only check is not evidence that a product feature is implemented.
 5. Main alone deploys the production webapp and Worker through its approved GitHub Actions workflow.
 6. Production acceptance requires live verification of the actual feature and provider behavior; source inspection or a successful build alone is insufficient.
