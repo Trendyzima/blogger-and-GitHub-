@@ -24,11 +24,11 @@ Main CI checks the immutable Actions Rank integration contract at `ec88275ddc1f7
 
 ## Blogger media delivery compatibility
 
-`Trendyzima/cdn-` is pinned at `b9f52d75f03fc6e912cc427226a77c1b11064008` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
+`Trendyzima/cdn-` is pinned at `9358fc6e16db87c3ddfd9b81db2eb1a2b58b6133` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `b9edb345fbe577519bee1c5f4380b424e7629375`, fail-closed public-only outbound Notes, validated Create activities, actor-owned Update builders, production actor/WebFinger origin and RFC9421 signature support. The Worker supplies its stored `/ap/actors/{userId}` URL directly to Actor, Note, Create and Follow serializers; it does not repair identity after serialization. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `c7b13a454272bcb1dec79013122beb34bc7f1ec8`, fail-closed public-only outbound Notes, validated Create activities, actor-owned Update builders, production actor/WebFinger origin and RFC9421 signature support. The Worker supplies its stored `/ap/actors/{userId}` URL directly to Actor, Note, Create and Follow serializers; it does not repair identity after serialization. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
 
 ## Automation and contract guard
 
@@ -72,7 +72,7 @@ Unified Search is owned by the main Testagram Worker. It merges Blogger-owned pu
 
 Federated search is scoped to the signed-in member's accepted remote follows. Each result carries the immutable ActivityPub object ID; opening it resolves that exact ID through the main Worker federation feed, which rechecks accepted-follow ownership, public visibility, deletion, moderation hides, and the member's remote-actor blocks. It does not depend on the first page of the remote timeline and never sends the user to a Blogger or remote-server redirect as the primary navigation.
 
-The federation package remains pinned at `b9edb345fbe577519bee1c5f4380b424e7629375` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
+The federation package remains pinned at `c7b13a454272bcb1dec79013122beb34bc7f1ec8` and supplies protocol serialization, parsing, validation, signatures, and conformance coverage. It does not own search ranking, result storage, Testagram deep links, API routes, or user permissions. The main Worker remains the adapter and policy enforcement point. CI tests the adapter and the pinned protocol package together. The authenticated Mastodon instance-discovery endpoint reads public instance metadata, NodeInfo and bounded peer lists; discovery never auto-follows or crawls peers.
 
 
 
