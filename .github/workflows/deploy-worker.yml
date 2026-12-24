@@ -704,8 +704,8 @@ jobs:
           set -euo pipefail
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS users_missing_handles FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT type,name FROM sqlite_master WHERE name='testagram_member_profiles' AND type='view'"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS users_missing_handles"
+          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view"
       - name: Apply Google sign-in and Blogger onboarding migration
         if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
