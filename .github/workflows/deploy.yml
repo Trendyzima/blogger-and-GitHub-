@@ -147,7 +147,8 @@ jobs:
               if (( PAGE_COUNT > 0 )); then
                 PAGE_ID=$(jq -r '.pages[0].id' <<<"$PUBLIC_PAGES")
                 PAGE_SLUG=$(jq -r '.pages[0].slug' <<<"$PUBLIC_PAGES")
-                PAGE_LOOKUP=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/pages?slug=$PAGE_SLUG" 2>/dev/null || true)
+                PAGE_SLUG_ENCODED=$(jq -rn --arg value "$PAGE_SLUG" '$value | @uri')
+                PAGE_LOOKUP=$(curl --fail --silent --show-error --max-time 20 "https://api.blueski.top/api/pages?slug=$PAGE_SLUG_ENCODED" 2>/dev/null || true)
                 if ! jq -e --arg id "$PAGE_ID" --arg slug "$PAGE_SLUG" '[.pages[]? | select(.id == $id and .slug == $slug)] | length == 1' <<<"$PAGE_LOOKUP" >/dev/null 2>&1; then
                   echo "WAIT: public Page slug lookup does not resolve to its canonical Page."
                   sleep 30
