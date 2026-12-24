@@ -7,6 +7,8 @@ const knowledgeFilters=worker.slice(worker.indexOf('if(p==="/api/questions"&&r.m
 assert.ok(knowledgeFilters.includes('mine=u.searchParams.get("mine")==="true"')&&knowledgeFilters.includes('following=u.searchParams.get("following")==="true"')&&knowledgeFilters.includes('topicsFollowing=u.searchParams.get("topicsFollowing")==="true"'),"Main must expose the native knowledge filters used by Flutter");
 assert.ok(knowledgeFilters.includes("question_follows qf")&&knowledgeFilters.includes("followed_topics ft"),"following and followed-topic filters must use existing Main tables");
 assert.ok(knowledgeFilters.includes("LEFT JOIN testagram_member_profiles mp ON mp.user_id=u.id")&&knowledgeFilters.includes("AS username"),"question authors must expose their canonical member handle");
+const knowledgeAnswers=worker.slice(worker.indexOf('if(p==="/api/answers"&&r.method==="GET")'),worker.indexOf('if(p==="/api/answers"&&r.method==="POST")'));
+assert.ok(knowledgeAnswers.includes("LEFT JOIN testagram_member_profiles mp ON mp.user_id=u.id")&&knowledgeAnswers.includes("AS username")&&knowledgeAnswers.includes("AS avatar_url"),"answer authors must expose canonical handle and avatar fields");
 assert.match(main,/answerSearch/);
 assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=q.user_id") && worker.includes("b.blocker_id=q.user_id AND b.blocked_id=?"),"question discovery must hide authors blocked by the viewer and viewers blocked by the author");
 assert.ok(worker.includes("b.blocker_id=? AND b.blocked_id=a.user_id") && worker.includes("b.blocker_id=a.user_id AND b.blocked_id=?"),"answer discovery must apply the same two-way block visibility policy");
