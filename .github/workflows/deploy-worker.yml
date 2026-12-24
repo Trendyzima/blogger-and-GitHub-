@@ -230,7 +230,7 @@ jobs:
           database = databases[0]
           if database.get("binding") != "DB" or database.get("database_name") != "flixnet-social":
               raise SystemExit("Production Worker must bind DB to the existing flixnet-social database.")
-          if database.get("database_id") not in ("REPLACE-WITH-D1-DATABASE-ID",) and not __import__("re").fullmatch(r"[a-fA-F0-9]{32}", database.get("database_id", "")):
+          if database.get("database_id") not in ("REPLACE-WITH-D1-DATABASE-ID",) and not __import__("re").fullmatch(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}", database.get("database_id", "")):
               raise SystemExit("Production D1 database ID is malformed.")
           crons = config.get("triggers", {}).get("crons", [])
           if crons != ["*/5 * * * *"]:
@@ -307,12 +307,12 @@ jobs:
           ZONE_TYPE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="blueski.top") | .type' | head -n1)
           ZONE_STATUS=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="blueski.top") | .status' | head -n1)
           ACCOUNT_FROM_ZONE=$(echo "$ZONES" | jq -r '.result[]? | select(.name=="blueski.top") | .account.id' | head -n1)
-          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare parent zone blueski.top is not present in the configured account."; exit 1; }
-          [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Could not resolve the Cloudflare account ID from blueski.top."; exit 1; }
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || { echo "Cloudflare parent zone blueski.top is not present in the configured account."; exit 1; }
+          [[ "$ACCOUNT_FROM_ZONE" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || { echo "Could not resolve the Cloudflare account ID from blueski.top."; exit 1; }
           [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for blueski.top; partial/CNAME mode is not supported."; exit 1; }
           [[ "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone blueski.top is not active (status=$ZONE_STATUS)."; exit 1; }
           CLOUDFLARE_ACCOUNT_ID_SECRET=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
-          [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
           [[ "$CLOUDFLARE_ACCOUNT_ID_SECRET" == "$ACCOUNT_FROM_ZONE" ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret does not match the account owning blueski.top."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_FROM_ZONE" >> "$GITHUB_ENV"
           echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
@@ -329,7 +329,7 @@ jobs:
           DB_LIST=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
           echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; grant D1 Edit to this existing token:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
           DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)}"
-          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
             echo "$DB_LIST" | jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}'
             echo "Expected the existing production D1 database flixnet-social. If listing is permission-filtered, set repository variable CLOUDFLARE_D1_DATABASE_ID to its existing UUID; refusing to create a new database during a release."
             exit 1
@@ -485,7 +485,7 @@ jobs:
             exit 0
           fi
           ZONE_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)
-          if ! [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+          if ! [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
             echo "::warning::Could not resolve the Testagram zone for route inspection; continuing with the reviewed Wrangler configuration."
             exit 0
           fi
