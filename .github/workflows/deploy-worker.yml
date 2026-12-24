@@ -532,18 +532,18 @@ jobs:
             exit 1
           fi
       - name: Audit production D1 schema contracts (read-only)
-        if: \${{ inputs.audit_only }}
+        if: ${{ inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
           DB_ARGS=(d1 execute flixnet-social --remote --config ./wrangler.toml)
           echo "Production D1 object inventory (schema metadata only; no member records):"
-          npx wrangler "\${DB_ARGS[@]}" --command="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
+          npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
           echo "Checking critical Worker schema contracts using SELECT-only probes:"
           missing=0
           probe() {
             local label="$1" migration="$2" sql="$3" result
-            if result=$(npx wrangler "\${DB_ARGS[@]}" --command="$sql" 2>&1); then
+            if result=$(npx wrangler "${DB_ARGS[@]}" --command="$sql" 2>&1); then
               echo "PASS: $label"
             elif grep -Eqi "no such table|no such column|no such index|has no column named" <<<"$result"; then
               echo "MISSING/DRIFT: $label | candidate repair: $migration"
