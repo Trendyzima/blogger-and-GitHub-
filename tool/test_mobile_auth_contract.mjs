@@ -157,3 +157,26 @@ test("web logout revokes the signed cookie session without depending on profile 
   assert.match(frontend, /serverRevoked=r\.ok/);
   assert.match(frontend, /setAccountUser\(null\)/);
 });
+
+
+test("unauthenticated /api/me bootstrap exits before profile and identity D1 reads", () => {
+  const routeStart = worker.indexOf('if(p==="/api/me")');
+  assert.notEqual(routeStart, -1, "Main must retain the /api/me route");
+  const unauthenticatedReturn = worker.indexOf("if(!me)return json({user:null})", routeStart);
+  const firstProfileWrite = worker.indexOf("INSERT OR IGNORE INTO testagram_email_identities", routeStart);
+  const firstProfileRead = worker.indexOf("SELECT p.blogger_profile_url", routeStart);
+  assert.ok(unauthenticatedReturn > routeStart, "unauthenticated requests must return the empty account envelope");
+  assert.ok(firstProfileWrite === -1 || unauthenticatedReturn < firstProfileWrite,
+    "unauthenticated requests must not attempt identity writes");
+  assert.ok(firstProfileRead === -1 || unauthenticatedReturn < firstProfileRead,
+    "unauthenticated requests must not query profile tables");
+});
+
+test("public Pages read route has every required table in the canonical D1 schema", () => {
+  const routeStart = worker.indexOf('if(p==="/api/pages"&&r.method==="GET")');
+  assert.notEqual(routeStart, -1, "Main must retain the public Pages read route");
+  for (const table of ["social_pages", "page_follows", "page_members", "users"]) {
+    assert.match(schema, new RegExp("CREATE TABLE IF NOT EXISTS " + table + "\\s*\\("),
+      "canonical D1 schema must define " + table);
+  }
+});
