@@ -3232,6 +3232,6 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .answer-citations>article{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line,#d9dee7);min-width:0}
 .answer-citations a{font-weight:650;overflow-wrap:anywhere}
 .answer-citations small,.answer-citations p{margin:0;color:var(--muted,#687386);font-size:.84rem}
-.answer-citations form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) auto;gap:8px}
+.answer-citations form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px}
 .answer-citations input{min-width:0;width:100%}
 @media(max-width:680px){.answer-citations form{grid-template-columns:1fr}.answer-citations form button{width:100%}}
