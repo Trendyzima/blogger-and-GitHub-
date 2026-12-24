@@ -54,7 +54,6 @@ assert.match(citationWorker,/Only the answer author can manage its citations/);
 assert.match(citationWorker,/parsed\.protocol!=="https:"/);
 assert.ok(citationWorker.includes('parsed.username||parsed.password||!host.includes(".")||privateHost'),"citation URLs must reject credentials and private/local hosts");
 assert.ok(citationWorker.includes('!host.includes(".")'),"citation URLs must reject single-label internal hostnames");
-assert.ok(citationWorker.includes('!host.includes(".")'),"citation URLs must reject single-label internal hostnames");
 assert.match(citationWorker,/cm\.privacy='private'/);
 assert.match(citationWorker,/user_blocks/);
 assert.match(citationWorker,/This source is already attached to the answer/);
