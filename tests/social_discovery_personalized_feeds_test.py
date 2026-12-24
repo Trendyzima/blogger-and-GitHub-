@@ -139,16 +139,21 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         db.executescript("""
           CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT,avatar_url TEXT);
           CREATE TABLE member_profile_branding(user_id TEXT PRIMARY KEY,avatar_url TEXT);
+          CREATE TABLE testagram_member_profiles(user_id TEXT PRIMARY KEY,username TEXT);
           CREATE TABLE questions(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,body TEXT,topics TEXT,created_at TEXT,status TEXT);
           CREATE TABLE answers(id TEXT PRIMARY KEY,question_id TEXT,status TEXT);
           CREATE TABLE answer_votes(answer_id TEXT,user_id TEXT,value INTEGER);
           CREATE TABLE community_question_links(question_id TEXT,community_id TEXT);
           CREATE TABLE communities(id TEXT PRIMARY KEY,privacy TEXT);
           CREATE TABLE community_members(community_id TEXT,user_id TEXT);
+          CREATE TABLE question_follows(question_id TEXT,user_id TEXT);
+          CREATE TABLE followed_topics(user_id TEXT,topic_key TEXT,topic_name TEXT);
           CREATE TABLE user_blocks(blocker_id TEXT,blocked_id TEXT);
           INSERT INTO users VALUES
             ('author','Author',NULL),('viewer','Viewer',NULL),
             ('blocked-author','Blocked author',NULL),('blocking-author','Blocking author',NULL);
+          INSERT INTO testagram_member_profiles VALUES
+            ('author','author'),('viewer','viewer'),('blocked-author','blocked-author'),('blocking-author','blocking-author');
           INSERT INTO communities VALUES('private-room','private');
           INSERT INTO questions VALUES
             ('q1','author','Two answers','Body','topic','2026-12-08 08:00:00','open'),
@@ -163,7 +168,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
           INSERT INTO answer_votes VALUES('a1','viewer',1),('a2','viewer',1),('a3','viewer',1);
           INSERT INTO community_question_links VALUES('private-q','private-room');
         """)
-        common = ("viewer","viewer","","","%","%","%","%","viewer","viewer","viewer")
+        common = ("viewer","viewer","","","%","%","%","%",0,"viewer",0,"viewer",0,"viewer","","%","viewer","viewer","viewer")
         first = db.execute(query, (*common, 3)).fetchall()
         self.assertEqual([row[0] for row in first], ["q1","q2","q4"])
         first_page, has_more = first[:2], len(first) > 2
@@ -173,7 +178,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         cursor_query = query.replace("WHERE 1=1 ORDER BY", "WHERE "+cursor_where+" ORDER BY")
         cursor_order = "answers DESC,upvotes DESC,created_at DESC,id DESC"
         cursor_query = cursor_query.replace("answers DESC,upvotes DESC,created_at DESC,id DESC LIMIT ?", cursor_order+" LIMIT ?")
-        cursor_binds = (last[8],last[8],last[9],last[8],last[9],last[4],last[4],last[0])
+        cursor_binds = (last[9],last[9],last[10],last[9],last[10],last[4],last[4],last[0])
         second = db.execute(cursor_query, (*common,*cursor_binds,3)).fetchall()
         self.assertEqual([row[0] for row in second], ["q4","q3"])
         self.assertNotIn("private-q", [row[0] for row in first+second])
