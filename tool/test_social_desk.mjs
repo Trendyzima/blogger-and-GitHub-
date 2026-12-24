@@ -43,7 +43,7 @@ test("Social Desk loads owner-scoped saved searches and runs them through the ca
   assert.ok(component.includes('onOpenSavedSearch(search.query)'));
   assert.ok(app.includes('onOpenSavedSearch={search=>{const clean=search.trim();if(!clean)return;setQuery(clean);setSearchScope("all");setPage("search")'));
   assert.ok(app.includes('params:{q:clean,scope:"all"}'));
-});;
+});
 
 test("Social Desk supports account-scoped persistence and bounded layout", () => {
   assert.match(component, /testagram:social-desk:v1:/);
