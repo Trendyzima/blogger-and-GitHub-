@@ -230,7 +230,7 @@ jobs:
           database = databases[0]
           if database.get("binding") != "DB" or database.get("database_name") != "flixnet-social":
               raise SystemExit("Production Worker must bind DB to the existing flixnet-social database.")
-          if database.get("database_id") not in ("REPLACE-WITH-D1-DATABASE-ID",) and not __import__("re").fullmatch(r"[a-fA-F0-9]{32}", database.get("database_id", "")):
+          if database.get("database_id") not in ("REPLACE-WITH-D1-DATABASE-ID",) and not __import__("re").fullmatch(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}", database.get("database_id", "")):
               raise SystemExit("Production D1 database ID is malformed.")
           crons = config.get("triggers", {}).get("crons", [])
           if crons != ["*/5 * * * *"]:
@@ -329,7 +329,7 @@ jobs:
           DB_LIST=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
           echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; grant D1 Edit to this existing token:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
           DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)}"
-          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
             echo "$DB_LIST" | jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}'
             echo "Expected the existing production D1 database flixnet-social. If listing is permission-filtered, set repository variable CLOUDFLARE_D1_DATABASE_ID to its existing UUID; refusing to create a new database during a release."
             exit 1

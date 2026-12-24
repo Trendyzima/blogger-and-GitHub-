@@ -50,7 +50,7 @@ jobs:
           jq -r '.result[]?.name // empty' <<<"$DB_LIST"
           jq -c '.result[]? | {keys:(keys),name:(.name // null),uuid:(.uuid // null),id:(.id // null)}' <<<"$DB_LIST"
           DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)}"
-          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
             jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}' <<<"$DB_LIST"
             echo "No existing flixnet-social D1 database is visible. If it already exists but listing is permission-filtered, set the repository variable CLOUDFLARE_D1_DATABASE_ID to that existing database UUID."
             exit 1

@@ -85,3 +85,14 @@ test("production D1 schema audit is strictly read-only and covers critical runti
   assert.doesNotMatch(audit, /\\b(?:INSERT|UPDATE|DELETE|ALTER|DROP|CREATE)\\b/i);
   assert.match(audit, /d1_schema_audit_complete=true/);
 });
+
+test("Cloudflare D1 UUID validation uses canonical hyphenated IDs without weakening zone/account IDs", () => {
+  const deploy = read("../.github/workflows/deploy-worker.yml");
+  const audit = read("../.github/workflows/audit-production-d1.yml");
+  const uuid = "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}";
+  assert.ok(deploy.includes('r"' + uuid + '"'), "Worker config must validate canonical D1 UUIDs");
+  assert.ok(deploy.includes("^" + uuid + "$"), "deployment must accept the existing D1 UUID");
+  assert.ok(audit.includes("^" + uuid + "$"), "read-only audit must accept the existing D1 UUID");
+  assert.ok(deploy.includes("[a-fA-F0-9]{32}"), "Cloudflare zone/account IDs must retain their 32-hex validation");
+  assert.ok(audit.includes("[a-fA-F0-9]{32}"), "audit zone/account IDs must retain their 32-hex validation");
+});
