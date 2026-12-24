@@ -72,6 +72,10 @@ test("production D1 schema audit is strictly read-only and covers critical runti
     "mobile Blogger OAuth transactions",
     "published policy document records",
     "local comment reply hierarchy",
+    "connected member-owned Blogger blogs",
+    "encrypted Blogger OAuth credentials",
+    "Blogger post ownership map",
+    "Blogger video sync lease and retry state",
     "Blogger public feed schema",
     "temporary VPS video-ingest state"
   ]) {
