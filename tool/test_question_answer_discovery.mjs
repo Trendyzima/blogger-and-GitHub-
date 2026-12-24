@@ -43,6 +43,8 @@ console.log("Question answer search, featured/accepted ranking and chronological
 
 
 const citationWorker=worker;
+const citationRoute=worker.slice(worker.indexOf('if(p==="/api/answers/citations"'),worker.indexOf('if(p==="/api/answers/revisions"'));
+assert.ok(!citationRoute.includes("submitted_by_name")&&!citationRoute.includes("answer_author_id"),"citation responses must not leak unrelated member metadata");
 const citationSchema=readFileSync("worker/schema.sql","utf8");
 const citationMigration=readFileSync("worker/migrations/20261224_answer_citations.sql","utf8");
 assert.match(citationSchema,/CREATE TABLE IF NOT EXISTS answer_citations/);
