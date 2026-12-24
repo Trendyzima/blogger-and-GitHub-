@@ -15,7 +15,7 @@ assert.match(main,/pageSectionFromHash/);
 assert.match(main,/encodeURIComponent\(selectedPage\.slug\)/);
 assert.match(main,/\/api\/pages/);
 assert.match(main,/\/api\/pages\/posts/);
-assert.match(main,/\\/api\\/pages\\/follow/);
+assert.match(main,/\/api\/pages\/follow/);
 assert.ok(main.includes('const refreshPages=async()=>'),"Page discovery must refresh from the live API.");
 assert.ok(main.includes('const refreshPagePosts=async()=>'),"Open Page archives must refresh from the live API.");
 assert.ok(main.includes('window.setInterval(()=>void refreshPages(),60000)'),"Page discovery must refresh periodically while visible.");
