@@ -1,8 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
+
+test("critical GitHub Actions use immutable Node 24-compatible pins", () => {
+  const pinnedActions = new Set([
+    "actions/checkout",
+    "actions/setup-node",
+    "actions/setup-go",
+    "actions/setup-python",
+    "actions/configure-pages",
+    "actions/upload-pages-artifact",
+    "actions/deploy-pages",
+    "actions/upload-artifact"
+  ]);
+  const workflowFiles = readdirSync(".github/workflows").filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"));
+  for (const file of workflowFiles) {
+    const source = read(`.github/workflows/${file}`);
+    for (const line of source.split("\n")) {
+      const match = line.match(/uses:\s*(actions\/(?:checkout|setup-node|setup-go|setup-python|configure-pages|upload-pages-artifact|deploy-pages|upload-artifact))@([^\s#]+)(?:\s+#\s*(v\d+\.\d+\.\d+))?/);
+      if (!match || !pinnedActions.has(match[1])) continue;
+      assert.match(match[2], /^[a-f0-9]{40}$/, `${file} must pin ${match[1]} to an immutable commit SHA`);
+      assert.ok(match[3], `${file} must document the upstream release tag for ${match[1]}`);
+    }
+  }
+});
+
 const federationCommit = "b9edb345fbe577519bee1c5f4380b424e7629375";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
@@ -146,13 +170,15 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 98, "Main and the pinned Actions Rank contract must share version 98");
+  assert.equal(contract.contract_version, 99, "Main and the pinned Actions Rank contract must share version 99");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 98, "Main must pin the current Actions Rank v98 contract");
+  assert.equal(contract.contract_version, 99, "Main must pin the current Actions Rank v99 contract");
+  const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
+  assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
   assert.equal(contract.ranking_orchestration.dispatch_cooldown_seconds, 600);
   assert.ok(contract.required_runtime_files.includes("worker/actions-rank.ts"));

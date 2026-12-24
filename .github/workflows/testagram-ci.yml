@@ -17,37 +17,37 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Checkout central Testagram API contracts
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
           ref: 111add88ca997313511bbfd2aec492cf347ad58e
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federation
           ref: b9edb345fbe577519bee1c5f4380b424e7629375
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: bd65029ac0e343068fac0a5b6786e00c1581778b
+          ref: ec88275ddc1f72cbb33c030253977c2047f97068
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
           ref: b9f52d75f03fc6e912cc427226a77c1b11064008
           path: cdn-compat
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cdn-compat/go.mod
           cache: true
@@ -71,7 +71,7 @@ jobs:
           TESTAGRAM_MAIN_WORKER_SOURCE: ../worker/index.ts
         run: npm run verify:main-worker
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Run Testagram automation unit and safety tests
@@ -510,7 +510,7 @@ jobs:
           TESTAGRAM_PREVIEW_URL=http://127.0.0.1:4173/ node tool/browser_acceptance.mjs
       - name: Upload responsive browser screenshots
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: testagram-browser-acceptance
           path: artifacts/browser-acceptance/
