@@ -26,6 +26,7 @@ jobs:
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is unavailable."; exit 1; }
@@ -47,8 +48,14 @@ jobs:
           jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 database lookup failed."; jq -c '{errors, result_type:(.result|type)}' <<<"$DB_LIST"; exit 1; }
           echo "D1 database names visible in the blueski.top owning account:"
           jq -r '.result[]?.name // empty' <<<"$DB_LIST"
-          DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
-          [[ "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The existing flixnet-social D1 database was not found; refusing to create or substitute a database."; exit 1; }
+          DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)}"
+          if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}' <<<"$DB_LIST"
+            echo "No existing flixnet-social D1 database is visible. If it already exists but listing is permission-filtered, set the repository variable CLOUDFLARE_D1_DATABASE_ID to that existing database UUID."
+            exit 1
+          fi
+          DB_INFO=$(curl -fsS --max-time 30 "$API/accounts/$ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}")
+          jq -e --arg id "$DB_ID" '.success==true and .result.name=="flixnet-social" and .result.uuid==$id' <<<"$DB_INFO" >/dev/null || { echo "The supplied or discovered D1 UUID does not identify the existing flixnet-social database in the blueski.top owning account."; exit 1; }
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
           echo "Resolved the existing production D1 database; no database or Worker changes were made."
