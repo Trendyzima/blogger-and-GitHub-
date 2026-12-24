@@ -4,6 +4,9 @@ on:
     branches:
       - 'ops/d1-audit/**'
   workflow_dispatch:
+  # One-time quota-reset retry on 2026-12-25; remove after this run.
+  schedule:
+    - cron: "5 0 25 12 *"
 permissions:
   contents: read
 concurrency:
