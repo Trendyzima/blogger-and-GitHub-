@@ -134,6 +134,34 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('if [[ "$SYNC_WORKER_SECRETS" != "true" ]] ; then'.replace(" ]] ;", " ]];"), block)
         self.assertIn("no secret will be created, overwritten or rotated", block)
 
+    def test_legal_document_migration_dispatch_does_not_deploy_worker_without_explicit_opt_in(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        trigger = workflow.split("permissions:", 1)[0]
+        self.assertIn("deploy_worker:", trigger)
+        deploy_input = trigger.split("deploy_worker:", 1)[1].split("sync_worker_secrets:", 1)[0]
+        self.assertIn("required: false", deploy_input)
+        self.assertIn("default: false", deploy_input)
+        self.assertIn("type: boolean", deploy_input)
+        legal_migration = workflow.split("- name: Apply versioned dynamic legal documents migration", 1)[1].split("- name: Verify versioned dynamic legal documents schema", 1)[0]
+        self.assertIn("inputs.apply_legal_documents_migration", legal_migration)
+        self.assertNotIn("inputs.deploy_worker", legal_migration)
+        deploy = workflow.split("- name: Deploy Cloudflare Worker", 1)[1].split("- name: Verify Worker custom domain", 1)[0]
+        self.assertIn("if: ${{ github.event_name == 'push' || inputs.deploy_worker }}", deploy)
+        for step_name in (
+            "Verify Worker custom domain is attached and enabled",
+            "Verify all three published legal-document API responses and versions",
+            "Verify deployed D1 binding and Cron Trigger from Cloudflare control plane",
+            "Verify native publishing capability is deployed",
+            "Verify Worker health and OAuth start redirect",
+            "Smoke test public and protected API boundaries",
+            "Verify live federation interoperability after Worker deployment",
+        ):
+            lines = workflow.splitlines()
+            start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {step_name}")
+            end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("      - name: ")), len(lines))
+            block = "\n".join(lines[start:end])
+            self.assertIn("inputs.deploy_worker", block, f"{step_name} must be gated by explicit Worker deployment approval")
+
     def test_required_d1_table_loop_is_one_valid_shell_word_list(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         match = re.search(r"required_tables=\(\s*(.*?)\s*\)", workflow, re.DOTALL)

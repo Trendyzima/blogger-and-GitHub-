@@ -34,6 +34,11 @@ on:
         required: false
         default: false
         type: boolean
+      deploy_worker:
+        description: "Explicitly deploy the Cloudflare Worker after approved preflights and migrations. Leave false for migration-only operations."
+        required: false
+        default: false
+        type: boolean
       sync_worker_secrets:
         description: "Explicitly synchronize Blogger/Gemini/VAPID Worker secrets from repository secrets. Leave false to preserve every existing Cloudflare Worker secret during a code-only release."
         required: false
@@ -55,7 +60,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Trendyzima/federation
-          ref: b9edb345fbe577519bee1c5f4380b424e76293755
+          ref: b9edb345fbe577519bee1c5f4380b424e7629375
           path: federation-protocol
           persist-credentials: false
       - name: Checkout central Testagram API contracts
@@ -1045,7 +1050,7 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NOT NULL AND b.google_sub IS NOT NULL AND b.google_email IS NOT NULL THEN 1 ELSE 0 END) AS verified_linked_blogger_identities,SUM(CASE WHEN b.google_identity_verified_at IS NULL OR b.google_sub IS NULL OR b.google_email IS NULL THEN 1 ELSE 0 END) AS missing_linked_blogger_identity_proof,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS linked_blogger_accounts_different_from_testagram_signin FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
           echo "Reported aggregate Blogger authorization, identity-proof, eligible-index, connected-blog and sync-state counts only; no user IDs, emails, blog names or tokens are emitted."
       - name: Require safe canonical federation route ownership before deployment
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         env:
           ROUTE_OWNERSHIP_VERIFIED: ${{ steps.route_audit.outputs.route_ownership_verified }}
         run: |
@@ -1054,7 +1059,7 @@ jobs:
             exit 1
           }
       - name: Deploy Cloudflare Worker
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         env:
           BLOGGER_BLOG_ID_INPUT: ${{ secrets.BLOGGER_BLOG_ID }}
@@ -1078,7 +1083,7 @@ jobs:
             npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}"
           fi
       - name: Verify Worker custom domain is attached and enabled
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1103,7 +1108,7 @@ jobs:
           }
           echo "Cloudflare confirms api.blueski.top is enabled and attached to flixnet-api."
       - name: Verify all three published legal-document API responses and versions
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1118,7 +1123,7 @@ jobs:
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/webfinger*"
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/nodeinfo*"
       - name: Verify canonical federation discovery routes are attached to flixnet-api
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1134,7 +1139,7 @@ jobs:
           }
           echo "Cloudflare confirms WebFinger and NodeInfo discovery routes on blueski.top are attached to flixnet-api."
       - name: Verify all required Worker runtime secrets after atomic deployment
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1161,7 +1166,7 @@ jobs:
           fi
           echo "Mandatory Blogger OAuth and APP_CRYPTO_SECRET runtime credentials are present. Gemini and VAPID are optional capabilities; values were not retrieved."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1188,7 +1193,7 @@ jobs:
           }
           echo "Cloudflare control plane confirms DB binding to the existing flixnet-social database and exactly one */5 * * * * Cron Trigger."
       - name: Verify native publishing capability is deployed
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1212,7 +1217,7 @@ jobs:
           }
           echo "Production Worker confirms text + Blogger images + Blogger-native editor video handoff + combined publishing; direct video-byte upload remains intentionally unsupported."
       - name: Verify Worker health and OAuth start redirect
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         env:
           EXPECTED_CLIENT_ID_SHA256: ${{ steps.config_validation.outputs.client_id_sha256 }}
@@ -1255,7 +1260,7 @@ jobs:
           fi
           echo "Google authorization endpoint accepted the client and callback URL; sign-in page is reachable."
       - name: Verify callback token exchange accepts the OAuth client
-        if: ${{ !inputs.audit_only && steps.config_validation.outputs.oauth_client_valid == 'true' }}
+        if: ${{ inputs.deploy_worker && steps.config_validation.outputs.oauth_client_valid == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1271,7 +1276,7 @@ jobs:
           [[ "$STATUS" == "401" && "$ERROR" == *"invalid_grant"* ]] || { echo "Callback exchange did not produce the expected invalid_grant for the fake code. HTTP $STATUS; error: ${ERROR:-none}"; exit 1; }
           echo "Callback exchange reached Google and accepted the configured OAuth client; fake authorization code correctly rejected."
       - name: Smoke test public and protected API boundaries
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1484,7 +1489,7 @@ jobs:
                     console.log("Public identity route, protected reads/writes, and CORS boundaries passed.");
           NODE
       - name: Verify shared creator-owned public posts no-store behavior
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1508,7 +1513,7 @@ jobs:
           TOTAL=$(jq -r '.feed["openSearch$totalResults"]["$t"] // "unknown"' /tmp/testagram-feed-3.json)
           echo "Shared public posts no-store verification passed: entries=$ENTRIES total=$TOTAL CF=$CF_STATUS Testagram=$APP_STATUS."
       - name: Verify live federation interoperability after Worker deployment
-        if: ${{ github.event_name == 'push' || !inputs.audit_only }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         env:
           TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}
         run: npm run test:federation-live
