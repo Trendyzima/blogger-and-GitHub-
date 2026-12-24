@@ -3110,6 +3110,47 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const latest=await e.DB.prepare("SELECT MAX(revision_number) AS revision FROM answer_revisions WHERE answer_id=?").bind(answerId).first<{revision:number}>();
   return json({updated:true,revision:Number(latest?.revision||0),updatedAt:updated?.updated_at||null});
  }
+ if(p==="/api/answers/citations"&&(r.method==="GET"||r.method==="POST"||r.method==="DELETE")){
+  if(r.method==="GET"){
+   const raw=(u.searchParams.get("answerIds")||u.searchParams.get("answerId")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=128),ids=Array.from(new Set(raw)).slice(0,100);
+   if(!ids.length)return json({error:"answerId or answerIds required"},400);
+   const me=await current(r,e),marks=ids.map(()=>"?").join(",");
+   const rows=await e.DB.prepare("SELECT c.id,c.answer_id,c.url,c.title,c.source_name,c.excerpt,c.created_at,c.submitted_by,u.display_name AS submitted_by_name,a.user_id AS answer_author_id FROM answer_citations c JOIN answers a ON a.id=c.answer_id JOIN users u ON u.id=c.submitted_by WHERE c.answer_id IN ("+marks+") AND a.status='visible' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=a.user_id) OR (b.blocker_id=a.user_id AND b.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM community_question_links l JOIN communities cm ON cm.id=l.community_id WHERE l.question_id=a.question_id AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=?)) ORDER BY c.created_at ASC LIMIT 500").bind(...ids,me?.id||"",me?.id||"",me?.id||"").all<any>();
+   const citationsByAnswer:Record<string,any[]>={};for(const id of ids)citationsByAnswer[id]=[];
+   for(const row of rows.results||[])citationsByAnswer[row.answer_id].push(row);
+   return json({citationsByAnswer});
+  }
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {answerId?:string;citationId?:string;url?:string;title?:string;sourceName?:string;excerpt?:string};
+  const answerId=String(b.answerId||"").trim();if(!answerId||answerId.length>128)return json({error:"Valid answerId required"},400);
+  const answer=await e.DB.prepare("SELECT a.id,a.user_id,a.question_id,a.status FROM answers a WHERE a.id=?").bind(answerId).first<any>();
+  if(!answer||answer.status!=="visible")return json({error:"Visible answer not found"},404);
+  if(answer.user_id!==me.id)return json({error:"Only the answer author can manage its citations"},403);
+  const restricted=await e.DB.prepare("SELECT c.id FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(answer.question_id,me.id).first();
+  if(restricted)return json({error:"Membership required"},403);
+  if(r.method==="DELETE"){
+   const citationId=String(b.citationId||"").trim();if(!citationId)return json({error:"citationId required"},400);
+   const removed=await e.DB.prepare("DELETE FROM answer_citations WHERE id=? AND answer_id=? AND submitted_by=?").bind(citationId,answerId,me.id).run();
+   if(Number(removed.meta?.changes||0)!==1)return json({error:"Citation not found"},404);
+   return json({deleted:true,citationId});
+  }
+  const rawUrl=String(b.url||"").trim();if(rawUrl.length<8||rawUrl.length>2048)return json({error:"Citation URL must be 8–2,048 characters"},400);
+  let parsed:URL;try{parsed=new URL(rawUrl)}catch{return json({error:"Citation must be a valid HTTPS URL"},400)}
+  const host=parsed.hostname.toLowerCase().replace(/^\[|\]$/g,"");
+  const privateHost=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||host.includes(":")||/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+  if(parsed.protocol!=="https:"||parsed.username||parsed.password||privateHost)return json({error:"Citation must use a public HTTPS hostname without embedded credentials"},400);
+  parsed.hash="";const url=parsed.href;
+  const title=String(b.title||"").trim().slice(0,180),sourceName=String(b.sourceName||"").trim().slice(0,120),excerpt=String(b.excerpt||"").trim().slice(0,600);
+  try{
+   const id=rnd(16);await e.DB.prepare("INSERT INTO answer_citations(id,answer_id,submitted_by,url,title,source_name,excerpt) VALUES(?,?,?,?,?,?,?)").bind(id,answerId,me.id,url,title,sourceName,excerpt).run();
+   const citation=await e.DB.prepare("SELECT id,answer_id,url,title,source_name,excerpt,created_at,submitted_by FROM answer_citations WHERE id=?").bind(id).first<any>();
+   return json({citation},201);
+  }catch(error){
+   const existing=await e.DB.prepare("SELECT id FROM answer_citations WHERE answer_id=? AND url=?").bind(answerId,url).first<{id:string}>();
+   if(existing)return json({error:"This source is already attached to the answer",citationId:existing.id},409);
+   throw error;
+  }
+ }
  if(p==="/api/answers/revisions"&&r.method==="GET"){
   const answerId=u.searchParams.get("answerId")||"";if(!answerId)return json({error:"answerId required"},400);
   const me=await current(r,e),answer=await e.DB.prepare("SELECT a.user_id,a.question_id FROM answers a WHERE a.id=? AND a.status='visible'").bind(answerId).first<any>();
