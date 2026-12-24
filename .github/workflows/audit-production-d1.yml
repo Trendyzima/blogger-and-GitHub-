@@ -48,6 +48,7 @@ jobs:
           jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 database lookup failed."; jq -c '{errors, result_type:(.result|type)}' <<<"$DB_LIST"; exit 1; }
           echo "D1 database names visible in the blueski.top owning account:"
           jq -r '.result[]?.name // empty' <<<"$DB_LIST"
+          jq -c '.result[]? | {keys:(keys),name:(.name // null),uuid:(.uuid // null),id:(.id // null)}' <<<"$DB_LIST"
           DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)}"
           if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
             jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}' <<<"$DB_LIST"
