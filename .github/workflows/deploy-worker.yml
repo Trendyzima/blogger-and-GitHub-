@@ -549,7 +549,7 @@ jobs:
             elif grep -Eqi "no such table|no such column|no such index|has no column named|malformed JSON" <<<"$result"; then
               echo "MISSING/DRIFT: $label | candidate repair: $migration"
               missing=$((missing+1))
-              printf -- '- %s -> %s\\n' "$label" "$migration" >> "$RUNNER_TEMP/d1-missing.txt"
+              printf -- '- %s -> %s\n' "$label" "$migration" >> "$RUNNER_TEMP/d1-missing.txt"
             else
               echo "AUDIT ERROR while checking $label:"
               printf '%s\n' "$result"
@@ -580,7 +580,7 @@ jobs:
             echo
             echo "Missing/incompatible contracts: **$missing**"
             if [[ "$missing" -gt 0 ]]; then
-              printf "%s\\n" "$missing_details"
+              cat "$RUNNER_TEMP/d1-missing.txt" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "All selected critical schema contracts passed."
             fi
