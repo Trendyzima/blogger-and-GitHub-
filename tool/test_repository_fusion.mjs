@@ -33,7 +33,7 @@ test("critical GitHub Actions use immutable Node 24-compatible pins", () => {
   }
 });
 
-const federationCommit = "b9edb345fbe577519bee1c5f4380b424e7629375";
+const federationCommit = "c7b13a454272bcb1dec79013122beb34bc7f1ec8";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -86,7 +86,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
   const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
-  assert.equal(cdnPin, "b9f52d75f03fc6e912cc427226a77c1b11064008", "Main CI must use the accepted CDN compatibility source pin");
+  assert.equal(cdnPin, "9358fc6e16db87c3ddfd9b81db2eb1a2b58b6133", "Main CI must use the accepted CDN compatibility source pin");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
   assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
 });
