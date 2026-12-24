@@ -1,7 +1,7 @@
 # Competitive social capabilities: implementation and acceptance map
 
 **Product:** Testagram  
-**References:** X, Quora, Bluesky and Mastodon  
+**References:** X, Quora, Bluesky, Mastodon and Facebook  
 **Production authority:** `Trendyzima/blogger-and-GitHub-`  
 **Protocol library:** `Trendyzima/federation`  
 **Read-only cross-repository validation:** `Trendyzima/actions-rank`
@@ -41,7 +41,7 @@ This document distinguishes existing source-backed capabilities from new work an
 - Saved searches with server-side per-user persistence, per-owner query uniqueness, save/run/delete controls and explicit privacy.
 
 ### Remaining X-inspired work
-- Multi-column creator/workspace dashboard with saved, reorderable columns for timelines, searches, lists, notifications and communities.
+- Extend the existing Social Desk (already supports up to eight configurable, reorderable, server-synchronized columns) with saved-search, list-specific and creator-activity columns. Do not rebuild the workspace.
 - Scheduled posts and drafts. Scheduling must preserve each user's Blogger OAuth ownership and the Blogger provider's actual publishing semantics; do not add a central Testagram Blogger account.
 - Conversation controls: reply permissions, hidden replies, mute thread, quote/reply controls and abuse-aware thread views.
 - Live audio rooms and event scheduling, with moderation, speaker roles, reporting, captions/transcripts and recording consent. Do not represent an event card as a working live audio room.
@@ -112,7 +112,24 @@ This document distinguishes existing source-backed capabilities from new work an
 - Federation controls for quote visibility, reply policy, authorized fetch and interaction safety.
 - Live interoperability acceptance against real Mastodon and Misskey accounts; static conformance tests alone are not live acceptance.
 
-## Cross-platform work shared by all four references
+## Facebook-inspired communities, pages, stories, live and commerce
+
+### Existing implementation foundations
+
+- Community discussions, membership, roles, submissions, governance and events.
+- Page experience/page studio, marketplace, product reviews/questions, cart/order/seller flows.
+- Direct messages, posts, notifications and Blogger-backed video/Reels foundations.
+
+### Remaining Facebook-inspired work
+
+- Complete Group lifecycle: public/private/hidden discovery, join requests, invitations, member questions, pinned rules, moderation queues, roles, recurring events, insights and export/deletion.
+- Complete Page lifecycle: owner/admin/editor permissions, page identity, followers, action buttons, insights and product/event links. Profile-directory surfaces are not sufficient proof of a complete Page.
+- Stories with audience controls, 24-hour expiry, viewers, reactions/replies, highlights, archive, reporting and deletion. A legacy idempotency migration is not a complete Stories product.
+- Actual live audio/video lifecycle, host/speaker/moderator roles, ingest, playback, chat, captions, consent and safety. An event link or placeholder screen is not live broadcasting.
+- Complete event invitations, reminders, waitlists, co-hosts, agendas, updates and post-event recaps.
+- Marketplace buyer/seller messaging, inventory variants, saved searches, dispute/refund/delivery state and fraud controls, using only approved payment contracts.
+
+## Cross-platform work shared by all five references
 
 - Strong search and discovery across posts, people, topics, questions, communities, videos and products.
 - Saved collections, lists, starter packs and personalized feeds with portable, owner-controlled configuration.
@@ -122,13 +139,19 @@ This document distinguishes existing source-backed capabilities from new work an
 - Creator and community analytics with privacy-aware aggregation and CSV export.
 - Mobile-first performance, route-level loading, offline-safe shell, deep links, keyboard navigation and responsive desktop layouts.
 
-## Release gates and repository responsibilities
+## Release gates and nine-repository responsibilities
 
 | Repository | Must own | Must never own |
 |---|---|---|
-| `blogger-and-GitHub-` | Frontend, Worker, D1, user identity, APIs, ranking runtime, Blogger publishing, moderation and product UI | A central member publishing blog, alternate identity provider or second runtime |
-| `federation` | ActivityPub serialization, parsing, signing primitives and conformance fixtures | Member database, production API, D1, Blogger media ingestion or independent deployment |
-| `actions-rank` | Read-only contracts, feature wiring checks, ranking evaluation and CI orchestration | Production endpoints, direct D1 access, user data, credentials or publishing |
+| blogger-and-GitHub- | Main UI, Cloudflare Worker/D1, identity, canonical authorization, Blogger publishing, product APIs and moderation | Central Blogger publisher, second production runtime or permanent VPS media origin |
+| testagram-flutter-client- | Android UX, navigation, interaction state and accessibility | Database access, protocol credentials or permission decisions |
+| testagram-api | OpenAPI, schemas, SDKs, events, compatibility and capability traceability | Runtime gateway or product database |
+| actions-rank | Source pins, read-only contracts, feature wiring and ranking evaluation/CI | Production feed API, direct D1 access or member data |
+| federation | ActivityPub primitives and a separately designed AT Protocol adapter | Local identity, canonical content, visibility or moderation authority |
+| cdn- | Blogger-origin compatibility, authorized byte delivery, range/cache behavior and media smoke tests | Canonical media ownership or access decisions |
+| the-algorithm | Bounded ranking/candidate scoring and explainable outputs | Canonical records, authorization, pagination or user data |
+| communitynotes | Advisory context-note scoring/evaluation and contributor-diversity research | Truth oracle or automatic account/content enforcement |
+| Testagram-backend- | Legacy capability migration evidence and bounded temporary video staging | Competing production backend, general-purpose runtime or permanent media origin |
 
 Each feature's acceptance checklist must cover:
 - UI route, mobile layout, keyboard flow, loading/error/empty states and accessibility.
@@ -140,4 +163,4 @@ Each feature's acceptance checklist must cover:
 
 ## Current branch delivery
 
-The coordinated branch implements X-style structured search and per-user saved searches in Explore, plus Mastodon-compatible hashtag serialization/validation and Create/Update regression coverage. It also updates the immutable Federation dependency pin and adds CI/Actions Rank contract coverage. This is a first implementation slice, not a claim that every remaining capability above has already shipped.
+The current implementation baseline also includes the existing server-synchronized Social Desk workspace; do not duplicate it. See `docs/HYBRID_PLATFORM_FEATURE_DISTRIBUTION.md` for the full five-platform inventory, evidence-based gap classification and nine-repository ownership map. The remaining items above are not claimed shipped until their complete user journeys pass.

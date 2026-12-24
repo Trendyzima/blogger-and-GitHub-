@@ -90,6 +90,15 @@ test("Social Desk uses creator identity and responsive social-media cards", () =
 });
 
 
+test("Social Desk exposes truthful ranked-feed explanations for Blogger and federated entries", () => {
+  assert.match(component, /entry: CommunityFeedEntry & \{ feedReason\?: string\[\] \}/);
+  assert.match(component, /Why am I seeing this\?/);
+  assert.match(component, /entry\.feedReason\.slice\(0, 6\)/);
+  assert.match(component, /rankedEntry\?\.feedReason/);
+  assert.match(css, /\.social-desk-feed-reason/);
+  assert.match(app, /feedReason:explainSocialFeedItem/);
+});
+
 test("Social Desk cards expose the canonical post engagement loop", () => {
   for (const token of ["onLike", "onReply", "onRepost", "onShare", "reactionState", "repostState", "commentCounts", "aria-pressed", "onOpenCreator"]) {
     assert.ok(component.includes(token), "Missing social action wiring: " + token);
