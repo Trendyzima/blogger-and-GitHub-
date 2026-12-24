@@ -60,3 +60,28 @@ test("manual Worker release workflow contains each D1 and deployment stage exact
   assert.equal(stepNames.filter(name => name === "Verify Worker custom domain is attached and enabled").length, 1);
   assert.equal(stepNames.filter(name => name === "Verify all three published legal-document API responses and versions").length, 1);
 });
+
+test("production D1 schema audit is strictly read-only and covers critical runtime contracts", () => {
+  const audit = read("../tool/audit-production-d1.sh");
+  for (const contract of [
+    "users account identity",
+    "cookie session storage",
+    "permanent Testagram handles",
+    "unified member profile view",
+    "native mobile sessions",
+    "mobile Blogger OAuth transactions",
+    "published policy document records",
+    "local comment reply hierarchy",
+    "connected member-owned Blogger blogs",
+    "encrypted Blogger OAuth credentials",
+    "Blogger post ownership map",
+    "Blogger video sync lease and retry state",
+    "Blogger public feed schema",
+    "temporary VPS video-ingest state"
+  ]) {
+    assert.ok(audit.includes(contract), "missing production D1 audit contract: " + contract);
+  }
+  assert.match(audit, /SELECT type,name,tbl_name FROM sqlite_master/);
+  assert.doesNotMatch(audit, /\\b(?:INSERT|UPDATE|DELETE|ALTER|DROP|CREATE)\\b/i);
+  assert.match(audit, /d1_schema_audit_complete=true/);
+});

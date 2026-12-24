@@ -531,6 +531,10 @@ jobs:
             echo "Unable to distinguish a missing legal-document table from a D1 inspection failure."
             exit 1
           fi
+      - name: Audit production D1 schema contracts (read-only)
+        if: ${{ inputs.audit_only }}
+        shell: bash
+        run: bash tool/audit-production-d1.sh
       - name: Verify Cloudflare parent zone mode before Worker release
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         shell: bash
