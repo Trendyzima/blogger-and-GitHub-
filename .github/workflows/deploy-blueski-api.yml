@@ -1,6 +1,13 @@
 name: Stage Blueski API Worker
 # Creates a separate Worker on workers.dev only; never mutates production routes.
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-blueski-api.yml"
+      - "blueski-staging-worker.ts"
+      - "wrangler.blueski.toml"
+      - "worker/**"
   workflow_dispatch:
 permissions:
   contents: read
