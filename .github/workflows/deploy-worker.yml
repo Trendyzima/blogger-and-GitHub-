@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       apply_d1_migrations:
-        description: "Apply D1 schema and migration steps. Leave false for code-only releases when the deployed schema is already verified."
+        description: "BLOCKED for the existing production database until its D1 migration ledger is reconciled: the read-only audit reports the full migration directory as pending while many schema objects already exist. Use only individually approved isolated migration inputs."
         required: false
         default: false
         type: boolean
@@ -129,6 +129,48 @@ jobs:
           fi
           if [[ "${{ inputs.apply_vps_video_ingest_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
             echo "The isolated VPS video-ingestion migration requires every other migration, preflight and audit input to be false."
+            exit 1
+          fi
+      - name: Enforce one production mutation per manual dispatch
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs.apply_d1_migrations }}" == "true" ]]; then
+            echo "Bulk D1 migrations are blocked: production migration history is inconsistent with the existing schema. Use only a proven isolated repair until the ledger is reconciled."
+            exit 1
+          fi
+          selected=0
+          for value in \
+            "${{ inputs.apply_d1_migrations }}" \
+            "${{ inputs.apply_testagram_identity_migration }}" \
+            "${{ inputs.apply_legal_documents_migration }}" \
+            "${{ inputs.apply_member_profile_details_migration }}" \
+            "${{ inputs.apply_comment_reply_depth_migration }}" \
+            "${{ inputs.apply_blogger_video_migration }}" \
+            "${{ inputs.apply_vps_video_ingest_migration }}"; do
+            if [[ "$value" == "true" ]]; then
+              selected=$((selected + 1))
+            fi
+          done
+          if (( selected > 1 )); then
+            echo "Select exactly one D1 migration operation per dispatch; do not combine bulk and isolated migrations."
+            exit 1
+          fi
+          if (( selected > 0 )) && [[ "${{ inputs.audit_only }}" == "true" ]]; then
+            echo "A D1 migration cannot run in audit-only mode."
+            exit 1
+          fi
+          if (( selected > 0 )) && [[ "${{ inputs.deploy_worker }}" == "true" ]]; then
+            echo "Run the approved D1 migration first, verify it, then dispatch Worker deployment separately."
+            exit 1
+          fi
+          if (( selected > 0 )) && [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
+            echo "Secret synchronization must be a separate, explicitly reviewed Worker deployment."
+            exit 1
+          fi
+          if [[ "${{ inputs.preflight_blogger_video_migration }}" == "true" && "${{ inputs.deploy_worker }}" == "true" ]]; then
+            echo "Read-only Blogger video preflight cannot be combined with Worker deployment."
             exit 1
           fi
       - name: Run shared-ingestion and discovery release gates before production mutation
