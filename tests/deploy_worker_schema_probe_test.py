@@ -32,8 +32,10 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("CLOUDFLARE_API_TOKEN", dns_workflow)
         self.assertIn("CLOUDFLARE_ZONE_ID", worker_workflow)
         self.assertIn("Verify Cloudflare parent zone mode before Worker release", worker_workflow)
-        self.assertIn("ernest.ns.cloudflare.com", worker_workflow)
-        self.assertIn("melody.ns.cloudflare.com", worker_workflow)
+        self.assertIn("EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<\"$ZONE\"", worker_workflow)
+        self.assertNotIn("ernest.ns.cloudflare.com", worker_workflow)
+        self.assertNotIn("melody.ns.cloudflare.com", worker_workflow)
+        
         self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
 
     def test_blueski_is_the_only_pages_website_domain_and_api_is_migrated(self):
@@ -96,8 +98,10 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('response_file="$(mktemp)"', dns_workflow)
         self.assertIn("Cloudflare API returned HTTP $http_code.", dns_workflow)
         self.assertIn("CLOUDFLARE_API_TOKEN=", dns_workflow)
-        self.assertIn("ernest.ns.cloudflare.com", dns_workflow)
-        self.assertIn("melody.ns.cloudflare.com", dns_workflow)
+        self.assertIn("EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<\"$ZONE\"", dns_workflow)
+        self.assertNotIn("ernest.ns.cloudflare.com", dns_workflow)
+        self.assertNotIn("melody.ns.cloudflare.com", dns_workflow)
+        
         self.assertIn('request -X DELETE "$API/zones/$ZONE_ID/dns_records/$RECORD_ID"', dns_workflow)
         self.assertIn('($r.name=="blueski.top" or $r.name=="www.blueski.top")', dns_workflow)
         self.assertIn('$r.type=="A" or $r.type=="AAAA" or $r.type=="CNAME"', dns_workflow)
