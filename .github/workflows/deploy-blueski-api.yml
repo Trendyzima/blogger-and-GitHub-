@@ -37,7 +37,7 @@ jobs:
             test -n "$(printenv "$name")" || missing+=("$name")
           done
           if (("${#missing[@]}" > 0)); then
-            printf 'Missing required repository secrets: %s\\n' "${missing[*]}"
+            printf 'Missing required repository secrets: %s\n' "${missing[*]}"
             echo "APP_CRYPTO_SECRET must be restored from the exact existing production encryption root; never substitute or regenerate it."
             exit 1
           fi
