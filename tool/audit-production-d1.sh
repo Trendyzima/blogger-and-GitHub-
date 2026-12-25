@@ -55,7 +55,24 @@ probe "unified public feed connected-blog ownership join" "worker/schema.sql" "S
 probe "unified public feed member profile view" "20261210_testagram_permanent_handles.sql" "SELECT user_id,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
 probe "unified public feed profile branding join" "member profile branding migration" "SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0"
 probe "dynamic legal document publication rows" "20261222_dynamic_legal_documents.sql" "SELECT slug,version,published,updated_at FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy') LIMIT 0"
-probe "all three approved legal documents are present" "20261222_dynamic_legal_documents.sql (preserve existing rows)" "SELECT CASE WHEN COUNT(*)=3 AND SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END)=3 THEN 1 ELSE 0 END AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')"
+# The row-count assertion is read-only and reports aggregate metadata only.
+if result=$(npx wrangler "${DB_ARGS[@]}" --json --command="SELECT COUNT(*) AS total, SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END) AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')" 2>&1); then
+  if jq -e '[.. | objects | select(has("total") and has("approved")) | select(.total == 3 and .approved == 3)] | length > 0' <<<"$result" >/dev/null; then
+    echo "PASS: all three approved legal documents are published."
+  else
+    echo "MISSING/DRIFT: legal_documents must contain all three published version 2026-12-22.1 rows."
+    missing=$((missing+1))
+    printf -- '- legal-document published rows -> 20261222_dynamic_legal_documents.sql (preserves existing rows)\n' >> "$RUNNER_TEMP/d1-missing.txt"
+  fi
+elif grep -Eqi "no such table|no such column" <<<"$result"; then
+  echo "MISSING/DRIFT: legal-document publication rows cannot be queried."
+  missing=$((missing+1))
+  printf -- '- legal-document published rows -> 20261222_dynamic_legal_documents.sql (preserves existing rows)\n' >> "$RUNNER_TEMP/d1-missing.txt"
+else
+  echo "AUDIT ERROR while checking published legal-document rows:"
+  printf '%s\n' "$result"
+  exit 1
+fi
 probe "temporary VPS video-ingest state" "20261221_vps_video_ingest_state.sql" "SELECT user_id,blog_id,lease_token,lease_expires_at,retry_after FROM blogger_vps_video_ingest_state LIMIT 0"
 probe "temporary VPS video-ingest candidates" "20261221_vps_video_ingest_state.sql" "SELECT id,user_id,blog_id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
 
