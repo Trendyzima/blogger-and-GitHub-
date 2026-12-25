@@ -22,6 +22,26 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Fail fast when required repository secrets are missing
+        shell: bash
+        env:
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in APP_CRYPTO_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            test -n "$(printenv "$name")" || missing+=("$name")
+          done
+          if (("${#missing[@]}" > 0)); then
+            printf 'Missing required repository secrets: %s\\n' "${missing[*]}"
+            echo "APP_CRYPTO_SECRET must be restored from the exact existing production encryption root; never substitute or regenerate it."
+            exit 1
+          fi
+          echo "Required staging secrets are present; values were not printed."
       - name: Validate Cloudflare account, existing D1 and workers.dev staging endpoint
         shell: bash
         env:
