@@ -77,14 +77,14 @@ jobs:
             echo "::warning::blueski.top zone is not ready (status=$ZONE_STATUS type=$ZONE_TYPE); continuing with independent D1 verification."
           fi
 
-          EXPECTED_NS=$(jq -r '.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
-          OBSERVED_NS=$(curl -fsS --max-time 15 --get --data-urlencode "name=blueski.top" --data-urlencode "type=NS" -H "accept: application/dns-json" "https://dns.google/resolve" | jq -r '.Answer[]? | select(.type == 2) | .data' | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u || true)
+          EXPECTED_NS=$(jq -r '.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          OBSERVED_NS=$(curl -fsS --max-time 15 --get --data-urlencode "name=blueski.top" --data-urlencode "type=NS" -H "accept: application/dns-json" "https://dns.google/resolve" | jq -r '.Answer[]? | select(.type == 2) | .data' | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u || true)
           echo "Cloudflare assigned nameservers:"
-          printf '%s\\n' "$EXPECTED_NS"
+          printf '%s\n' "$EXPECTED_NS"
           echo "Public DNS nameservers:"
-          printf '%s\\n' "$OBSERVED_NS"
+          printf '%s\n' "$OBSERVED_NS"
           DNS_READY=true
-          if [[ -z "$EXPECTED_NS" || -z "$OBSERVED_NS" ]] || ! diff -u <(printf '%s\\n' "$EXPECTED_NS") <(printf '%s\\n' "$OBSERVED_NS"); then
+          if [[ -z "$EXPECTED_NS" || -z "$OBSERVED_NS" ]] || ! diff -u <(printf '%s\n' "$EXPECTED_NS") <(printf '%s\n' "$OBSERVED_NS"); then
             DNS_READY=false
             echo "::warning::Public DNS delegation does not yet match the nameservers assigned to the new Cloudflare zone."
           else
