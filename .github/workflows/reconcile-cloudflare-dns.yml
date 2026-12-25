@@ -4,8 +4,8 @@ name: Reconcile Blueski DNS in Cloudflare
 # changes nameservers, provisions child zones, or touches unrelated service records.
 # Default is audit-only; writes require explicit workflow_dispatch approval.
 on:
-  # Reconcile the exact Blueski apex/www GitHub Pages routes automatically
-  # when this workflow is changed on main. Other DNS records are out of scope.
+  # Audit the exact Blueski apex/www GitHub Pages routes on main changes.
+  # DNS writes require an explicit workflow_dispatch approval.
   push:
     branches: [main]
     paths:
@@ -32,7 +32,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          APPLY_CHANGES: ${{ github.event_name == 'push' || inputs.apply_changes }}
+          APPLY_CHANGES: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_changes == true }}
         run: |
           set -euo pipefail
           if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
