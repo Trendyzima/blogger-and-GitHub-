@@ -96,3 +96,18 @@ test("Cloudflare D1 UUID validation uses canonical hyphenated IDs without weaken
   assert.ok(deploy.includes("[a-fA-F0-9]{32}"), "Cloudflare zone/account IDs must retain their 32-hex validation");
   assert.ok(audit.includes("[a-fA-F0-9]{32}"), "audit zone/account IDs must retain their 32-hex validation");
 });
+
+test("Pages release gate rejects stale Worker code and fails fast on deterministic policy 404s", () => {
+  const pagesWorkflow = read("../.github/workflows/deploy.yml");
+  const worker = read("../worker/index.ts");
+  assert.match(worker, /TESTAGRAM_BUILD_SHA\?:string/);
+  assert.match(worker, /TESTAGRAM_WORKER_SOURCE_FINGERPRINT\?:string/);
+  assert.match(worker, /__testagram\/version/);
+  assert.match(worker, /sourceFingerprint:e\.TESTAGRAM_WORKER_SOURCE_FINGERPRINT/);
+  assert.match(pagesWorkflow, /Checkout source for Worker fingerprint comparison/);
+  assert.match(pagesWorkflow, /EXPECTED_WORKER_SOURCE_FINGERPRINT/);
+  assert.match(pagesWorkflow, /BLOCK: live Worker is stale or lacks immutable release identity/);
+  assert.match(pagesWorkflow, /if \[\[ "\$POLICY_STATUS" == "404" \]\]; then/);
+  assert.match(pagesWorkflow, /BLOCK: current Worker is running, but D1 has no published/);
+  assert.match(pagesWorkflow, /Run the isolated legal-document D1 audit\/repair/);
+});
