@@ -188,8 +188,10 @@ jobs:
           HEALTH=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.ok==true and .service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,buildSha,sourceFingerprint,error}' <<<"$HEALTH"; exit 1; }
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
+          CRYPTO_COMPAT=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/__testagram/crypto-compat")
+          jq -e '.compatible==true' <<<"$CRYPTO_COMPAT" >/dev/null || { echo "APP_CRYPTO_SECRET cannot decrypt an existing production credential; refusing staging approval."; jq -c '{compatible,reason,source}' <<<"$CRYPTO_COMPAT"; exit 1; }
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
-          echo "PASS: blueski-api staging identity, crypto health and member-owned Blogger publishing contract."
+          echo "PASS: blueski-api staging identity, production ciphertext compatibility, crypto health and member-owned Blogger publishing contract."
       - name: Verify new Worker D1 binding, Cron and runtime secrets
         shell: bash
         run: |
