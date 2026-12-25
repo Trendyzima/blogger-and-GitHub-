@@ -1195,7 +1195,7 @@ jobs:
             npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
           else
             trap 'rm -f wrangler.cutover.toml' EXIT
-            echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secret values are preserved."
+            echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
             npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
           fi
       - name: Transfer api.blueski.top custom domain to blueski-api
