@@ -43,6 +43,19 @@ probe "encrypted Blogger OAuth credentials" "worker/schema.sql" "SELECT user_id,
 probe "Blogger post ownership map" "worker/schema.sql" "SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0"
 probe "Blogger video sync lease and retry state" "20261211_public_video_discovery.sql / 20261218_blogger_sync_lease_retry.sql" "SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
 probe "Blogger public feed schema" "20261211_public_video_discovery.sql / 20261211_indexed_public_video_classification.sql" "SELECT post_key,owner_id,blog_id,content_html,thumbnail_url,has_video FROM blogger_public_posts LIMIT 0"
+
+# Probe every table/view and column touched by /api/public/posts. These SELECT-only
+# checks distinguish a stale Worker from a D1 schema that cannot execute the live
+# unified-feed query. LIMIT 0 reads schema metadata without returning member rows.
+probe "unified public feed Blogger projection" "20261211_public_video_discovery.sql / 20261211_shared_public_ingestion_topics.sql" "SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id FROM blogger_public_posts LIMIT 0"
+probe "unified public feed native-post projection" "worker/schema.sql and native-post migrations" "SELECT post_key,title,content_html,labels_json,published_at,updated_at,owner_id,status FROM testagram_native_posts LIMIT 0"
+probe "unified public feed YouTube projection" "20261213_youtube_source_sync.sql and follow-up YouTube migrations" "SELECT canonical_url,title,published_at,metadata_refreshed_at,owner_id,video_id,thumbnail_url,excluded_at,privacy_status,embeddable,is_testagram_upload FROM youtube_public_videos LIMIT 0"
+probe "unified public feed account and privacy joins" "worker/schema.sql" "SELECT u.id,u.display_name,c.user_id,c.is_private FROM users u LEFT JOIN member_profile_controls c ON c.user_id=u.id LIMIT 0"
+probe "unified public feed connected-blog ownership join" "worker/schema.sql" "SELECT blog_id,user_id,role FROM connected_blogs LIMIT 0"
+probe "unified public feed member profile view" "20261210_testagram_permanent_handles.sql" "SELECT user_id,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
+probe "unified public feed profile branding join" "member profile branding migration" "SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0"
+probe "dynamic legal document publication rows" "20261222_dynamic_legal_documents.sql" "SELECT slug,version,published,updated_at FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy') LIMIT 0"
+probe "all three approved legal documents are present" "20261222_dynamic_legal_documents.sql (preserve existing rows)" "SELECT CASE WHEN COUNT(*)=3 AND SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END)=3 THEN 1 ELSE 0 END AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')"
 probe "temporary VPS video-ingest state" "20261221_vps_video_ingest_state.sql" "SELECT user_id,blog_id,lease_token,lease_expires_at,retry_after FROM blogger_vps_video_ingest_state LIMIT 0"
 probe "temporary VPS video-ingest candidates" "20261221_vps_video_ingest_state.sql" "SELECT id,user_id,blog_id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
 
