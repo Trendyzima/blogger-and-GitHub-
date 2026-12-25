@@ -134,12 +134,22 @@ jobs:
           echo "Credentials validated and staged; secret values were not printed."
       - name: Deploy isolated blueski-api to workers.dev only
         shell: bash
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
         run: |
           set -euo pipefail
           FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.blueski.toml)" | sha256sum | awk '{print $1}')
           [[ "$FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate immutable Blueski Worker fingerprint."; exit 1; }
           RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$FINGERPRINT")
-          npx wrangler deploy --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "${RELEASE_ARGS[@]}"
+          BLOGGER_BLOG_ID_ARGS=()
+          if [[ -n "$BLOGGER_BLOG_ID" ]]; then
+            RESOLVED_BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID")
+            BLOGGER_BLOG_ID_ARGS=(--var "BLOGGER_BLOG_ID:$RESOLVED_BLOGGER_BLOG_ID")
+            echo "Optional platform editorial Blogger destination configured."
+          else
+            echo "No platform editorial Blogger destination configured; member-owned blogs remain the publishing authority."
+          fi
+          npx wrangler deploy --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "${RELEASE_ARGS[@]}" "${BLOGGER_BLOG_ID_ARGS[@]}"
           echo "BLUESKI_SOURCE_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
           rm -f /tmp/blueski-worker-secrets.json
       - name: Verify new Worker identity, cryptographic health and publishing contract
