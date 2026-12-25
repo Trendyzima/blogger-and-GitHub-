@@ -108,6 +108,8 @@ jobs:
         run: npm run test:cloudflare-free-tier
       - name: Test isolated Blogger video migration and Worker release controls
         run: npm run test:worker-code-only-deploy
+      - name: Test isolated Blueski API Worker staging and production preservation
+        run: node --test tool/test_blueski_worker_staging_contract.mjs
       - name: Execute Blogger-only video reclassification against SQLite fixtures
         run: python3 tool/test_blogger_video_reclassification.py
       - name: Validate Cloudflare Worker bundle and Wrangler configuration
