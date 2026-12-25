@@ -621,7 +621,7 @@ test("production Worker deployment is gated by the local signed lifecycle and pu
   const deploy = read(".github/workflows/deploy-worker.yml");
   assert.ok(deploy.includes("npm run test:federation-runtime"));
   assert.ok(deploy.includes("name: Run read-only live federation smoke for audit-only preflight\n        if: ${{ inputs.audit_only }}\n        run: npm run test:federation-live"));
-  assert.ok(deploy.includes("name: Verify live federation interoperability after Worker deployment\n        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}\n        env:\n          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}\n        run: npm run test:federation-live"));
+  assert.ok(deploy.includes("name: Verify live federation interoperability after Worker deployment\n        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}\n        env:\n          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}\n        run: npm run test:federation-live"));
   for (const required of ["WebFinger must reach the federation handler", "NodeInfo discovery must return HTTP 200", "NodeInfo 2.0 must return HTTP 200"]) {
     assert.ok(deploy.includes(required), required);
   }
