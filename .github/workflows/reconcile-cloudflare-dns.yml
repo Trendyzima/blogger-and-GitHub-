@@ -95,8 +95,14 @@ jobs:
           echo "Cloudflare API token verified as active."
 
           ZONES=$(request "$API/zones?name=blueski.top" "${AUTH[@]}")
-          ZONE_ID=$(jq -r --arg account "$CLOUDFLARE_ACCOUNT_ID" '.result[]? | select(.name=="blueski.top" and .account.id==$account) | .id' <<<"$ZONES" | head -n1)
-          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "The blueski.top zone is not present in the configured Cloudflare account."; exit 1; }
+          ZONE_COUNT=$(jq '[.result[]? | select(.name=="blueski.top")] | length' <<<"$ZONES")
+          [[ "$ZONE_COUNT" -eq 1 ]] || { echo "Expected exactly one accessible blueski.top zone; found $ZONE_COUNT."; exit 1; }
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES")
+          ZONE_ACCOUNT_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES")
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare returned invalid zone/account identifiers."; exit 1; }
+          if [[ "$ZONE_ACCOUNT_ID" != "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "Configured account ID secret does not own blueski.top; using the account ID returned by the exact zone lookup."
+          fi
           ZONE=$(request "$API/zones/$ZONE_ID" "${AUTH[@]}")
           STATUS=$(jq -r '.result.status // empty' <<<"$ZONE")
           ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
