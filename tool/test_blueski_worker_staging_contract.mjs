@@ -44,8 +44,10 @@ test("staging deployment is manual and treats the existing encryption root as op
   assert.match(workflow, /BLOGGER_BLOG_ID: \$\{\{ secrets\.BLOGGER_BLOG_ID \}\}/);
   assert.match(workflow, /resolve_blogger_blog_id\.py/);
   assert.match(workflow, /member-owned blogs remain the publishing authority/);
-  assert.match(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
-  assert.match(workflow, /randomBytes\(32\)/);
+  assert.match(workflow, /if \(process\.env\.APP_CRYPTO_SECRET\?\.trim\(\)\) secrets\.APP_CRYPTO_SECRET/);
+  assert.match(workflow, /crypto-dependent operations remain unapproved and must fail closed/);
+  assert.doesNotMatch(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
+  assert.doesNotMatch(workflow, /randomBytes\(32\)/);
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
 });
 
