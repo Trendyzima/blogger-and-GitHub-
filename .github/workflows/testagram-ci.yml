@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: a5747a99cef045f0e4f606ea431f56876be4e846
+          ref: b553459e99e5d0a2c84d27b2eb7287ec7861c159
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -36,15 +36,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 101cde0b9d713ffaf77edebc5bd947aa555c485d
+          ref: 4a447f93e2806af1c2216f0ab60d5041b042a99d
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: 9358fc6e16db87c3ddfd9b81db2eb1a2b58b6133
+          ref: 686fb68b2c98c7a8b0543f14b39d8d5a16465183
           path: cdn-compat
+          persist-credentials: false
+      - name: Checkout pinned Flutter client contract tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/testagram-flutter-client-
+          ref: 46fdac433d2f8b5e089427c20004ff4a92a91b2c
+          path: flutter-client
+          persist-credentials: false
+      - name: Checkout pinned Data Centre conformance source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/Testagram-data-centre-
+          ref: dd310a0ff778ce5453a4ad505103c351c2217cb0
+          path: data-centre
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -58,11 +72,11 @@ jobs:
       - name: Link Main and Federation sources for Actions Rank contract verification
         run: |
           ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
-          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source
+          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source\n          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source\n          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source\n          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source
       - name: Run pinned Actions Rank cross-repository integration contract
         working-directory: actions-rank-contract
         run: python3 tool/verify_integration_contract.py
-      - name: Audit nine-core production ownership and supporting Data Centre boundary
+      - name: Audit all ten integrated repositories and their production ownership boundaries
         working-directory: api-contracts
         run: node scripts/check-nine-repository-architecture.mjs
       - name: Verify candidate Main Worker implements centrally contracted routes
