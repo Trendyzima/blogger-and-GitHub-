@@ -989,6 +989,7 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
+ if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
  if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"Testagram-authored video uploads use each creator’s connected Blogger blog. YouTube is not a media storage or playback dependency.",storage:"blogger",supported:false},410);
  if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
  const federationPath=new URL(r.url).pathname;
@@ -1015,7 +1016,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(r.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers});
   return new Response(JSON.stringify({slug:row.slug,title:row.title,effectiveDate:row.effective_date,version:row.version,contentHtml:row.content_html}),{status:200,headers});
  }
- if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
+
  if(p==="/auth/google/mobile/start"&&r.method==="GET"){
   const state=u.searchParams.get("state")||"",challenge=u.searchParams.get("code_challenge")||"",redirectUri=u.searchParams.get("redirect_uri")||"";
   if(!/^[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(challenge)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile OAuth transaction"},400);
