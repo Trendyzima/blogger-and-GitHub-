@@ -64,6 +64,7 @@ test("staging uses existing D1 and never migrates or mutates production routing"
 test("staging verifies immutable identity, crypto health, D1, zero Cron and runtime secrets", () => {
   for (const required of [
     "/__testagram/version",
+    "/__testagram/crypto-compat",
     "/health",
     "/api/capabilities",
     "TESTAGRAM_WORKER_SOURCE_FINGERPRINT",
@@ -75,3 +76,7 @@ test("staging verifies immutable identity, crypto health, D1, zero Cron and runt
     "BLOGGER_CLIENT_SECRET",
   ]) assert.ok(workflow.includes(required), "missing staging verification: " + required);
 });
+  assert.match(stagingEntry, /verifyExistingCryptoRoot/);
+  assert.match(stagingEntry, /flixnet-social-platform-v1/);
+  assert.match(stagingEntry, /oauth-token-encryption/);
+  assert.match(stagingEntry, /__testagram\\/crypto-compat/);
