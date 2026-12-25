@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: b553459e99e5d0a2c84d27b2eb7287ec7861c159
+          ref: 7ba37579bdee16f838e365c7103aeb95ee40263c
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: eda310eec4f2c843dab5e59ddacb1ba5f43ae20b
+          ref: 455dff7a139888b3adcdb14fc47127c5cce21e75
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 46fdac433d2f8b5e089427c20004ff4a92a91b2c
+          ref: 145d30be3ee069ff762aa51032f8930e282c8dd6
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
@@ -71,7 +71,7 @@ jobs:
         run: go test ./...
       - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
-          ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
+          ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source\n          ln -s "$GITHUB_WORKSPACE/api-contracts" actions-rank-contract/api-contracts-source
           ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source\n          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source\n          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source\n          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source
       - name: Run pinned Actions Rank cross-repository integration contract
         working-directory: actions-rank-contract
