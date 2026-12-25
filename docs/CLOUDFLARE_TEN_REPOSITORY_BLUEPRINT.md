@@ -18,7 +18,7 @@ Cloudflare stores and processes application metadata, not authored-media binarie
 - Worker Cache API: short-lived, explicitly public feed/API response caching only. Never cache private records, Blogger player tokens, OAuth/session credentials, or media bytes.
 - Logs/analytics: operational events and aggregate telemetry only; redact tokens, private content and personal identifiers.
 
-Do **not** introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/transcoding, or a CDN binary origin for authored Blogger media. Do not treat the CDN compatibility repository as a runtime.
+Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/transcoding, or a CDN binary origin for authored Blogger media. Do not treat the CDN compatibility repository as a runtime.
 
 ## 2. Request and data flow
 
