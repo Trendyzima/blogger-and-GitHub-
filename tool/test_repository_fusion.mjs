@@ -50,6 +50,16 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const deployWorkflow = read(".github/workflows/deploy-worker.yml");
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
+  const cloudflareBlueprint = read("docs/CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md");
+  assert.match(cloudflareBlueprint, /Blogger stores the actual bytes/i);
+  assert.match(cloudflareBlueprint, /D1 stores and processes application metadata, not authored-media binaries/i);
+  assert.match(cloudflareBlueprint, /Do not introduce R2/i);
+  assert.match(cloudflareBlueprint, /Only Main deploys the application runtime to Cloudflare/i);
+  assert.match(cloudflareBlueprint, /Testagram-data-centre-/);
+  assert.match(cloudflareBlueprint, /maximum four-hour TTL/i);
+  const mediaStorage = read("docs/MEDIA_STORAGE.md");
+  assert.match(mediaStorage, /Cloudflare provides the application control plane and metadata\/API delivery/i);
+  assert.match(mediaStorage, /does not deliver media bytes/i);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.match(fusionDocs, /exactly nine core repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
