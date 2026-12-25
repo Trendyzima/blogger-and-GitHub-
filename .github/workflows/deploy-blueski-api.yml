@@ -1,0 +1,182 @@
+name: Stage Blueski API Worker
+# Creates a separate Worker on workers.dev only; never mutates production routes.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blueski-api-staging
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: \${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout authoritative production source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v6.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate Cloudflare account, existing D1 and workers.dev staging endpoint
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_SECRET: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is unavailable."; exit 1; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+          echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
+          ACCOUNT=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
+          [[ "$ACCOUNT" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          ZONES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones?name=blueski.top")
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare zone lookup failed."; jq -c '.errors // .' <<<"$ZONES"; exit 1; }
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)
+          ZONE_ACCOUNT=$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)
+          ZONE_STATUS=$(jq -r '.result[]? | select(.name=="blueski.top") | .status' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$ACCOUNT" && "$ZONE_STATUS" == "active" ]] || { echo "The active blueski.top zone does not belong to the configured Cloudflare account."; exit 1; }
+          echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
+          DB_LIST=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/d1/database?name=flixnet-social")
+          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 read access failed."; jq -c '.errors // .' <<<"$DB_LIST"; exit 1; }
+          DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
+          [[ "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || { echo "Existing D1 database flixnet-social was not found; refusing to create a replacement database."; exit 1; }
+          DB_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/d1/database/$DB_ID")
+          jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null || { echo "Resolved D1 UUID does not identify the existing flixnet-social database."; exit 1; }
+          SUBDOMAIN_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/workers/subdomain")
+          jq -e '.success == true' <<<"$SUBDOMAIN_INFO" >/dev/null || { echo "A workers.dev subdomain is not available for isolated staging."; jq -c '.errors // .' <<<"$SUBDOMAIN_INFO"; exit 1; }
+          SUBDOMAIN=$(jq -r '.result.subdomain // empty' <<<"$SUBDOMAIN_INFO")
+          [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "Cloudflare workers.dev subdomain is not configured; production domain will not be used as a staging substitute."; exit 1; }
+          echo "CLOUDFLARE_D1_DATABASE_ID=$DB_ID" >> "$GITHUB_ENV"
+          echo "BLUESKI_STAGING_URL=https://blueski-api.$SUBDOMAIN.workers.dev" >> "$GITHUB_ENV"
+          echo "Resolved the existing flixnet-social database and isolated workers.dev hostname."
+      - name: Snapshot current production domain and federation route ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          DOMAINS=$(curl -fsS --max-time 30 -G -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success == true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="flixnet-api" and .enabled==true)] | length == 1)' <<<"$DOMAINS" >/dev/null || { echo "Production api.blueski.top is not uniquely enabled on flixnet-api; staging stopped before deployment."; jq -c '.result // .errors // .' <<<"$DOMAINS"; exit 1; }
+          ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
+          jq -e '.success == true and ([.result[]? | select(.pattern=="blueski.top/.well-known/webfinger*" and .script=="flixnet-api")] | length == 1) and ([.result[]? | select(.pattern=="blueski.top/.well-known/nodeinfo*" and .script=="flixnet-api")] | length == 1)' <<<"$ROUTES" >/dev/null || { echo "Existing federation route ownership differs from flixnet-api; staging stopped."; jq -c '.result // .errors // .' <<<"$ROUTES"; exit 1; }
+          echo "Production custom domain and federation routes are confirmed on flixnet-api."
+      - name: Resolve existing D1 ID in isolated Wrangler config
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$CLOUDFLARE_D1_DATABASE_ID/" wrangler.blueski.toml
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.blueski.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          assert config.get("name") == "blueski-api"
+          assert config.get("workers_dev") is True
+          assert not config.get("routes")
+          assert config.get("vars", {}).get("TESTAGRAM_SERVICE_NAME") == "blueski-api"
+          db = config.get("d1_databases", [])
+          assert len(db) == 1 and db[0].get("binding") == "DB" and db[0].get("database_name") == "flixnet-social"
+          assert db[0].get("database_id") != "REPLACE-WITH-D1-DATABASE-ID"
+          assert config.get("triggers", {}).get("crons") == ["*/5 * * * *"]
+          print("Isolated Worker name, workers.dev routing, existing D1 binding and Cron verified.")
+          PY
+      - name: Validate and stage runtime credentials
+        shell: bash
+        env:
+          APP_CRYPTO_SECRET: \${{ secrets.APP_CRYPTO_SECRET }}
+          BLOGGER_CLIENT_ID: \${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: \${{ secrets.BLOGGER_CLIENT_SECRET }}
+          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+          TESTAGRAM_VAPID_PUBLIC_KEY: \${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: \${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            test -n "$(printenv "$name")" || { echo "Required repository secret $name is unavailable. APP_CRYPTO_SECRET must be the exact existing encryption root."; exit 1; }
+          done
+          [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed."; exit 1; }
+          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            echo "VAPID public and private keys must be supplied together or both omitted."; exit 1
+          fi
+          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]]; then
+            node --experimental-strip-types --input-type=module <<'NODE'
+          import { validateVapidKeyPair } from "./worker/webpush.ts";
+          await validateVapidKeyPair(process.env.TESTAGRAM_VAPID_PUBLIC_KEY, process.env.TESTAGRAM_VAPID_PRIVATE_KEY, "mailto:admin@blueski.top");
+          console.log("VAPID key pair validated without printing key material.");
+          NODE
+          fi
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          const secrets = {
+            APP_CRYPTO_SECRET: process.env.APP_CRYPTO_SECRET.trim(),
+            BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
+            BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
+          };
+          if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
+          if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
+            secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
+            secrets.VAPID_PRIVATE_KEY = process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim();
+          }
+          writeFileSync("/tmp/blueski-worker-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
+          NODE
+          echo "Credentials validated and staged; secret values were not printed."
+      - name: Deploy isolated blueski-api to workers.dev only
+        shell: bash
+        run: |
+          set -euo pipefail
+          FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.blueski.toml)" | sha256sum | awk '{print $1}')
+          [[ "$FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate immutable Blueski Worker fingerprint."; exit 1; }
+          RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$FINGERPRINT")
+          npx wrangler deploy --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "\${RELEASE_ARGS[@]}"
+          echo "BLUESKI_SOURCE_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
+          rm -f /tmp/blueski-worker-secrets.json
+      - name: Verify new Worker identity, cryptographic health and publishing contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=""
+          for attempt in $(seq 1 12); do
+            VERSION=$(curl -fsS --max-time 20 "$BLUESKI_STAGING_URL/__testagram/version" 2>/dev/null || true)
+            if jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null || { echo "Staged Worker identity did not match the approved source."; jq -c '{service,buildSha,sourceFingerprint,error}' <<<"$VERSION" || true; exit 1; }
+          HEALTH=$(curl -fsS --max-time 20 "$BLUESKI_STAGING_URL/health")
+          jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.ok==true and .service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,buildSha,sourceFingerprint,error}' <<<"$HEALTH"; exit 1; }
+          CAPABILITIES=$(curl -fsS --max-time 20 "$BLUESKI_STAGING_URL/api/capabilities")
+          jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
+          echo "PASS: blueski-api staging identity, crypto health and member-owned Blogger publishing contract."
+      - name: Verify new Worker D1 binding, Cron and runtime secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/settings")
+          jq -e --arg db "$CLOUDFLARE_D1_DATABASE_ID" '.success==true and any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' <<<"$SETTINGS" >/dev/null || { echo "blueski-api is not bound to existing flixnet-social D1."; exit 1; }
+          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
+          jq -e '.success==true and (.result.schedules|length==1) and .result.schedules[0].cron=="*/5 * * * *"' <<<"$SCHEDULES" >/dev/null || { echo "blueski-api Cron schedule is incorrect."; exit 1; }
+          SECRETS=$(npx wrangler secret list --config wrangler.blueski.toml)
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            jq -e --arg name "$name" 'any(.[]; .name==$name)' <<<"$SECRETS" >/dev/null || { echo "Required blueski-api secret $name is missing."; exit 1; }
+          done
+          HAS_PUBLIC=$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' <<<"$SECRETS")
+          HAS_PRIVATE=$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' <<<"$SECRETS")
+          [[ "$HAS_PUBLIC" == "$HAS_PRIVATE" ]] || { echo "blueski-api VAPID secret pair is incomplete."; exit 1; }
+          echo "PASS: existing D1 binding, bounded Cron and required runtime secrets verified."
+      - name: Prove production hostname and federation routes were not changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          DOMAINS=$(curl -fsS --max-time 30 -G -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success==true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="flixnet-api" and .enabled==true)]|length==1)' <<<"$DOMAINS" >/dev/null || { echo "Production API custom domain changed during staging; stop and investigate."; exit 1; }
+          ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
+          jq -e '.success==true and ([.result[]? | select(.pattern=="blueski.top/.well-known/webfinger*" and .script=="flixnet-api")]|length==1) and ([.result[]? | select(.pattern=="blueski.top/.well-known/nodeinfo*" and .script=="flixnet-api")]|length==1)' <<<"$ROUTES" >/dev/null || { echo "Production federation route ownership changed during staging; stop and investigate."; exit 1; }
+          echo "PASS: api.blueski.top and federation routes remain on flixnet-api; no production cutover or DNS mutation occurred."
