@@ -4,6 +4,7 @@ type StagingEnv = Record<string, unknown> & {
   TESTAGRAM_STAGING_ACCESS_TOKEN?: string;
   TESTAGRAM_BUILD_SHA?: string;
   TESTAGRAM_WORKER_SOURCE_FINGERPRINT?: string;
+  TESTAGRAM_STAGING_MODE?: string;
 };
 
 function stagingRequestAuthorized(request: Request, env: StagingEnv): boolean {
@@ -42,6 +43,15 @@ export default {
     }
 
     const path = new URL(request.url).pathname;
+    if (env.TESTAGRAM_STAGING_MODE === "true") {
+      const smokePath = path === "/__testagram/version" || path === "/health" || path === "/api/capabilities";
+      if (!smokePath || (request.method !== "GET" && request.method !== "HEAD")) {
+        return new Response("Not found", {
+          status: 404,
+          headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+    }
     if (path === "/__testagram/version" && request.method === "GET") {
       return jsonResponse({
         service: "blueski-api",
