@@ -48,7 +48,7 @@ class BloggerVideoProxyTests(unittest.TestCase):
         self.assertIn("parseBloggerNativeVideoEmbedUrl(asset.media_url)", route)
         self.assertIn("status:302", route)
         self.assertIn("location:target.href", route)
-        self.assertIn('storage_provider:"blogger"', WORKER)
+        self.assertIn("a.storage_provider AS asset_storage_provider", WORKER)\n        self.assertIn("storage_provider:row.asset_storage_provider", WORKER)
         self.assertNotIn("await fetch(", route)
         self.assertNotIn("upstream.body", route)
         self.assertNotIn("proxyBloggerVideo", route)
