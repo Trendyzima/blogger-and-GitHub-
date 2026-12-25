@@ -8,7 +8,7 @@ test("public legal document API is GET-only, allow-listed and read-only", () => 
   const worker = read("../worker/index.ts");
   const start = worker.indexOf('if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){');
   assert.notEqual(start, -1, "Main Worker legal document route exists");
-  const end = worker.indexOf('if(p==="/api/capabilities"', start);
+  const end = worker.indexOf('if(p==="/api/youtube/uploads"', start);
   assert.ok(end > start, "legal document route precedes the normal API handlers");
   const route = worker.slice(start, end);
   assert.match(route, /\["privacy","terms","blogger-media-policy"\]/);

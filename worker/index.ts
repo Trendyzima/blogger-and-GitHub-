@@ -989,8 +989,19 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
+ if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
+  const slug=p.slice("/api/legal-documents/".length);
+  if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
+  const row=await e.DB.prepare("SELECT slug,title,effective_date,version,content_html,updated_at FROM legal_documents WHERE slug=? AND published=1").bind(slug).first<{slug:string;title:string;effective_date:string;version:string;content_html:string;updated_at:string}>();
+  if(!row)return json({error:"Policy document not found"},404);
+  const etag='"'+row.version+":"+row.updated_at+'"';
+  const headers={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=300, stale-while-revalidate=3600","etag":etag,"x-content-type-options":"nosniff"};
+  if(r.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers});
+  return new Response(JSON.stringify({slug:row.slug,title:row.title,effectiveDate:row.effective_date,version:row.version,contentHtml:row.content_html}),{status:200,headers});
+ }
  if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"Testagram-authored video uploads use each creator’s connected Blogger blog. YouTube is not a media storage or playback dependency.",storage:"blogger",supported:false},410);
  if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
+ if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
  if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
@@ -1005,17 +1016,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
  if(p==="/__testagram/version"&&r.method==="GET")return json({service:"flixnet-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null});
- if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
-  const slug=p.slice("/api/legal-documents/".length);
-  if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
-  const row=await e.DB.prepare("SELECT slug,title,effective_date,version,content_html,updated_at FROM legal_documents WHERE slug=? AND published=1").bind(slug).first<{slug:string;title:string;effective_date:string;version:string;content_html:string;updated_at:string}>();
-  if(!row)return json({error:"Policy document not found"},404);
-  const etag='"'+row.version+":"+row.updated_at+'"';
-  const headers={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=300, stale-while-revalidate=3600","etag":etag,"x-content-type-options":"nosniff"};
-  if(r.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers});
-  return new Response(JSON.stringify({slug:row.slug,title:row.title,effectiveDate:row.effective_date,version:row.version,contentHtml:row.content_html}),{status:200,headers});
- }
- if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
+
+
  if(p==="/auth/google/mobile/start"&&r.method==="GET"){
   const state=u.searchParams.get("state")||"",challenge=u.searchParams.get("code_challenge")||"",redirectUri=u.searchParams.get("redirect_uri")||"";
   if(!/^[A-Za-z0-9_-]{32,128}$/.test(state)||!/^[A-Za-z0-9_-]{43,128}$/.test(challenge)||redirectUri!==MOBILE_REDIRECT_URI)return json({error:"Invalid mobile OAuth transaction"},400);
