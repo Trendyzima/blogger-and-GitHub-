@@ -140,7 +140,14 @@ test("Worker requires owned verified media IDs and blocks public Blogger media i
 test("media delivery and documentation preserve Blogger as the binary host",()=>{
  assert.ok(worker.includes("storage_provider='blogger'"));
  assert.ok(worker.includes("readBoundedResponseBytes"));
- assert.ok(bloggerMedia.includes('cf:{cacheTtl:0}'));\n assert.ok(bloggerMedia.includes('range:"bytes=0-63"'));\n assert.ok(bloggerMedia.includes("await reader.cancel()"));\n const mediaStart=worker.indexOf('if(p.startsWith("/media/")');\n const mediaEnd=worker.indexOf('if(p==="/api/upload"',mediaStart);\n const mediaRoute=worker.slice(mediaStart,mediaEnd);\n assert.ok(mediaRoute.includes("status:302") && mediaRoute.includes("location:target.href"));\n assert.ok(!mediaRoute.includes("await fetch(") && !mediaRoute.includes("upstream.body"));
+ assert.ok(bloggerMedia.includes('cf:{cacheTtl:0}'));
+ assert.ok(bloggerMedia.includes('range:"bytes=0-63"'));
+ assert.ok(bloggerMedia.includes("await reader.cancel()"));
+ const mediaStart=worker.indexOf('if(p.startsWith("/media/")');
+ const mediaEnd=worker.indexOf('if(p==="/api/upload"',mediaStart);
+ const mediaRoute=worker.slice(mediaStart,mediaEnd);
+ assert.ok(mediaRoute.includes("status:302") && mediaRoute.includes("location:target.href"));
+ assert.ok(!mediaRoute.includes("await fetch(") && !mediaRoute.includes("upstream.body"));
  assert.ok(docs.includes("Blogger is the canonical binary host for all Testagram-authored public images and videos."));
  assert.ok(docs.includes("Cloudflare D1 stores ownership, upload state, provider IDs, metadata and stable references only"));
  assert.ok(docs.includes("POST `/api/youtube/uploads`") && docs.includes("routes return HTTP 410"));
