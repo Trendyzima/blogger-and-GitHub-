@@ -91,34 +91,41 @@ jobs:
             echo "PASS: public DNS delegates blueski.top to the nameservers assigned by the new Cloudflare account."
           fi
 
-          DATABASES=$(curl -fsS --max-time 25 "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}") || {
-            echo "::error::The configured Cloudflare account/token cannot list D1 databases. Check D1 Read/Edit permission."
-            exit 1
-          }
-          jq -e '.success == true' <<<"$DATABASES" >/dev/null || {
-            echo "::error::Cloudflare D1 lookup failed."
+          D1_READY=false
+          DB_RESPONSE=$(curl -sS --max-time 25 -w $'\n%{http_code}' "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
+          DB_HTTP=${DB_RESPONSE##*$'\n'}
+          DATABASES=${DB_RESPONSE%$'\n'*}
+          if [[ "$DB_HTTP" != "200" ]]; then
+            echo "::error::Cloudflare D1 database listing failed (HTTP $DB_HTTP)."
+            jq -c '{errors:(.errors // [])}' <<<"$DATABASES" 2>/dev/null || true
+          elif ! jq -e '.success == true' <<<"$DATABASES" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful D1 database listing."
             jq -c '{errors:(.errors // [])}' <<<"$DATABASES" || true
-            exit 1
-          }
-          DB_COUNT=$(jq '[.result[]? | select(.name == "flixnet-social")] | length' <<<"$DATABASES")
-          [[ "$DB_COUNT" == "1" ]] || {
-            echo "::error::Expected exactly one existing flixnet-social database in the new account; found $DB_COUNT. No database will be created."
-            exit 1
-          }
-          DB_ID=$(jq -r '.result[] | select(.name == "flixnet-social") | .uuid' <<<"$DATABASES")
-          [[ "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || {
-            echo "::error::Cloudflare returned an invalid flixnet-social database UUID."
-            exit 1
-          }
-          DB_INFO=$(curl -fsS --max-time 25 "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}") || {
-            echo "::error::The token cannot inspect the existing flixnet-social database."
-            exit 1
-          }
-          jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null || {
-            echo "::error::The database detail response does not match the existing flixnet-social database."
-            exit 1
-          }
-          echo "PASS: the same account can read the existing flixnet-social D1 database. No database was created or changed."
+          else
+            DB_COUNT=$(jq '[.result[]? | select(.name == "flixnet-social")] | length' <<<"$DATABASES")
+            if [[ "$DB_COUNT" != "1" ]]; then
+              echo "::error::Expected exactly one existing flixnet-social database in the new account; found $DB_COUNT. No database will be created."
+            else
+              DB_ID=$(jq -r '.result[] | select(.name == "flixnet-social") | .uuid' <<<"$DATABASES")
+              if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
+                echo "::error::Cloudflare returned an invalid flixnet-social database UUID."
+              else
+                DB_INFO_RESPONSE=$(curl -sS --max-time 25 -w $'\n%{http_code}' "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}" || true)
+                DB_INFO_HTTP=${DB_INFO_RESPONSE##*$'\n'}
+                DB_INFO=${DB_INFO_RESPONSE%$'\n'*}
+                if [[ "$DB_INFO_HTTP" != "200" ]]; then
+                  echo "::error::Cloudflare D1 database detail lookup failed (HTTP $DB_INFO_HTTP)."
+                  jq -c '{errors:(.errors // [])}' <<<"$DB_INFO" 2>/dev/null || true
+                elif jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null; then
+                  D1_READY=true
+                  echo "PASS: the same account can read the existing flixnet-social D1 database. No database was created or changed."
+                else
+                  echo "::error::The database detail response does not match the existing flixnet-social database."
+                  jq -c '{errors:(.errors // [])}' <<<"$DB_INFO" 2>/dev/null || true
+                fi
+              fi
+            fi
+          fi
 
           python3 - <<'PY'
           import tomllib
@@ -146,8 +153,8 @@ jobs:
             echo "::notice::Token identity email is not exposed by the current least-privilege token; account ownership is checked by the zone's account ID."
           fi
 
-          echo "Cloudflare account preflight summary: token=active account_id_matches_zone=true d1=verified zone_ready=$ZONE_READY public_dns_ready=$DNS_READY email_identity=$EMAIL_READY"
-          if [[ "$ZONE_READY" != "true" || "$DNS_READY" != "true" || "$EMAIL_READY" == "false" ]]; then
+          echo "Cloudflare account preflight summary: token=active account_id_matches_zone=true d1_ready=$D1_READY zone_ready=$ZONE_READY public_dns_ready=$DNS_READY email_identity=$EMAIL_READY"
+          if [[ "$D1_READY" != "true" || "$ZONE_READY" != "true" || "$DNS_READY" != "true" || "$EMAIL_READY" == "false" ]]; then
             echo "::error::Account/DNS readiness is incomplete. No production resources were changed."
             exit 1
           fi
