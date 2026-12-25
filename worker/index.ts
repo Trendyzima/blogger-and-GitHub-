@@ -2045,7 +2045,7 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   const blockedIds=[root.user_id,...(ancestors.results||[]).map(x=>x.user_id)];
   const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id IN (SELECT value FROM json_each(?))) OR (blocked_id=? AND blocker_id IN (SELECT value FROM json_each(?))) LIMIT 1").bind(me.id,JSON.stringify(blockedIds),me.id,JSON.stringify(blockedIds)).first();
   if(blocked)return json({error:"This conversation is unavailable"},403);
-  const id=rnd(16);const mediaAssets=mediaAssetIds.length?await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds FROM media_assets WHERE owner_id=? AND storage_provider='blogger' AND id IN (SELECT value FROM json_each(?))").bind(me.id,JSON.stringify(mediaAssetIds)).all<any>():{results:[]};
+  const id=rnd(16);const mediaAssets=mediaAssetIds.length?await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds,storage_provider FROM media_assets WHERE owner_id=? AND storage_provider='blogger' AND id IN (SELECT value FROM json_each(?))").bind(me.id,JSON.stringify(mediaAssetIds)).all<any>():{results:[]};
   if((mediaAssets.results||[]).length!==mediaAssetIds.length)return json({error:"One or more selected media items are unavailable or are not yours"},403);
   const assetById=new Map((mediaAssets.results||[]).map((asset:any)=>[asset.id,asset]));const orderedAssets=mediaAssetIds.map(assetId=>assetById.get(assetId));
   const writes=[e.DB.prepare("INSERT INTO social_comment_replies(id,parent_comment_id,parent_reply_id,user_id,body) VALUES(?,?,?,?,?)").bind(id,rootId,b.parentReplyId||null,me.id,body),...orderedAssets.map((asset:any,index:number)=>e.DB.prepare("INSERT INTO social_comment_reply_media(reply_id,media_asset_id,position) VALUES(?,?,?)").bind(id,asset.id,index))];
@@ -4084,7 +4084,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:media-upload-status",60,60,me.id))return json({error:"Upload status checks are temporarily rate limited"},429);
   const key=u.searchParams.get("key")||"",fingerprint=u.searchParams.get("fingerprint")||"";if(key&&!/^[A-Za-z0-9_-]{16,128}$/.test(key))return json({error:"A valid upload key is required"},400);if(!key&&!/^[A-Za-z0-9_-]{43}$/.test(fingerprint))return json({error:"A valid upload key or content fingerprint is required"},400);
-  const selectUpload="SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.provider_marker,j.ingestion_method,j.provider_message_id,j.media_kind,j.mime_type,j.filename,j.bytes,j.alt_text,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id ";
+  const selectUpload="SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.provider_marker,j.ingestion_method,j.provider_message_id,j.media_kind,j.mime_type,j.filename,j.bytes,j.alt_text,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.storage_provider AS asset_storage_provider,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id ";
   let row=key?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>() :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
   if(!row)return json({uploadStatus:"not_found"},404);
   const uploadAge=Date.parse(String(row.updated_at||""));
@@ -4110,7 +4110,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    }
   }
   if(!row)return json({uploadStatus:"not_found"},404);
-  const media=row.asset_id?{id:row.asset_id,blog_id:row.asset_blog_id,media_url:row.media_url,filename:row.asset_filename,mime_type:row.asset_mime_type,bytes:row.asset_bytes,alt_text:row.asset_alt_text,storage_provider:"blogger",created_at:row.created_at}:null;
+  const media=row.asset_id?{id:row.asset_id,blog_id:row.asset_blog_id,media_url:row.media_url,filename:row.asset_filename,mime_type:row.asset_mime_type,bytes:row.asset_bytes,alt_text:row.asset_alt_text,storage_provider:row.asset_storage_provider,created_at:row.created_at}:null;
   return json({uploadId:row.id,uploadStatus:row.status==="unknown"&&row.ingestion_method==="mail2blogger"?"processing_blogger_email":row.status==="unknown"&&row.error_code==="awaiting_blogger_editor_upload"?"awaiting_blogger_editor_upload":row.status,postId:row.provider_post_id||null,errorCode:row.error_code||null,updatedAt:row.updated_at,media});
  }
   if(p==="/api/media/blogger-drafts"&&r.method==="GET"){
@@ -4186,7 +4186,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(statements.length)await e.DB.batch(statements);
   const registeredImages=verifiedImages.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedImages.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedImages.map(item=>item.url)).all()).results||[]):[];
   const verifiedVideoUrls=[...verifiedDirectVideos.map(item=>item.url),...verifiedNativeVideos.map(item=>item.url)];
-  const registeredVideos=verifiedVideoUrls.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedVideoUrls.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedVideoUrls).all()).results||[]):[];
+  const registeredVideos=verifiedVideoUrls.length?((await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,storage_provider,created_at FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url IN ("+verifiedVideoUrls.map(()=>" ? ").join(",")+ ")").bind(me.id,blogId,...verifiedVideoUrls).all()).results||[]):[];
   const failedImageCount=media.imageUrls.length-verifiedImages.length;
   const failedVideoCount=media.directVideoUrls.length+media.nativeVideoEmbedUrls.length-verifiedDirectVideos.length-verifiedNativeVideos.length;
   const sourceAssets=[...registeredImages,...registeredVideos] as Array<{id:string;media_url:string;mime_type:string}>;
