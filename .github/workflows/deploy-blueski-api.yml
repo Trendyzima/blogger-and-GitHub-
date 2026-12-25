@@ -130,7 +130,10 @@ jobs:
           for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             test -n "$(printenv "$name")" || { echo "Required repository secret $name is unavailable."; exit 1; }
           done
-          [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed."; exit 1; }
+          BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          BLOGGER_CLIENT_SECRET=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          export BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET
+          [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed after whitespace normalization; refusing to stage credentials."; exit 1; }
           if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
             echo "VAPID public and private keys must be supplied together or both omitted."; exit 1
           fi
