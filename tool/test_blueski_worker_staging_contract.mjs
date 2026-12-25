@@ -2,30 +2,31 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const productionWorker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const stagingEntry = readFileSync(new URL("../blueski-staging-worker.ts", import.meta.url), "utf8");
 const config = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
 const workflow = readFileSync(new URL("../.github/workflows/deploy-blueski-api.yml", import.meta.url), "utf8");
 
-test("Blueski staging Worker is a separate workers.dev service with no production routes", () => {
+test("Blueski staging Worker is a separate workers.dev service with no production routes or schedules", () => {
   assert.match(config, /^name = "blueski-api"$/m);
+  assert.match(config, /^main = "blueski-staging-worker.ts"$/m);
   assert.match(config, /^workers_dev = true$/m);
   assert.doesNotMatch(config, /^routes\s*=/m);
-  assert.match(config, /TESTAGRAM_SERVICE_NAME = "blueski-api"/);
   assert.match(config, /binding = "DB"[\s\S]*?database_name = "flixnet-social"/);
   assert.match(config, /database_id = "REPLACE-WITH-D1-DATABASE-ID"/);
   assert.doesNotMatch(config, /^\[triggers\]/m, "staging must not schedule background jobs against production D1");
-  assert.match(config, /TESTAGRAM_STAGING_MODE = "true"/);
 });
 
-test("Worker health and immutable identity report the configured service while preserving legacy default", () => {
-  assert.match(worker, /TESTAGRAM_SERVICE_NAME\?:string/);
-  assert.equal((worker.match(/service:e\.TESTAGRAM_SERVICE_NAME\|\|"flixnet-api"/g) || []).length, 3);
-  assert.match(worker, /TESTAGRAM_STAGING_ACCESS_TOKEN\?:string/);
-  assert.match(worker, /function stagingRequestAuthorized/);
-  assert.match(worker, /TESTAGRAM_STAGING_MODE!=="true"/);
+test("staging wrapper protects every request and reports blueski-api identity without changing production Worker source", () => {
+  assert.match(stagingEntry, /function stagingRequestAuthorized/);
+  assert.match(stagingEntry, /TESTAGRAM_STAGING_ACCESS_TOKEN/);
+  assert.match(stagingEntry, /service: "blueski-api"/);
+  assert.match(stagingEntry, /mainWorker\.fetch/);
+  assert.doesNotMatch(productionWorker, /TESTAGRAM_STAGING_ACCESS_TOKEN|TESTAGRAM_SERVICE_NAME/,
+    "staging-only access controls and identity must not alter the authoritative production Worker source");
 });
 
-test("staging deployment is manually triggered and requires the existing encryption root", () => {
+test("staging deployment is manual and requires the exact existing encryption root", () => {
   const trigger = workflow.split("permissions:", 1)[0];
   assert.match(trigger, /workflow_dispatch:/);
   assert.doesNotMatch(trigger, /push:/);
@@ -40,7 +41,7 @@ test("staging deployment is manually triggered and requires the existing encrypt
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
 });
 
-test("staging uses existing D1 and does not migrate or mutate production routing", () => {
+test("staging uses existing D1 and never migrates or mutates production routing", () => {
   assert.match(workflow, /d1\/database\?name=flixnet-social/);
   assert.match(workflow, /workers\/subdomain/);
   assert.match(workflow, /wrangler deploy --config wrangler\.blueski\.toml/);
@@ -53,12 +54,13 @@ test("staging uses existing D1 and does not migrate or mutate production routing
   assert.match(workflow, /blueski-api\.\$SUBDOMAIN\.workers\.dev/);
 });
 
-test("staging verifies immutable identity, cryptographic health, D1, Cron and secrets", () => {
+test("staging verifies immutable identity, crypto health, D1, zero Cron and runtime secrets", () => {
   for (const required of [
     "/__testagram/version",
     "/health",
     "/api/capabilities",
     "TESTAGRAM_WORKER_SOURCE_FINGERPRINT",
+    "HEAD:blueski-staging-worker.ts",
     "workers/scripts/blueski-api/settings",
     "workers/scripts/blueski-api/schedules",
     "APP_CRYPTO_SECRET",
