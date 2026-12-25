@@ -91,6 +91,19 @@ jobs:
             echo "PASS: public DNS delegates blueski.top to the nameservers assigned by the new Cloudflare account."
           fi
 
+          # Discover the domain registrar through public RDAP metadata so the
+          # registrar-side nameserver change can be routed to the correct provider.
+          RDAP=$(curl -fsS --max-time 20 -H "Accept: application/rdap+json" "https://rdap.org/domain/blueski.top" || true)
+          if jq -e '.objectClassName == "domain"' <<<"$RDAP" >/dev/null 2>&1; then
+            REGISTRAR=$(jq -r '[.entities[]? | select((.roles // []) | index("registrar")) | .vcardArray[1][]? | select(.[0] == "fn") | .[3]] | first // empty' <<<"$RDAP")
+            REGISTRY_NS=$(jq -r '[.nameservers[]?.ldhName // empty] | map(ascii_downcase) | unique | join(", ")' <<<"$RDAP")
+            echo "RDAP registrar: ${REGISTRAR:-not published}"
+            echo "RDAP nameservers: ${REGISTRY_NS:-not published}"
+            echo "RDAP status: $(jq -r '(.status // []) | join(", ")' <<<"$RDAP")"
+          else
+            echo "::warning::Public RDAP registrar lookup unavailable; no registrar changes were attempted."
+          fi
+
           D1_READY=false
           DB_RESPONSE=$(curl -sS --max-time 25 -w $'\n%{http_code}' "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
           DB_HTTP=${DB_RESPONSE##*$'\n'}
