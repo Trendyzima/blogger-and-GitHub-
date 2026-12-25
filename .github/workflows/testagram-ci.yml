@@ -108,6 +108,8 @@ jobs:
         run: npm run test:cloudflare-free-tier
       - name: Test isolated Blogger video migration and Worker release controls
         run: npm run test:worker-code-only-deploy
+      - name: Test isolated Blueski API Worker staging and production preservation
+        run: node --test tool/test_blueski_worker_staging_contract.mjs
       - name: Execute Blogger-only video reclassification against SQLite fixtures
         run: python3 tool/test_blogger_video_reclassification.py
       - name: Validate Cloudflare Worker bundle and Wrangler configuration
@@ -118,6 +120,15 @@ jobs:
           set -euo pipefail
           sed -i 's/REPLACE-WITH-D1-DATABASE-ID/00000000000000000000000000000000/' wrangler.toml
           npx wrangler deploy --dry-run --outdir /tmp/testagram-worker-dry-run
+      - name: Bundle isolated Blueski staging Worker without deployment
+        shell: bash
+        env:
+          APP_CRYPTO_SECRET: ci-only-not-a-production-secret-for-wrangler-dry-run
+        run: |
+          set -euo pipefail
+          trap 'git checkout -- wrangler.blueski.toml' EXIT
+          sed -i 's/REPLACE-WITH-D1-DATABASE-ID/00000000-0000-0000-0000-000000000000/' wrangler.blueski.toml
+          npx wrangler deploy --dry-run --config wrangler.blueski.toml --outdir /tmp/blueski-worker-dry-run
       - name: Check bounded public-feed benchmark syntax
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test nine-core production ownership plus supporting Data Centre contract
