@@ -9,7 +9,7 @@
 
 Blogger stores the actual bytes for Testagram-authored public images and videos. Each creator uploads to a Blogger blog they own or are authorized to publish to. The resulting Blogger-hosted URL or native Blogger player reference is verified and attached to the post.
 
-Cloudflare stores and processes application metadata, not authored-media binaries:
+Cloudflare stores and processes application metadata, not authored-media binaries. D1 stores and processes application metadata, not authored-media binaries:
 
 - D1: member/blog ownership, post and media references, upload lifecycle, MIME type, dimensions, duration, byte count, content hash, verification status, visibility, moderation, timestamps, provider post/media IDs, and durable application relationships.
 - Worker: authentication, authorization, upload orchestration, Blogger API/Gmail calls, metadata verification, feed indexing, signed/control-plane operations, revocation and API delivery.
