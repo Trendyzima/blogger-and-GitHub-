@@ -62,6 +62,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
+      - name: Checkout source for Worker fingerprint comparison
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
       - name: Wait for same-commit Testagram quality gates
         shell: bash
         env:
@@ -73,6 +78,8 @@ jobs:
             "Testagram Automation Tests"
             "Testagram distributed service network"
           )
+          EXPECTED_WORKER_SOURCE_FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')
+          [[ "$EXPECTED_WORKER_SOURCE_FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "BLOCK: could not calculate expected Worker source fingerprint."; exit 1; }
           deadline=$((SECONDS + 3600))
           while (( SECONDS < deadline )); do
             runs=$(curl -fsSL \
@@ -113,6 +120,13 @@ jobs:
                 sleep 30
                 continue
               fi
+              WORKER_VERSION=$(curl --silent --show-error --max-time 15 https://api.blueski.top/__testagram/version 2>/dev/null || true)
+              if ! jq -e --arg fingerprint "$EXPECTED_WORKER_SOURCE_FINGERPRINT" '.service == "flixnet-api" and .sourceFingerprint == $fingerprint and (.buildSha | type == "string" and test("^[a-f0-9]{40}$"))' <<<"$WORKER_VERSION" >/dev/null 2>&1; then
+                echo "BLOCK: live Worker is stale or lacks immutable release identity; deploy the approved Worker revision before Pages cutover."
+                jq -c '{service,buildSha,sourceFingerprint,error}' <<<"$WORKER_VERSION" 2>/dev/null || true
+                exit 1
+              fi
+              echo "PASS: live Worker source fingerprint matches the current repository."
               PUBLIC_FEED_HEADERS=$(mktemp)
               PUBLIC_FEED_BODY=$(mktemp)
               PUBLIC_FEED_STATUS=$(curl --silent --show-error --max-time 25 -H "Origin: https://blueski.top" -D "$PUBLIC_FEED_HEADERS" -o "$PUBLIC_FEED_BODY" -w "%{http_code}" "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" 2>/dev/null || true)
@@ -138,6 +152,11 @@ jobs:
                 POLICY_STATUS=$(curl --silent --show-error --max-time 15 -o "$POLICY_BODY" -w "%{http_code}" "https://api.blueski.top/api/legal-documents/$policy" 2>/dev/null || true)
                 POLICY_RESPONSE=$(cat "$POLICY_BODY")
                 rm -f "$POLICY_BODY"
+                if [[ "$POLICY_STATUS" == "404" ]]; then
+                  POLICY_REASON=$(jq -r '.error // .diagnosticCode // "not_found"' <<<"$POLICY_RESPONSE" 2>/dev/null | cut -c1-80)
+                  echo "BLOCK: current Worker is running, but D1 has no published $policy document (HTTP 404; reason=${POLICY_REASON:-not_found}). Run the isolated legal-document D1 audit/repair; do not retry or apply bulk migrations."
+                  exit 1
+                fi
                 if [[ "$POLICY_STATUS" != "200" ]] || ! jq -e --arg slug "$policy" '.slug == $slug and .version == "2026-12-22.1" and (.contentHtml | type == "string" and length > 0) and (.effectiveDate | type == "string" and length > 0)' <<<"$POLICY_RESPONSE" >/dev/null 2>&1; then
                   POLICY_REASON=$(jq -r '.diagnosticCode // .error // "invalid_response"' <<<"$POLICY_RESPONSE" 2>/dev/null | cut -c1-80)
                   echo "WAIT: dynamic $policy document contract not ready (HTTP=$POLICY_STATUS reason=${POLICY_REASON:-invalid_response}); Pages cutover remains safely blocked."
