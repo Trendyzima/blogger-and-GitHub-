@@ -49,6 +49,10 @@ test("staging deployment is manual and treats the existing encryption root as op
   assert.match(workflow, /member-owned blogs remain the publishing authority/);
   assert.match(workflow, /if \(process\.env\.APP_CRYPTO_SECRET\?\.trim\(\)\) secrets\.APP_CRYPTO_SECRET/);
   assert.match(workflow, /crypto-dependent operations remain unapproved and must fail closed/);
+  assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=true/);
+  assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=false/);
+  assert.match(workflow, /cryptographic_configuration_unavailable/);
+  assert.match(workflow, /securely degraded/);
   assert.doesNotMatch(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
   assert.match(workflow, /Invalid optional VAPID pair omitted from isolated staging/);
