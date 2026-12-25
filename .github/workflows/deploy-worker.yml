@@ -643,7 +643,7 @@ jobs:
           diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || { echo "Cloudflare is not authoritative at 1.1.1.1. No production release permitted."; exit 1; }
           diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || { echo "Cloudflare is not authoritative at 8.8.8.8. No production release permitted."; exit 1; }
       - name: Upgrade D1 for recursive social comment replies
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -651,7 +651,7 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_recursive_social_comment_replies.sql
           fi
       - name: Apply social reply media and reaction schema migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
       - name: Apply bounded recursive comment reply depth migration
         if: ${{ inputs.apply_comment_reply_depth_migration && !inputs.audit_only }}
@@ -660,16 +660,16 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
           npx wrangler d1 execute flixnet-social --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update') ORDER BY name"
       - name: Apply D1 schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
       - name: Apply qualified social post views migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_social_post_views.sql
       - name: Apply encrypted Mail2Blogger credential and address tables
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
       - name: Upgrade public video discovery schema when needed
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -700,7 +700,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
       - name: Apply bounded VPS video-ingestion state migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_vps_video_ingest_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_vps_video_ingest_migration) && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -766,13 +766,13 @@ jobs:
           ) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS candidate_owner_mapping_audit" >/dev/null
           echo "Read-only Blogger video schema and candidate post-owner checks passed; no account identifiers, post content or credentials were emitted."
       - name: Correct legacy public video classification to Blogger-only
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_blogger_video_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_blogger_video_migration) && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
       - name: Apply universal Testagram identity migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
       - name: Apply permanent Testagram handle migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
       - name: Apply isolated Testagram identity and permanent-handle migrations
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_testagram_identity_migration && !inputs.audit_only }}
@@ -783,17 +783,17 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS users_missing_handles"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view"
       - name: Apply Google sign-in and Blogger onboarding migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
       - name: Apply native Blogger OAuth transaction migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: |
           if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0" >/dev/null 2>&1; then
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0"
       - name: Apply connected Blogger Google identity migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -802,7 +802,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"
       - name: Require fresh Blogger Google identity proof for existing connections
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -811,7 +811,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0"
       - name: Bind Mail2Blogger Gmail credentials to the verified account
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -820,7 +820,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
       - name: Require matching Google identity for Mail2Blogger credentials
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -829,7 +829,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
       - name: Apply and verify Main mobile OAuth session schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -846,13 +846,13 @@ jobs:
           npx wrangler d1 execute flixnet-social --remote --command="SELECT access_token_hash FROM mobile_sessions LIMIT 0"
           npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,consumed_at FROM mobile_refresh_tokens LIMIT 0"
       - name: Apply Testagram encrypted media device registry
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_media_devices.sql
       - name: Apply Blogger media upload idempotency ledger
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
       - name: Apply Blogger media upload reconciliation metadata
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -860,12 +860,12 @@ jobs:
             npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_reconciliation.sql
           fi
       - name: Ensure Blogger upload marker uniqueness
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
       - name: Verify complete Blogger media upload reconciliation schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Blogger media cross-key deduplication guard
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -874,7 +874,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
       - name: Apply Mail2Blogger media upload reconciliation columns
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -885,18 +885,18 @@ jobs:
       - name: Verify Mail2Blogger upload ledger schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Fediverse media import lifecycle schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
       - name: Verify Fediverse media import metadata-only schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
       - name: Apply saved searches schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_saved_searches.sql
       - name: Verify saved searches schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0"
       - name: Apply starter-pack feed bundle schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -906,17 +906,17 @@ jobs:
       - name: Verify starter-pack feed bundle schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"
       - name: Apply Social Desk account workspace schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_social_desk_layouts.sql
       - name: Verify Social Desk account workspace schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"
       - name: Apply YouTube source synchronization schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_youtube_source_sync.sql
       - name: Verify YouTube source metadata-only schema
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT video_id,owner_id,channel_id,canonical_url,privacy_status,metadata_refreshed_at FROM youtube_public_videos LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -938,19 +938,19 @@ jobs:
           ) > 0 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS ownership_audit" >/dev/null
           echo "Verified existing Testagram media, publishing and post-owner records have no cross-account ownership mismatches."
       - name: Enforce Testagram account ownership boundaries
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
       - name: Close remaining Testagram tenant ownership boundaries
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
       - name: Apply social action-count indexes
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_feed_engagement_versions.sql
       - name: Add complete member profile detail fields
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
       - name: Apply isolated member profile details migration (preserve existing rows)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_member_profile_details_migration && !inputs.audit_only }}
@@ -975,13 +975,13 @@ jobs:
           done
           npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0"
       - name: Apply versioned dynamic legal documents migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
       - name: Verify versioned dynamic legal documents schema
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && !inputs.audit_only }}
         run: npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published FROM legal_documents ORDER BY slug"
       - name: Require all three published legal documents at the approved version
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
