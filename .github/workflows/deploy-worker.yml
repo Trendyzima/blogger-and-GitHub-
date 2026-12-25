@@ -63,7 +63,7 @@ permissions:
   actions: read
   contents: read
 concurrency:
-  group: flixnet-api-deploy
+  group: blueski-api-deploy
   cancel-in-progress: false
 jobs:
   deploy:
@@ -254,8 +254,8 @@ jobs:
           import tomllib
           with open("wrangler.toml", "rb") as stream:
               config = tomllib.load(stream)
-          if config.get("name") != "flixnet-api":
-              raise SystemExit("Production Worker name must remain flixnet-api.")
+          if config.get("name") != "blueski-api":
+              raise SystemExit("Production Worker name must remain blueski-api.")
           variables = config.get("vars", {})
           expected_variables = {
               "APP_ORIGIN": "https://blueski.top",
@@ -556,13 +556,13 @@ jobs:
           echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
           for pattern in "blueski.top/.well-known/webfinger*" "blueski.top/.well-known/nodeinfo*"; do
             OWNER=$(jq -r --arg pattern "$pattern" '.result[]? | select(.pattern==$pattern) | (.script // "<disabled>")' <<<"$ROUTES")
-            if [[ -n "$OWNER" && "$OWNER" != "flixnet-api" ]]; then
+            if [[ -n "$OWNER" && "$OWNER" != "blueski-api" ]]; then
               echo "Canonical federation route $pattern is already assigned to $OWNER; refusing to replace another Worker."
               exit 1
             fi
           done
           echo "route_ownership_verified=true" >> "$GITHUB_OUTPUT"
-          echo "Read-only route audit complete; canonical federation patterns are unowned or already owned by flixnet-api."
+          echo "Read-only route audit complete; canonical federation patterns are unowned or already owned by blueski-api."
       - name: Require route inventory for audit-only mode
         if: ${{ inputs.audit_only }}
         env:
@@ -1195,7 +1195,7 @@ jobs:
           set -euo pipefail
           EXPECTED_WORKER_SOURCE_FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')
           VERSION=$(curl --fail --silent --show-error --max-time 20 https://api.blueski.top/__testagram/version)
-          jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$EXPECTED_WORKER_SOURCE_FINGERPRINT" '.service == "flixnet-api" and .buildSha == $sha and .sourceFingerprint == $fingerprint' <<<"$VERSION" >/dev/null || {
+          jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$EXPECTED_WORKER_SOURCE_FINGERPRINT" '.service == "blueski-api" and .buildSha == $sha and .sourceFingerprint == $fingerprint' <<<"$VERSION" >/dev/null || {
             echo "Deployed Worker identity does not match this approved source revision and configuration."
             jq -c '{service,buildSha,sourceFingerprint}' <<<"$VERSION" || true
             exit 1
@@ -1216,16 +1216,16 @@ jobs:
           jq -e --arg hostname "api.blueski.top" --arg zone "$CLOUDFLARE_ZONE_ID" '
             [.result[]? | select(
               .hostname == $hostname and
-              .service == "flixnet-api" and
+              .service == "blueski-api" and
               .zone_id == $zone and
               .zone_name == "blueski.top" and
               .enabled == true
             )] | length == 1
           ' <<<"$DOMAINS" >/dev/null || {
-            echo "The flixnet-api custom domain is not attached and enabled on api.blueski.top in the blueski.top zone."
+            echo "The blueski-api custom domain is not attached and enabled on api.blueski.top in the blueski.top zone."
             exit 1
           }
-          echo "Cloudflare confirms api.blueski.top is enabled and attached to flixnet-api."
+          echo "Cloudflare confirms api.blueski.top is enabled and attached to blueski-api."
       - name: Verify all three published legal-document API responses and versions
         if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
@@ -1241,7 +1241,7 @@ jobs:
           done
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/webfinger*"
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/nodeinfo*"
-      - name: Verify canonical federation discovery routes are attached to flixnet-api
+      - name: Verify canonical federation discovery routes are attached to blueski-api
         if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
         run: |
@@ -1249,14 +1249,14 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
           ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
           jq -e --arg webfinger "blueski.top/.well-known/webfinger*" --arg nodeinfo "blueski.top/.well-known/nodeinfo*" '
-            [.result[]? | select(.script == "flixnet-api") | .pattern] as $owned |
+            [.result[]? | select(.script == "blueski-api") | .pattern] as $owned |
             ($owned | index($webfinger)) != null and ($owned | index($nodeinfo)) != null
           ' <<<"$ROUTES" >/dev/null || {
-            echo "Cloudflare does not confirm both canonical blueski.top discovery routes are attached to flixnet-api."
+            echo "Cloudflare does not confirm both canonical blueski.top discovery routes are attached to blueski-api."
             jq -c '.errors // .result // .' <<<"$ROUTES"
             exit 1
           }
-          echo "Cloudflare confirms WebFinger and NodeInfo discovery routes on blueski.top are attached to flixnet-api."
+          echo "Cloudflare confirms WebFinger and NodeInfo discovery routes on blueski.top are attached to blueski-api."
       - name: Verify all required Worker runtime secrets after atomic deployment
         if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
@@ -1303,13 +1303,13 @@ jobs:
           print(config["d1_databases"][0]["database_id"])
           PY
           )
-          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/flixnet-api/settings")
+          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/settings")
           jq -e --arg db "$DB_ID" '.success == true and any(.result.bindings[]?; .type == "d1" and .name == "DB" and .database_id == $db)' <<<"$SETTINGS" >/dev/null || {
             echo "Deployed Worker D1 binding does not point to the existing flixnet-social database."
             jq -c '.errors // .result.bindings // .' <<<"$SETTINGS"
             exit 1
           }
-          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/flixnet-api/schedules")
+          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
           jq -e '.success == true and (.result.schedules | length == 1) and .result.schedules[0].cron == "*/5 * * * *"' <<<"$SCHEDULES" >/dev/null || {
             echo "Deployed Worker Cron Trigger does not match the single five-minute schedule."
             jq -c '.errors // .result.schedules // .' <<<"$SCHEDULES"
@@ -1350,7 +1350,7 @@ jobs:
           API="https://api.blueski.top"
           HEALTH_STATUS=$(curl -sS --max-time 20 -o /tmp/flixnet-health.json -w '%{http_code}' "$API/health")
           [[ "$HEALTH_STATUS" == "200" ]] || { echo "Worker health expected HTTP 200; received $HEALTH_STATUS"; exit 1; }
-          jq -e '.ok == true and .service == "flixnet-api"' /tmp/flixnet-health.json >/dev/null || { echo "Worker health payload was unexpected."; exit 1; }
+          jq -e '.ok == true and .service == "blueski-api"' /tmp/flixnet-health.json >/dev/null || { echo "Worker health payload was unexpected."; exit 1; }
           echo "Worker health: HTTP 200."
           OAUTH_STATUS=$(curl -sS --max-time 20 -D /tmp/flixnet-oauth-headers -o /dev/null -w '%{http_code}' "$API/auth/google/start")
           [[ "$OAUTH_STATUS" == "302" ]] || { echo "OAuth start expected HTTP 302; received $OAUTH_STATUS"; exit 1; }
