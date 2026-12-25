@@ -52,7 +52,7 @@ test("staging uses existing D1 and never migrates or mutates production routing"
   assert.match(workflow, /nodeinfo.*flixnet-api/);
   assert.match(workflow, /zero staging Cron schedules/);
   assert.match(ciWorkflow, /Bundle isolated Blueski staging Worker without deployment/);
-  assert.match(ciWorkflow, /wrangler deploy --dry-run --config wrangler\\.blueski\\.toml/);
+  assert.match(ciWorkflow, /wrangler deploy --dry-run --config wrangler\.blueski\.toml/);
   assert.match(workflow, /Authorization: Bearer \$BLUESKI_STAGING_ACCESS_TOKEN/);
   assert.match(workflow, /blueski-api\.\$SUBDOMAIN\.workers\.dev/);
 });
