@@ -14,7 +14,10 @@ const imageRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")'), wo
 assert.match(imageRoute, /storage_provider!==\"blogger\"/, 'media lookup must only resolve Blogger-backed assets');
 assert.match(imageRoute, /cache-control":"no-store"/, 'Blogger image responses must not be persisted in Cloudflare cache');
 assert.doesNotMatch(imageRoute, /caches\.default|cache\.put|cacheTtlByStatus/, 'media binaries must not be cached in Cloudflare');
-assert.match(imageRoute, /cf:\{cacheTtl:0\}/, 'Blogger image origin subrequests must bypass Cloudflare cache');
+assert.match(imageRoute, /status:302[\s\S]*?location:target.href/, 'Blogger media IDs must redirect directly to the verified Blogger origin');
+assert.doesNotMatch(imageRoute, /await fetch\(|upstream\.body/, 'Cloudflare must not relay media playback bytes');
+assert.match(bloggerMedia, /cf:\{cacheTtl:0\}/, 'the bounded Blogger signature probe must bypass Cloudflare cache');
+assert.match(bloggerMedia, /range:\"bytes=0-63\"/, 'Blogger verification may inspect only the bounded first 64 bytes');
 assert.match(worker, /async function proxyBloggerVideo[\s\S]*?status:302[\s\S]*?location:target.href/, 'registered Blogger videos use validated no-store redirects, not Worker byte relaying');
 assert.match(worker, /async function proxyBloggerVideo[\s\S]*?cache-control\":\"no-store\"/, 'legacy registered-video redirects must be marked no-store');
 assert.match(worker, /storage_provider\) VALUES\([\s\S]*?'blogger'/, 'media registry must record Blogger as the binary provider');
