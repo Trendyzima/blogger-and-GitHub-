@@ -1,0 +1,130 @@
+name: Verify Blueski Cloudflare account and D1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloudflare-account-d1-preflight.yml"
+      - "wrangler.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-cloudflare-account-preflight
+  cancel-in-progress: false
+
+jobs:
+  cloudflare-account-d1:
+    name: Read-only Cloudflare account and D1 verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout release configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify token, zone ownership and existing D1 database
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "::error::CLOUDFLARE_API_TOKEN is missing."; exit 1; }
+          test -n "${CLOUDFLARE_ACCOUNT_ID:-}" || { echo "::error::CLOUDFLARE_ACCOUNT_ID is missing."; exit 1; }
+
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '\r\n' | xargs)
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+          echo "::add-mask::$CLOUDFLARE_ACCOUNT_ID"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::CLOUDFLARE_ACCOUNT_ID is malformed."; exit 1; }
+
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+
+          TOKEN=$(curl -fsS --max-time 25 "${API}/user/tokens/verify" "${AUTH[@]}")
+          jq -e '.success == true and .result.status == "active"' <<<"$TOKEN" >/dev/null || {
+            echo "::error::Cloudflare rejected the configured API token or it is not active."
+            jq -c '{errors:(.errors // [])}' <<<"$TOKEN" || true
+            exit 1
+          }
+          echo "PASS: Cloudflare API token is active."
+
+          ZONES=$(curl -fsS --max-time 25 "${API}/zones?name=blueski.top" "${AUTH[@]}")
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || {
+            echo "::error::The token cannot read Cloudflare zones."
+            jq -c '{errors:(.errors // [])}' <<<"$ZONES" || true
+            exit 1
+          }
+          ZONE_COUNT=$(jq '[.result[]? | select(.name == "blueski.top")] | length' <<<"$ZONES")
+          [[ "$ZONE_COUNT" == "1" ]] || { echo "::error::Expected exactly one blueski.top zone visible to this token; found $ZONE_COUNT."; exit 1; }
+          ZONE=$(jq -c '.result[] | select(.name == "blueski.top")' <<<"$ZONES")
+          ZONE_ACCOUNT_ID=$(jq -r '.account.id // empty' <<<"$ZONE")
+          ZONE_ID=$(jq -r '.id // empty' <<<"$ZONE")
+          ZONE_STATUS=$(jq -r '.status // empty' <<<"$ZONE")
+          ZONE_TYPE=$(jq -r '.type // empty' <<<"$ZONE")
+          [[ "$ZONE_ACCOUNT_ID" == "$CLOUDFLARE_ACCOUNT_ID" ]] || {
+            echo "::error::CLOUDFLARE_ACCOUNT_ID does not own the blueski.top zone. The repository credentials are not aligned to the intended account."
+            exit 1
+          }
+          [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || {
+            echo "::error::blueski.top must be active and a full Cloudflare zone (status=$ZONE_STATUS type=$ZONE_TYPE)."
+            exit 1
+          }
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare returned an invalid blueski.top zone ID."; exit 1; }
+          echo "PASS: the configured account ID owns the active, full blueski.top zone."
+
+          DATABASES=$(curl -fsS --max-time 25 "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}") || {
+            echo "::error::The configured Cloudflare account/token cannot list D1 databases. Check D1 Read/Edit permission."
+            exit 1
+          }
+          jq -e '.success == true' <<<"$DATABASES" >/dev/null || {
+            echo "::error::Cloudflare D1 lookup failed."
+            jq -c '{errors:(.errors // [])}' <<<"$DATABASES" || true
+            exit 1
+          }
+          DB_COUNT=$(jq '[.result[]? | select(.name == "flixnet-social")] | length' <<<"$DATABASES")
+          [[ "$DB_COUNT" == "1" ]] || {
+            echo "::error::Expected exactly one existing flixnet-social database in the new account; found $DB_COUNT. No database will be created."
+            exit 1
+          }
+          DB_ID=$(jq -r '.result[] | select(.name == "flixnet-social") | .uuid' <<<"$DATABASES")
+          [[ "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || {
+            echo "::error::Cloudflare returned an invalid flixnet-social database UUID."
+            exit 1
+          }
+          DB_INFO=$(curl -fsS --max-time 25 "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}") || {
+            echo "::error::The token cannot inspect the existing flixnet-social database."
+            exit 1
+          }
+          jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null || {
+            echo "::error::The database detail response does not match the existing flixnet-social database."
+            exit 1
+          }
+          echo "PASS: the same account can read the existing flixnet-social D1 database. No database was created or changed."
+
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as f:
+              config = tomllib.load(f)
+          db = config.get("d1_databases", [])
+          if len(db) != 1 or db[0].get("binding") != "DB" or db[0].get("database_name") != "flixnet-social":
+              raise SystemExit("wrangler.toml must bind DB to the existing flixnet-social database.")
+          if config.get("name") != "blueski-api":
+              raise SystemExit("wrangler.toml must target blueski-api.")
+          print("PASS: committed Worker config targets blueski-api and the existing flixnet-social database.")
+          PY
+
+          # Cloudflare's token/zone/D1 APIs establish the account ID. The account
+          # login email is not returned by these least-privilege endpoints.
+          # Do not grant broad user-profile permissions solely for this check.
+          USER_PROFILE=$(curl -sS --max-time 15 "${API}/user" "${AUTH[@]}" || true)
+          if jq -e '.success == true and (.result.email | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$USER_PROFILE" >/dev/null 2>&1; then
+            echo "PASS: Cloudflare token identity reports momanyitrendy@gmail.com."
+          elif jq -e '.success == true and (.result.email | type == "string")' <<<"$USER_PROFILE" >/dev/null 2>&1; then
+            echo "::error::Cloudflare token identity email does not match momanyitrendy@gmail.com."
+            exit 1
+          else
+            echo "::notice::Zone ownership and D1 access are verified by account ID; this least-privilege token does not expose the Cloudflare login email, so email identity remains unverified."
+          fi
