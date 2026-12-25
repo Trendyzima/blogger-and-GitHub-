@@ -6,7 +6,7 @@ Cloudflare is the sole authoritative DNS provider and DNS management control pla
 
 - `blueski.top` and `www.blueski.top`: the Testagram frontend, built and deployed from GitHub Pages by `Trendyzima/blogger-and-GitHub-`.
 - `api.blueski.top`: the existing `flixnet-api` Cloudflare Worker custom domain, deployed in the active `blueski.top` zone. Google sign-in and optional read-only YouTube OAuth callbacks use this host.
-- `testagram.site` is retired from the website and API paths, but its existing public WebFinger route still owns the canonical `@handle@testagram.site` identity namespace. Preserve that route and any legacy email/verification records until a separately reviewed federation route handoff; do not route the frontend or API back to it.
+- `blueski.top` is the sole canonical public website and Fediverse handle domain (`@handle@blueski.top`). The Main Cloudflare Worker serves the canonical WebFinger and NodeInfo routes on `blueski.top` and the API-host discovery endpoints on `api.blueski.top`. `testagram.site` is retired as a canonical website, API, and handle namespace; do not advertise `@handle@testagram.site` or restore it as a production identity origin. Preserve unrelated legacy email/verification records only where they remain required.
 - Existing `flixnet-social` D1 database remains unchanged.
 - Blogger remains each member's own publishing and media origin.
 
@@ -38,7 +38,7 @@ The **Deploy Testagram API** workflow validates the active `blueski.top` zone an
 ## Ordered recovery
 
 1. In Cloudflare, confirm `blueski.top` is configured as an active full zone and that its assigned nameservers are exactly `ernest.ns.cloudflare.com` and `melody.ns.cloudflare.com`.
-2. Confirm the Cloudflare account used by the DNS reconciliation workflow owns the `blueski.top` zone. The Worker and Pages releases both use the active `blueski.top` zone. The separate legacy public WebFinger route remains in the `testagram.site` zone and is not changed by this API release.
+2. Confirm the Cloudflare account used by the DNS reconciliation workflow owns the `blueski.top` zone. The Worker and Pages releases both use the active `blueski.top` zone. Verify that `blueski.top/.well-known/webfinger` and `blueski.top/.well-known/nodeinfo` route to the Main Worker; `api.blueski.top` remains the API and actor-document origin.
 3. Verify the full `blueski.top` DNS inventory includes any existing MX, TXT (including DKIM/SPF/DMARC), Resend, R2, and verification records. Do not remove unrelated records.
 4. Check DNSSEC delegation. If a stale DS record causes validation failures, resolve it through the registrar and Cloudflare's current DNSSEC instructions; do not guess DS values.
 5. Confirm public NS answers match the Cloudflare zone's assigned nameservers.
@@ -64,5 +64,5 @@ The **Deploy Testagram API** workflow validates the active `blueski.top` zone an
 - GitHub Pages reports `blueski.top` as its custom domain.
 - Both website hostnames pass trusted HTTPS checks and canonical redirection.
 - The frontend's CORS policy and Worker `APP_ORIGIN` accept `https://blueski.top` (and the canonical `www` alias) only.
-- The `api.blueski.top` Worker custom domain, health checks and shared creator-owned public-post feed pass. The public `@handle@testagram.site` WebFinger route remains owned by its existing Worker until a separate route handoff.
+- The `api.blueski.top` Worker custom domain, health checks and shared creator-owned public-post feed pass. Canonical `@handle@blueski.top` WebFinger discovery resolves through the Main Worker; `testagram.site` is not advertised as a canonical handle domain.
 - Cold and warm mobile performance measurements are captured after the production release.
