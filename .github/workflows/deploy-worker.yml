@@ -625,14 +625,14 @@ jobs:
           ZONE_TYPE=$(jq -r '.result.type // empty' <<<"$ZONE")
           [[ "$ZONE_NAME" == "blueski.top" && "$ZONE_STATUS" == "active" ]] || { echo "Cloudflare parent zone is not active for blueski.top (name=$ZONE_NAME status=$ZONE_STATUS)."; exit 1; }
           [[ "$ZONE_TYPE" == "full" ]] || { echo "Cloudflare must be the full authoritative DNS provider for blueski.top; partial/CNAME mode is not supported."; exit 1; }
-          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
-          NS_COUNT=$(printf '%s\\n' "$EXPECTED_NS" | sed '/^$/d' | wc -l | tr -d ' ')
+          EXPECTED_NS=$(jq -r '.result.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)
+          NS_COUNT=$(printf '%s\n' "$EXPECTED_NS" | sed '/^$/d' | wc -l | tr -d ' ')
           [[ "$NS_COUNT" == "2" ]] || {
             echo "Cloudflare did not return exactly two assigned authoritative nameservers for blueski.top; refusing release."
             exit 1
           }
           while IFS= read -r nameserver; do
-            [[ "$nameserver" =~ ^[a-z0-9-]+\\.ns\\.cloudflare\\.com$ ]] || {
+            [[ "$nameserver" =~ ^[a-z0-9-]+\.ns\.cloudflare\.com$ ]] || {
               echo "Cloudflare returned an unexpected authoritative nameserver value; refusing release."
               exit 1
             }
