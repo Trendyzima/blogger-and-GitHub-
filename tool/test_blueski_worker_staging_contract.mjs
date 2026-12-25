@@ -32,6 +32,9 @@ test("staging deployment is manually triggered and requires the existing encrypt
   assert.match(workflow, /APP_CRYPTO_SECRET: \$\{\{ secrets\.APP_CRYPTO_SECRET \}\}/);
   assert.match(workflow, /BLOGGER_CLIENT_ID: \$\{\{ secrets\.BLOGGER_CLIENT_ID \}\}/);
   assert.match(workflow, /BLOGGER_CLIENT_SECRET: \$\{\{ secrets\.BLOGGER_CLIENT_SECRET \}\}/);
+  assert.match(workflow, /BLOGGER_BLOG_ID: \\${{ secrets\\.BLOGGER_BLOG_ID \\}}/);
+  assert.match(workflow, /resolve_blogger_blog_id\\.py/);
+  assert.match(workflow, /member-owned blogs remain the publishing authority/);
   assert.match(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
   assert.match(workflow, /randomBytes\(32\)/);
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
