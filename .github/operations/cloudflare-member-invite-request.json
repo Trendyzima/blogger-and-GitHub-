@@ -5,5 +5,5 @@
   "scope": "Cloudflare account currently hosting blueski.top; invitation only, no registrar transfer",
   "requested_by": "repository owner",
   "purpose": "Grant management access to the blueski.top domain and its DNS/Workers configuration",
-  "retry_requested_at": "2026-12-25T17:30:00+03:00"
+  "retry_requested_at": "2026-12-25T17:35:00+03:00"
 }
