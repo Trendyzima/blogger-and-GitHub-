@@ -145,12 +145,13 @@ test("read-only production D1 audit covers every unified public-feed query depen
     "unified public feed member profile view",
     "unified public feed profile branding join",
     "dynamic legal document publication rows",
-    "all three approved legal documents are present"
+    "legal-document published rows"
   ]) {
     assert.ok(audit.includes(label), "read-only D1 audit must include " + label);
   }
   assert.match(audit, /SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id FROM blogger_public_posts LIMIT 0/);
   assert.match(audit, /SELECT post_key,title,content_html,labels_json,published_at,updated_at,owner_id,status FROM testagram_native_posts LIMIT 0/);
   assert.match(audit, /SELECT canonical_url,title,published_at,metadata_refreshed_at,owner_id,video_id,thumbnail_url,excluded_at,privacy_status,embeddable,is_testagram_upload FROM youtube_public_videos LIMIT 0/);
-  assert.match(audit, /version='2026-12-22.1'/);
+  assert.match(audit, /version=\'2026-12-22.1\'/);
+  assert.match(audit, /\.total == 3 and \.approved == 3/);
 });
