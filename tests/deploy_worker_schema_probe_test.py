@@ -150,7 +150,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("inputs.apply_legal_documents_migration", legal_migration)
         self.assertNotIn("inputs.deploy_worker", legal_migration)
         deploy = workflow.split("- name: Deploy Cloudflare Worker", 1)[1].split("- name: Verify Worker custom domain", 1)[0]
-        self.assertIn("if: ${{ github.event_name == 'push' || inputs.deploy_worker }}", deploy)
+        self.assertIn("if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}", deploy)
         for step_name in (
             "Verify Worker custom domain is attached and enabled",
             "Verify all three published legal-document API responses and versions",
