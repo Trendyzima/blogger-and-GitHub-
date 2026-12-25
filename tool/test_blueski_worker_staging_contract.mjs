@@ -51,6 +51,7 @@ test("staging deployment is manual and treats the existing encryption root as op
   assert.match(workflow, /crypto-dependent operations remain unapproved and must fail closed/);
   assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=true/);
   assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=false/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8"), /required\s*=\s*\[\s*"APP_CRYPTO_SECRET"\s*\]/);
   assert.match(workflow, /cryptographic_configuration_unavailable/);
   assert.match(workflow, /securely degraded/);
   assert.doesNotMatch(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
