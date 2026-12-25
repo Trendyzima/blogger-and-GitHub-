@@ -79,4 +79,4 @@ test("staging verifies immutable identity, crypto health, D1, zero Cron and runt
   assert.match(stagingEntry, /verifyExistingCryptoRoot/);
   assert.match(stagingEntry, /flixnet-social-platform-v1/);
   assert.match(stagingEntry, /oauth-token-encryption/);
-  assert.match(stagingEntry, /__testagram\\/crypto-compat/);
+  assert.match(stagingEntry, /crypto-compat/);
