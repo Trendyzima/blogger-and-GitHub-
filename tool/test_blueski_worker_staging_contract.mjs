@@ -13,12 +13,16 @@ test("Blueski staging Worker is a separate workers.dev service with no productio
   assert.match(config, /TESTAGRAM_SERVICE_NAME = "blueski-api"/);
   assert.match(config, /binding = "DB"[\s\S]*?database_name = "flixnet-social"/);
   assert.match(config, /database_id = "REPLACE-WITH-D1-DATABASE-ID"/);
-  assert.match(config, /crons = \["\*\/5 \* \* \* \*"\]/);
+  assert.doesNotMatch(config, /^\[triggers\]/m, "staging must not schedule background jobs against production D1");
+  assert.match(config, /TESTAGRAM_STAGING_MODE = "true"/);
 });
 
 test("Worker health and immutable identity report the configured service while preserving legacy default", () => {
   assert.match(worker, /TESTAGRAM_SERVICE_NAME\?:string/);
   assert.equal((worker.match(/service:e\.TESTAGRAM_SERVICE_NAME\|\|"flixnet-api"/g) || []).length, 3);
+  assert.match(worker, /TESTAGRAM_STAGING_ACCESS_TOKEN\?:string/);
+  assert.match(worker, /function stagingRequestAuthorized/);
+  assert.match(worker, /TESTAGRAM_STAGING_MODE!=="true"/);
 });
 
 test("staging deployment is manually triggered and requires the existing encryption root", () => {
@@ -29,6 +33,8 @@ test("staging deployment is manually triggered and requires the existing encrypt
   assert.match(workflow, /BLOGGER_CLIENT_ID: \$\{\{ secrets\.BLOGGER_CLIENT_ID \}\}/);
   assert.match(workflow, /BLOGGER_CLIENT_SECRET: \$\{\{ secrets\.BLOGGER_CLIENT_SECRET \}\}/);
   assert.match(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
+  assert.match(workflow, /randomBytes\(32\)/);
+  assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
 });
 
 test("staging uses existing D1 and does not migrate or mutate production routing", () => {
@@ -39,6 +45,8 @@ test("staging uses existing D1 and does not migrate or mutate production routing
   assert.match(workflow, /api\.blueski\.top.*flixnet-api/);
   assert.match(workflow, /webfinger.*flixnet-api/);
   assert.match(workflow, /nodeinfo.*flixnet-api/);
+  assert.match(workflow, /zero staging Cron schedules/);
+  assert.match(workflow, /Authorization: Bearer \$BLUESKI_STAGING_ACCESS_TOKEN/);
   assert.match(workflow, /blueski-api\.\$SUBDOMAIN\.workers\.dev/);
 });
 
