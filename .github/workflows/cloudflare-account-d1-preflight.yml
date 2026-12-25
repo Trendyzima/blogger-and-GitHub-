@@ -131,12 +131,16 @@ jobs:
           import tomllib
           with open("wrangler.toml", "rb") as f:
               config = tomllib.load(f)
+          import re
           db = config.get("d1_databases", [])
           if len(db) != 1 or db[0].get("binding") != "DB" or db[0].get("database_name") != "flixnet-social":
               raise SystemExit("wrangler.toml must bind DB to the existing flixnet-social database.")
           if config.get("name") != "blueski-api":
               raise SystemExit("wrangler.toml must target blueski-api.")
-          print("PASS: committed Worker config targets blueski-api and the existing flixnet-social database.")
+          database_id = str(db[0].get("database_id", "")).strip()
+          if not re.fullmatch(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}", database_id):
+              raise SystemExit("wrangler.toml database_id is missing or still a placeholder; refusing to deploy against an unknown or newly-created database.")
+          print("PASS: blueski-api is bound to flixnet-social with a concrete D1 UUID.")
           PY
 
           # Read the token owner's email only when the token already has this
