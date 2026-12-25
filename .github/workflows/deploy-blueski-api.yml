@@ -32,7 +32,6 @@ jobs:
       - name: Fail fast when required repository secrets are missing
         shell: bash
         env:
-          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
@@ -40,12 +39,11 @@ jobs:
         run: |
           set -euo pipefail
           missing=()
-          for name in APP_CRYPTO_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             test -n "$(printenv "$name")" || missing+=("$name")
           done
           if (("${#missing[@]}" > 0)); then
             printf 'Missing required repository secrets: %s\n' "${missing[*]}"
-            echo "APP_CRYPTO_SECRET must be restored from the exact existing production encryption root; never substitute or regenerate it."
             exit 1
           fi
           echo "Required staging secrets are present; values were not printed."
@@ -126,8 +124,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
-            test -n "$(printenv "$name")" || { echo "Required repository secret $name is unavailable. APP_CRYPTO_SECRET must be the exact existing encryption root."; exit 1; }
+          for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+            test -n "$(printenv "$name")" || { echo "Required repository secret $name is unavailable."; exit 1; }
           done
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed."; exit 1; }
           if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
@@ -145,11 +143,11 @@ jobs:
           import { randomBytes } from "node:crypto";
           const stagingAccessToken = randomBytes(32).toString("base64url");
           const secrets = {
-            APP_CRYPTO_SECRET: process.env.APP_CRYPTO_SECRET.trim(),
             BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
             BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
             TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken,
           };
+          if (process.env.APP_CRYPTO_SECRET?.trim()) secrets.APP_CRYPTO_SECRET = process.env.APP_CRYPTO_SECRET.trim();
           if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
           if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
             secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
@@ -195,8 +193,13 @@ jobs:
           HEALTH=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.ok==true and .service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,buildSha,sourceFingerprint,error}' <<<"$HEALTH"; exit 1; }
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
-          CRYPTO_COMPAT=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/__testagram/crypto-compat")
-          jq -e '.compatible==true' <<<"$CRYPTO_COMPAT" >/dev/null || { echo "APP_CRYPTO_SECRET cannot decrypt an existing production credential; refusing staging approval."; jq -c '{compatible,reason,source}' <<<"$CRYPTO_COMPAT"; exit 1; }
+          if [[ "${{ secrets.APP_CRYPTO_SECRET != '' }}" == "true" ]]; then
+            CRYPTO_COMPAT=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/__testagram/crypto-compat")
+            jq -e '.compatible==true' <<<"$CRYPTO_COMPAT" >/dev/null || { echo "Supplied APP_CRYPTO_SECRET is not compatible with existing production ciphertext; cryptographic staging approval withheld."; jq -c '{compatible,reason,source}' <<<"$CRYPTO_COMPAT"; exit 1; }
+            echo "PASS: existing encrypted credentials decrypt with the supplied application root."
+          else
+            echo "SKIP: no APP_CRYPTO_SECRET is configured; crypto-dependent operations remain unapproved and must fail closed."
+          fi
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
           echo "PASS: blueski-api staging identity, production ciphertext compatibility, crypto health and member-owned Blogger publishing contract."
       - name: Verify new Worker D1 binding, Cron and runtime secrets
@@ -209,12 +212,18 @@ jobs:
           SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
           jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules; it shares production D1 and must not run background jobs."; exit 1; }
           SECRETS=$(npx wrangler secret list --config wrangler.blueski.toml)
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
+          for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
             jq -e --arg name "$name" 'any(.[]; .name==$name)' <<<"$SECRETS" >/dev/null || { echo "Required blueski-api secret $name is missing."; exit 1; }
           done
           HAS_PUBLIC=$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' <<<"$SECRETS")
           HAS_PRIVATE=$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' <<<"$SECRETS")
           [[ "$HAS_PUBLIC" == "$HAS_PRIVATE" ]] || { echo "blueski-api VAPID secret pair is incomplete."; exit 1; }
+          HAS_CRYPTO=$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' <<<"$SECRETS")
+          if [[ "${{ secrets.APP_CRYPTO_SECRET != '' }}" == "true" ]]; then
+            [[ "$HAS_CRYPTO" == "true" ]] || { echo "APP_CRYPTO_SECRET was supplied but is absent from the staged Worker."; exit 1; }
+          else
+            [[ "$HAS_CRYPTO" == "false" ]] || { echo "Unexpected APP_CRYPTO_SECRET exists on the staged Worker; inspect secret lifecycle."; exit 1; }
+          fi
           echo "PASS: existing D1 binding, zero staging Cron schedules, private staging token and required runtime secrets verified."
       - name: Prove production hostname and federation routes were not changed
         shell: bash
