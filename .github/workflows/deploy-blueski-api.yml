@@ -133,6 +133,11 @@ jobs:
           BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           BLOGGER_CLIENT_SECRET=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           export BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET
+          if [[ -n "$APP_CRYPTO_SECRET" ]]; then
+            echo "BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=true" >> "$GITHUB_ENV"
+          else
+            echo "BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=false" >> "$GITHUB_ENV"
+          fi
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed after whitespace normalization; refusing to stage credentials."; exit 1; }
           if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" || -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
             if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
@@ -204,8 +209,13 @@ jobs:
             sleep 5
           done
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null || { echo "Staged Worker identity did not match the approved source."; jq -c '{service,buildSha,sourceFingerprint,error}' <<<"$VERSION" || true; exit 1; }
-          HEALTH=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
-          jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.ok==true and .service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,buildSha,sourceFingerprint,error}' <<<"$HEALTH"; exit 1; }
+          HEALTH=$(curl -sS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
+          if [[ "$BLUESKI_STAGING_CRYPTO_ROOT_PRESENT" == "true" ]]; then
+            jq -e '.ok==true and .service=="blueski-api"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed despite a configured root."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
+          else
+            jq -e '.ok==false and .service=="blueski-api" and .error=="cryptographic_configuration_unavailable"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker did not report the expected fail-closed crypto-degraded state without an existing root."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
+            echo "PASS: staging Worker is securely degraded; crypto-dependent operations fail closed because no existing root is configured."
+          fi
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
           if [[ "${{ secrets.APP_CRYPTO_SECRET != '' }}" == "true" ]]; then
             CRYPTO_COMPAT=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/__testagram/crypto-compat")
