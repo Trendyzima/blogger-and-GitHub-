@@ -125,6 +125,22 @@ test("automatic image MIME discovery verifies Blogger-hosted bytes before regist
   ), /content type/);
 });
 
+test("Cloudflare media IDs redirect to verified Blogger origins and never relay binary bytes", () => {
+  const worker = readFileSync("worker/index.ts", "utf8");
+  const start = worker.indexOf('if(p.startsWith("/media/")');
+  const end = worker.indexOf('if(p==="/api/upload"', start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("parseBloggerMediaUrl(asset.media_url)"));
+  assert.ok(route.includes("parseBloggerNativeVideoEmbedUrl(asset.media_url)"));
+  assert.ok(route.includes('storage_provider!=="blogger"'));
+  assert.ok(route.includes("status:302"));
+  assert.ok(route.includes("location:target.href"));
+  assert.ok(route.includes('"cache-control":"no-store"'));
+  assert.ok(!route.includes("fetch("));
+  assert.ok(!route.includes("upstream.body"));
+});
+
 test("Mail2Blogger image ingestion and Blogger editor video use the shared picker", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   const composer = readFileSync("src/main.tsx", "utf8");
