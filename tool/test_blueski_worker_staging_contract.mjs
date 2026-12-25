@@ -13,6 +13,7 @@ test("Blueski staging Worker is a separate workers.dev service with no productio
   assert.match(config, /^main = "blueski-staging-worker.ts"$/m);
   assert.match(config, /^workers_dev = true$/m);
   assert.match(config, /^TESTAGRAM_SERVICE_NAME = "blueski-api"$/m);
+  assert.match(config, /^TESTAGRAM_STAGING_MODE = "true"$/m);
   assert.doesNotMatch(config, /^routes\s*=/m);
   assert.match(config, /binding = "DB"[\s\S]*?database_name = "flixnet-social"/);
   assert.match(config, /database_id = "REPLACE-WITH-D1-DATABASE-ID"/);
