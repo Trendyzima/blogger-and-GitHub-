@@ -96,7 +96,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
   const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
-  assert.equal(cdnPin, "9358fc6e16db87c3ddfd9b81db2eb1a2b58b6133", "Main CI must use the accepted CDN compatibility source pin");
+  assert.equal(cdnPin, "686fb68b2c98c7a8b0543f14b39d8d5a16465183", "Main CI must use the accepted CDN compatibility source pin");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
   assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
 });
@@ -186,13 +186,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 101, "Main and the pinned Actions Rank contract must share version 101");
+  assert.equal(contract.contract_version, 108, "Main and the pinned Actions Rank contract must share version 101");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 101, "Main must pin the current Actions Rank v101 contract");
+  assert.equal(contract.contract_version, 101, "Main must pin the current Actions Rank v108 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
@@ -822,7 +822,7 @@ test("communities enforce private access and provide owner governance and Quora-
 });
 
 
-test("nine-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
+test("ten-repository written contracts stay aligned with implemented ownership and media boundaries", () => {
   const actionsContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   const mainReadme = read("README.md");
   assert.match(mainReadme, /Mail2Blogger/i);
