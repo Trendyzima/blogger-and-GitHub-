@@ -8,9 +8,6 @@ routes = [
   { pattern = "blueski.top/.well-known/nodeinfo*", zone_name = "blueski.top" },
 ]
 
-[secrets]
-required = ["APP_CRYPTO_SECRET"]
-
 [vars]
 APP_ORIGIN = "https://blueski.top"
 PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
