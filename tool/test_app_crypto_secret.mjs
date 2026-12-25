@@ -72,6 +72,8 @@ test("Worker crypto requires the dedicated root but Wrangler deployment does not
   assert.doesNotMatch(config, /required\s*=\s*\[\s*"APP_CRYPTO_SECRET"\s*\]/);
   assert.match(deploy, /npx wrangler secret list/);
   assert.match(deploy, /APP_CRYPTO_SECRET is absent; crypto-dependent operations remain fail-closed/);
+  assert.match(deploy, /APP_CRYPTO_SECRET: \\$\{\{ secrets\.APP_CRYPTO_SECRET \}\}/);
+  assert.match(deploy, /if \(process\.env\.APP_CRYPTO_SECRET\?\.trim\(\)\) secrets\.APP_CRYPTO_SECRET/);
   assert.doesNotMatch(deploy, /Required Worker secret APP_CRYPTO_SECRET is missing/);
   assert.doesNotMatch(deploy, /wrangler secret put APP_CRYPTO_SECRET/);
 });
