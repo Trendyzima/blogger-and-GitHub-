@@ -23,7 +23,7 @@ probe() {
   fi
 }
 
-probe "users account identity" "worker/schema.sql" "SELECT id,google_sub,email,email_verified,display_name FROM users LIMIT 0"
+probe "users account identity and public feed author projection" "worker/schema.sql" "SELECT id,google_sub,email,email_verified,display_name,avatar_url FROM users LIMIT 0"
 probe "cookie session storage" "worker/schema.sql" "SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0"
 probe "permanent Testagram handles" "20261210_testagram_permanent_handles.sql" "SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
 probe "unified member profile view" "20261210_testagram_permanent_handles.sql" "SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
