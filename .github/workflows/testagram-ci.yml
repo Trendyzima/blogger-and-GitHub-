@@ -69,7 +69,7 @@ jobs:
       - name: Run Blogger media delivery compatibility tests
         working-directory: cdn-compat
         run: go test ./...
-      - name: Link Main and Federation sources for Actions Rank contract verification
+      - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
           ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
           ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source\n          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source\n          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source\n          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source
