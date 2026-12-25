@@ -9,10 +9,14 @@ const workflow = readFileSync(new URL("../.github/workflows/deploy-blueski-api.y
 const ciWorkflow = readFileSync(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8");
 
 test("Blueski staging Worker is a separate workers.dev service with no production routes or schedules", () => {
-  assert.match(config, /^name = "blueski-api"$/m);
+  assert.match(config, /^name = "blueski-api-staging"$/m);
   assert.match(config, /^main = "blueski-staging-worker.ts"$/m);
   assert.match(config, /^workers_dev = true$/m);
   assert.match(config, /^TESTAGRAM_SERVICE_NAME = "blueski-api"$/m);
+  const productionConfig = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(productionConfig, /^name = "blueski-api"$/m);
+  assert.doesNotMatch(productionConfig, /blueski-api-staging/);
+  assert.doesNotMatch(config, /^name = "blueski-api"$/m, "staging must never share the production Worker script name");
   assert.match(config, /^TESTAGRAM_STAGING_MODE = "true"$/m);
   assert.doesNotMatch(config, /^routes\s*=/m);
   assert.match(config, /binding = "DB"[\s\S]*?database_name = "flixnet-social"/);
@@ -92,8 +96,8 @@ test("staging verifies immutable identity, crypto health, D1, zero Cron and runt
     "TESTAGRAM_WORKER_SOURCE_FINGERPRINT",
     "HEAD:blueski-staging-worker.ts",
     "sha256sum wrangler.blueski.toml",
-    "workers/scripts/blueski-api/settings",
-    "workers/scripts/blueski-api/schedules",
+    "workers/scripts/blueski-api-staging/settings",
+    "workers/scripts/blueski-api-staging/schedules",
     "APP_CRYPTO_SECRET",
     "crypto-dependent operations remain unapproved and must fail closed",
     "BLOGGER_CLIENT_ID",
