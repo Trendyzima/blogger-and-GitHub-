@@ -117,3 +117,13 @@ test("canonical Blueski public handle origin and discovery routes stay on Main",
   assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
   assert.doesNotMatch(wrangler, /testagram\\.site/, "retired domain must not be advertised in Worker configuration");
 });
+
+test("Worker release embeds immutable source identity and verifies it after deployment", () => {
+  assert.match(workflow, /TESTAGRAM_BUILD_SHA:\$GITHUB_SHA/);
+  assert.match(workflow, /TESTAGRAM_WORKER_SOURCE_FINGERPRINT:\$WORKER_SOURCE_FINGERPRINT/);
+  assert.match(workflow, /git rev-parse HEAD:worker/);
+  assert.match(workflow, /git rev-parse HEAD:wrangler\.toml/);
+  assert.match(workflow, /Verify deployed Worker source fingerprint/);
+  assert.match(workflow, /\.sourceFingerprint == \$fingerprint/);
+  assert.match(workflow, /\.buildSha == \$sha/);
+});
