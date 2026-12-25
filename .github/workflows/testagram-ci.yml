@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 455dff7a139888b3adcdb14fc47127c5cce21e75
+          ref: bdba27d0fe574133ff8edd4ccad513a9e5eb1a25
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -60,6 +60,27 @@ jobs:
           ref: dd310a0ff778ce5453a4ad505103c351c2217cb0
           path: data-centre
           persist-credentials: false
+      - name: Checkout pinned Algorithm offline evaluation source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/the-algorithm
+          ref: 33afde22acf02ddc82f2d948da69c17d7ad879f9
+          path: algorithm
+          persist-credentials: false
+      - name: Checkout pinned Community Notes research source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/communitynotes
+          ref: 83a4f27eb79f09c93910d9e2a6da1371e86c4a4e
+          path: community-notes
+          persist-credentials: false
+      - name: Checkout pinned bounded video metadata worker source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/Testagram-backend-
+          ref: 7d7bb5738d1cd302fcb820f594eb2ed35c80ede0
+          path: video-worker
+          persist-credentials: false
       - name: Set up Go for CDN compatibility tests
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -72,7 +93,7 @@ jobs:
       - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
           ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source\n          ln -s "$GITHUB_WORKSPACE/api-contracts" actions-rank-contract/api-contracts-source
-          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source\n          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source\n          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source\n          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source
+          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source\n          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source\n          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source\n          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source\n          ln -s "$GITHUB_WORKSPACE/algorithm" actions-rank-contract/algorithm-source\n          ln -s "$GITHUB_WORKSPACE/community-notes" actions-rank-contract/community-notes-source\n          ln -s "$GITHUB_WORKSPACE/video-worker" actions-rank-contract/video-worker-source
       - name: Run pinned Actions Rank cross-repository integration contract
         working-directory: actions-rank-contract
         run: python3 tool/verify_integration_contract.py
