@@ -1,5 +1,5 @@
 name = "blueski-api"
-main = "worker/index.ts"
+main = "blueski-staging-worker.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
@@ -8,8 +8,6 @@ required = ["APP_CRYPTO_SECRET"]
 
 [vars]
 APP_ORIGIN = "https://blueski.top"
-TESTAGRAM_SERVICE_NAME = "blueski-api"
-TESTAGRAM_STAGING_MODE = "true"
 PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
 BLOGGER_BLOG_ID = ""
 FEDERATION_ORIGIN = "https://api.blueski.top"
