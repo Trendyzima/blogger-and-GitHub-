@@ -43,7 +43,8 @@ test("Client syncs per account, preserves an offline cache and reconciles concur
 
 test("Production Worker release gates the additive migration and verifies the schema", () => {
   assert.match(release, /Apply Social Desk account workspace schema/);
-  assert.ok(release.includes("github.event_name == 'push' || inputs.apply_d1_migrations"));
+  assert.match(release, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.doesNotMatch(release, /^\s+push:/m, "production D1 migrations must never run automatically on a push");
   assert.match(release, /20261214_social_desk_layouts\.sql/);
   assert.match(release, /Verify Social Desk account workspace schema\s+run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"/);
   assert.match(release, /user_social_desk_layouts/);
