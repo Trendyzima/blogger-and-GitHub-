@@ -92,8 +92,15 @@ jobs:
         run: go test ./...
       - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
-          ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source\n          ln -s "$GITHUB_WORKSPACE/api-contracts" actions-rank-contract/api-contracts-source
-          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source\n          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source\n          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source\n          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source\n          ln -s "$GITHUB_WORKSPACE/algorithm" actions-rank-contract/algorithm-source\n          ln -s "$GITHUB_WORKSPACE/community-notes" actions-rank-contract/community-notes-source\n          ln -s "$GITHUB_WORKSPACE/video-worker" actions-rank-contract/video-worker-source
+          ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
+          ln -s "$GITHUB_WORKSPACE/api-contracts" actions-rank-contract/api-contracts-source
+          ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source
+          ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source
+          ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source
+          ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source
+          ln -s "$GITHUB_WORKSPACE/algorithm" actions-rank-contract/algorithm-source
+          ln -s "$GITHUB_WORKSPACE/community-notes" actions-rank-contract/community-notes-source
+          ln -s "$GITHUB_WORKSPACE/video-worker" actions-rank-contract/video-worker-source
       - name: Run pinned Actions Rank cross-repository integration contract
         working-directory: actions-rank-contract
         run: python3 tool/verify_integration_contract.py
