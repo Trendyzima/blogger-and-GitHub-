@@ -134,15 +134,23 @@ jobs:
           BLOGGER_CLIENT_SECRET=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           export BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed after whitespace normalization; refusing to stage credentials."; exit 1; }
-          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
-            echo "VAPID public and private keys must be supplied together or both omitted."; exit 1
-          fi
-          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]]; then
-            node --experimental-strip-types --input-type=module <<'NODE'
+          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" || -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+              if node --experimental-strip-types --input-type=module <<'NODE'
           import { validateVapidKeyPair } from "./worker/webpush.ts";
           await validateVapidKeyPair(process.env.TESTAGRAM_VAPID_PUBLIC_KEY, process.env.TESTAGRAM_VAPID_PRIVATE_KEY, "mailto:admin@blueski.top");
           console.log("VAPID key pair validated without printing key material.");
           NODE
+              then
+                echo "Optional staging push credentials validated."
+              else
+                echo "::warning::Invalid optional VAPID pair omitted from isolated staging; push notifications remain disabled there."
+                unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY
+              fi
+            else
+              echo "::warning::Incomplete optional VAPID pair omitted from isolated staging; push notifications remain disabled there."
+              unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY
+            fi
           fi
           node --input-type=module <<'NODE'
           import { appendFileSync, writeFileSync } from "node:fs";
