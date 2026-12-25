@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       apply_d1_migrations:
-        description: "Apply D1 schema and migration steps. Leave false for code-only releases when the deployed schema is already verified."
+        description: "BLOCKED for the existing production database until its D1 migration ledger is reconciled: the read-only audit reports the full migration directory as pending while many schema objects already exist. Use only individually approved isolated migration inputs."
         required: false
         default: false
         type: boolean
@@ -136,6 +136,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "${{ inputs.apply_d1_migrations }}" == "true" ]]; then
+            echo "Bulk D1 migrations are blocked: production migration history is inconsistent with the existing schema. Use only a proven isolated repair until the ledger is reconciled."
+            exit 1
+          fi
           selected=0
           for value in \
             "${{ inputs.apply_d1_migrations }}" \
