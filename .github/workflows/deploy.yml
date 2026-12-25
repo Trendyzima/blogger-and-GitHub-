@@ -114,9 +114,16 @@ jobs:
             if (( waiting == 0 )); then
               # Every Pages release must see a healthy Worker and a valid unified
               # feed envelope. Production Worker releases are separately approved.
-              API_HEALTH=$(curl --fail --silent --show-error --max-time 15 https://api.blueski.top/health 2>/dev/null || true)
-              if ! jq -e '.ok == true and .service == "blueski-api"' <<<"$API_HEALTH" >/dev/null 2>&1; then
-                echo "WAIT: api.blueski.top Worker is not healthy yet; Pages cutover remains safely blocked."
+              HEALTH_BODY=$(mktemp)
+              API_HEALTH_STATUS=$(curl --silent --show-error --max-time 15 -o "$HEALTH_BODY" -w "%{http_code}" https://api.blueski.top/health 2>/dev/null || printf "000")
+              API_HEALTH=$(cat "$HEALTH_BODY")
+              rm -f "$HEALTH_BODY"
+              if [[ "$API_HEALTH_STATUS" == "503" ]] && jq -e '.service == "blueski-api" and .error == "cryptographic_configuration_unavailable"' <<<"$API_HEALTH" >/dev/null 2>&1; then
+                echo "BLOCK: api.blueski.top Worker is deployed but its cryptographic runtime configuration is unavailable. Provision the existing encryption root to blueski-api through the approved secret handoff; do not generate or rotate a replacement root."
+                exit 1
+              fi
+              if [[ "$API_HEALTH_STATUS" != "200" ]] || ! jq -e '.ok == true and .service == "blueski-api"' <<<"$API_HEALTH" >/dev/null 2>&1; then
+                echo "WAIT: api.blueski.top Worker health is not ready (HTTP=$API_HEALTH_STATUS); Pages cutover remains safely blocked."
                 sleep 30
                 continue
               fi
