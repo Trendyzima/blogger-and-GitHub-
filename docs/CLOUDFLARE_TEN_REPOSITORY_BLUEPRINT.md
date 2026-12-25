@@ -35,7 +35,7 @@ Do **not** introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HL
 2. The creator uploads the binary through Blogger's native Insert video editor.
 3. Main synchronizes the same Blogger post ID and validates creator, blog, draft marker and published state.
 4. Main verifies either direct Blogger media with byte-range support or a tokenized Blogger-native player URL. Preserve opaque player URLs exactly.
-5. D1 stores the verified reference and metadata. The browser/player requests all playback bytes and seek ranges directly from Blogger. Main may issue a bounded `Range: bytes=0-0` probe and immediately discard that tiny response solely to verify MIME and native byte-range capability; it must never fetch a complete media payload, stream, transform, persist, cache, or relay creator media bytes.
+5. D1 stores the verified reference and metadata. The browser/player requests all playback bytes and seek ranges directly from Blogger. Main may issue a bounded `Range: bytes=0-63` probe, inspect at most the first 64 bytes for the declared media signature, and immediately discard the sample solely to verify MIME and native byte-range capability; it must never fetch a complete media payload, stream, transform, persist, cache, or relay creator media bytes.
 
 ### Read and feed
 1. Main reads authorized post and media metadata from D1 and refreshes public Blogger source data under per-owner grants.
