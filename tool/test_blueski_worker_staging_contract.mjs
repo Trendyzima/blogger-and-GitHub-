@@ -6,6 +6,7 @@ const productionWorker = readFileSync(new URL("../worker/index.ts", import.meta.
 const stagingEntry = readFileSync(new URL("../blueski-staging-worker.ts", import.meta.url), "utf8");
 const config = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
 const workflow = readFileSync(new URL("../.github/workflows/deploy-blueski-api.yml", import.meta.url), "utf8");
+const ciWorkflow = readFileSync(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8");
 
 test("Blueski staging Worker is a separate workers.dev service with no production routes or schedules", () => {
   assert.match(config, /^name = "blueski-api"$/m);
@@ -50,6 +51,8 @@ test("staging uses existing D1 and never migrates or mutates production routing"
   assert.match(workflow, /webfinger.*flixnet-api/);
   assert.match(workflow, /nodeinfo.*flixnet-api/);
   assert.match(workflow, /zero staging Cron schedules/);
+  assert.match(ciWorkflow, /Bundle isolated Blueski staging Worker without deployment/);
+  assert.match(ciWorkflow, /wrangler deploy --dry-run --config wrangler\\.blueski\\.toml/);
   assert.match(workflow, /Authorization: Bearer \$BLUESKI_STAGING_ACCESS_TOKEN/);
   assert.match(workflow, /blueski-api\.\$SUBDOMAIN\.workers\.dev/);
 });
