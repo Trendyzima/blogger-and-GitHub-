@@ -1,10 +1,10 @@
 # Testagram Cloudflare Worker production operations
 
-This document describes the **current production configuration** in `wrangler.toml` and `.github/workflows/deploy-worker.yml`. Do not follow older `workers.dev`, GitHub Pages subpath, or secret-name instructions from previous setup notes.
+This document describes the **intended Blueski replacement configuration** in `wrangler.toml` and `.github/workflows/deploy-worker.yml`. Do not follow older `workers.dev`, GitHub Pages subpath, or secret-name instructions from previous setup notes.
 
 ## Production topology
 
-- Worker script: `flixnet-api`
+- Target replacement Worker script: `blueski-api`
 - Entry point: `worker/index.ts`
 - Worker custom domain: `api.blueski.top`
 - Frontend origins: `https://blueski.top` and `https://www.blueski.top` (the latter canonically redirects to the apex)
@@ -17,7 +17,7 @@ The committed `wrangler.toml` intentionally contains `REPLACE-WITH-D1-DATABASE-I
 
 ## GitHub Actions repository secrets
 
-Configure these in the authoritative repository's Actions secrets:
+Configure these in the authoritative repository's Actions secrets. The intended Cloudflare account is the new account connected to `momanyitrendy@gmail.com`; `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` must both belong to that same account, and the token must be able to see the `blueski.top` zone and existing `flixnet-social` database:
 
 | Secret | Purpose |
 |---|---|
@@ -30,7 +30,7 @@ Configure these in the authoritative repository's Actions secrets:
 | `TESTAGRAM_VAPID_PUBLIC_KEY` | Web Push public key |
 | `TESTAGRAM_VAPID_PRIVATE_KEY` | Matching Web Push private key |
 
-The Cloudflare API token must be scoped to the single production `blueski.top` zone and required account resources only. Grant Zone Read and DNS Edit for `blueski.top`, plus Worker Scripts Edit and D1 Edit for the existing API release. Both Pages DNS reconciliation and the Worker deployment must resolve this same zone through `CLOUDFLARE_ACCOUNT_ID`; verify account ownership before dispatch. Do not grant account-wide DNS access when zone-scoped access is available. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
+The Cloudflare API token must be created under the new Cloudflare account connected to `momanyitrendy@gmail.com` and scoped to the single production `blueski.top` zone and required account resources only. Grant Zone Read and DNS Edit for `blueski.top`, plus Worker Scripts Edit and D1 Edit for the existing API release. Both Pages DNS reconciliation and the Worker deployment must resolve this same zone through `CLOUDFLARE_ACCOUNT_ID`; verify account ownership before dispatch. Do not grant account-wide DNS access when zone-scoped access is available. Cloudflare is the sole DNS control plane: all DNS records are managed in the Cloudflare zone; no registrar DNS API, registrar-specific token, or registrar DNS workflow is used. The domain registrar only holds the registration and the one-time authoritative nameserver delegation unless the domain is separately transferred to Cloudflare Registrar. It validates the Blogger OAuth client pair with Google's token endpoint without printing the secret or the client ID.
 
 ## Cloudflare Worker secrets
 
@@ -60,7 +60,7 @@ The current `wrangler.toml` is the source of truth:
 
 The deployment workflow supplies the normalized platform `BLOGGER_BLOG_ID` at deploy time. Creator blog IDs are discovered per authenticated Google account and stored as member-owned connected blogs; never set one global member blog ID.
 
-## Safe deployment procedure
+## New Cloudflare account alignment\n\nThe new account identity is the deployment target. The workflow resolves the account from the token-visible `blueski.top` zone and compares that account ID with the GitHub Actions `CLOUDFLARE_ACCOUNT_ID` secret. It also resolves the existing `flixnet-social` D1 database in that account and refuses to create a replacement. A matching email address alone is not API authentication: the token and account ID must be provisioned from the new account. Do not copy credentials from the previous Cloudflare account.\n\n## Safe deployment procedure
 
 The Worker release workflow is intentionally **manual**. A frontend merge or GitHub Pages deployment does not deploy the Worker or mutate production D1.
 
