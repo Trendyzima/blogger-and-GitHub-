@@ -52,7 +52,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const cloudflareBlueprint = read("docs/CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md");
   assert.match(cloudflareBlueprint, /Blogger stores the actual bytes/i);
-  assert.match(cloudflareBlueprint, /D1 stores and processes application metadata, not authored-media binaries/i);
+  assert.match(cloudflareBlueprint, /Cloudflare stores and processes application metadata, not authored-media binaries/i);
   assert.match(cloudflareBlueprint, /Do not introduce R2/i);
   assert.match(cloudflareBlueprint, /Only Main deploys the application runtime to Cloudflare/i);
   assert.match(cloudflareBlueprint, /Testagram-data-centre-/);
@@ -707,7 +707,7 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(mediaDocs, /Cloudflare Worker is a control-plane and metadata service; it validates Blogger media origins and issues bounded redirects, but never stores or relays video bytes/);
   assert.match(mediaDocs, /without a Worker byte proxy/);
   assert.match(mediaDocs, /directly from the creator's Blogger CDN/);
-  const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&r.method==="GET")'), worker.indexOf('if(p==="/api/upload"'));
+  const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&(r.method==="GET"||r.method==="HEAD"))'), worker.indexOf('if(p==="/api/upload"'));
   assert.match(mediaRoute, /return new Response\\(null,\\{status:302,headers:\\{location:target\\.href/);
   assert.match(mediaRoute, /cloudflare-cdn-cache-control/);
   assert.doesNotMatch(mediaRoute, /proxyBloggerVideo\\(r,asset\\.media_url|fetch\\(asset\\.media_url|arrayBuffer\\(\\)/);
