@@ -139,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rm -f /tmp/blueski-worker-secrets.json' EXIT
-          FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.blueski.toml)" | sha256sum | awk '{print $1}')
+          FINGERPRINT=$(printf '%s\n%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:blueski-staging-worker.ts)" "$(git rev-parse HEAD:wrangler.blueski.toml)" | sha256sum | awk '{print $1}')
           [[ "$FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate immutable Blueski Worker fingerprint."; exit 1; }
           RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$FINGERPRINT")
           BLOGGER_BLOG_ID_ARGS=()
