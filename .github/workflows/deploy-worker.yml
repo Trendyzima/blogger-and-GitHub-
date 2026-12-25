@@ -34,6 +34,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_vps_video_ingest_migration:
+        description: "Apply only the bounded temporary VPS video-ingestion state and candidate-queue migration. Requires explicit approval; never deploys the Worker or applies unrelated D1 migrations."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -120,6 +125,10 @@ jobs:
           fi
           if [[ "${{ inputs.preflight_blogger_video_migration }}" == "true" && ( "${{ inputs.audit_only }}" != "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" ) ]]; then
             echo "Blogger video preflight-only mode requires audit-only=true and both migration inputs=false."
+            exit 1
+          fi
+          if [[ "${{ inputs.apply_vps_video_ingest_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
+            echo "The isolated VPS video-ingestion migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
       - name: Run shared-ingestion and discovery release gates before production mutation
@@ -633,7 +642,7 @@ jobs:
           fi
           npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
       - name: Apply bounded VPS video-ingestion state migration
-        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations) && (github.event_name == 'push' || !inputs.audit_only) }}
+        if: ${{ (github.event_name == 'push' || inputs.apply_d1_migrations || inputs.apply_vps_video_ingest_migration) && (github.event_name == 'push' || !inputs.audit_only) }}
         shell: bash
         run: |
           set -euo pipefail
