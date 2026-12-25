@@ -51,7 +51,7 @@ Audio and arbitrary document uploads are not supported yet; they must not be sil
 - Never scrape the iframe to invent a direct URL. Never relay video bytes through the Worker/CDN or silently substitute a YouTube player.
 - Seeking, fullscreen, pause/resume, buffering, retry and Android lifecycle recovery must be verified against real Blogger media.
 
-Cloudflare Cache API may cache explicitly public metadata/feed responses only. Cloudflare Cache API storage for media bytes and R2 media storage are not part of this flow. The Worker and CDN compatibility repository never persist media binaries or cache token-bearing native player capabilities.
+Cloudflare Cache API may cache explicitly public metadata/feed responses only. Cloudflare Cache API storage and R2 are not part of this flow; neither is used for media binaries. The Worker and CDN compatibility repository never persist media binaries or cache token-bearing native player capabilities. The Worker and CDN compatibility repository never persist media binaries or cache token-bearing native player capabilities.
 
 ## Delivery and security
 
