@@ -72,7 +72,7 @@ test("staging deployment is manual and treats the existing encryption root as op
 test("staging uses existing D1 and never migrates or mutates production routing", () => {
   assert.match(workflow, /d1\/database\?name=flixnet-social/);
   assert.match(workflow, /workers\/subdomain/);
-  assert.match(workflow, /wrangler deploy --config wrangler\.blueski\.toml/);
+  assert.match(workflow, /wrangler deploy --name blueski-api-staging --config wrangler\.blueski\.toml/);
   assert.doesNotMatch(workflow, /wrangler d1 execute|migrations apply/i);
   assert.match(workflow, /api\.blueski\.top.*flixnet-api/);
   assert.match(workflow, /webfinger.*flixnet-api/);
@@ -84,7 +84,7 @@ test("staging uses existing D1 and never migrates or mutates production routing"
   assert.match(ciWorkflow, /Bundle isolated Blueski staging Worker without deployment/);
   assert.match(ciWorkflow, /wrangler deploy --dry-run --config wrangler\.blueski\.toml/);
   assert.match(workflow, /Authorization: Bearer \$BLUESKI_STAGING_ACCESS_TOKEN/);
-  assert.match(workflow, /blueski-api\.\$SUBDOMAIN\.workers\.dev/);
+  assert.match(workflow, /blueski-api-staging\.\$SUBDOMAIN\.workers\.dev/);
 });
 
 test("staging verifies immutable identity, crypto health, D1, zero Cron and runtime secrets", () => {
