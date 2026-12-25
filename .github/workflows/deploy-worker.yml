@@ -401,6 +401,10 @@ jobs:
           else
             echo "APP_CRYPTO_SECRET is absent; crypto-dependent operations remain fail-closed. No replacement root will be generated."
           fi
+          if [[ "${{ inputs.deploy_worker }}" == "true" && "$SYNC_WORKER_SECRETS" != "true" ]] && ! jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+            echo "Cannot deploy blueski-api: its persistent APP_CRYPTO_SECRET root is absent. Use the explicit secret-sync release with the existing repository root; never generate or rotate a replacement."
+            exit 1
+          fi
           if [[ "$SYNC_WORKER_SECRETS" != "true" ]]; then
             for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
               jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null || {
@@ -450,6 +454,7 @@ jobs:
         shell: bash
         env:
           APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          DEPLOY_WORKER: ${{ inputs.deploy_worker }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -462,6 +467,12 @@ jobs:
             value="${!name}"
             test -n "$value" || { echo "Required repository secret $name is empty or unavailable."; exit 1; }
           done
+          if [[ "$DEPLOY_WORKER" == "true" ]]; then
+            test -n "${APP_CRYPTO_SECRET:-}" || {
+              echo "Cannot deploy blueski-api: the existing APP_CRYPTO_SECRET repository secret is empty or unavailable. No replacement root will be generated."
+              exit 1
+            }
+          fi
           if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
             echo "VAPID push is optional, but its public and private keys must be supplied together."
             exit 1
