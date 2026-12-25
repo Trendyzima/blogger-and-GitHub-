@@ -556,9 +556,12 @@ jobs:
           echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
           for pattern in "blueski.top/.well-known/webfinger*" "blueski.top/.well-known/nodeinfo*"; do
             OWNER=$(jq -r --arg pattern "$pattern" '.result[]? | select(.pattern==$pattern) | (.script // "<disabled>")' <<<"$ROUTES")
-            if [[ -n "$OWNER" && "$OWNER" != "blueski-api" ]]; then
-              echo "Canonical federation route $pattern is already assigned to $OWNER; refusing to replace another Worker."
+            if [[ -n "$OWNER" && "$OWNER" != "blueski-api" && "$OWNER" != "flixnet-api" ]]; then
+              echo "Canonical federation route $pattern is assigned to unexpected Worker $OWNER; refusing an unsafe handoff."
               exit 1
+            fi
+            if [[ "$OWNER" == "flixnet-api" ]]; then
+              echo "Verified expected incumbent flixnet-api for $pattern; the controlled deployment will transfer this exact route."
             fi
           done
           echo "route_ownership_verified=true" >> "$GITHUB_OUTPUT"
@@ -1179,15 +1182,45 @@ jobs:
           WORKER_SOURCE_FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')
           [[ "$WORKER_SOURCE_FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate the immutable Worker source fingerprint."; exit 1; }
           WORKER_RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$WORKER_SOURCE_FINGERPRINT")
+          # Do not let Wrangler attempt a conflicting Custom Domain attachment.
+          # Deploy the new script first without api.blueski.top, then transfer the
+          # existing hostname atomically through Cloudflare's override API below.
+          sed '/pattern = "api.blueski.top", custom_domain = true/d' wrangler.toml > wrangler.cutover.toml
+          grep -q 'pattern = "api.blueski.top"' wrangler.toml
+          ! grep -q 'pattern = "api.blueski.top"' wrangler.cutover.toml
           if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
             test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
-            trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
+            trap 'rm -f /tmp/testagram-worker-secrets.json wrangler.cutover.toml' EXIT
             echo "Explicit Worker secret synchronization requested; applying the reviewed Blogger/Gemini/VAPID set."
-            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}"
+            npx wrangler deploy --config wrangler.cutover.toml --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}"
           else
-            echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
-            npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}"
+            trap 'rm -f wrangler.cutover.toml' EXIT
+            echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secret values are preserved."
+            npx wrangler deploy --config wrangler.cutover.toml "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}"
           fi
+      - name: Transfer api.blueski.top custom domain to blueski-api
+        if: ${{ inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token is unavailable; refusing custom-domain transfer."; exit 1; }
+          DOMAIN_BODY=$(jq -n \
+            --arg hostname "api.blueski.top" \
+            --arg service "blueski-api" \
+            --arg zone_id "$CLOUDFLARE_ZONE_ID" \
+            --arg zone_name "blueski.top" \
+            '{hostname:$hostname,service:$service,zone_id:$zone_id,zone_name:$zone_name,enabled:true,previews_enabled:false,override_existing_origin:true}')
+          DOMAIN_RESULT=$(curl -fsS --max-time 30 -X PUT \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data "$DOMAIN_BODY" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success == true and .result.hostname == "api.blueski.top" and .result.service == "blueski-api" and .result.enabled == true' <<<"$DOMAIN_RESULT" >/dev/null || {
+            echo "Cloudflare did not confirm the api.blueski.top custom-domain transfer to blueski-api."
+            jq -c '.errors // .messages // .' <<<"$DOMAIN_RESULT"
+            exit 1
+          }
+          echo "Cloudflare confirmed api.blueski.top is enabled on blueski-api; the incumbent origin was explicitly overridden."
       - name: Verify deployed Worker source fingerprint
         if: ${{ inputs.deploy_worker }}
         shell: bash
