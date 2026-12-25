@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   stage:
-    if: \${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,8 +25,8 @@ jobs:
       - name: Validate Cloudflare account, existing D1 and workers.dev staging endpoint
         shell: bash
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID_SECRET: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is unavailable."; exit 1; }
@@ -89,12 +89,12 @@ jobs:
       - name: Validate and stage runtime credentials
         shell: bash
         env:
-          APP_CRYPTO_SECRET: \${{ secrets.APP_CRYPTO_SECRET }}
-          BLOGGER_CLIENT_ID: \${{ secrets.BLOGGER_CLIENT_ID }}
-          BLOGGER_CLIENT_SECRET: \${{ secrets.BLOGGER_CLIENT_SECRET }}
-          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
-          TESTAGRAM_VAPID_PUBLIC_KEY: \${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
-          TESTAGRAM_VAPID_PRIVATE_KEY: \${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -134,7 +134,7 @@ jobs:
           FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.blueski.toml)" | sha256sum | awk '{print $1}')
           [[ "$FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate immutable Blueski Worker fingerprint."; exit 1; }
           RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$FINGERPRINT")
-          npx wrangler deploy --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "\${RELEASE_ARGS[@]}"
+          npx wrangler deploy --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "${RELEASE_ARGS[@]}"
           echo "BLUESKI_SOURCE_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
           rm -f /tmp/blueski-worker-secrets.json
       - name: Verify new Worker identity, cryptographic health and publishing contract
