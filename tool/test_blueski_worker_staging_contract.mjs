@@ -33,6 +33,8 @@ test("staging deployment is manual and requires the exact existing encryption ro
   assert.match(trigger, /workflow_dispatch:/);
   assert.doesNotMatch(trigger, /push:/);
   assert.match(workflow, /APP_CRYPTO_SECRET: \$\{\{ secrets\.APP_CRYPTO_SECRET \}\}/);
+  assert.match(workflow, /Fail fast when required repository secrets are missing/);
+  assert.match(workflow, /Missing required repository secrets/);
   assert.match(workflow, /BLOGGER_CLIENT_ID: \$\{\{ secrets\.BLOGGER_CLIENT_ID \}\}/);
   assert.match(workflow, /BLOGGER_CLIENT_SECRET: \$\{\{ secrets\.BLOGGER_CLIENT_SECRET \}\}/);
   assert.match(workflow, /BLOGGER_BLOG_ID: \$\{\{ secrets\.BLOGGER_BLOG_ID \}\}/);
