@@ -449,6 +449,7 @@ jobs:
         if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
         shell: bash
         env:
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -484,6 +485,7 @@ jobs:
             BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
             BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
           };
+          if (process.env.APP_CRYPTO_SECRET?.trim()) secrets.APP_CRYPTO_SECRET = process.env.APP_CRYPTO_SECRET.trim();
           if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
           if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
             secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
