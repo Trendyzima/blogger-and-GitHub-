@@ -27,9 +27,10 @@ test("staging wrapper protects every request and reports blueski-api identity wi
   assert.match(stagingEntry, /mainWorker\.fetch/);
   assert.doesNotMatch(productionWorker, /TESTAGRAM_STAGING_ACCESS_TOKEN|TESTAGRAM_SERVICE_NAME/,
     "staging-only access controls and identity must not alter the authoritative production Worker source");
+  const optionsHandler = productionWorker.indexOf('if(r.method==="OPTIONS")');
   const capabilitiesRoute = productionWorker.indexOf('if(p==="/api/capabilities"&&r.method==="GET")');
   const federationDispatch = productionWorker.indexOf("const federationPath=");
-  assert.ok(capabilitiesRoute >= 0 && capabilitiesRoute < federationDispatch, "public capabilities contract must be served before crypto-dependent federation dispatch");
+  assert.ok(optionsHandler >= 0 && optionsHandler < capabilitiesRoute && capabilitiesRoute < federationDispatch, "CORS preflight must remain first and public capabilities must precede crypto-dependent federation dispatch");
 });
 
 test("staging deployment is manual and treats the existing encryption root as optional", () => {
