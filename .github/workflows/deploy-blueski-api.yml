@@ -1,5 +1,5 @@
-name: Stage Blueski API Worker
-# Creates a separate Worker on workers.dev only; never mutates production routes.
+name: Stage Blueski API Worker (isolated)
+# Creates a separately named Worker on workers.dev only; never overwrites the production blueski-api Worker or mutates production routes.
 on:
   push:
     branches: [main]
@@ -80,7 +80,7 @@ jobs:
           SUBDOMAIN=$(jq -r '.result.subdomain // empty' <<<"$SUBDOMAIN_INFO")
           [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "Cloudflare workers.dev subdomain is not configured; production domain will not be used as a staging substitute."; exit 1; }
           echo "CLOUDFLARE_D1_DATABASE_ID=$DB_ID" >> "$GITHUB_ENV"
-          echo "BLUESKI_STAGING_URL=https://blueski-api.$SUBDOMAIN.workers.dev" >> "$GITHUB_ENV"
+          echo "BLUESKI_STAGING_URL=https://blueski-api-staging.$SUBDOMAIN.workers.dev" >> "$GITHUB_ENV"
           echo "Resolved the existing flixnet-social database and isolated workers.dev hostname."
       - name: Snapshot current production domain and federation route ownership
         shell: bash
@@ -104,7 +104,10 @@ jobs:
           import tomllib
           with open("wrangler.blueski.toml", "rb") as stream:
               config = tomllib.load(stream)
-          assert config.get("name") == "blueski-api"
+          assert config.get("name") == "blueski-api-staging"
+          production = tomllib.load(open("wrangler.toml", "rb"))
+          assert production.get("name") == "blueski-api"
+          assert config.get("name") != production.get("name"), "staging must never overwrite the production Worker script"
           assert config.get("workers_dev") is True
           assert not config.get("routes")
           assert config.get("vars", {}).get("TESTAGRAM_SERVICE_NAME") == "blueski-api"
@@ -195,7 +198,7 @@ jobs:
           else
             echo "No platform editorial Blogger destination configured; member-owned blogs remain the publishing authority."
           fi
-          npx wrangler deploy --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "${RELEASE_ARGS[@]}" "${BLOGGER_BLOG_ID_ARGS[@]}"
+          npx wrangler deploy --name blueski-api-staging --config wrangler.blueski.toml --secrets-file /tmp/blueski-worker-secrets.json "${RELEASE_ARGS[@]}" "${BLOGGER_BLOG_ID_ARGS[@]}"
           echo "BLUESKI_SOURCE_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
           rm -f /tmp/blueski-worker-secrets.json
       - name: Verify new Worker identity, cryptographic health and publishing contract
@@ -231,11 +234,11 @@ jobs:
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
-          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/settings")
+          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api-staging/settings")
           jq -e --arg db "$CLOUDFLARE_D1_DATABASE_ID" '.success==true and any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' <<<"$SETTINGS" >/dev/null || { echo "blueski-api is not bound to existing flixnet-social D1."; exit 1; }
-          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
+          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api-staging/schedules")
           jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules; it shares production D1 and must not run background jobs."; exit 1; }
-          SECRETS=$(npx wrangler secret list --config wrangler.blueski.toml)
+          SECRETS=$(npx wrangler secret list --name blueski-api-staging --config wrangler.blueski.toml)
           for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
             jq -e --arg name "$name" 'any(.[]; .name==$name)' <<<"$SECRETS" >/dev/null || { echo "Required blueski-api secret $name is missing."; exit 1; }
           done
