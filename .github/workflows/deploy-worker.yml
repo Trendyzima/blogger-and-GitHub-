@@ -1174,15 +1174,31 @@ jobs:
           else
             echo "No platform Blogger destination configured; connected member-owned blogs remain the publishing authority."
           fi
+          WORKER_SOURCE_FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')
+          [[ "$WORKER_SOURCE_FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate the immutable Worker source fingerprint."; exit 1; }
+          WORKER_RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$WORKER_SOURCE_FINGERPRINT")
           if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
             test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
             trap 'rm -f /tmp/testagram-worker-secrets.json' EXIT
             echo "Explicit Worker secret synchronization requested; applying the reviewed Blogger/Gemini/VAPID set."
-            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}"
+            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}"
           else
             echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
-            npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}"
+            npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}"
           fi
+      - name: Verify deployed Worker source fingerprint
+        if: ${{ inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_WORKER_SOURCE_FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')
+          VERSION=$(curl --fail --silent --show-error --max-time 20 https://api.blueski.top/__testagram/version)
+          jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$EXPECTED_WORKER_SOURCE_FINGERPRINT" '.service == "flixnet-api" and .buildSha == $sha and .sourceFingerprint == $fingerprint' <<<"$VERSION" >/dev/null || {
+            echo "Deployed Worker identity does not match this approved source revision and configuration."
+            jq -c '{service,buildSha,sourceFingerprint}' <<<"$VERSION" || true
+            exit 1
+          }
+          echo "PASS: deployed Worker build SHA and source/configuration fingerprint match this release."
       - name: Verify Worker custom domain is attached and enabled
         if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
