@@ -60,7 +60,7 @@ test("derived session-signing and OAuth-encryption keys perform authenticated cr
   await assert.rejects(() => crypto.subtle.decrypt({ name: "AES-GCM", iv }, wrongKey, ciphertext));
 });
 
-test("Worker and Wrangler require the dedicated root and never fall back to OAuth credentials", () => {
+test("Worker crypto requires the dedicated root but Wrangler deployment does not gate on it", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const deploy = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
@@ -69,8 +69,9 @@ test("Worker and Wrangler require the dedicated root and never fall back to OAut
   assert.match(worker, /if\(p===\"\/health\"\)\{try\{await sign\([\s\S]*?await aes\(e\);[\s\S]*?crypto\.subtle\.importKey\(["]raw["],await deriveSecret\(e,"dm-message-encryption"\)/);
   assert.doesNotMatch(worker, /APP_CRYPTO_SECRET\s*\|\|\s*env\.BLOGGER_CLIENT_SECRET/);
   assert.doesNotMatch(worker, /env\.BLOGGER_CLIENT_SECRET\s*\|\|\s*env\.APP_CRYPTO_SECRET/);
-  assert.match(config, /\[secrets\][\s\S]*?required\s*=\s*\[\s*"APP_CRYPTO_SECRET"\s*\]/);
+  assert.doesNotMatch(config, /required\s*=\s*\[\s*"APP_CRYPTO_SECRET"\s*\]/);
   assert.match(deploy, /npx wrangler secret list/);
-  assert.match(deploy, /\.name == "APP_CRYPTO_SECRET"/);
+  assert.match(deploy, /APP_CRYPTO_SECRET is absent; crypto-dependent operations remain fail-closed/);
+  assert.doesNotMatch(deploy, /Required Worker secret APP_CRYPTO_SECRET is missing/);
   assert.doesNotMatch(deploy, /wrangler secret put APP_CRYPTO_SECRET/);
 });
