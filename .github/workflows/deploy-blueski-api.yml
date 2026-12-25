@@ -100,6 +100,7 @@ jobs:
           assert config.get("workers_dev") is True
           assert not config.get("routes")
           assert config.get("vars", {}).get("TESTAGRAM_SERVICE_NAME") == "blueski-api"
+          assert config.get("vars", {}).get("TESTAGRAM_STAGING_MODE") == "true"
           db = config.get("d1_databases", [])
           assert len(db) == 1 and db[0].get("binding") == "DB" and db[0].get("database_name") == "flixnet-social"
           assert db[0].get("database_id") != "REPLACE-WITH-D1-DATABASE-ID"
