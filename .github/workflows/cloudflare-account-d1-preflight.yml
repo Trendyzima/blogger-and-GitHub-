@@ -140,20 +140,31 @@ jobs:
             fi
           fi
 
+          export CLOUDFLARE_RESOLVED_D1_DATABASE_ID="$DB_ID"
           python3 - <<'PY'
-          import tomllib
-          with open("wrangler.toml", "rb") as f:
-              config = tomllib.load(f)
+          import os
           import re
+          import tomllib
+
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
           db = config.get("d1_databases", [])
           if len(db) != 1 or db[0].get("binding") != "DB" or db[0].get("database_name") != "flixnet-social":
               raise SystemExit("wrangler.toml must bind DB to the existing flixnet-social database.")
           if config.get("name") != "blueski-api":
               raise SystemExit("wrangler.toml must target blueski-api.")
-          database_id = str(db[0].get("database_id", "")).strip()
-          if not re.fullmatch(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}", database_id):
-              raise SystemExit("wrangler.toml database_id is missing or still a placeholder; refusing to deploy against an unknown or newly-created database.")
-          print("PASS: blueski-api is bound to flixnet-social with a concrete D1 UUID.")
+
+          configured_id = str(db[0].get("database_id", "")).strip()
+          resolved_id = os.environ.get("CLOUDFLARE_RESOLVED_D1_DATABASE_ID", "").strip()
+          uuid_pattern = r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+          if not re.fullmatch(uuid_pattern, resolved_id):
+              raise SystemExit("The existing flixnet-social D1 UUID was not resolved from the configured Cloudflare account.")
+          if configured_id == "REPLACE-WITH-D1-DATABASE-ID":
+              print("PASS: Wrangler's environment-neutral placeholder will be replaced at release time only after the existing flixnet-social database is verified by name and UUID.")
+          elif not re.fullmatch(uuid_pattern, configured_id) or configured_id != resolved_id:
+              raise SystemExit("wrangler.toml D1 UUID does not match the verified existing flixnet-social database in this Cloudflare account.")
+          else:
+              print("PASS: blueski-api D1 binding matches the verified existing flixnet-social UUID.")
           PY
 
           # Read the token owner's email only when the token already has this
