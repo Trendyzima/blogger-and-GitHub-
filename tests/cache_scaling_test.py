@@ -10,6 +10,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.worker = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
+        cls.blogger_media = (ROOT / "worker/blogger-media.ts").read_text(encoding="utf-8")
         cls.frontend = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
         cls.styles = (ROOT / "src/style.css").read_text(encoding="utf-8")
         cls.blogger = (ROOT / "src/blogger.ts").read_text(encoding="utf-8")
@@ -131,16 +132,19 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         )
 
     def test_registered_blogger_video_uses_direct_origin_without_cloudflare_storage(self):
-        self.assertIn('cf:{cacheTtl:0}', self.worker)
+        self.assertIn('cf:{cacheTtl:0}', self.blogger_media)
+        self.assertIn('range:"bytes=0-63"', self.blogger_media)
+        self.assertIn("await reader.cancel()", self.blogger_media)
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', self.worker)
         self.assertIn('"cdn-cache-control":"no-store"', self.worker)
         self.assertNotIn('cacheTtlByStatus:{"200-299":2592000,"400-599":0}', self.worker)
-        start = self.worker.index('if(p.startsWith("/media/")&&r.method==="GET")')
+        start = self.worker.index('if(p.startsWith("/media/")')
         end = self.worker.index('if(p==="/api/upload"', start)
         media_route = self.worker[start:end]
-        self.assertIn("return proxyBloggerVideo(r,asset.media_url,asset.mime_type)", media_route)
-        self.assertNotIn("status:302", media_route)
-        self.assertNotIn("location:asset.media_url", media_route)
+        self.assertIn("status:302", media_route)
+        self.assertIn("location:target.href", media_route)
+        self.assertNotIn("await fetch(", media_route)
+        self.assertNotIn("upstream.body", media_route)
         start = self.worker.index("async function proxyBloggerVideo")
         end = self.worker.index("async function run(", start)
         delivery = self.worker[start:end]
