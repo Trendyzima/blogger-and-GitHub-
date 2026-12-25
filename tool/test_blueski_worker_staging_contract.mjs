@@ -29,7 +29,7 @@ test("staging wrapper protects every request and reports blueski-api identity wi
     "staging-only access controls and identity must not alter the authoritative production Worker source");
 });
 
-test("staging deployment is manual and requires the exact existing encryption root", () => {
+test("staging deployment is manual and treats the existing encryption root as optional", () => {
   const trigger = workflow.split("permissions:", 1)[0];
   assert.match(trigger, /workflow_dispatch:/);
   assert.ok(trigger.includes("push:"), "staging should deploy on approved main changes");
@@ -76,6 +76,7 @@ test("staging verifies immutable identity, crypto health, D1, zero Cron and runt
     "workers/scripts/blueski-api/settings",
     "workers/scripts/blueski-api/schedules",
     "APP_CRYPTO_SECRET",
+    "crypto-dependent operations remain unapproved and must fail closed",
     "BLOGGER_CLIENT_ID",
     "BLOGGER_CLIENT_SECRET",
   ]) assert.ok(workflow.includes(required), "missing staging verification: " + required);
