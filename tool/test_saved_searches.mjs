@@ -41,7 +41,8 @@ test("Explore exposes saved search load, save, run and delete controls", () => {
 
 test("D1 migration is gated behind explicit deployment inputs and verified", () => {
   assert.match(deploy, /Apply saved searches schema/);
-  assert.ok(deploy.includes("github.event_name == 'push' || inputs.apply_d1_migrations"));
+  assert.match(deploy, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.doesNotMatch(deploy, /^\s+push:/m, "saved-search D1 migration must require an explicit manual dispatch");
   assert.ok(deploy.includes("Verify saved searches schema"));
   assert.match(deploy, /SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0/);
 });
