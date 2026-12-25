@@ -123,7 +123,14 @@ jobs:
                 exit 1
               fi
               if [[ "$API_HEALTH_STATUS" != "200" ]] || ! jq -e '.ok == true and .service == "blueski-api"' <<<"$API_HEALTH" >/dev/null 2>&1; then
-                echo "WAIT: api.blueski.top Worker health is not ready (HTTP=$API_HEALTH_STATUS); Pages cutover remains safely blocked."
+                HEALTH_SERVICE=$(jq -r 'if type == "object" then (.service // "missing") else "non_json" end' <<<"$API_HEALTH" 2>/dev/null || printf "unparseable")
+                HEALTH_ERROR=$(jq -r 'if type == "object" then (.error // "none") else "non_json" end' <<<"$API_HEALTH" 2>/dev/null || printf "unparseable")
+                HEALTH_OK=$(jq -r 'if type == "object" then (.ok // "missing") else "non_json" end' <<<"$API_HEALTH" 2>/dev/null || printf "unparseable")
+                if [[ "$API_HEALTH_STATUS" == "200" ]]; then
+                  echo "BLOCK: api.blueski.top returned HTTP 200 but failed the blueski-api health identity contract (ok=$HEALTH_OK service=$HEALTH_SERVICE error=$HEALTH_ERROR); do not deploy Pages against an unverified API."
+                  exit 1
+                fi
+                echo "WAIT: api.blueski.top Worker health is not ready (HTTP=$API_HEALTH_STATUS service=$HEALTH_SERVICE error=$HEALTH_ERROR); Pages cutover remains safely blocked."
                 sleep 30
                 continue
               fi
