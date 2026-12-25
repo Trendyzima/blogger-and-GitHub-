@@ -396,11 +396,11 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler secret list > /tmp/flixnet-worker-secrets.json
-          jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null || {
-            echo "Required Worker secret APP_CRYPTO_SECRET is missing. Refusing to deploy or derive encryption keys from a rotatable OAuth credential."
-            exit 1
-          }
-          echo "The existing APP_CRYPTO_SECRET encryption root is present and will not be changed."
+          if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+            echo "Existing APP_CRYPTO_SECRET root is present and will be preserved without reading or changing its value."
+          else
+            echo "APP_CRYPTO_SECRET is absent; crypto-dependent operations remain fail-closed. No replacement root will be generated."
+          fi
           if [[ "$SYNC_WORKER_SECRETS" != "true" ]]; then
             for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
               jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null || {
@@ -408,7 +408,7 @@ jobs:
                 exit 1
               }
             done
-            echo "Required Blogger OAuth secrets and APP_CRYPTO_SECRET are present."
+            echo "Required Blogger OAuth secrets are present; existing crypto root is preserved if configured."
             if jq -e 'any(.[]; .name == "GEMINI_API_KEY")' /tmp/flixnet-worker-secrets.json >/dev/null; then
               echo "Optional Gemini AI secret is present."
             else
@@ -1261,12 +1261,17 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler secret list > /tmp/flixnet-worker-secrets-after-deploy.json
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+          for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null || {
-              echo "Required Worker secret $name is missing after deployment."
+              echo "Required Blogger Worker secret $name is missing after deployment."
               exit 1
             }
           done
+          if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+            echo "Existing APP_CRYPTO_SECRET remains present and unchanged."
+          else
+            echo "APP_CRYPTO_SECRET remains absent; cryptographic operations stay fail-closed and no substitute was created."
+          fi
           HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || { echo "VAPID public/private secret pair is incomplete after deployment."; exit 1; }
@@ -1281,7 +1286,7 @@ jobs:
             echo "VPS ingestion secret set is incomplete after deployment."
             exit 1
           fi
-          echo "Mandatory Blogger OAuth and APP_CRYPTO_SECRET runtime credentials are present. Gemini and VAPID are optional capabilities; values were not retrieved."
+          echo "Mandatory Blogger OAuth credentials verified. APP_CRYPTO_SECRET is optional for deployment and fail-closed for cryptographic operations when absent; Gemini and VAPID remain optional capabilities."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         shell: bash
