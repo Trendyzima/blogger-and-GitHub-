@@ -71,7 +71,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/communitynotes
-          ref: 3e77ae489f4ea7420dda290f027c3e6d38166364
+          ref: f13e9abde36fa9ab5b1fec455e9b6a5490eaae42
           path: community-notes
           persist-credentials: false
       - name: Checkout pinned bounded video metadata worker source
