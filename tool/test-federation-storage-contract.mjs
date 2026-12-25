@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const worker = await readFile(new URL('../worker/index.ts', import.meta.url), 'utf8');
+const bloggerMedia = await readFile(new URL('../worker/blogger-media.ts', import.meta.url), 'utf8');
 const federation = await readFile(new URL('../worker/federation.ts', import.meta.url), 'utf8');
 const settings = await readFile(new URL('../src/federation.tsx', import.meta.url), 'utf8');
 const wrangler = await readFile(new URL('../wrangler.toml', import.meta.url), 'utf8');
@@ -10,7 +11,7 @@ const scalingDocs = await readFile(new URL('../docs/SCALING_AND_CACHE_POLICY.md'
 const ingestionDocs = await readFile(new URL('../docs/blogger-media-ingestion-validation.md', import.meta.url), 'utf8');
 
 const imageRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")'), worker.indexOf('if(p==="/api/upload"'));
-assert.match(imageRoute, /storage_provider='blogger'/, 'media lookup must only resolve Blogger-backed assets');
+assert.match(imageRoute, /storage_provider!==\"blogger\"/, 'media lookup must only resolve Blogger-backed assets');
 assert.match(imageRoute, /cache-control":"no-store"/, 'Blogger image responses must not be persisted in Cloudflare cache');
 assert.doesNotMatch(imageRoute, /caches\.default|cache\.put|cacheTtlByStatus/, 'media binaries must not be cached in Cloudflare');
 assert.match(imageRoute, /cf:\{cacheTtl:0\}/, 'Blogger image origin subrequests must bypass Cloudflare cache');
