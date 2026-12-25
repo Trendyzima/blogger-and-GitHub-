@@ -41,6 +41,9 @@ test("staging deployment is manual and treats the existing encryption root as op
   assert.match(workflow, /Missing required repository secrets/);
   assert.match(workflow, /BLOGGER_CLIENT_ID: \$\{\{ secrets\.BLOGGER_CLIENT_ID \}\}/);
   assert.match(workflow, /BLOGGER_CLIENT_SECRET: \$\{\{ secrets\.BLOGGER_CLIENT_SECRET \}\}/);
+  assert.match(workflow, /BLOGGER_CLIENT_ID=\$\(printf '%s' "\$BLOGGER_CLIENT_ID" \| tr -d/);
+  assert.match(workflow, /export BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET/);
+  assert.match(workflow, /malformed after whitespace normalization/);
   assert.match(workflow, /BLOGGER_BLOG_ID: \$\{\{ secrets\.BLOGGER_BLOG_ID \}\}/);
   assert.match(workflow, /resolve_blogger_blog_id\.py/);
   assert.match(workflow, /member-owned blogs remain the publishing authority/);
