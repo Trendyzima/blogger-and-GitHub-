@@ -8,6 +8,7 @@ required = ["APP_CRYPTO_SECRET"]
 
 [vars]
 TESTAGRAM_SERVICE_NAME = "blueski-api"
+TESTAGRAM_STAGING_MODE = "true"
 APP_ORIGIN = "https://blueski.top"
 PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
 BLOGGER_BLOG_ID = ""
