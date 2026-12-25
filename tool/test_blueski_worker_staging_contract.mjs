@@ -69,6 +69,7 @@ test("staging verifies immutable identity, crypto health, D1, zero Cron and runt
     "/api/capabilities",
     "TESTAGRAM_WORKER_SOURCE_FINGERPRINT",
     "HEAD:blueski-staging-worker.ts",
+    "sha256sum wrangler.blueski.toml",
     "workers/scripts/blueski-api/settings",
     "workers/scripts/blueski-api/schedules",
     "APP_CRYPTO_SECRET",
