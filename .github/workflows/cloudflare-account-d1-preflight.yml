@@ -94,6 +94,14 @@ jobs:
           # Discover the domain registrar through public RDAP metadata so the
           # registrar-side nameserver change can be routed to the correct provider.
           RDAP=$(curl -fsS --max-time 20 -H "Accept: application/rdap+json" "https://rdap.org/domain/blueski.top" || true)
+          if ! jq -e '.objectClassName == "domain"' <<<"$RDAP" >/dev/null 2>&1; then
+            # Fallback to the IANA bootstrap and the authoritative .top registry RDAP.
+            BOOTSTRAP=$(curl -fsS --max-time 20 "https://data.iana.org/rdap/dns.json" || true)
+            RDAP_BASE=$(jq -r '.services[]? | select(.[0] | index("top")) | .[1][0] // empty' <<<"$BOOTSTRAP" 2>/dev/null | head -n1)
+            if [[ "$RDAP_BASE" == https://* ]]; then
+              RDAP=$(curl -fsS --max-time 20 -H "Accept: application/rdap+json" "${RDAP_BASE%/}/domain/blueski.top" || true)
+            fi
+          fi
           if jq -e '.objectClassName == "domain"' <<<"$RDAP" >/dev/null 2>&1; then
             REGISTRAR=$(jq -r '[.entities[]? | select((.roles // []) | index("registrar")) | .vcardArray[1][]? | select(.[0] == "fn") | .[3]] | first // empty' <<<"$RDAP")
             REGISTRY_NS=$(jq -r '[.nameservers[]?.ldhName // empty] | map(ascii_downcase) | unique | join(", ")' <<<"$RDAP")
@@ -109,7 +117,11 @@ jobs:
           DB_HTTP=${DB_RESPONSE##*$'\n'}
           DATABASES=${DB_RESPONSE%$'\n'*}
           if [[ "$DB_HTTP" != "200" ]]; then
-            echo "::error::Cloudflare D1 database listing failed (HTTP $DB_HTTP)."
+            if [[ "$DB_HTTP" == "401" || "$DB_HTTP" == "403" ]]; then
+              echo "::error::Cloudflare rejected D1 listing (HTTP $DB_HTTP). The token may be active but lacks Account-level D1 Read on this account. Grant Account > D1 > Read to the token scoped to the new account. Worker D1 migrations/remote SQL additionally require Account > D1 > Edit."
+            else
+              echo "::error::Cloudflare D1 database listing failed (HTTP $DB_HTTP)."
+            fi
             jq -c '{errors:(.errors // [])}' <<<"$DATABASES" 2>/dev/null || true
           elif ! jq -e '.success == true' <<<"$DATABASES" >/dev/null; then
             echo "::error::Cloudflare returned an unsuccessful D1 database listing."
