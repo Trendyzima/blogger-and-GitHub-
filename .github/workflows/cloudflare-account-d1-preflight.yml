@@ -68,12 +68,28 @@ jobs:
             echo "::error::CLOUDFLARE_ACCOUNT_ID does not own the blueski.top zone. The repository credentials are not aligned to the intended account."
             exit 1
           }
-          [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || {
-            echo "::error::blueski.top must be active and a full Cloudflare zone (status=$ZONE_STATUS type=$ZONE_TYPE)."
-            exit 1
-          }
           [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare returned an invalid blueski.top zone ID."; exit 1; }
-          echo "PASS: the configured account ID owns the active, full blueski.top zone."
+          ZONE_READY=true
+          if [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]]; then
+            echo "PASS: the configured account ID owns the active, full blueski.top zone."
+          else
+            ZONE_READY=false
+            echo "::warning::blueski.top zone is not ready (status=$ZONE_STATUS type=$ZONE_TYPE); continuing with independent D1 verification."
+          fi
+
+          EXPECTED_NS=$(jq -r '.name_servers[]?' <<<"$ZONE" | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u)
+          OBSERVED_NS=$(curl -fsS --max-time 15 --get --data-urlencode "name=blueski.top" --data-urlencode "type=NS" -H "accept: application/dns-json" "https://dns.google/resolve" | jq -r '.Answer[]? | select(.type == 2) | .data' | tr '[:upper:]' '[:lower:]' | sed 's/\\.$//' | sort -u || true)
+          echo "Cloudflare assigned nameservers:"
+          printf '%s\\n' "$EXPECTED_NS"
+          echo "Public DNS nameservers:"
+          printf '%s\\n' "$OBSERVED_NS"
+          DNS_READY=true
+          if [[ -z "$EXPECTED_NS" || -z "$OBSERVED_NS" ]] || ! diff -u <(printf '%s\\n' "$EXPECTED_NS") <(printf '%s\\n' "$OBSERVED_NS"); then
+            DNS_READY=false
+            echo "::warning::Public DNS delegation does not yet match the nameservers assigned to the new Cloudflare zone."
+          else
+            echo "PASS: public DNS delegates blueski.top to the nameservers assigned by the new Cloudflare account."
+          fi
 
           DATABASES=$(curl -fsS --max-time 25 "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}") || {
             echo "::error::The configured Cloudflare account/token cannot list D1 databases. Check D1 Read/Edit permission."
@@ -116,15 +132,23 @@ jobs:
           print("PASS: committed Worker config targets blueski-api and the existing flixnet-social database.")
           PY
 
-          # Cloudflare's token/zone/D1 APIs establish the account ID. The account
-          # login email is not returned by these least-privilege endpoints.
-          # Do not grant broad user-profile permissions solely for this check.
+          # Read the token owner's email only when the token already has this
+          # narrow user-profile permission; never broaden token scope here.
           USER_PROFILE=$(curl -sS --max-time 15 "${API}/user" "${AUTH[@]}" || true)
+          EMAIL_READY=unknown
           if jq -e '.success == true and (.result.email | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$USER_PROFILE" >/dev/null 2>&1; then
+            EMAIL_READY=true
             echo "PASS: Cloudflare token identity reports momanyitrendy@gmail.com."
           elif jq -e '.success == true and (.result.email | type == "string")' <<<"$USER_PROFILE" >/dev/null 2>&1; then
+            EMAIL_READY=false
             echo "::error::Cloudflare token identity email does not match momanyitrendy@gmail.com."
-            exit 1
           else
-            echo "::notice::Zone ownership and D1 access are verified by account ID; this least-privilege token does not expose the Cloudflare login email, so email identity remains unverified."
+            echo "::notice::Token identity email is not exposed by the current least-privilege token; account ownership is checked by the zone's account ID."
           fi
+
+          echo "Cloudflare account preflight summary: token=active account_id_matches_zone=true d1=verified zone_ready=$ZONE_READY public_dns_ready=$DNS_READY email_identity=$EMAIL_READY"
+          if [[ "$ZONE_READY" != "true" || "$DNS_READY" != "true" || "$EMAIL_READY" == "false" ]]; then
+            echo "::error::Account/DNS readiness is incomplete. No production resources were changed."
+            exit 1
+          fi
+          echo "PASS: new Cloudflare account, authoritative zone, and existing flixnet-social database are ready for a separately approved release."
