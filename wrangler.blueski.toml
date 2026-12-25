@@ -3,9 +3,6 @@ main = "blueski-staging-worker.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
-[secrets]
-required = ["APP_CRYPTO_SECRET"]
-
 [vars]
 TESTAGRAM_SERVICE_NAME = "blueski-api"
 TESTAGRAM_STAGING_MODE = "true"
@@ -31,9 +28,8 @@ database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
 # STAGING: this Worker has no production hostname or route until a separately verified cutover.
 # APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
-# BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not the production
-# encryption root. The Worker deployment requires APP_CRYPTO_SECRET before it
-# synchronizes the Blogger OAuth secret from GitHub Actions.
+# BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not an encryption root.
+# If the existing root is unavailable, crypto-dependent operations fail closed.
 
 
 # Fast edge admission controls. These are approximate per-Cloudflare-location
