@@ -27,7 +27,7 @@ interface Env {
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
- TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
+ TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string; TESTAGRAM_SERVICE_NAME?:string;
 }
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
@@ -1003,8 +1003,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
  const emailAuthResponse=await handleEmailAuthRequest(r,e);if(emailAuthResponse)return emailAuthResponse;
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
- if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"flixnet-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null})}catch{return json({ok:false,service:"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
- if(p==="/__testagram/version"&&r.method==="GET")return json({service:"flixnet-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null});
+ if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:e.TESTAGRAM_SERVICE_NAME||"flixnet-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null})}catch{return json({ok:false,service:e.TESTAGRAM_SERVICE_NAME||"flixnet-api",error:"cryptographic_configuration_unavailable"},503)}}
+ if(p==="/__testagram/version"&&r.method==="GET")return json({service:e.TESTAGRAM_SERVICE_NAME||"flixnet-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null});
  if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
   const slug=p.slice("/api/legal-documents/".length);
   if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
