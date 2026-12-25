@@ -90,8 +90,11 @@ jobs:
           DOMAINS=$(curl -fsS --max-time 30 -G -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
           jq -e '.success == true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="flixnet-api" and .enabled==true)] | length == 1)' <<<"$DOMAINS" >/dev/null || { echo "Production api.blueski.top is not uniquely enabled on flixnet-api; staging stopped before deployment."; jq -c '.result // .errors // .' <<<"$DOMAINS"; exit 1; }
           ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
-          jq -e '.success == true and ([.result[]? | select(.pattern=="blueski.top/.well-known/webfinger*" and .script=="flixnet-api")] | length == 1) and ([.result[]? | select(.pattern=="blueski.top/.well-known/nodeinfo*" and .script=="flixnet-api")] | length == 1)' <<<"$ROUTES" >/dev/null || { echo "Existing federation route ownership differs from flixnet-api; staging stopped."; jq -c '.result // .errors // .' <<<"$ROUTES"; exit 1; }
-          echo "Production custom domain and federation routes are confirmed on flixnet-api."
+          jq -e '.success == true' <<<"$ROUTES" >/dev/null || { echo "Cloudflare route inventory read failed; staging stopped."; jq -c '.errors // .' <<<"$ROUTES"; exit 1; }
+          jq -e '[.result[]? | select((.pattern=="blueski.top/.well-known/webfinger*" or .pattern=="blueski.top/.well-known/nodeinfo*" or .pattern=="api.blueski.top/.well-known/webfinger*" or .pattern=="api.blueski.top/.well-known/nodeinfo*") and .script!="flixnet-api")] | length == 0' <<<"$ROUTES" >/dev/null || { echo "A canonical federation route is owned by a different Worker; staging stopped."; jq -c '.result // .errors // .' <<<"$ROUTES"; exit 1; }
+          ROUTES_FINGERPRINT=$(jq -S '.result // []' <<<"$ROUTES" | sha256sum | awk '{print $1}')
+          echo "BLUESKI_PRODUCTION_ROUTES_FINGERPRINT=$ROUTES_FINGERPRINT" >> "$GITHUB_ENV"
+          echo "Production API custom domain verified; existing federation route table snapshot recorded without requiring legacy apex routes."
       - name: Resolve existing D1 ID in isolated Wrangler config
         shell: bash
         run: |
@@ -233,5 +236,7 @@ jobs:
           DOMAINS=$(curl -fsS --max-time 30 -G -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
           jq -e '.success==true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="flixnet-api" and .enabled==true)]|length==1)' <<<"$DOMAINS" >/dev/null || { echo "Production API custom domain changed during staging; stop and investigate."; exit 1; }
           ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
-          jq -e '.success==true and ([.result[]? | select(.pattern=="blueski.top/.well-known/webfinger*" and .script=="flixnet-api")]|length==1) and ([.result[]? | select(.pattern=="blueski.top/.well-known/nodeinfo*" and .script=="flixnet-api")]|length==1)' <<<"$ROUTES" >/dev/null || { echo "Production federation route ownership changed during staging; stop and investigate."; exit 1; }
-          echo "PASS: api.blueski.top and federation routes remain on flixnet-api; no production cutover or DNS mutation occurred."
+          jq -e '.success==true' <<<"$ROUTES" >/dev/null || { echo "Could not re-read production route inventory after staging."; exit 1; }
+          ROUTES_FINGERPRINT=$(jq -S '.result // []' <<<"$ROUTES" | sha256sum | awk '{print $1}')
+          [[ "$ROUTES_FINGERPRINT" == "$BLUESKI_PRODUCTION_ROUTES_FINGERPRINT" ]] || { echo "Production federation route inventory changed during staging; stop and investigate."; exit 1; }
+          echo "PASS: api.blueski.top remains on flixnet-api and the complete production route inventory is unchanged; no production cutover or DNS mutation occurred."
