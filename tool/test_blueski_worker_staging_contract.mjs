@@ -51,6 +51,9 @@ test("staging deployment is manual and treats the existing encryption root as op
   assert.match(workflow, /crypto-dependent operations remain unapproved and must fail closed/);
   assert.doesNotMatch(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
+  assert.match(workflow, /Invalid optional VAPID pair omitted from isolated staging/);
+  assert.match(workflow, /Incomplete optional VAPID pair omitted from isolated staging/);
+  assert.match(workflow, /unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY/);
 });
 
 test("staging uses existing D1 and never migrates or mutates production routing", () => {
