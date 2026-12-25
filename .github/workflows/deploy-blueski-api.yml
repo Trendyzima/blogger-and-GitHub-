@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
             test -n "$(printenv "$name")" || { echo "Required repository secret $name is unavailable. APP_CRYPTO_SECRET must be the exact existing encryption root."; exit 1; }
           done
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed."; exit 1; }
@@ -113,17 +113,22 @@ jobs:
           NODE
           fi
           node --input-type=module <<'NODE'
-          import { writeFileSync } from "node:fs";
+          import { appendFileSync, writeFileSync } from "node:fs";
+          import { randomBytes } from "node:crypto";
+          const stagingAccessToken = randomBytes(32).toString("base64url");
           const secrets = {
             APP_CRYPTO_SECRET: process.env.APP_CRYPTO_SECRET.trim(),
             BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
             BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
+            TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken,
           };
           if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
           if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
             secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
             secrets.VAPID_PRIVATE_KEY = process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim();
           }
+          appendFileSync(process.env.GITHUB_ENV, "BLUESKI_STAGING_ACCESS_TOKEN=" + stagingAccessToken + "\n");
+          process.stdout.write("::add-mask::" + stagingAccessToken + "\n");
           writeFileSync("/tmp/blueski-worker-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
           NODE
           echo "Credentials validated and staged; secret values were not printed."
@@ -143,14 +148,14 @@ jobs:
           set -euo pipefail
           VERSION=""
           for attempt in $(seq 1 12); do
-            VERSION=$(curl -fsS --max-time 20 "$BLUESKI_STAGING_URL/__testagram/version" 2>/dev/null || true)
+            VERSION=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/__testagram/version" 2>/dev/null || true)
             if jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null 2>&1; then break; fi
             sleep 5
           done
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null || { echo "Staged Worker identity did not match the approved source."; jq -c '{service,buildSha,sourceFingerprint,error}' <<<"$VERSION" || true; exit 1; }
-          HEALTH=$(curl -fsS --max-time 20 "$BLUESKI_STAGING_URL/health")
+          HEALTH=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.ok==true and .service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,buildSha,sourceFingerprint,error}' <<<"$HEALTH"; exit 1; }
-          CAPABILITIES=$(curl -fsS --max-time 20 "$BLUESKI_STAGING_URL/api/capabilities")
+          CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
           echo "PASS: blueski-api staging identity, crypto health and member-owned Blogger publishing contract."
       - name: Verify new Worker D1 binding, Cron and runtime secrets
@@ -161,7 +166,7 @@ jobs:
           SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/settings")
           jq -e --arg db "$CLOUDFLARE_D1_DATABASE_ID" '.success==true and any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' <<<"$SETTINGS" >/dev/null || { echo "blueski-api is not bound to existing flixnet-social D1."; exit 1; }
           SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
-          jq -e '.success==true and (.result.schedules|length==1) and .result.schedules[0].cron=="*/5 * * * *"' <<<"$SCHEDULES" >/dev/null || { echo "blueski-api Cron schedule is incorrect."; exit 1; }
+          jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules; it shares production D1 and must not run background jobs."; exit 1; }
           SECRETS=$(npx wrangler secret list --config wrangler.blueski.toml)
           for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             jq -e --arg name "$name" 'any(.[]; .name==$name)' <<<"$SECRETS" >/dev/null || { echo "Required blueski-api secret $name is missing."; exit 1; }
@@ -169,7 +174,7 @@ jobs:
           HAS_PUBLIC=$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' <<<"$SECRETS")
           HAS_PRIVATE=$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' <<<"$SECRETS")
           [[ "$HAS_PUBLIC" == "$HAS_PRIVATE" ]] || { echo "blueski-api VAPID secret pair is incomplete."; exit 1; }
-          echo "PASS: existing D1 binding, bounded Cron and required runtime secrets verified."
+          echo "PASS: existing D1 binding, zero staging Cron schedules, private staging token and required runtime secrets verified."
       - name: Prove production hostname and federation routes were not changed
         shell: bash
         run: |
