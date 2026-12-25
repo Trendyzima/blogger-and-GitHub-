@@ -83,7 +83,7 @@ jobs:
           db = config.get("d1_databases", [])
           assert len(db) == 1 and db[0].get("binding") == "DB" and db[0].get("database_name") == "flixnet-social"
           assert db[0].get("database_id") != "REPLACE-WITH-D1-DATABASE-ID"
-          assert config.get("triggers", {}).get("crons") == ["*/5 * * * *"]
+          assert not config.get("triggers", {}).get("crons"), "staging must not run production background jobs"
           print("Isolated Worker name, workers.dev routing, existing D1 binding and Cron verified.")
           PY
       - name: Validate and stage runtime credentials
@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             test -n "$(printenv "$name")" || { echo "Required repository secret $name is unavailable. APP_CRYPTO_SECRET must be the exact existing encryption root."; exit 1; }
           done
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed."; exit 1; }
@@ -168,7 +168,7 @@ jobs:
           SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
           jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules; it shares production D1 and must not run background jobs."; exit 1; }
           SECRETS=$(npx wrangler secret list --config wrangler.blueski.toml)
-          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
+          for name in APP_CRYPTO_SECRET BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
             jq -e --arg name "$name" 'any(.[]; .name==$name)' <<<"$SECRETS" >/dev/null || { echo "Required blueski-api secret $name is missing."; exit 1; }
           done
           HAS_PUBLIC=$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' <<<"$SECRETS")
