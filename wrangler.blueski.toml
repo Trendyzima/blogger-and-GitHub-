@@ -9,6 +9,7 @@ required = ["APP_CRYPTO_SECRET"]
 [vars]
 APP_ORIGIN = "https://blueski.top"
 TESTAGRAM_SERVICE_NAME = "blueski-api"
+TESTAGRAM_STAGING_MODE = "true"
 PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
 BLOGGER_BLOG_ID = ""
 FEDERATION_ORIGIN = "https://api.blueski.top"
@@ -34,9 +35,6 @@ database_id = "REPLACE-WITH-D1-DATABASE-ID"
 # encryption root. The Worker deployment requires APP_CRYPTO_SECRET before it
 # synchronizes the Blogger OAuth secret from GitHub Actions.
 
-[triggers]
-# Keep one bounded queue tick; avoid per-minute D1 scans and scheduled invocations.
-crons = ["*/5 * * * *"]
 
 # Fast edge admission controls. These are approximate per-Cloudflare-location
 # guards; D1 remains the fallback for longer windows and local development.
