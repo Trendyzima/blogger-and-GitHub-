@@ -62,7 +62,9 @@ async function verifyExistingCryptoRoot(env: StagingEnv): Promise<Response> {
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     if (bytes.length < 29) throw new Error("invalid_ciphertext");
     const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12));
-    if (new Uint8Array(plaintext).length === 0) throw new Error("empty_plaintext");
+    const plaintextBytes = new Uint8Array(plaintext);
+    if (plaintextBytes.length === 0) throw new Error("empty_plaintext");
+    plaintextBytes.fill(0);
     return jsonResponse({ compatible: true, source });
   } catch {
     return jsonResponse({ compatible: false, reason: "existing_credential_decryption_failed" }, 409);
