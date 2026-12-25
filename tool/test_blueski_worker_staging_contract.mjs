@@ -32,9 +32,10 @@ test("staging wrapper protects every request and reports blueski-api identity wi
 test("staging deployment is manual and requires the exact existing encryption root", () => {
   const trigger = workflow.split("permissions:", 1)[0];
   assert.match(trigger, /workflow_dispatch:/);
-  assert.match(trigger, /push:\\s*[\\s\\S]*?branches: \\[main\\]/);
-  assert.match(trigger, /"blueski-staging-worker\\.ts"/);
-  assert.match(trigger, /"wrangler\\.blueski\\.toml"/);
+  assert.ok(trigger.includes("push:"), "staging should deploy on approved main changes");
+  assert.ok(trigger.includes("branches: [main]"));
+  assert.ok(trigger.includes('"blueski-staging-worker.ts"'));
+  assert.ok(trigger.includes('"wrangler.blueski.toml"'));
   assert.match(workflow, /APP_CRYPTO_SECRET: \$\{\{ secrets\.APP_CRYPTO_SECRET \}\}/);
   assert.match(workflow, /Fail fast when required repository secrets are missing/);
   assert.match(workflow, /Missing required repository secrets/);
