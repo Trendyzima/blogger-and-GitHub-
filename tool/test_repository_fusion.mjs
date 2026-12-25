@@ -708,9 +708,9 @@ test("Blogger remains the binary media store with Mail2Blogger images and editor
   assert.match(mediaDocs, /without a Worker byte proxy/);
   assert.match(mediaDocs, /directly from the creator's Blogger CDN/);
   const mediaRoute = worker.slice(worker.indexOf('if(p.startsWith("/media/")&&(r.method==="GET"||r.method==="HEAD"))'), worker.indexOf('if(p==="/api/upload"'));
-  assert.match(mediaRoute, /return new Response\\(null,\\{status:302,headers:\\{location:target\\.href/);
+  assert.match(mediaRoute, /return new Response\(null,\{status:302,headers:\{location:target\.href/);
   assert.match(mediaRoute, /cloudflare-cdn-cache-control/);
-  assert.doesNotMatch(mediaRoute, /proxyBloggerVideo\\(r,asset\\.media_url|fetch\\(asset\\.media_url|arrayBuffer\\(\\)/);
+  assert.doesNotMatch(mediaRoute, /proxyBloggerVideo\(r,asset\.media_url|fetch\(asset\.media_url|arrayBuffer\(\)/);
   const blogger = read("src/blogger.ts");
   assert.ok(blogger.includes("bloggerVideoDeliveryUrl"));
   assert.ok(blogger.includes("blogger.googleusercontent.com"));
