@@ -7,6 +7,7 @@ workers_dev = true
 required = ["APP_CRYPTO_SECRET"]
 
 [vars]
+TESTAGRAM_SERVICE_NAME = "blueski-api"
 APP_ORIGIN = "https://blueski.top"
 PUBLIC_HANDLE_ORIGIN = "https://blueski.top"
 BLOGGER_BLOG_ID = ""
