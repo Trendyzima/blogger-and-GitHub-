@@ -30,9 +30,9 @@ migrations_dir = "worker/migrations"
 database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
 # APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
-# BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not the production
-# encryption root. The Worker deployment requires APP_CRYPTO_SECRET before it
-# synchronizes the Blogger OAuth secret from GitHub Actions.
+# BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not an encryption root.
+# If the existing APP_CRYPTO_SECRET is absent, crypto-dependent operations fail closed;
+# deployment never derives or generates a replacement root.
 
 [triggers]
 # Keep one bounded queue tick; avoid per-minute D1 scans and scheduled invocations.
