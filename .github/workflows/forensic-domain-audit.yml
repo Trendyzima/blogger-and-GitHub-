@@ -21,6 +21,53 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
+      - name: Inspect Cloudflare zone and edge certificate state (read-only)
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          {
+            echo "## Cloudflare API inspection (read-only)"
+            API="https://api.cloudflare.com/client/v4"
+            TOKEN="${CLOUDFLARE_API_TOKEN:-}"
+            ACCOUNT="${CLOUDFLARE_ACCOUNT_ID:-}"
+            if [[ -z "$TOKEN" ]]; then
+              echo "CLOUDFLARE_API_TOKEN is not available to this workflow; API inspection skipped."
+            else
+              auth=(-H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json")
+              zones=$(curl -sS --max-time 20 "${auth[@]}" "$API/zones?name=blueski.top&per_page=20")
+              echo "### Zone lookup"
+              jq -c '{success,errors,messages,result:[.result[]? | {id,name,status,paused,type,name_servers,original_name_servers,account:{id:.account.id,name:.account.name}}]}' <<<"$zones"
+              ZONE=$(jq -r '.result[0].id // empty' <<<"$zones")
+              if [[ -n "$ZONE" ]]; then
+                for endpoint in \
+                  "/zones/$ZONE/settings/ssl" \
+                  "/zones/$ZONE/ssl/universal/settings" \
+                  "/zones/$ZONE/ssl/certificate_packs?status=all" \
+                  "/zones/$ZONE/workers/routes"; do
+                  echo "### GET $endpoint"
+                  body=$(curl -sS --max-time 25 "${auth[@]}" "$API$endpoint")
+                  if [[ "$endpoint" == *certificate_packs* ]]; then
+                    jq -c '{success,errors,messages,result:[.result[]? | {id,status,type,hosts,issuer,validation_method,validity_days,certificate_authority}]}' <<<"$body"
+                  elif [[ "$endpoint" == *workers/routes* ]]; then
+                    jq -c '{success,errors,messages,result:[.result[]? | {id,pattern,script}]}' <<<"$body"
+                  else
+                    jq -c '{success,errors,messages,result:(.result | if type=="object" then {id,value,enabled,modified_on,status} else . end)}' <<<"$body"
+                  fi
+                done
+                echo "### DNS records for production hostnames (non-TXT only)"
+                records=$(curl -sS --max-time 25 "${auth[@]}" "$API/zones/$ZONE/dns_records?per_page=100")
+                jq -c '{success,errors,messages,result:[.result[]? | select(.name=="blueski.top" or .name=="www.blueski.top" or .name=="api.blueski.top") | select(.type=="A" or .type=="AAAA" or .type=="CNAME" or .type=="CAA") | {type,name,content,proxied,ttl}]}' <<<"$records"
+              else
+                echo "No zone was returned for blueski.top; verify token permissions and zone/account ownership."
+              fi
+              if [[ -n "$ACCOUNT" ]]; then
+                echo "Account selector present; value intentionally not printed."
+              fi
+            fi
+          } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Collect DNS delegation and DNSSEC evidence
         shell: bash
         run: |
