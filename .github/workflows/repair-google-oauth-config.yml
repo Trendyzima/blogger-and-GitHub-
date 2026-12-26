@@ -153,6 +153,24 @@ jobs:
           PLATFORM_BLOG_ID="$(jq -r '.result.bindings[]? | select(.name=="BLOGGER_BLOG_ID" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           [[ "$PLATFORM_BLOG_ID" =~ ^[0-9]{5,30}$ ]] && PLATFORM_BLOG_ID_VALID=true
           [[ "$PLATFORM_BLOG_ID_VALID" == "true" && "$GITHUB_PLATFORM_BLOG_ID_VALID" == "true" && "$PLATFORM_BLOG_ID" == "$GITHUB_PLATFORM_BLOG_ID_NORMALIZED" ]] && PLATFORM_BLOG_ID_MATCHES_GITHUB=true
+          # Inspect and independently probe the exact effective Blogger URL used by the Worker.
+          BLOGGER_PUBLIC_BLOG_URL="$(jq -r '.result.bindings[]? | select(.name=="BLOGGER_PUBLIC_BLOG_URL" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          BLOGGER_SOURCE_STATUS="not_checked"
+          BLOGGER_SOURCE_ID_MATCHES=false
+          if [[ "$GITHUB_PLATFORM_BLOG_ID_VALID" == "true" ]]; then
+            if [[ -n "$BLOGGER_PUBLIC_BLOG_URL" ]]; then
+              if BLOGGER_FEED_URL="$(node --input-type=module -e 'const u=new URL(process.argv[1]); if(u.protocol!=="https:" || u.username || u.password || u.search || u.hash || u.port) process.exit(2); while(u.pathname.endsWith("/")) u.pathname=u.pathname.slice(0,-1); process.stdout.write(u.origin+u.pathname+"/feeds/posts/default");' "$BLOGGER_PUBLIC_BLOG_URL" 2>/dev/null)"; then
+                BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/effective-blogger-source.json" -w '%{http_code}' "${BLOGGER_FEED_URL}?alt=json&max-results=1" || echo 000)"
+              else
+                BLOGGER_SOURCE_STATUS="invalid_override_url"
+              fi
+            else
+              BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/effective-blogger-source.json" -w '%{http_code}' "https://www.blogger.com/feeds/$GITHUB_PLATFORM_BLOG_ID_NORMALIZED/posts/default?alt=json&max-results=1" || echo 000)"
+            fi
+            if [[ "$BLOGGER_SOURCE_STATUS" == "200" ]] && jq -e --arg blog_id "$GITHUB_PLATFORM_BLOG_ID_NORMALIZED" '(.feed.id["$t"] // "") as $feed_id | ($feed_id | contains("blog-" + $blog_id)) and ((.feed.entry // []) | type == "array")' "$RUNNER_TEMP/effective-blogger-source.json" >/dev/null; then
+              BLOGGER_SOURCE_ID_MATCHES=true
+            fi
+          fi
           PLATFORM_BLOG_ID_PRESENT=false
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET" == "true" || "$PLATFORM_BLOG_ID_VALID" == "true" ]] && PLATFORM_BLOG_ID_PRESENT=true
           PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-preflight.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
@@ -171,6 +189,9 @@ jobs:
           echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_VAR_PRESENT=$HAS_PLATFORM_BLOG_ID_VAR"
           echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_VAR_VALID=$PLATFORM_BLOG_ID_VALID"
           echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_MATCHES_GITHUB=$PLATFORM_BLOG_ID_MATCHES_GITHUB"
+          echo "LIVE_BLOGGER_PUBLIC_BLOG_URL_PRESENT=$([[ -n "$BLOGGER_PUBLIC_BLOG_URL" ]] && echo true || echo false)"
+          echo "LIVE_EFFECTIVE_BLOGGER_FEED_HTTP=$BLOGGER_SOURCE_STATUS"
+          echo "LIVE_EFFECTIVE_BLOGGER_FEED_ID_MATCHES_SOURCE=$BLOGGER_SOURCE_ID_MATCHES"
           echo "GITHUB_PLATFORM_BLOGGER_BLOG_ID_FORMAT_VALID=$GITHUB_PLATFORM_BLOG_ID_VALID"
           echo "LIVE_PLATFORM_PUBLIC_FEED_HTTP=$PUBLIC_FEED_STATUS"
           echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
@@ -218,6 +239,9 @@ jobs:
             echo "- Platform Blogger blog ID binding present: $PLATFORM_BLOG_ID_PRESENT"
             echo "- Existing plain-text platform Blogger ID valid: $PLATFORM_BLOG_ID_VALID"
             echo "- Existing platform Blogger ID matches GitHub source: $PLATFORM_BLOG_ID_MATCHES_GITHUB"
+            echo "- Effective Blogger public URL binding present: $([[ -n "$BLOGGER_PUBLIC_BLOG_URL" ]] && echo true || echo false)"
+            echo "- Effective Blogger upstream feed HTTP status: $BLOGGER_SOURCE_STATUS"
+            echo "- Effective Blogger upstream feed identity matches configured ID: $BLOGGER_SOURCE_ID_MATCHES"
             echo "- GitHub platform Blogger blog ID format valid: $GITHUB_PLATFORM_BLOG_ID_VALID"
             echo "- Platform public Blogger feed endpoint HTTP status: $PUBLIC_FEED_STATUS"
             echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
