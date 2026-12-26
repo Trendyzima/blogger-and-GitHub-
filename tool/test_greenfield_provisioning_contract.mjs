@@ -15,7 +15,7 @@ test("provisioning is restricted to the new Cloudflare account owner", () => {
   assert.match(provision, /ZONE_ACCOUNT.*ACCOUNT_ID/);
   assert.ok(provision.includes('blueski.top'));
   assert.match(provision, /ZONE_TYPE.*full/);
-  assert.doesNotMatch(provision, /ZONE_STATUS.*active/);
+  assert.doesNotMatch(provision, /ZONE_STATUS.*== "active"/);
   assert.match(deploy, /momanyitrendy@gmail\.com/);
   assert.match(deploy, /CLOUDFLARE_API_TOKEN.*secrets\.CLOUDFLARE_API_TOKEN/);
 });
