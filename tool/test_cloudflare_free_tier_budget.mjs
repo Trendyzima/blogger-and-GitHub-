@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isDailyMaintenanceWindow } from "../worker/schedule-budget.ts";
 
+const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const mediaPolicy = readFileSync(new URL("../docs/architecture/unified-media-upload-pipeline.md", import.meta.url), "utf8");
+const retentionMigration = readFileSync(new URL("../worker/migrations/20261226_bounded_metadata_retention.sql", import.meta.url), "utf8");
+
 test("daily retention sweep runs at midnight UTC", () => {
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 0)), true);
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 5)), false);
@@ -36,4 +42,32 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
   assert.ok(app.includes("void load()},300000)"));
   assert.ok(app.includes("},30000);return()=>window.clearTimeout(timer)},[accountUser?.id,accountUser?.location,feedLearningReadyUser,notInterestedIds,preferredMedia,feedExposureVersion])"));
   assert.ok(!app.includes("window.setInterval(()=>void reconcile(),10000)"));
+});
+
+
+test("public media binaries stay in member-owned Blogger and production adds no Cloudflare blob store", () => {
+  assert.match(wrangler, /database_name = "blueski-core"/);
+  assert.match(wrangler, /database_name = "blueski-preview"/);
+  assert.doesNotMatch(wrangler, /^\[\[(?:r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
+  const start = schema.indexOf("CREATE TABLE IF NOT EXISTS media_assets(");
+  const end = schema.indexOf("\n);", start);
+  assert.ok(start >= 0 && end > start, "media_assets schema must exist");
+  const mediaAssets = schema.slice(start, end);
+  assert.match(mediaAssets, /storage_provider TEXT NOT NULL DEFAULT 'blogger' CHECK\(storage_provider='blogger'\)/);
+  assert.doesNotMatch(mediaAssets, /\bBLOB\b/i);
+  assert.ok(mediaPolicy.includes("Blogger is the canonical binary host"));
+  assert.ok(mediaPolicy.includes("D1 stores owner, blog, provider post, asset URL, MIME, size, fingerprint and lifecycle metadata only"));
+  assert.ok(worker.includes("binaryUploaded:false"));
+  assert.ok(worker.includes("awaiting_blogger_editor_upload"));
+});
+
+test("metadata retention is bounded without deleting verified Blogger assets", () => {
+  assert.ok(worker.includes("DELETE FROM media_upload_jobs WHERE status='failed' AND updated_at<datetime('now','-90 days')"));
+  assert.ok(worker.includes("DELETE FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND updated_at<datetime('now','-90 days')"));
+  assert.ok(worker.includes("DELETE FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days')"));
+  assert.match(worker, /expires_at<=CURRENT_TIMESTAMP/);
+  assert.match(retentionMigration, /idx_media_upload_jobs_failed_retention/);
+  assert.match(retentionMigration, /idx_federated_media_import_terminal_retention/);
+  assert.match(retentionMigration, /idx_blogger_media_sources_removed_retention/);
+  assert.doesNotMatch(retentionMigration, /DELETE FROM media_assets/i);
 });
