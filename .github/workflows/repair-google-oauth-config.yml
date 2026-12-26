@@ -396,7 +396,8 @@ jobs:
             }
             echo "Optional Web Push remains disabled because no complete VAPID pair is installed."
           fi
-          echo "Worker secret inventory verified: OAuth, encryption root, configured Gemini and VAPID pair names are present; values were never read back or logged."
+          HAS_GEMINI_AFTER="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          echo "Worker secret inventory verified: OAuth and encryption root are present; Gemini=$HAS_GEMINI_AFTER; VAPID public/private=$HAS_VAPID_PUBLIC_AFTER/$HAS_VAPID_PRIVATE_AFTER; secret values were never read back or logged."
           echo "## Google OAuth Worker configuration repair" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- Production hostname: api.blueski.top" >> "$GITHUB_STEP_SUMMARY"
