@@ -185,6 +185,8 @@ jobs:
         run: npm run test:email-auth
       - name: Test million-member rate-limit lifecycle and capacity invariants
         run: npm run test:scale-readiness
+      - name: Test isolated Blueski staging wrapper contract
+        run: npm run test:blueski-staging-worker
       - name: Test Blogger-first Cloudflare storage and provider quota guardrails
         run: npm run test:cloudflare-free-tier-budget
       - name: Prevent Blogger post redirects outside Testagram
