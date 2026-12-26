@@ -36,6 +36,62 @@ jobs:
           node-version: 22
       - name: Install the repository-pinned Wrangler CLI
         run: npm ci --no-audit --no-fund
+      - name: Test atomic Worker secret staging with synthetic keys
+        run: node --experimental-strip-types tool/test_worker_secret_staging.mjs
+      - name: Preflight existing Gemini and VAPID GitHub secrets without writing to production
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKER_SECRET_INVENTORY_JSON='["BLOGGER_CLIENT_ID","BLOGGER_CLIENT_SECRET","APP_CRYPTO_SECRET"]'
+          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then echo "Platform Blogger ID source is present."; else echo "::warning::Platform BLOGGER_BLOG_ID source is unavailable."; fi
+          WORKER_SECRET_OUTPUT="$RUNNER_TEMP/preflight-worker-secrets.json"
+          WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/preflight-worker-secret-warnings.txt"
+          export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
+          node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then jq -e 'has("BLOGGER_BLOG_ID")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Existing platform Blogger ID failed format validation."; exit 1; }; fi
+          GEMINI_SOURCE_VALID=false
+          if [[ -n "${GEMINI_API_KEY:-}" ]]; then
+            STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models-preflight.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
+            if [[ "$STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models-preflight.json" >/dev/null; then
+              jq -e 'has("GEMINI_API_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Gemini preflight passed but the staging helper did not stage its binding."; exit 1; }
+              GEMINI_SOURCE_VALID=true
+              echo "PASS: existing Gemini key accepted by Google's read-only Models API."
+            else
+              ERROR_STATUS="$(jq -r '.error.status // .error.code // "unknown"' "$RUNNER_TEMP/gemini-models-preflight.json" 2>/dev/null || echo unknown)"
+              ERROR_MESSAGE="$(jq -r '.error.message // empty' "$RUNNER_TEMP/gemini-models-preflight.json" 2>/dev/null | tr '\n' ' ' | cut -c1-240)"
+              jq 'del(.GEMINI_API_KEY)' "$WORKER_SECRET_OUTPUT" > "$RUNNER_TEMP/preflight-worker-secrets-sanitized.json"
+              mv "$RUNNER_TEMP/preflight-worker-secrets-sanitized.json" "$WORKER_SECRET_OUTPUT"
+              echo "::warning::Existing GitHub GEMINI_API_KEY is not authorized for Google's Generative Language API ($ERROR_STATUS); Gemini will not be synchronized."
+              [[ -z "$ERROR_MESSAGE" ]] || echo "::notice::Gemini provider response: $ERROR_MESSAGE"
+            fi
+          else
+            echo "::warning::GitHub GEMINI_API_KEY is unavailable; Gemini cannot be enabled by this repair."
+          fi
+          VAPID_SOURCE_VALID=false
+          if [[ -n "${TESTAGRAM_VAPID_PUBLIC_KEY:-}" && -n "${TESTAGRAM_VAPID_PRIVATE_KEY:-}" ]]; then
+            if jq -e 'has("VAPID_PUBLIC_KEY") and has("VAPID_PRIVATE_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null; then
+              VAPID_SOURCE_VALID=true
+              echo "PASS: existing GitHub VAPID public/private pair matches on P-256 and is normalized for the Worker."
+            else
+              echo "::warning::Existing GitHub VAPID source pair did not pass P-256 validation; production push bindings will remain unchanged."
+              cat "$WORKER_SECRET_WARNINGS_OUTPUT" 2>/dev/null || true
+            fi
+          else
+            echo "::warning::GitHub VAPID public/private source pair is incomplete; Web Push will remain disabled."
+          fi
+          {
+            echo "## Optional AI and Web Push secret preflight"
+            echo "- Gemini source key authorized by Google: $GEMINI_SOURCE_VALID"
+            echo "- VAPID source pair valid and matching: $VAPID_SOURCE_VALID"
+            echo "- No production Worker secrets were changed by this preflight."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate Wrangler bulk-secret command and flags
+        run: npx wrangler secret bulk --help
       - name: Read-only audit of the live Google OAuth secret names
         id: live_oauth_audit
         env:
@@ -43,6 +99,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -61,23 +118,62 @@ jobs:
           HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_PLATFORM_BLOG_ID_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           jq -e '.success == true' <<<"$SETTINGS" >/dev/null || { echo "Could not read live Worker runtime settings; no changes made."; exit 1; }
           REDIRECT_URI="$(jq -r '.result.bindings[]? | select(.name=="GOOGLE_REDIRECT_URI" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           APP_ORIGIN="$(jq -r '.result.bindings[]? | select(.name=="APP_ORIGIN" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           REDIRECT_VALID=false; [[ "$REDIRECT_URI" == "https://api.blueski.top/auth/google/callback" ]] && REDIRECT_VALID=true
           ORIGIN_VALID=false; [[ "$APP_ORIGIN" == "https://blueski.top" ]] && ORIGIN_VALID=true
+          HAS_GEMINI="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_VAPID_PUBLIC="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_VAPID_PRIVATE="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
+          VAPID_SUBJECT="$(jq -r '.result.bindings[]? | select(.name=="VAPID_SUBJECT" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          VAPID_SUBJECT_VALID=false; [[ "$VAPID_SUBJECT" == "mailto:admin@blueski.top" ]] && VAPID_SUBJECT_VALID=true
+          HAS_PLATFORM_BLOG_ID_VAR="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS")"
+          GITHUB_PLATFORM_BLOG_ID_VALID=false
+          if [[ -s "$RUNNER_TEMP/preflight-worker-secrets.json" ]] && jq -e '(.BLOGGER_BLOG_ID // "") | test("^[0-9]{5,30}$")' "$RUNNER_TEMP/preflight-worker-secrets.json" >/dev/null; then GITHUB_PLATFORM_BLOG_ID_VALID=true; fi
+          PLATFORM_BLOG_ID_VALID=false
+          PLATFORM_BLOG_ID="$(jq -r '.result.bindings[]? | select(.name=="BLOGGER_BLOG_ID" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          [[ "$PLATFORM_BLOG_ID" =~ ^[0-9]{5,30}$ ]] && PLATFORM_BLOG_ID_VALID=true
+          PLATFORM_BLOG_ID_PRESENT=false
+          [[ "$HAS_PLATFORM_BLOG_ID_SECRET" == "true" || "$PLATFORM_BLOG_ID_VALID" == "true" ]] && PLATFORM_BLOG_ID_PRESENT=true
+          PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-preflight.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
+          VAPID_PAIR_PARTIAL=false
+          [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || VAPID_PAIR_PARTIAL=true
+          EXPECTED_PUSH_CONFIGURED=false
+          if [[ "$HAS_VAPID_PUBLIC" == "true" && "$HAS_VAPID_PRIVATE" == "true" && "$VAPID_SUBJECT_VALID" == "true" ]]; then EXPECTED_PUSH_CONFIGURED=true; fi
+          PUSH_CONFIG="$(curl -fsS --max-time 20 https://api.blueski.top/api/push/public-key)"
+          PUSH_CONFIGURED="$(jq -r '.configured == true' <<<"$PUSH_CONFIG")"
+          [[ "$PUSH_CONFIGURED" == "$EXPECTED_PUSH_CONFIGURED" ]] || { echo "Live push-key endpoint disagrees with the Worker VAPID secret/subject inventory."; exit 1; }
           echo "LIVE_API_WORKER_SERVICE=$SERVICE"
           echo "LIVE_SECRET_BLOGGER_CLIENT_ID_PRESENT=$HAS_ID"
           echo "LIVE_SECRET_BLOGGER_CLIENT_SECRET_PRESENT=$HAS_SECRET"
           echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
+          echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_PRESENT=$PLATFORM_BLOG_ID_PRESENT"
+          echo "GITHUB_PLATFORM_BLOGGER_BLOG_ID_FORMAT_VALID=$GITHUB_PLATFORM_BLOG_ID_VALID"
+          echo "LIVE_PLATFORM_PUBLIC_FEED_HTTP=$PUBLIC_FEED_STATUS"
           echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
           echo "LIVE_APP_ORIGIN_VALID=$ORIGIN_VALID"
+          echo "LIVE_SECRET_GEMINI_API_KEY_PRESENT=$HAS_GEMINI"
+          echo "LIVE_SECRET_VAPID_PUBLIC_KEY_PRESENT=$HAS_VAPID_PUBLIC"
+          echo "LIVE_SECRET_VAPID_PRIVATE_KEY_PRESENT=$HAS_VAPID_PRIVATE"
+          echo "LIVE_VAPID_PAIR_PARTIAL=$VAPID_PAIR_PARTIAL"
+          echo "LIVE_VAPID_SUBJECT_VALID=$VAPID_SUBJECT_VALID"
+          echo "LIVE_PUSH_ENDPOINT_CONFIGURED=$PUSH_CONFIGURED"
           echo "has_id=$HAS_ID" >> "$GITHUB_OUTPUT"
           echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
           echo "has_crypto=$HAS_CRYPTO" >> "$GITHUB_OUTPUT"
+          echo "platform_blog_id_present=$PLATFORM_BLOG_ID_PRESENT" >> "$GITHUB_OUTPUT"
+          echo "public_feed_status=$PUBLIC_FEED_STATUS" >> "$GITHUB_OUTPUT"
           echo "redirect_valid=$REDIRECT_VALID" >> "$GITHUB_OUTPUT"
           echo "origin_valid=$ORIGIN_VALID" >> "$GITHUB_OUTPUT"
+          echo "has_gemini=$HAS_GEMINI" >> "$GITHUB_OUTPUT"
+          echo "has_vapid_public=$HAS_VAPID_PUBLIC" >> "$GITHUB_OUTPUT"
+          echo "has_vapid_private=$HAS_VAPID_PRIVATE" >> "$GITHUB_OUTPUT"
+          echo "vapid_pair_partial=$VAPID_PAIR_PARTIAL" >> "$GITHUB_OUTPUT"
+          echo "vapid_subject_valid=$VAPID_SUBJECT_VALID" >> "$GITHUB_OUTPUT"
+          echo "push_configured=$PUSH_CONFIGURED" >> "$GITHUB_OUTPUT"
           HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
@@ -99,8 +195,16 @@ jobs:
             echo "- Live BLOGGER_CLIENT_ID secret name present: $HAS_ID"
             echo "- Live BLOGGER_CLIENT_SECRET secret name present: $HAS_SECRET"
             echo "- Live APP_CRYPTO_SECRET secret name present: $HAS_CRYPTO"
+            echo "- Platform Blogger blog ID binding present and valid: $PLATFORM_BLOG_ID_PRESENT"
+            echo "- GitHub platform Blogger blog ID format valid: $GITHUB_PLATFORM_BLOG_ID_VALID"
+            echo "- Platform public Blogger feed endpoint HTTP status: $PUBLIC_FEED_STATUS"
             echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
             echo "- Live APP_ORIGIN is exact production origin: $ORIGIN_VALID"
+            echo "- Live GEMINI_API_KEY Worker binding present: $HAS_GEMINI"
+            echo "- Live VAPID public/private binding names: $HAS_VAPID_PUBLIC / $HAS_VAPID_PRIVATE"
+            echo "- Live VAPID pair is partial: $VAPID_PAIR_PARTIAL"
+            echo "- Live VAPID_SUBJECT is the production contact URI: $VAPID_SUBJECT_VALID"
+            echo "- Public push-key endpoint agrees with Worker bindings: $PUSH_CONFIGURED"
             echo "- Existing GitHub BLOGGER_CLIENT_ID format valid: $ID_VALID"
             echo "- Existing GitHub Google OAuth pair accepted by Google: $PAIR_VALID"
             echo "- No Worker secret, route, account, or database value was changed."
@@ -194,6 +298,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
@@ -217,70 +322,82 @@ jobs:
           npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-before.json"
           HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets-before.json")"
           HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-before.json")"
-          if [[ "$HAS_ID" == "true" && "$HAS_SECRET" == "true" ]]; then
-            echo "Both Google OAuth secrets already exist on the live API Worker. Preserving them; no overwrite or credential rotation performed."
-          else
-            if [[ "$HAS_ID" != "true" ]]; then
-              VALUE="$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
-              printf '%s' "$VALUE" | npx wrangler secret put BLOGGER_CLIENT_ID --name "$SERVICE" --config wrangler.toml
-              unset VALUE
-              echo "Restored the existing BLOGGER_CLIENT_ID to the live API Worker because it was absent."
-            fi
-            if [[ "$HAS_SECRET" != "true" ]]; then
-              VALUE="$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
-              printf '%s' "$VALUE" | npx wrangler secret put BLOGGER_CLIENT_SECRET --name "$SERVICE" --config wrangler.toml
-              unset VALUE
-              echo "Restored the existing BLOGGER_CLIENT_SECRET to the live API Worker because it was absent."
+          HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          HAS_GEMINI="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          HAS_VAPID_PUBLIC="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          HAS_VAPID_PRIVATE="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          if [[ "$HAS_GEMINI" != "true" && -n "${GEMINI_API_KEY:-}" ]]; then
+            GEMINI_STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
+            if [[ "$GEMINI_STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models.json" >/dev/null; then
+              echo "PASS: existing Gemini API key accepted by Google's read-only Models API."
+            else
+              echo "::warning::The existing GEMINI_API_KEY failed Google's read-only Models API preflight; skipping only Gemini synchronization."
+              echo "- Warning: Gemini source key failed the read-only provider preflight; no Gemini Worker binding was changed." >> "$GITHUB_STEP_SUMMARY"
+              jq -c '.error.status // .error.code // empty' "$RUNNER_TEMP/gemini-models.json" 2>/dev/null || true
+              unset GEMINI_API_KEY
             fi
           fi
+          SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
+          jq -e '.success == true' <<<"$SETTINGS" >/dev/null || { echo "Could not inspect Worker bindings before secret synchronization; no changes made."; exit 1; }
+          HAS_PLATFORM_BLOG_ID_VAR="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS")"
+          WORKER_SECRET_INVENTORY_JSON="$(jq -c '[.[].name]' "$RUNNER_TEMP/worker-secrets-before.json")"
+          if [[ "$HAS_PLATFORM_BLOG_ID_VAR" == "true" ]]; then WORKER_SECRET_INVENTORY_JSON="$(jq -c '. + ["BLOGGER_BLOG_ID"]' <<<"$WORKER_SECRET_INVENTORY_JSON")"; fi
+          WORKER_SECRET_OUTPUT="$RUNNER_TEMP/worker-secrets-to-sync.json"
+          WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/worker-secret-warnings.txt"
+          export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
+          node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          if [[ -s "$WORKER_SECRET_WARNINGS_OUTPUT" ]]; then
+            while IFS= read -r warning; do
+              echo "::warning::$warning"
+              echo "- Warning: $warning" >> "$GITHUB_STEP_SUMMARY"
+            done < "$WORKER_SECRET_WARNINGS_OUTPUT"
+          fi
+          if [[ -s "$RUNNER_TEMP/worker-secrets-to-sync.json" ]] && [[ "$(jq 'length' "$RUNNER_TEMP/worker-secrets-to-sync.json")" -gt 0 ]]; then
+            npx wrangler secret bulk "$RUNNER_TEMP/worker-secrets-to-sync.json" --name "$SERVICE" --config wrangler.toml
+            echo "Applied all missing Worker bindings in one bulk operation."
+          else
+            echo "All mandatory bindings already exist and no optional secret required synchronization."
+          fi
           npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-after.json"
-          jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "The required Google OAuth secret names remain incomplete on the live Worker."; exit 1; }
-          # The companion crypto-root audit restores the pre-existing root on the same push.
-          # Wait for that guarded restore rather than generating or rotating any key here.
-          for attempt in $(seq 1 18); do
-            npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
-            if jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null; then break; fi
-            if [[ -z "${APP_CRYPTO_SECRET:-}" || "${#APP_CRYPTO_SECRET}" -lt 32 ]]; then
-              echo "The existing APP_CRYPTO_SECRET is unavailable in GitHub Actions; Google sign-in cannot be fully restored safely."
-              exit 1
-            fi
-            sleep 10
-          done
-          jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "The companion workflow did not restore the existing APP_CRYPTO_SECRET within three minutes; no new key was generated."; exit 1; }
-          # Validate the existing VAPID P-256 key pair before publishing either binding.
-          node <<'NODE'
-          const { createECDH, timingSafeEqual } = require("node:crypto");
-          const pub = Buffer.from(process.env.TESTAGRAM_VAPID_PUBLIC_KEY || "", "base64url");
-          const priv = Buffer.from(process.env.TESTAGRAM_VAPID_PRIVATE_KEY || "", "base64url");
-          if (pub.length !== 65 || pub[0] !== 4 || priv.length !== 32) throw new Error("The existing VAPID key material has an invalid P-256 encoding.");
-          const ecdh = createECDH("prime256v1");
-          ecdh.setPrivateKey(priv);
-          const derived = ecdh.getPublicKey(undefined, "uncompressed");
-          if (!timingSafeEqual(pub, derived)) throw new Error("The existing VAPID public/private keys do not form a matching pair; no VAPID binding was changed.");
-          if (!process.env.GEMINI_API_KEY) throw new Error("The existing GEMINI_API_KEY GitHub secret is unavailable.");
-          console.log("PASS: existing Gemini secret is present and VAPID P-256 key pair matches; secret values were not printed.");
+          jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "Google OAuth Worker credentials remain incomplete."; exit 1; }
+          jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "APP_CRYPTO_SECRET is absent after secret synchronization; no substitute was generated."; exit 1; }
+          HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
+          HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
+          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then
+            BLOGGER_BLOG_ID_NORMALIZED="$(node <<'NODE'
+          const value = String(process.env.BLOGGER_BLOG_ID || "").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\r").trim().replace(/^["']|["']$/g, "");
+          process.stdout.write(value);
           NODE
-          # Install the existing Gemini and Web Push credentials under the binding names the Worker consumes.
-          # Never overwrite a secret already present on the production Worker.
-          for pair in \
-            "GEMINI_API_KEY:$GEMINI_API_KEY" \
-            "VAPID_PUBLIC_KEY:$TESTAGRAM_VAPID_PUBLIC_KEY" \
-            "VAPID_PRIVATE_KEY:$TESTAGRAM_VAPID_PRIVATE_KEY"; do
-            NAME="${pair%%:*}"
-            VALUE="${pair#*:}"
-            [[ -n "$VALUE" ]] || { echo "The existing GitHub secret for $NAME is unavailable; refusing to create an empty Worker binding."; exit 1; }
-            if jq -e --arg name "$NAME" 'any(.[]; .name==$name)' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null; then
-              echo "Preserving existing Worker secret binding: $NAME"
-            else
-              printf '%s' "$VALUE" | npx wrangler secret put "$NAME" --name "$SERVICE" --config wrangler.toml
-              echo "Installed missing Worker secret binding: $NAME"
-            fi
-            unset VALUE
-            npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
-            jq -e --arg name "$NAME" 'any(.[]; .name==$name)' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Worker binding $NAME did not appear after installation."; exit 1; }
-          done
-          echo "- Gemini API key binding: present (value never logged)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Web Push VAPID public/private bindings: present (values never logged)" >> "$GITHUB_STEP_SUMMARY"
+          )"
+            [[ "$BLOGGER_BLOG_ID_NORMALIZED" =~ ^[0-9]{5,30}$ ]] || { echo "The existing GitHub BLOGGER_BLOG_ID is malformed; refusing to change the Worker."; exit 1; }
+            [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" || "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID binding is still missing after synchronization."; exit 1; }
+            PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-after.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
+            [[ "$PUBLIC_FEED_STATUS" == "200" ]] || { echo "Platform Blogger ID is installed but the public feed endpoint returned HTTP $PUBLIC_FEED_STATUS."; exit 1; }
+            echo "PASS: platform Blogger binding is present and public feed endpoint returns HTTP 200."
+          fi
+          if [[ -n "${GEMINI_API_KEY:-}" ]]; then
+            jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "Gemini binding is absent after secret synchronization."; exit 1; }
+          fi
+          HAS_VAPID_PUBLIC_AFTER="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          HAS_VAPID_PRIVATE_AFTER="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          [[ "$HAS_VAPID_PUBLIC_AFTER" == "$HAS_VAPID_PRIVATE_AFTER" ]] || { echo "VAPID public/private Worker bindings are incomplete after synchronization."; exit 1; }
+          PUSH_CONFIG="$(curl -fsS --max-time 20 https://api.blueski.top/api/push/public-key)"
+          if [[ "$HAS_VAPID_PUBLIC_AFTER" == "true" ]]; then
+            jq -e '.configured == true and (.publicKey | type == "string" and length > 0)' <<<"$PUSH_CONFIG" >/dev/null || {
+              echo "Worker VAPID bindings exist but the public push-key endpoint is not configured; check VAPID_SUBJECT and runtime bindings."
+              exit 1
+            }
+            echo "PASS: production public push-key endpoint confirms Web Push is configured."
+          else
+            jq -e '.configured == false and .publicKey == null' <<<"$PUSH_CONFIG" >/dev/null || {
+              echo "Production push-key endpoint disagrees with the Worker VAPID secret inventory."
+              exit 1
+            }
+            echo "Optional Web Push remains disabled because no complete VAPID pair is installed."
+          fi
+          HAS_GEMINI_AFTER="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          echo "Worker secret inventory verified: OAuth and encryption root are present; Gemini=$HAS_GEMINI_AFTER; VAPID public/private=$HAS_VAPID_PUBLIC_AFTER/$HAS_VAPID_PRIVATE_AFTER; secret values were never read back or logged."
           echo "## Google OAuth Worker configuration repair" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- Production hostname: api.blueski.top" >> "$GITHUB_STEP_SUMMARY"
