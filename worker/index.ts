@@ -1029,9 +1029,14 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers});
  }
  if(p==="/auth/google/start"){
-  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
+  // Web OAuth must survive cross-site provider redirects and browsers that partition
+  // or discard third-party cookies. Store only a hash of state and an encrypted,
+  // ten-minute PKCE verifier; consume the transaction exactly once in the callback.
+  await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE expires_at<=?").bind(now).run();
+  await e.DB.prepare("INSERT INTO google_oauth_transactions(state_hash,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(state),await encrypt(verifier,e),now+600,now).run();
   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
-  return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`]]});
+  return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"cache-control":"no-store"}});
  }
  if(p==="/auth/blogger/start"){
   const configDiagnostic=bloggerOAuthConfigDiagnostic(e);
@@ -1174,8 +1179,19 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
   }
-  const [saved,verifier]=(getCookie(r,"flixnet_oauth")||"").split("."),state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
-  if(!saved||saved!==state||!verifier||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
+  const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
+  let verifier="";
+  if(mobileCookie){
+   const [mobileState,mobileChallenge]=(mobileCookie).split(".");
+   const [cookieState,mobileVerifier]=(getCookie(r,"flixnet_oauth")||"").split(".");
+   if(!state||mobileState!==state||cookieState!==state||!mobileVerifier||!/^[A-Za-z0-9_-]{43,128}$/.test(mobileChallenge||"")||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
+   verifier=mobileVerifier;
+  }else{
+   const now=Math.floor(Date.now()/1000);
+   const transaction=state?await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING encrypted_code_verifier").bind(await digest(state),now).first<{encrypted_code_verifier:string}>():null;
+   if(!transaction||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
+   try{verifier=await decrypt(transaction.encrypted_code_verifier,e)}catch{return json({error:"OAuth state transaction could not be verified. Please sign in again."},400)}
+  }
   const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};if(!tok.access_token||!tok.id_token)return json({error:"Google token exchange failed: "+(tok.error||"missing token")},401);
    const info=await verifyGoogleIdToken(tok.id_token,oauthClientId(e)).catch(()=>null);
@@ -1237,7 +1253,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
    return new Response(null,{status:302,headers:h});
   }
-  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");return new Response(null,{status:302,headers:h});
+  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/youtube/start"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=sign_in_required"}});
