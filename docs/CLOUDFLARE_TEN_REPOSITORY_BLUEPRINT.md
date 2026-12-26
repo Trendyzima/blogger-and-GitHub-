@@ -57,7 +57,7 @@ Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/tr
 | GitHub Actions | Main-hosted reusable ten-node event orchestrator; nine read-only repository push callers; pinned Actions Rank event verifier | Repository/control-plane events only; never per-user activity, media bytes, private content or production writes |
 | Secrets | Blueski platform's persistent `APP_CRYPTO_SECRET`, member-owned Blogger/Google OAuth grants and provider credentials | Never commit secrets, expose values, or regenerate the stable encryption root as a troubleshooting shortcut |
 
-The deployed Worker name is `blueski-api`. Its production D1 binding is the dedicated, independently initialized `blueski-core` database in the authorized Cloudflare account. Worker Preview uses the separate `blueski-preview` database; preview must never point to production. The Main repository configures exactly these two D1 databases and no R2, KV, Durable Object, Queue or Workflow storage bindings. Do not restore `flixnet-social`, attach an unrelated populated database, or import/transfer legacy rows.
+The deployed Worker name is `blueski-api`. Its production D1 binding is the dedicated, independently initialized `blueski-core` database in the authorized Cloudflare account. Worker Preview uses the separate `blueski-preview` database; preview must never point to production. The Main repository configures exactly these two D1 databases and no R2, KV, Durable Object, Queue or Workflow storage bindings. Do not restore `flixnet-social`, attach an unrelated populated database. Do not import or transfer legacy rows.
 
 ## 4. Ten-repository ownership map
 
