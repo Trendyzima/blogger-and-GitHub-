@@ -97,7 +97,7 @@
     "db:migrate-answer-citations": "wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261224_answer_citations.sql"
   },
   "dependencies": {
-    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/b9edb345fbe577519bee1c5f4380b424e7629375.tar.gz",
+    "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2029e9f90b5f6f3f39cececf1650f2f8622a1786.tar.gz",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
