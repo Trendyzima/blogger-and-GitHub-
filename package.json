@@ -96,7 +96,8 @@
     "test:vps-video-ingest": "node --experimental-strip-types tool/test_vps_video_ingestion.mjs",
     "db:migrate-answer-citations": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261224_answer_citations.sql",
     "test:greenfield-provisioning": "node --test tool/test_greenfield_provisioning_contract.mjs",
-    "db:migrate-bounded-metadata-retention": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261226_bounded_metadata_retention.sql"
+    "db:migrate-bounded-metadata-retention": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261226_bounded_metadata_retention.sql",
+    "test:cloudflare-free-tier-budget": "node --test tool/test_cloudflare_free_tier_budget.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2029e9f90b5f6f3f39cececf1650f2f8622a1786.tar.gz",
