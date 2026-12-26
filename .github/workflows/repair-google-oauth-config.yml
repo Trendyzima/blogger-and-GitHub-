@@ -265,8 +265,15 @@ jobs:
           fi
           WORKER_SECRET_INVENTORY_JSON="$(jq -c '[.[].name]' "$RUNNER_TEMP/worker-secrets-before.json")"
           WORKER_SECRET_OUTPUT="$RUNNER_TEMP/worker-secrets-to-sync.json"
-          export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT
+          WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/worker-secret-warnings.txt"
+          export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
           node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          if [[ -s "$WORKER_SECRET_WARNINGS_OUTPUT" ]]; then
+            while IFS= read -r warning; do
+              echo "::warning::$warning"
+              echo "- Warning: $warning" >> "$GITHUB_STEP_SUMMARY"
+            done < "$WORKER_SECRET_WARNINGS_OUTPUT"
+          fi
           if [[ -s "$RUNNER_TEMP/worker-secrets-to-sync.json" ]] && [[ "$(jq 'length' "$RUNNER_TEMP/worker-secrets-to-sync.json")" -gt 0 ]]; then
             npx wrangler secret bulk "$RUNNER_TEMP/worker-secrets-to-sync.json" --name "$SERVICE" --config wrangler.toml
             echo "Applied all missing Worker bindings in one bulk operation."
