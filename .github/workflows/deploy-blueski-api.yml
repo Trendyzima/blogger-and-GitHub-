@@ -184,8 +184,19 @@ jobs:
             sleep 5
           done
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null || { echo "Staged Worker identity did not match the approved source."; jq -c '{service,buildSha,sourceFingerprint,error}' <<<"$VERSION" || true; exit 1; }
-          HEALTH=$(curl -sS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
-          jq -e '.ok==true and .service=="blueski-api"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
+          HEALTH_STATUS=$(curl --silent --show-error --max-time 20 -D "$RUNNER_TEMP/health-headers.txt" -o "$RUNNER_TEMP/health-response.json" -w "%{http_code}" -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
+          HEALTH_CONTENT_TYPE=$(awk 'BEGIN{IGNORECASE=1} /^content-type:/ {gsub("\\r",""); sub(/^[^:]*:[[:space:]]*/,""); print; exit}' "$RUNNER_TEMP/health-headers.txt")
+          if [[ "$HEALTH_CONTENT_TYPE" != application/json* ]] || ! jq -e '.ok==true and .service=="blueski-api"' "$RUNNER_TEMP/health-response.json" >/dev/null 2>&1; then
+            echo "Staged Worker health probe failed: HTTP=$HEALTH_STATUS content_type=${HEALTH_CONTENT_TYPE:-missing}."
+            if jq -e 'type=="object"' "$RUNNER_TEMP/health-response.json" >/dev/null 2>&1; then
+              jq -c '{ok,service,error,diagnosticCode,failureStage}' "$RUNNER_TEMP/health-response.json"
+            else
+              head -c 240 "$RUNNER_TEMP/health-response.json" | tr '\\r\\n' '  '
+              echo
+            fi
+            exit 1
+          fi
+          HEALTH=$(cat "$RUNNER_TEMP/health-response.json")
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
           echo "PASS: cryptographic health was tested without reading or reusing production ciphertext."
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
