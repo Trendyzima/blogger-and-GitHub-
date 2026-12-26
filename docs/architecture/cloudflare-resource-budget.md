@@ -69,7 +69,7 @@ Cloudflare's published limits and prices can change. Do not assume any free tier
 
 If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
 
-## Provider quota and background-work bounds
+## 5. Provider quota and background-work bounds
 
 The Main Worker already keeps scheduled provider work bounded rather than turning each feed request into an upstream Blogger call:
 
@@ -82,7 +82,7 @@ The Main Worker already keeps scheduled provider work bounded rather than turnin
 
 These limits protect Blogger/Google API quotas, D1 row reads/writes and GitHub Actions minutes. Raise them only after observing actual provider quotas, D1 usage and queue age; do not increase them merely because user traffic rises.
 
-## Cross-repository Cloudflare inventory
+## 6. Cross-repository Cloudflare inventory
 
 The ten-repository audit found these additional Cloudflare configurations. They are not interchangeable with the Main production data plane:
 
