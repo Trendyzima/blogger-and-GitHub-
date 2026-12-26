@@ -32,6 +32,11 @@ jobs:
   audit:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    outputs:
+      api_worker_service: ${{ steps.inventory.outputs.api_worker_service }}
+      worker_present: ${{ steps.inventory.outputs.worker_present }}
+      worker_root_present: ${{ steps.inventory.outputs.worker_root_present }}
+      repository_root_available: ${{ steps.inventory.outputs.repository_root_available }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,5 +147,71 @@ jobs:
           const status = Number(process.env.HEALTH_HTTP_STATUS || "0");
           const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/crypto-health.json", "utf8"));
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + (body.ok === true ? "healthy" : "unhealthy (" + String(body.diagnosticCode || body.error || "unknown") + ")") + "\n");
+          if (status !== 200 || body.ok !== true) process.exit(1);
+          NODE
+
+  restore-existing-root:
+    name: Restore the existing crypto root to the live API Worker
+    needs: audit
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.audit.outputs.worker_present == 'true' && needs.audit.outputs.worker_root_present == 'false' && needs.audit.outputs.repository_root_available == 'true' && needs.audit.outputs.api_worker_service != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the repository-pinned Wrangler CLI
+        run: npm ci --no-audit --no-fund
+      - name: Restore only the existing root to the Worker serving api.blueski.top
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          API_WORKER_SERVICE: ${{ needs.audit.outputs.api_worker_service }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "Cloudflare API token is unavailable; no secret change attempted."; exit 1; }
+          test -n "${CLOUDFLARE_ACCOUNT_ID:-}" || { echo "Cloudflare account ID is unavailable; no secret change attempted."; exit 1; }
+          test "${#APP_CRYPTO_SECRET}" -ge 32 || { echo "The existing repository APP_CRYPTO_SECRET is unavailable or too short; no new root will be generated."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          ZONE_ID="$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)"
+          ZONE_ACCOUNT="$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)"
+          [[ "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "Configured Cloudflare account does not own blueski.top; no secret change attempted."; exit 1; }
+          DOMAINS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" "${AUTH[@]}")"
+          CURRENT_SERVICE="$(jq -r '.result[]? | select(.hostname=="api.blueski.top") | .service' <<<"$DOMAINS" | head -n1)"
+          [[ "$CURRENT_SERVICE" == "$API_WORKER_SERVICE" ]] || { echo "api.blueski.top Worker changed since audit; refusing to write to a different service."; exit 1; }
+          SCRIPTS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" "${AUTH[@]}")"
+          jq -e --arg service "$API_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS" >/dev/null || { echo "Audited API Worker no longer exists; no secret change attempted."; exit 1; }
+          npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-before.json"
+          if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-before.json" >/dev/null; then
+            echo "APP_CRYPTO_SECRET is already present on the live API Worker; preserving it without overwrite."
+          else
+            printf '%s' "$APP_CRYPTO_SECRET" | npx wrangler secret put APP_CRYPTO_SECRET --name "$API_WORKER_SERVICE" --config wrangler.toml
+            echo "Restored the existing persistent APP_CRYPTO_SECRET root to the live API Worker. No new root was generated and no existing secret was overwritten."
+          fi
+          npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-after.json"
+          jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "The live API Worker still does not expose APP_CRYPTO_SECRET after the restore attempt."; exit 1; }
+          status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/crypto-health-after.json" -w "%{http_code}" https://api.blueski.top/health)"
+          HEALTH_HTTP_STATUS="$status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.HEALTH_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/crypto-health-after.json", "utf8"));
+          const detail = body.ok === true ? "healthy" : String(body.diagnosticCode || body.error || "unknown");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            "## Existing crypto root restore",
+            "",
+            "- Live API Worker: " + process.env.API_WORKER_SERVICE,
+            "- Existing APP_CRYPTO_SECRET: restored or already present (value never printed)",
+            "- Live /health: HTTP " + status + " (" + detail + ")",
+            "- No domain route, account record, encrypted database value or Worker code was changed by this job."
+          ].join("\\n") + "\\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
           NODE
