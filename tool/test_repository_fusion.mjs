@@ -33,7 +33,7 @@ test("critical GitHub Actions use immutable Node 24-compatible pins", () => {
   }
 });
 
-const federationCommit = "b9edb345fbe577519bee1c5f4380b424e7629375";
+const federationCommit = "2029e9f90b5f6f3f39cececf1650f2f8622a1786";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
