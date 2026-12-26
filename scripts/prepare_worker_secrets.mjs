@@ -119,7 +119,7 @@ async function main() {
   const secrets = await prepareWorkerSecrets(inventory, process.env, undefined, warnings);
   writeFileSync(output, JSON.stringify(secrets), { mode: 0o600 });
   if (process.env.WORKER_SECRET_WARNINGS_OUTPUT) {
-    writeFileSync(process.env.WORKER_SECRET_WARNINGS_OUTPUT, warnings.join("\\n") + (warnings.length ? "\\n" : ""), { mode: 0o600 });
+    writeFileSync(process.env.WORKER_SECRET_WARNINGS_OUTPUT, warnings.join("\n") + (warnings.length ? "\n" : ""), { mode: 0o600 });
   }
   console.log("Prepared " + Object.keys(secrets).length + " missing Worker binding(s): " + Object.keys(secrets).sort().join(", ") + ". Secret values were not logged.");
   for (const warning of warnings) console.log("WARN: " + warning);
