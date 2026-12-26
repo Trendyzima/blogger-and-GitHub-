@@ -89,7 +89,7 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
   assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
   assert.ok(!webhook.includes("repository: Trendyzima/testagram-api\n          ref: main"), "the matrix must not drift to a mutable API registry");
-  assert.ok(webhook.includes("cancel-in-progress: ${{ github.event_name == 'workflow_call' || github.event_name == 'push' }}"), "superseded producer push checks should be coalesced");
+  assert.ok(webhook.includes("cancel-in-progress: false"), "in-flight producer checks must not be cancelled");
   assert.ok(webhook.includes("Checked commit: $actual_commit"), "each node's actual checked revision must be recorded");
   assert.ok(!webhook.includes("payload_ref"), "push events must not carry external media references");
   assert.ok(webhook.includes("max-parallel: 2"));
