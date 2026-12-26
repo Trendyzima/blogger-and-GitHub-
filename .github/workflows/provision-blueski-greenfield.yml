@@ -80,7 +80,8 @@ jobs:
           if jq -e --arg name "$DB_NAME" 'any(.result[]?; .name == $name)' <<<"$EXISTING" >/dev/null; then
             DB_ID=$(jq -r --arg name "$DB_NAME" '.result[]? | select(.name == $name) | .uuid' <<<"$EXISTING" | head -n1)
             [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "Existing Blueski D1 database has an invalid ID."; exit 1; }
-            MARKER=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc '{sql:"SELECT marker FROM blueski_provisioning_marker WHERE marker=\\u0027blueski-greenfield-v1\\u0027 LIMIT 1"}')") || true
+            MARKER_SQL="SELECT marker FROM blueski_provisioning_marker WHERE marker='blueski-greenfield-v1' LIMIT 1"
+            MARKER=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc --arg sql "$MARKER_SQL" '{sql:$sql}')") || true
             jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null || {
               echo "BLOCK: blueski-core exists without the Blueski greenfield ownership marker. Refusing to attach to or alter an unproven database."
               exit 1
