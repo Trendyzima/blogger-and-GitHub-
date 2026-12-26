@@ -71,6 +71,10 @@ test("public media binaries stay in member-owned Blogger and production adds no 
   assert.ok(resourceBudget.includes("100,000 rows written/day"));
   assert.ok(resourceBudget.includes("10,000 operations/day"));
   assert.ok(resourceBudget.includes("24-hour message retention"));
+  assert.ok(resourceBudget.includes("at most 12 due blogs per five-minute scheduled run"));
+  assert.ok(resourceBudget.includes("at most two accounts per run"));
+  assert.ok(resourceBudget.includes("at most two jobs per scheduled batch"));
+  assert.ok(resourceBudget.includes("at most 60 due deliveries per run"));
   assert.ok(worker.includes("binaryUploaded:false"));
   assert.ok(worker.includes("awaiting_blogger_editor_upload"));
 });
