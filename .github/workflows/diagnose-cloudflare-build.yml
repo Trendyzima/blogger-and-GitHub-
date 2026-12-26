@@ -1,4 +1,4 @@
-name: Diagnose Cloudflare Workers Build
+name: Repair Cloudflare Worker Preview Build Isolation
 on:
   push:
     branches:
@@ -58,6 +58,29 @@ jobs:
             SETTINGS=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/workers/$TAG")
             echo "===== WORKERS BUILDS CONFIGURATION (SECRET VALUES OMITTED BY API) ====="
             jq '{success,errors,messages,result:{script_tag:.result.script_tag,git_repository:.result.git_repository,production_settings:(.result.production_settings|del(.environment_variables)),previews_enabled:.result.previews_enabled,previews_base_config:(.result.previews_base_config|del(.environment_variables))}}' <<<"$SETTINGS"
+            # No isolated preview D1 exists: only blueski-core is provisioned.
+            # Never bind pull-request previews to production data. Disable only
+            # non-production Worker Previews; leave production build/deploy intact.
+            DB_COUNT=$(jq '.result | length' <<<"$DATABASES")
+            PROD_DB_MATCH=$(jq -r '.result[]? | select(.name == "blueski-core" and .uuid == "bf37d9ab-a645-45dd-9a36-b6b7d7218dce") | .uuid' <<<"$DATABASES")
+            if [[ "$DB_COUNT" != "1" || "$PROD_DB_MATCH" != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce" ]]; then
+              echo "::error::D1 inventory changed; refusing to alter Preview settings without re-auditing isolation."
+              exit 1
+            fi
+            if [[ "$(jq -r '.result.previews_enabled // false' <<<"$SETTINGS")" == "true" ]]; then
+              PATCH=$(curl -sS --max-time 30 -X PATCH "$api/builds/workers/$TAG" \
+                "${headers[@]}" -d '{"previews_enabled":false}')
+              echo "===== DISABLE UNSAFE WORKER PREVIEWS ====="
+              jq '{success,errors,messages,result:{script_tag:.result.script_tag,previews_enabled:.result.previews_enabled}}' <<<"$PATCH"
+              [[ "$(jq -r '.success // false' <<<"$PATCH")" == "true" ]] || exit 1
+              [[ "$(jq -r '.result.previews_enabled // true' <<<"$PATCH")" == "false" ]] || {
+                echo "::error::Cloudflare did not confirm previews_enabled=false."
+                exit 1
+              }
+              echo "PASS: branch Previews disabled because no isolated D1 preview database exists. Production settings were not changed."
+            else
+              echo "PASS: Worker Previews are already disabled."
+            fi
           else
             echo "::warning::Worker script tag for $SCRIPT_NAME was not returned by the Scripts API."
           fi
