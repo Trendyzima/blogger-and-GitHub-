@@ -44,8 +44,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: blueski-mesh-event-${{ github.event.client_payload.event_id || github.run_id }}
-  cancel-in-progress: false
+  group: blueski-mesh-${{ (github.event_name == 'workflow_call' && inputs.producer) || (github.event_name == 'push' && 'main') || github.event.client_payload.event_id || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_call' || github.event_name == 'push' }}
 
 jobs:
   validate:
