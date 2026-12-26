@@ -411,7 +411,7 @@ jobs:
           if [[ "$TARGET_WORKER_EXISTS" == "true" ]]; then
             npx wrangler secret list > /tmp/flixnet-worker-secrets.json
           else
-            printf '[]\\n' > /tmp/flixnet-worker-secrets.json
+            echo '[]' > /tmp/flixnet-worker-secrets.json
             echo "Target Worker blueski-api does not exist yet; secret inventory starts empty and explicit sync is required for a first deployment."
           fi
           if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
