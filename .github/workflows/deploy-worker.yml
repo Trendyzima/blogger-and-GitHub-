@@ -374,7 +374,6 @@ jobs:
           echo "Resolved active Cloudflare parent zone blueski.top (type=$ZONE_TYPE)."
       - name: Resolve dedicated Blueski D1 metadata database
         shell: bash
-        env:
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
