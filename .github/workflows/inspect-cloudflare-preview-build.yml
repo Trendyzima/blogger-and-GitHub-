@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - name: Wait for and verify this commit's Cloudflare Preview build
         shell: bash
@@ -23,13 +23,15 @@ jobs:
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          EXPECTED_BRANCH_SLUG="${EXPECTED_BRANCH//\//-}"
+          echo "Waiting for Cloudflare preview branch=$EXPECTED_BRANCH commit=$EXPECTED_COMMIT"
           headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           BUILD_ID=""
           for attempt in $(seq 1 30); do
             BUILDS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/e144ccc55fc74e4f8382db00acf81f4b/previews/$PREVIEW_ID/builds")
             jq -e '.success == true' <<<"$BUILDS" >/dev/null
-            BUILD_ID=$(jq -r --arg sha "$EXPECTED_COMMIT" --arg branch "$EXPECTED_BRANCH" '
-              [.result[]? | select(.build_trigger_metadata.branch == $branch and .build_trigger_metadata.commit_hash == $sha)] |
+            BUILD_ID=$(jq -r --arg sha "$EXPECTED_COMMIT" --arg branch "$EXPECTED_BRANCH" --arg branch_slug "$EXPECTED_BRANCH_SLUG" '
+              [.result[]? | select((.build_trigger_metadata.branch == $branch or .build_trigger_metadata.branch == $branch_slug) and .build_trigger_metadata.commit_hash == $sha)] |
               first | .build_uuid // empty
             ' <<<"$BUILDS")
             [[ -n "$BUILD_ID" ]] && break
