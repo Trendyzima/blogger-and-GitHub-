@@ -435,16 +435,32 @@ jobs:
             export WORKER_SERVICE_NAME="$SERVICE"
             node scripts/patch_worker_platform_blogger_id.mjs
           fi
-          umask 077
-          jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
-          npx wrangler secret bulk "$RUNNER_TEMP/platform-blog-id.json" --name "$SERVICE" --config wrangler.toml
-          echo "Installed the normalized platform Blogger ID as a Worker secret."
-          # Re-read after the write; the earlier inventory predates this binding.
+          HAS_PLATFORM_BLOG_ID_SECRET_BEFORE="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          if [[ "$HAS_PLATFORM_BLOG_ID_SECRET_BEFORE" != "true" ]]; then
+            umask 077
+            jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
+            npx wrangler secret bulk "$RUNNER_TEMP/platform-blog-id.json" --name "$SERVICE" --config wrangler.toml
+            echo "Installed the normalized platform Blogger ID as a Worker secret."
+          else
+            echo "The platform Blogger ID secret already exists; preserving it without creating another Worker version."
+          fi
+          # Re-read after any write; the earlier inventory predates a newly installed binding.
           npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
           HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json")"
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET") and any(.[]; .name=="APP_CRYPTO_SECRET") and any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Final Worker secret inventory is missing a mandatory Blogger/OAuth/encryption binding."; exit 1; }
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
-          jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing non-secret Worker binding name, type or plain-text value changed during Blogger ID repair."; exit 1; }
+          AFTER_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID" and .type!="secret_text" and .type!="inherit") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_AFTER")"
+          if ! jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" 'all($before[]; . as $binding | any($after[]; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' >/dev/null; then
+            jq -n --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" '
+              {
+                missing: [$before[] as $b | select(all($after[]; .name!=$b.name)) | {name:$b.name,type:$b.type}],
+                type_changed: [$before[] as $b | $after[] | select(.name==$b.name and .type!=$b.type) | {name:$b.name,before:$b.type,after:.type}],
+                plain_text_changed: [$before[] as $b | $after[] | select(.name==$b.name and $b.type=="plain_text" and .text!=$b.text) | {name:$b.name,type:"plain_text"}],
+                added: [$after[] as $a | select(all($before[]; .name!=$a.name)) | {name:$a.name,type:$a.type}]
+              }' | tee "$RUNNER_TEMP/worker-binding-diff.json"
+            echo "A pre-existing non-secret Worker binding name, type or plain-text value changed during Blogger ID repair."
+            exit 1
+          fi
           jq -e --argjson before "$BEFORE_SECRET_NAMES" 'all($before[]; . as $name | any(.[]; .name==$name))' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "One or more pre-existing Worker secrets disappeared during Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID secret binding is missing after synchronization."; exit 1; }
