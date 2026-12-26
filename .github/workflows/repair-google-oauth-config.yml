@@ -407,7 +407,14 @@ jobs:
           [[ "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "false" ]] || { echo "Stale plain-text BLOGGER_BLOG_ID binding remains after synchronization."; exit 1; }
           PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-after.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
           [[ "$PUBLIC_FEED_STATUS" == "200" ]] || { echo "Platform Blogger ID is installed but the public feed endpoint returned HTTP $PUBLIC_FEED_STATUS."; exit 1; }
-          echo "PASS: platform Blogger ID secret binding is present, the stale variable is gone, and the public feed endpoint returns HTTP 200."
+          # HTTP 200 alone can be a cached feed from a different Blogger blog.
+          # Confirm Blogger's feed identity matches the exact platform ID source.
+          jq -e --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '
+            (.feed.id["$t"] // "") as $feed_id
+            | ($feed_id | contains("blog-" + $blog_id))
+              and ((.feed.entry // []) | type == "array")
+          ' "$RUNNER_TEMP/public-feed-after.json" >/dev/null || { echo "Public feed returned HTTP 200 but its Blogger feed identity does not match the configured platform Blogger ID."; exit 1; }
+          echo "PASS: platform Blogger ID secret binding is present, stale variable is gone, and the public feed returns HTTP 200 with the expected Blogger feed identity."
           if [[ -n "${GEMINI_API_KEY:-}" ]]; then
             jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "Gemini binding is absent after secret synchronization."; exit 1; }
           fi
