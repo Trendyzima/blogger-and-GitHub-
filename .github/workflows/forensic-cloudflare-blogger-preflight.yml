@@ -83,9 +83,14 @@ jobs:
           echo "Cloudflare zone delegation metadata:"
           jq -c '.result | {name,status,name_servers,original_name_servers,original_registrar,account}' <<<"$ZONE_INFO"
           echo "Public nameserver answer from DNS-over-HTTPS:"
-          curl -fsS --max-time 15 -H "accept: application/dns-json" "https://dns.google/resolve?name=blueski.top&type=NS" | jq -c '{Status,Answer,Authority}'
+          DOH_NS=$(curl -sS --max-time 15 -H "accept: application/dns-json" "https://dns.google/resolve?name=blueski.top&type=NS")
+          printf '%s\n' "$DOH_NS" | jq -c '{Status,Answer,Authority}'
           echo "Public API hostname answer from DNS-over-HTTPS:"
-          curl -fsS --max-time 15 -H "accept: application/dns-json" "https://dns.google/resolve?name=api.blueski.top&type=A" | jq -c '{Status,Answer,Authority}'
+          DOH_API=$(curl -sS --max-time 15 -H "accept: application/dns-json" "https://dns.google/resolve?name=api.blueski.top&type=A")
+          printf '%s\n' "$DOH_API" | jq -c '{Status,Answer,Authority}'
+          echo "New Cloudflare zone DNS inventory (names and types only):"
+          RECORDS=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/zones/$ZONE_ID/dns_records?per_page=100")
+          jq -c '{success,result_info,records:[.result[]? | {type,name,proxied,priority}]}' <<<"$RECORDS"
           echo "Local resolver nameservers:"
           dig +short NS blueski.top | sed 's/\.$//' | sort -u || true
           DB_LIST=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database?name=flixnet-social")
