@@ -381,11 +381,9 @@ jobs:
           jq -e '.success == true and (.result.bindings | type == "array")' <<<"$SETTINGS_FOR_BLOG_ID" >/dev/null || { echo "Could not safely inspect current Worker bindings before Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_BEFORE="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_FOR_BLOG_ID")"
           if [[ "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "true" ]]; then
-            UPDATED_BINDINGS="$(jq -c --arg name "BLOGGER_BLOG_ID" '[.result.bindings[]? | select(.name != $name or .type == "secret_text")]' <<<"$SETTINGS_FOR_BLOG_ID")"
-            PATCH_BODY="$(jq -cn --argjson bindings "$UPDATED_BINDINGS" '{settings:{bindings:$bindings}}')"
-            PATCH_RESPONSE="$(curl -fsS --max-time 25 -X PATCH "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}" --data "$PATCH_BODY")"
-            jq -e '.success == true' <<<"$PATCH_RESPONSE" >/dev/null || { echo "Cloudflare rejected the removal of the stale plain-text Blogger ID binding; no secret was written."; jq -c '.errors // []' <<<"$PATCH_RESPONSE"; exit 1; }
-            echo "Removed the stale plain-text Blogger ID binding while preserving every other Worker binding."
+            export WORKER_SETTINGS_JSON="$SETTINGS_FOR_BLOG_ID"
+            export WORKER_SERVICE_NAME="$SERVICE"
+            node scripts/patch_worker_platform_blogger_id.mjs
           fi
           umask 077
           jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
