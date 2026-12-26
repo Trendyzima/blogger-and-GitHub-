@@ -27,7 +27,7 @@ VAPID_SUBJECT = "mailto:admin@blueski.top"
 binding = "DB"
 database_name = "blueski-core"
 migrations_dir = "worker/migrations"
-database_id = "REPLACE-WITH-D1-DATABASE-ID"
+database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
 
 # APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
 # BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not an encryption root.
