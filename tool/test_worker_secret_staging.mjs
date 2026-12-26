@@ -18,14 +18,14 @@ const source = {
 const complete = await prepareWorkerSecrets([], { ...source, BLOGGER_BLOG_ID: "12345678901234567890" });
 assert.equal(complete.BLOGGER_BLOG_ID, "12345678901234567890");
 assert.deepEqual(Object.keys(complete).sort(), [
-  "APP_CRYPTO_SECRET", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET",
+  "APP_CRYPTO_SECRET", "BLOGGER_BLOG_ID", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET",
   "GEMINI_API_KEY", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY",
 ].sort());
 assert.equal(complete.VAPID_PUBLIC_KEY, publicKey);
 assert.equal(complete.VAPID_PRIVATE_KEY, privateKey);
 
 const alreadyConfigured = await prepareWorkerSecrets([
-  "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "APP_CRYPTO_SECRET",
+  "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "APP_CRYPTO_SECRET", "BLOGGER_BLOG_ID",
   "GEMINI_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY",
 ], {});
 assert.deepEqual(alreadyConfigured, {});
