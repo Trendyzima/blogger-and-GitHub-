@@ -457,7 +457,7 @@ jobs:
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET") and any(.[]; .name=="APP_CRYPTO_SECRET") and any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Final Worker secret inventory is missing a mandatory Blogger/OAuth/encryption binding."; exit 1; }
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           AFTER_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID" and .type!="secret_text" and .type!="inherit") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_AFTER")"
-          if ! jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" 'all($before[]; . as $binding | any($after[]; .name==$binding.name and .type==$binding.type))' >/dev/null; then
+          if ! jq -en --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" 'all($before[]; . as $binding | any($after[]; .name==$binding.name and .type==$binding.type))' >/dev/null; then
             jq -n --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" '
               {
                 missing: [$before[] as $b | select(all($after[]; .name!=$b.name)) | {name:$b.name,type:$b.type}],
