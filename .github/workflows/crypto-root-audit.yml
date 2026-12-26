@@ -1,0 +1,103 @@
+name: Audit production cryptographic configuration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker/app-crypto-secret.ts"
+      - "worker/index.ts"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
+      - ".github/workflows/crypto-root-audit.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/app-crypto-secret.ts"
+      - "worker/index.ts"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
+      - ".github/workflows/crypto-root-audit.yml"
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-crypto-root-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the repository-pinned Wrangler CLI
+        run: npm ci --no-audit --no-fund
+      - name: Inspect existing Worker secret names without reading values
+        id: inventory
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "Existing Cloudflare API token is unavailable; read-only Worker secret inventory cannot run."; exit 1; }
+          test -n "${CLOUDFLARE_ACCOUNT_ID:-}" || { echo "Existing Cloudflare account ID is unavailable; read-only Worker secret inventory cannot run."; exit 1; }
+          npx wrangler secret list --config wrangler.toml > "$RUNNER_TEMP/worker-secrets.json"
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const items = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/worker-secrets.json", "utf8"));
+          const names = new Set(items.map(item => item.name));
+          const workerRoot = names.has("APP_CRYPTO_SECRET");
+          const repositoryRoot = typeof process.env.APP_CRYPTO_SECRET === "string" && Buffer.byteLength(process.env.APP_CRYPTO_SECRET.trim(), "utf8") >= 32;
+          const lines = [
+            "## Production cryptographic root audit",
+            "",
+            "- Cloudflare Worker `APP_CRYPTO_SECRET`: " + (workerRoot ? "present (value not read)" : "ABSENT"),
+            "- GitHub repository `APP_CRYPTO_SECRET`: " + (repositoryRoot ? "available (value not printed)" : "unavailable or shorter than 32 bytes"),
+            "- Worker: `blueski-api` from the authoritative `wrangler.toml`.",
+            "- Operation: read-only inventory; no secret was created, replaced, rotated or deleted."
+          ];
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          const out = "worker_root_present=" + String(workerRoot) + "\nrepository_root_available=" + String(repositoryRoot) + "\n";
+          appendFileSync(process.env.GITHUB_OUTPUT, out);
+          if (!workerRoot) {
+            if (repositoryRoot) {
+              console.error("Cloudflare is missing APP_CRYPTO_SECRET; the existing GitHub root is available for a separately approved restore.");
+            } else {
+              console.error("APP_CRYPTO_SECRET is absent from both Cloudflare and GitHub repository secrets.");
+            }
+            process.exitCode = 1;
+          }
+          NODE
+      - name: Probe live Worker cryptographic health
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          status="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/crypto-health.json" -w "%{http_code}" https://api.blueski.top/health)"
+          curl_status=$?
+          set -e
+          if [[ "$curl_status" -ne 0 ]]; then
+            echo "Live health endpoint could not be reached (curl exit=$curl_status)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.HEALTH_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/crypto-health.json", "utf8"));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + (body.ok === true ? "healthy" : "unhealthy (" + String(body.diagnosticCode || body.error || "unknown") + ")") + "\n");
+          if (status !== 200 || body.ok !== true) process.exit(1);
+          NODE
+        env:
+          HEALTH_HTTP_STATUS: ${{ steps.inventory.outputs.health_http_status }}
