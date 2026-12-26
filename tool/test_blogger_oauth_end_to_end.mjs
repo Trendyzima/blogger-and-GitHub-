@@ -39,6 +39,7 @@ test("web Google OAuth uses an encrypted, expiring, single-use server-side PKCE 
   assert.match(callback, /DELETE FROM google_oauth_transactions WHERE state_hash=\? AND expires_at>\? RETURNING encrypted_code_verifier/);
   assert.match(callback, /await decrypt\(transaction\.encrypted_code_verifier,e\)/);
   assert.match(callback, /const mobileCookie=getCookie\(r,"flixnet_mobile_oauth"\)/);
+  assert.match(callback, /if\(mobileCookie&&mobileCookie\.split\("\."\)\[0\]===state\)/, "a stale mobile cookie must not intercept a separate web login");
   assert.match(schema, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
   assert.match(deploy, /20261226_google_oauth_transactions\.sql/);
   assert.match(deploy, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);
