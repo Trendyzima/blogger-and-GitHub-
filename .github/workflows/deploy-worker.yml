@@ -576,16 +576,19 @@ jobs:
           echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
           for pattern in "blueski.top/.well-known/webfinger*" "blueski.top/.well-known/nodeinfo*"; do
             OWNER=$(jq -r --arg pattern "$pattern" '.result[]? | select(.pattern==$pattern) | (.script // "<disabled>")' <<<"$ROUTES")
-            if [[ -n "$OWNER" && "$OWNER" != "blueski-api" && "$OWNER" != "flixnet-api" ]]; then
+            if [[ -n "$OWNER" && "$OWNER" != "blueski-api" && "$OWNER" != "flixnet-api" && "$OWNER" != "blogger-and-github" ]]; then
               echo "Canonical federation route $pattern is assigned to unexpected Worker $OWNER; refusing an unsafe handoff."
               exit 1
             fi
             if [[ "$OWNER" == "flixnet-api" ]]; then
               echo "Verified expected incumbent flixnet-api for $pattern; the controlled deployment will transfer this exact route."
             fi
+            if [[ "$OWNER" == "blogger-and-github" ]]; then
+              echo "Verified current incumbent blogger-and-github for $pattern; the controlled deployment will transfer this exact route."
+            fi
           done
           echo "route_ownership_verified=true" >> "$GITHUB_OUTPUT"
-          echo "Read-only route audit complete; canonical federation patterns are unowned or already owned by blueski-api."
+          echo "Read-only route audit complete; canonical federation patterns are unowned or owned by the approved target or a known incumbent."
       - name: Require route inventory for audit-only mode
         if: ${{ inputs.audit_only }}
         env:

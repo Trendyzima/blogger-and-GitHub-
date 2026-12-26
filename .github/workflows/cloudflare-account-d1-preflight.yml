@@ -6,6 +6,11 @@ on:
     paths:
       - ".github/workflows/cloudflare-account-d1-preflight.yml"
       - "wrangler.toml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloudflare-account-d1-preflight.yml"
+      - "wrangler.toml"
   workflow_dispatch:
 
 permissions:
@@ -113,7 +118,7 @@ jobs:
           fi
 
           D1_READY=false
-          DB_RESPONSE=$(curl -sS --max-time 25 -w $'\n%{http_code}' "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
+          DB_RESPONSE=$(curl -sS --max-time 25 -w $'\n%{http_code}' "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=blueski-core" "${AUTH[@]}" || true)
           DB_HTTP=${DB_RESPONSE##*$'\n'}
           DATABASES=${DB_RESPONSE%$'\n'*}
           if [[ "$DB_HTTP" != "200" ]]; then
@@ -127,13 +132,13 @@ jobs:
             echo "::error::Cloudflare returned an unsuccessful D1 database listing."
             jq -c '{errors:(.errors // [])}' <<<"$DATABASES" || true
           else
-            DB_COUNT=$(jq '[.result[]? | select(.name == "flixnet-social")] | length' <<<"$DATABASES")
+            DB_COUNT=$(jq '[.result[]? | select(.name == "blueski-core")] | length' <<<"$DATABASES")
             if [[ "$DB_COUNT" != "1" ]]; then
-              echo "::error::Expected exactly one existing flixnet-social database in the new account; found $DB_COUNT. No database will be created."
+              echo "::error::Expected exactly one existing blueski-core database in the new account; found $DB_COUNT. No database will be created."
             else
-              DB_ID=$(jq -r '.result[] | select(.name == "flixnet-social") | .uuid' <<<"$DATABASES")
+              DB_ID=$(jq -r '.result[] | select(.name == "blueski-core") | .uuid' <<<"$DATABASES")
               if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
-                echo "::error::Cloudflare returned an invalid flixnet-social database UUID."
+                echo "::error::Cloudflare returned an invalid blueski-core database UUID."
               else
                 DB_INFO_RESPONSE=$(curl -sS --max-time 25 -w $'\n%{http_code}' "${API}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}" || true)
                 DB_INFO_HTTP=${DB_INFO_RESPONSE##*$'\n'}
@@ -141,11 +146,11 @@ jobs:
                 if [[ "$DB_INFO_HTTP" != "200" ]]; then
                   echo "::error::Cloudflare D1 database detail lookup failed (HTTP $DB_INFO_HTTP)."
                   jq -c '{errors:(.errors // [])}' <<<"$DB_INFO" 2>/dev/null || true
-                elif jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null; then
+                elif jq -e --arg id "$DB_ID" '.success == true and .result.name == "blueski-core" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null; then
                   D1_READY=true
-                  echo "PASS: the same account can read the existing flixnet-social D1 database. No database was created or changed."
+                  echo "PASS: the same account can read the existing blueski-core D1 database. No database was created or changed."
                 else
-                  echo "::error::The database detail response does not match the existing flixnet-social database."
+                  echo "::error::The database detail response does not match the existing blueski-core database."
                   jq -c '{errors:(.errors // [])}' <<<"$DB_INFO" 2>/dev/null || true
                 fi
               fi
@@ -161,8 +166,8 @@ jobs:
           with open("wrangler.toml", "rb") as stream:
               config = tomllib.load(stream)
           db = config.get("d1_databases", [])
-          if len(db) != 1 or db[0].get("binding") != "DB" or db[0].get("database_name") != "flixnet-social":
-              raise SystemExit("wrangler.toml must bind DB to the existing flixnet-social database.")
+          if len(db) != 1 or db[0].get("binding") != "DB" or db[0].get("database_name") != "blueski-core":
+              raise SystemExit("wrangler.toml must bind DB to the existing blueski-core database.")
           if config.get("name") != "blueski-api":
               raise SystemExit("wrangler.toml must target blueski-api.")
 
@@ -170,13 +175,13 @@ jobs:
           resolved_id = os.environ.get("CLOUDFLARE_RESOLVED_D1_DATABASE_ID", "").strip()
           uuid_pattern = r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
           if not re.fullmatch(uuid_pattern, resolved_id):
-              raise SystemExit("The existing flixnet-social D1 UUID was not resolved from the configured Cloudflare account.")
+              raise SystemExit("The existing blueski-core D1 UUID was not resolved from the configured Cloudflare account.")
           if configured_id == "REPLACE-WITH-D1-DATABASE-ID":
-              print("PASS: Wrangler's environment-neutral placeholder will be replaced at release time only after the existing flixnet-social database is verified by name and UUID.")
+              print("PASS: Wrangler's environment-neutral placeholder will be replaced at release time only after the existing blueski-core database is verified by name and UUID.")
           elif not re.fullmatch(uuid_pattern, configured_id) or configured_id != resolved_id:
-              raise SystemExit("wrangler.toml D1 UUID does not match the verified existing flixnet-social database in this Cloudflare account.")
+              raise SystemExit("wrangler.toml D1 UUID does not match the verified existing blueski-core database in this Cloudflare account.")
           else:
-              print("PASS: blueski-api D1 binding matches the verified existing flixnet-social UUID.")
+              print("PASS: blueski-api D1 binding matches the verified existing blueski-core UUID.")
           PY
 
           # Read the token owner's email only when the token already has this
@@ -198,4 +203,4 @@ jobs:
             echo "::error::Account/DNS readiness is incomplete. No production resources were changed."
             exit 1
           fi
-          echo "PASS: new Cloudflare account, authoritative zone, and existing flixnet-social database are ready for a separately approved release."
+          echo "PASS: new Cloudflare account, authoritative zone, and existing blueski-core database are ready for a separately approved release."
