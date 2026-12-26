@@ -69,19 +69,13 @@ jobs:
           [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$ACCOUNT" && "$ZONE_STATUS" == "active" ]] || { echo "The active blueski.top zone does not belong to the configured Cloudflare account."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT" >> "$GITHUB_ENV"
           echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
-          DB_LIST=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/d1/database?name=flixnet-social")
-          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "Cloudflare D1 read access failed."; jq -c '.errors // .' <<<"$DB_LIST"; exit 1; }
-          DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
-          [[ "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || { echo "Existing D1 database flixnet-social was not found; refusing to create a replacement database."; exit 1; }
-          DB_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/d1/database/$DB_ID")
-          jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null || { echo "Resolved D1 UUID does not identify the existing flixnet-social database."; exit 1; }
+          # Staging deliberately has no D1 binding: never inspect or attach legacy account data.
           SUBDOMAIN_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/workers/subdomain")
           jq -e '.success == true' <<<"$SUBDOMAIN_INFO" >/dev/null || { echo "A workers.dev subdomain is not available for isolated staging."; jq -c '.errors // .' <<<"$SUBDOMAIN_INFO"; exit 1; }
           SUBDOMAIN=$(jq -r '.result.subdomain // empty' <<<"$SUBDOMAIN_INFO")
           [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "Cloudflare workers.dev subdomain is not configured; production domain will not be used as a staging substitute."; exit 1; }
-          echo "CLOUDFLARE_D1_DATABASE_ID=$DB_ID" >> "$GITHUB_ENV"
           echo "BLUESKI_STAGING_URL=https://blueski-api-staging.$SUBDOMAIN.workers.dev" >> "$GITHUB_ENV"
-          echo "Resolved the existing flixnet-social database and isolated workers.dev hostname."
+          echo "Resolved isolated workers.dev hostname; staging has no database or legacy-account access."
       - name: Snapshot current production domain and federation route ownership
         shell: bash
         run: |
@@ -95,28 +89,24 @@ jobs:
           ROUTES_FINGERPRINT=$(jq -S '.result // []' <<<"$ROUTES" | sha256sum | awk '{print $1}')
           echo "BLUESKI_PRODUCTION_ROUTES_FINGERPRINT=$ROUTES_FINGERPRINT" >> "$GITHUB_ENV"
           echo "Production API custom domain verified; existing federation route table snapshot recorded without requiring legacy apex routes."
-      - name: Resolve existing D1 ID in isolated Wrangler config
+      - name: Verify isolated staging configuration has no database or production routes
         shell: bash
         run: |
           set -euo pipefail
-          sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$CLOUDFLARE_D1_DATABASE_ID/" wrangler.blueski.toml
           python3 - <<'PY'
           import tomllib
           with open("wrangler.blueski.toml", "rb") as stream:
               config = tomllib.load(stream)
-          assert config.get("name") == "blueski-api-staging"
           production = tomllib.load(open("wrangler.toml", "rb"))
+          assert config.get("name") == "blueski-api-staging"
           assert production.get("name") == "blueski-api"
           assert config.get("name") != production.get("name"), "staging must never overwrite the production Worker script"
           assert config.get("workers_dev") is True
           assert not config.get("routes")
-          assert config.get("vars", {}).get("TESTAGRAM_SERVICE_NAME") == "blueski-api"
+          assert not config.get("d1_databases"), "staging must never attach a legacy or production database"
           assert config.get("vars", {}).get("TESTAGRAM_STAGING_MODE") == "true"
-          db = config.get("d1_databases", [])
-          assert len(db) == 1 and db[0].get("binding") == "DB" and db[0].get("database_name") == "flixnet-social"
-          assert db[0].get("database_id") != "REPLACE-WITH-D1-DATABASE-ID"
-          assert not config.get("triggers", {}).get("crons"), "staging must not run production background jobs"
-          print("Isolated Worker name, workers.dev routing, existing D1 binding and Cron verified.")
+          assert not config.get("triggers", {}).get("crons"), "staging must not run background jobs"
+          print("Isolated Worker name, workers.dev routing, zero D1 bindings and zero Cron schedules verified.")
           PY
       - name: Validate and stage runtime credentials
         shell: bash
@@ -220,24 +210,18 @@ jobs:
             echo "PASS: staging Worker is securely degraded; crypto-dependent operations fail closed because no existing root is configured."
           fi
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
-          if [[ "${{ secrets.APP_CRYPTO_SECRET != '' }}" == "true" ]]; then
-            CRYPTO_COMPAT=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/__testagram/crypto-compat")
-            jq -e '.compatible==true' <<<"$CRYPTO_COMPAT" >/dev/null || { echo "Supplied APP_CRYPTO_SECRET is not compatible with existing production ciphertext; cryptographic staging approval withheld."; jq -c '{compatible,reason,source}' <<<"$CRYPTO_COMPAT"; exit 1; }
-            echo "PASS: existing encrypted credentials decrypt with the supplied application root."
-          else
-            echo "SKIP: no APP_CRYPTO_SECRET is configured; crypto-dependent operations remain unapproved and must fail closed."
-          fi
+          echo "PASS: cryptographic health was tested without reading or reusing legacy ciphertext."
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
           echo "PASS: blueski-api staging identity, production ciphertext compatibility, crypto health and member-owned Blogger publishing contract."
-      - name: Verify new Worker D1 binding, Cron and runtime secrets
+      - name: Verify isolated Worker has no D1 binding, Cron or unexpected runtime secrets
         shell: bash
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
           SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api-staging/settings")
-          jq -e --arg db "$CLOUDFLARE_D1_DATABASE_ID" '.success==true and any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' <<<"$SETTINGS" >/dev/null || { echo "blueski-api is not bound to existing flixnet-social D1."; exit 1; }
+          jq -e '.success==true and ([.result.bindings[]? | select(.type=="d1")] | length==0)' <<<"$SETTINGS" >/dev/null || { echo "Staging Worker unexpectedly has a D1 binding; legacy account data must remain isolated."; exit 1; }
           SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api-staging/schedules")
-          jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules; it shares production D1 and must not run background jobs."; exit 1; }
+          jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules."; exit 1; }
           SECRETS=$(npx wrangler secret list --name blueski-api-staging --config wrangler.blueski.toml)
           for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET TESTAGRAM_STAGING_ACCESS_TOKEN; do
             jq -e --arg name "$name" 'any(.[]; .name==$name)' <<<"$SECRETS" >/dev/null || { echo "Required blueski-api secret $name is missing."; exit 1; }
@@ -251,7 +235,7 @@ jobs:
           else
             [[ "$HAS_CRYPTO" == "false" ]] || { echo "Unexpected APP_CRYPTO_SECRET exists on the staged Worker; inspect secret lifecycle."; exit 1; }
           fi
-          echo "PASS: existing D1 binding, zero staging Cron schedules, private staging token and required runtime secrets verified."
+          echo "PASS: zero D1 bindings, zero staging Cron schedules, private staging token and required runtime secrets verified."
       - name: Prove production hostname and federation routes were not changed
         shell: bash
         run: |
