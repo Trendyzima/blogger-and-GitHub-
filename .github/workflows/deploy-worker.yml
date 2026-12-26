@@ -19,6 +19,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_account_session_schema_migration:
+        description: "Apply only additive account-session and web Google OAuth schema objects. No account backfill or existing-row rewrite; does not deploy the Worker. Requires explicit approval."
+        required: false
+        default: false
+        type: boolean
       apply_legal_documents_migration:
         description: "Apply only the versioned Privacy, Terms and Blogger Media Policy seed migration. Existing published rows are preserved with ON CONFLICT DO NOTHING."
         required: false
@@ -149,6 +154,7 @@ jobs:
           for value in \
             "${{ inputs.apply_d1_migrations }}" \
             "${{ inputs.apply_testagram_identity_migration }}" \
+            "${{ inputs.apply_account_session_schema_migration }}" \
             "${{ inputs.apply_legal_documents_migration }}" \
             "${{ inputs.apply_member_profile_details_migration }}" \
             "${{ inputs.apply_comment_reply_depth_migration }}" \
@@ -852,6 +858,17 @@ jobs:
           set -euo pipefail
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261226_google_oauth_transactions.sql
           npx wrangler d1 execute blueski-core --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0"
+      - name: Apply additive account-session and Google OAuth schema-only repair
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_account_session_schema_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261227_account_session_schema_only.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,user_id,identity_key,status FROM testagram_media_identities LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
       - name: Verify mobile OAuth schema before Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         run: |
