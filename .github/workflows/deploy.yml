@@ -29,6 +29,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Enforce new-account and greenfield D1 isolation contract
+        run: npm run test:greenfield-provisioning
       - name: Run profile and Home discovery regressions
         run: npm run test:profile-discovery
       - name: Run video and creator profile regressions
