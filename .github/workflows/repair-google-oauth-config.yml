@@ -124,8 +124,7 @@ jobs:
           BEFORE='["APP_CRYPTO_SECRET","BLOGGER_CLIENT_ID","BLOGGER_CLIENT_SECRET"]'
           MATCHING='[{"name":"APP_CRYPTO_SECRET"},{"name":"BLOGGER_CLIENT_ID"},{"name":"BLOGGER_CLIENT_SECRET"},{"name":"BLOGGER_BLOG_ID"}]'
           MISSING='[{"name":"BLOGGER_CLIENT_ID"},{"name":"BLOGGER_CLIENT_SECRET"},{"name":"BLOGGER_BLOG_ID"}]'
-          FILTER='[.[].name] as $after | all($before[]; . as $name | ($after | index($name)) != null)'
-          jq -n -e --argjson before "$BEFORE" --argjson after "$MATCHING" '$after = $after | all($before[]; . as $name | ($after | index($name)) != null)' >/dev/null
+          jq -n -e --argjson before "$BEFORE" --argjson after "$MATCHING" 'all($before[]; . as $name | ($after | index($name)) != null)' >/dev/null
           if jq -n -e --argjson before "$BEFORE" --argjson after "$MISSING" 'all($before[]; . as $name | ($after | index($name)) != null)' >/dev/null; then
             echo "Secret inventory comparator accepted a missing pre-existing secret."
             exit 1
