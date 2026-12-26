@@ -56,7 +56,7 @@ function publicPoint(value) {
   return bytes;
 }
 
-export async function prepareWorkerSecrets(inventory, source, subject = "mailto:admin@blueski.top") {
+export async function prepareWorkerSecrets(inventory, source, subject = "mailto:admin@blueski.top", warnings = []) {
   const names = new Set(inventory);
   const secrets = {};
   if (!names.has("BLOGGER_CLIENT_ID") || !names.has("BLOGGER_CLIENT_SECRET")) {
@@ -80,25 +80,29 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   const hasPublic = names.has("VAPID_PUBLIC_KEY");
   const hasPrivate = names.has("VAPID_PRIVATE_KEY");
   if (hasPublic !== hasPrivate) {
-    throw new Error("The Worker has only one VAPID key. Refusing to mix it with an unreadable GitHub key.");
-  }
-  if (!hasPublic) {
+    warnings.push("The Worker already has only one VAPID binding; preserving it and leaving Web Push unchanged.");
+  } else if (!hasPublic) {
     const publicInput = clean(source.TESTAGRAM_VAPID_PUBLIC_KEY);
     const privateInput = clean(source.TESTAGRAM_VAPID_PRIVATE_KEY);
-    if (!!publicInput !== !!privateInput) throw new Error("The existing GitHub VAPID public/private credentials must be supplied together.");
-    if (publicInput && privateInput) {
-      const publicBytes = publicPoint(publicInput);
-      const privateBytes = privateScalar(privateInput);
-      if (privateBytes.length !== 32) throw new Error("Private VAPID key is not a 32-byte P-256 scalar.");
-      const ecdh = createECDH("prime256v1");
-      ecdh.setPrivateKey(privateBytes);
-      const derived = ecdh.getPublicKey(undefined, "uncompressed");
-      if (!timingSafeEqual(publicBytes, derived)) throw new Error("The existing VAPID public/private keys do not match.");
-      const publicKey = publicBytes.toString("base64url");
-      const privateKey = privateBytes.toString("base64url");
-      await validateVapidKeyPair(publicKey, privateKey, subject);
-      secrets.VAPID_PUBLIC_KEY = publicKey;
-      secrets.VAPID_PRIVATE_KEY = privateKey;
+    if (!!publicInput !== !!privateInput) {
+      warnings.push("The GitHub VAPID public/private source pair is incomplete; Web Push remains disabled and no VAPID binding was changed.");
+    } else if (publicInput && privateInput) {
+      try {
+        const publicBytes = publicPoint(publicInput);
+        const privateBytes = privateScalar(privateInput);
+        if (privateBytes.length !== 32) throw new Error("invalid private scalar");
+        const ecdh = createECDH("prime256v1");
+        ecdh.setPrivateKey(privateBytes);
+        const derived = ecdh.getPublicKey(undefined, "uncompressed");
+        if (!timingSafeEqual(publicBytes, derived)) throw new Error("mismatched key pair");
+        const publicKey = publicBytes.toString("base64url");
+        const privateKey = privateBytes.toString("base64url");
+        await validateVapidKeyPair(publicKey, privateKey, subject);
+        secrets.VAPID_PUBLIC_KEY = publicKey;
+        secrets.VAPID_PRIVATE_KEY = privateKey;
+      } catch {
+        warnings.push("The existing GitHub VAPID source pair failed P-256 validation; it was not installed and Web Push remains disabled.");
+      }
     }
   }
   return secrets;
@@ -111,9 +115,14 @@ async function main() {
   }
   const output = process.env.WORKER_SECRET_OUTPUT;
   if (!output) throw new Error("WORKER_SECRET_OUTPUT is required.");
-  const secrets = await prepareWorkerSecrets(inventory, process.env);
+  const warnings = [];
+  const secrets = await prepareWorkerSecrets(inventory, process.env, undefined, warnings);
   writeFileSync(output, JSON.stringify(secrets), { mode: 0o600 });
+  if (process.env.WORKER_SECRET_WARNINGS_OUTPUT) {
+    writeFileSync(process.env.WORKER_SECRET_WARNINGS_OUTPUT, warnings.join("\\n") + (warnings.length ? "\\n" : ""), { mode: 0o600 });
+  }
   console.log("Prepared " + Object.keys(secrets).length + " missing Worker binding(s): " + Object.keys(secrets).sort().join(", ") + ". Secret values were not logged.");
+  for (const warning of warnings) console.log("WARN: " + warning);
 }
 
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
