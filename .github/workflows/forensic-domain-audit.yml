@@ -36,9 +36,9 @@ jobs:
               for resolver in 1.1.1.1 8.8.8.8; do
                 echo "### Resolver $resolver"
                 for type in NS DS A AAAA CNAME SOA; do
-                  echo "```"
+                  echo "---"
                   dig +time=5 +tries=1 +dnssec @"$resolver" "$domain" "$type"
-                  echo "```"
+                  echo "---"
                 done
               done
               echo "### Parent delegation trace"
