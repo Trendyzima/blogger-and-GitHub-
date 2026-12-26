@@ -99,6 +99,8 @@ jobs:
             echo "- Live BLOGGER_CLIENT_ID secret name present: $HAS_ID"
             echo "- Live BLOGGER_CLIENT_SECRET secret name present: $HAS_SECRET"
             echo "- Live APP_CRYPTO_SECRET secret name present: $HAS_CRYPTO"
+            echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
+            echo "- Live APP_ORIGIN is exact production origin: $ORIGIN_VALID"
             echo "- Existing GitHub BLOGGER_CLIENT_ID format valid: $ID_VALID"
             echo "- Existing GitHub Google OAuth pair accepted by Google: $PAIR_VALID"
             echo "- No Worker secret, route, account, or database value was changed."
@@ -124,7 +126,7 @@ jobs:
           LOCATION="$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\\r$/, ""); print; exit}' "$RUNNER_TEMP/google-start.headers")"
           if [[ "$STATUS" != "302" ]]; then
             DIAGNOSTIC="$(jq -r '.diagnosticCode // empty' "$RUNNER_TEMP/google-start.body" 2>/dev/null || true)"
-            if [[ "$STATUS" == "503" && "$DIAGNOSTIC" == "google_oauth_client_configuration" && ( "${{ steps.live_oauth_audit.outputs.has_id }}" != "true" || "${{ steps.live_oauth_audit.outputs.has_secret }}" != "true" ) ]]; then
+            if [[ "$STATUS" == "503" && "$DIAGNOSTIC" == "google_oauth_client_configuration" && ( "${{ steps.live_oauth_audit.outputs.has_id }}" != "true" || "${{ steps.live_oauth_audit.outputs.has_secret }}" != "true" || "${{ steps.live_oauth_audit.outputs.has_crypto }}" != "true" ) && "${{ steps.live_oauth_audit.outputs.redirect_valid }}" == "true" && "${{ steps.live_oauth_audit.outputs.origin_valid }}" == "true" ]]; then
               echo "EXPECTED_PRE_REPAIR_STATE: live Worker is missing one or both OAuth secrets; guarded main-branch repair will restore only those missing names."
               exit 0
             fi
