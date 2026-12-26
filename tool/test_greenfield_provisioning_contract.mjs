@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const provision = read("../.github/workflows/provision-blueski-greenfield.yml");
+const deploy = read("../.github/workflows/deploy-worker.yml");
+const wrangler = read("../wrangler.toml");
+const audit = read("../tool/audit-production-d1.sh");
+const packageJson = JSON.parse(read("../package.json"));
+
+test("provisioning is restricted to the new Cloudflare account owner", () => {
+  assert.match(provision, /api\.cloudflare\.com\/client\/v4\/user/);
+  assert.match(provision, /momanyitrendy@gmail\.com/);
+  assert.match(provision, /ZONE_ACCOUNT.*ACCOUNT_ID/);
+  assert.match(provision, /blueski\.top/);
+  assert.match(deploy, /momanyitrendy@gmail\.com/);
+  assert.match(deploy, /CLOUDFLARE_API_TOKEN.*secrets\.CLOUDFLARE_API_TOKEN/);
+});
+
+test("provisioning creates a fresh database and never reuses an existing one", () => {
+  assert.match(provision, /DB_NAME="blueski-core"/);
+  assert.match(provision, /POST "\$API\/accounts\/\$CLOUDFLARE_ACCOUNT_ID\/d1\/database"/);
+  assert.match(provision, /a database named \$DB_NAME already exists/);
+  assert.match(provision, /table_count == 0/);
+  assert.match(provision, /worker\/schema\.sql/);
+  assert.match(provision, /20261222_dynamic_legal_documents\.sql/);
+  assert.doesNotMatch(provision, /flixnet-social/);
+  assert.doesNotMatch(provision, /d1 migrations apply/);
+});
+
+test("new database verification proves no member or credential records were imported", () => {
+  assert.match(provision, /users == 0/);
+  assert.match(provision, /sessions == 0/);
+  assert.match(provision, /oauth_credentials == 0/);
+  assert.match(provision, /legal_documents == 3/);
+});
+
+test("production runtime and schema audit target only the dedicated Blueski database", () => {
+  assert.match(wrangler, /database_name = "blueski-core"/);
+  assert.match(wrangler, /database_id = "REPLACE-WITH-D1-DATABASE-ID"/);
+  assert.doesNotMatch(wrangler, /flixnet-social/);
+  assert.match(deploy, /database_name.*blueski-core/);
+  assert.match(deploy, /select\(\.name=="blueski-core"\)/);
+  assert.match(audit, /d1 execute blueski-core/);
+  assert.doesNotMatch(audit, /flixnet-social/);
+  assert.match(packageJson.scripts["db:create"], /blueski-core/);
+  assert.match(packageJson.scripts["db:init"], /blueski-core/);
+});
+
+test("greenfield regression test is part of the Pages CI build gate", () => {
+  assert.equal(packageJson.scripts["test:greenfield-provisioning"], "node --test tool/test_greenfield_provisioning_contract.mjs");
+  const pages = read("../.github/workflows/deploy.yml");
+  assert.match(pages, /npm run test:greenfield-provisioning/);
+});
