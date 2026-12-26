@@ -10,6 +10,7 @@ const audit = read("../tool/audit-production-d1.sh");
 const packageJson = JSON.parse(read("../package.json"));
 
 test("provisioning is restricted to the new Cloudflare account owner", () => {
+  assert.ok(provision.includes('/user'));
   assert.ok(provision.includes('/accounts/$ACCOUNT_ID/members'));
   assert.match(provision, /momanyitrendy@gmail\.com/);
   assert.match(provision, /ZONE_ACCOUNT.*ACCOUNT_ID/);
