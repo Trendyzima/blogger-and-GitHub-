@@ -19,9 +19,9 @@ test("Main CI uses HTTP-only smoke checks and never invokes browser automation",
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
-  assert.match(deployWorkflow, /deploy_worker:[\\s\\S]*?default: false/);
-  assert.match(deployWorkflow, /sync_worker_secrets:[\\s\\S]*?default: false/);
-  assert.match(deployWorkflow, /audit_only:[\\s\\S]*?default: false/);
+  assert.match(deployWorkflow, /deploy_worker:[\s\S]*?default: false/);
+  assert.match(deployWorkflow, /sync_worker_secrets:[\s\S]*?default: false/);
+  assert.match(deployWorkflow, /audit_only:[\s\S]*?default: false/);
   assert.ok(deployWorkflow.includes("node --experimental-strip-types scripts/prepare_worker_secrets.mjs"));
   assert.ok(deployWorkflow.includes("generativelanguage.googleapis.com/v1beta/models"));
   assert.ok(deployWorkflow.includes("unset GEMINI_API_KEY"));
