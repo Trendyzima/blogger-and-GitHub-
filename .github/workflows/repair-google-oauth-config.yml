@@ -53,6 +53,7 @@ jobs:
           WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/preflight-worker-secret-warnings.txt"
           export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
           node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then jq -e 'has("BLOGGER_BLOG_ID")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Existing platform Blogger ID failed format validation."; exit 1; }; fi
           GEMINI_SOURCE_VALID=false
           if [[ -n "${GEMINI_API_KEY:-}" ]]; then
             STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models-preflight.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
