@@ -56,7 +56,7 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(!previewWorkflow.includes('      - "docs/**"'), "documentation-only changes must not wait for a Cloudflare preview build");
   assert.ok(ciWorkflow.includes("HTTP-only smoke checks"), "Main CI should use non-browser HTTP smoke checks");
   assert.ok(!ciWorkflow.includes("Playwright") && !ciWorkflow.includes("Chromium"), "Main CI must not invoke browser automation");
-  assert.ok(ciWorkflow.includes("repository: Trendyzima/actions-rank\\n          ref: 7e92c28b57d87aae7b62b6387996a9b13fb6cc14"), "Main CI must use the merged Actions Rank contract verifier that allows its Main push caller");
+  assert.ok(ciWorkflow.includes("repository: Trendyzima/actions-rank\\n          ref: 8f377e714e5dc8d20981ca3dff1ebb41e40d8417"), "Main CI must use the merged Actions Rank contract verifier that allows its Main push caller");
   assert.ok(!webhook.includes("payload_ref"), "push events must not carry external media references");
   assert.ok(webhook.includes("max-parallel: 2"));
   assert.ok(webhook.includes("timeout-minutes: 8"));
