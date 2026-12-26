@@ -73,6 +73,11 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     if (root.length < 32) throw new Error("The existing APP_CRYPTO_SECRET is unavailable or too short; refusing to generate or rotate an encryption root.");
     secrets.APP_CRYPTO_SECRET = root;
   }
+  if (!names.has("BLOGGER_BLOG_ID") && clean(source.BLOGGER_BLOG_ID)) {
+    const blogId = clean(source.BLOGGER_BLOG_ID);
+    if (!/^[0-9]{5,30}$/.test(blogId)) throw new Error("The existing platform BLOGGER_BLOG_ID must be a 5-30 digit Blogger ID.");
+    secrets.BLOGGER_BLOG_ID = blogId;
+  }
   if (!names.has("GEMINI_API_KEY") && clean(source.GEMINI_API_KEY)) {
     secrets.GEMINI_API_KEY = clean(source.GEMINI_API_KEY);
   }
