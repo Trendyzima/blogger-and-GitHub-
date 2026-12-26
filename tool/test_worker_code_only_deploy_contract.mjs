@@ -19,8 +19,9 @@ test("Worker deployment preserves existing Cloudflare secrets by default", () =>
   assert.match(workflow, /for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do/);
   assert.doesNotMatch(workflow, /for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do/);
   assert.match(workflow, /Optional Gemini AI is not configured; Blogger publishing remains available/);
-  assert.match(workflow, /VAPID push secrets are incomplete/);
-  assert.match(workflow, /Optional VAPID push configuration is internally consistent/);
+  assert.match(workflow, /incomplete optional VAPID pair/);
+  assert.match(workflow, /keep Web Push disabled/);
+  assert.match(workflow, /Optional VAPID binding names are internally consistent/);
 
 });
 
