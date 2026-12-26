@@ -1,0 +1,145 @@
+name: Blueski DNS Resolver Convergence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/dns-resolver-convergence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-dns-resolver-convergence
+  cancel-in-progress: false
+
+jobs:
+  converge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Proxy production website records at Cloudflare
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is unavailable}"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+
+          zones=$(curl -fsS --max-time 25 "${auth[@]}" "$API/zones?name=blueski.top&per_page=10")
+          jq -e '.success == true and (.result | length == 1) and .result[0].status == "active"' <<<"$zones" >/dev/null
+          zone=$(jq -r '.result[0].id' <<<"$zones")
+          echo "Active blueski.top zone identified."
+
+          records=$(curl -fsS --max-time 25 "${auth[@]}" "$API/zones/$zone/dns_records?per_page=100")
+          jq -e '.success == true' <<<"$records" >/dev/null
+
+          # Deliberately limit changes to the website's existing apex A/AAAA
+          # records and www CNAME. Preserve each record's origin and content.
+          # Do not modify api.blueski.top, mail, TXT, MX, NS, or DNSSEC records.
+          targets=$(jq -r '
+            .result[]
+            | select(
+                (.name == "blueski.top" and (.type == "A" or .type == "AAAA"))
+                or (.name == "www.blueski.top" and .type == "CNAME")
+              )
+            | [.id, .type, .name, .content, (.ttl|tostring), (.proxied|tostring)]
+            | @tsv
+          ' <<<"$records")
+
+          count=$(printf '%s\n' "$targets" | sed '/^$/d' | wc -l)
+          apex_a=$(jq '[.result[] | select(.name=="blueski.top" and .type=="A")] | length' <<<"$records")
+          apex_aaaa=$(jq '[.result[] | select(.name=="blueski.top" and .type=="AAAA")] | length' <<<"$records")
+          www_cname=$(jq '[.result[] | select(.name=="www.blueski.top" and .type=="CNAME")] | length' <<<"$records")
+          echo "Discovered website records: total=$count apex_A=$apex_a apex_AAAA=$apex_aaaa www_CNAME=$www_cname"
+          [[ "$apex_a" -ge 1 && "$apex_aaaa" -ge 1 && "$www_cname" -eq 1 ]]
+
+          while IFS=$'\t' read -r id type name content ttl proxied; do
+            [[ -n "$id" ]] || continue
+            if [[ "$proxied" == "true" ]]; then
+              echo "$type $name already proxied; unchanged."
+              continue
+            fi
+            payload=$(jq -n --arg type "$type" --arg name "$name" --arg content "$content" \
+              '{type:$type,name:$name,content:$content,ttl:1,proxied:true}')
+            response=$(curl -fsS --max-time 25 -X PUT "${auth[@]}" \
+              "$API/zones/$zone/dns_records/$id" --data "$payload")
+            jq -e '.success == true and .result.proxied == true' <<<"$response" >/dev/null || {
+              echo "Cloudflare rejected proxy activation for $type $name:"
+              jq -c '{errors,messages}' <<<"$response"
+              exit 1
+            }
+            echo "Enabled Cloudflare proxy for $type $name; origin value preserved."
+          done <<<"$targets"
+
+          final=$(curl -fsS --max-time 25 "${auth[@]}" "$API/zones/$zone/dns_records?per_page=100")
+          jq -e '
+            .success == true
+            and ([.result[] | select(.name=="blueski.top" and (.type=="A" or .type=="AAAA")) | .proxied] | length > 0 and all(. == true))
+            and ([.result[] | select(.name=="www.blueski.top" and .type=="CNAME") | .proxied] | length == 1 and all(. == true))
+          ' <<<"$final" >/dev/null
+          echo "Cloudflare control-plane verification: all website apex A/AAAA and www CNAME records are proxied."
+
+      - name: Verify authoritative DNS and public resolver convergence
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          old_github_ips=(185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153)
+          old_github_v6=(2606:50c0:8000::153 2606:50c0:8001::153 2606:50c0:8002::153 2606:50c0:8003::153)
+
+          reject_github_origin() {
+            local value
+            for value in "${old_github_ips[@]}" "${old_github_v6[@]}"; do
+              if grep -Fqx "$value" <<<"$1"; then return 1; fi
+            done
+            grep -Fqi 'trendyzima.github.io' <<<"$1" && return 1
+            return 0
+          }
+
+          for ns in april.ns.cloudflare.com nico.ns.cloudflare.com; do
+            for host in blueski.top www.blueski.top; do
+              for type in A AAAA; do
+                answer=$(dig +short +time=5 +tries=1 @"$ns" "$host" "$type")
+                [[ -n "$answer" ]] || { echo "No authoritative $type answer for $host from $ns"; exit 1; }
+                reject_github_origin "$answer" || { echo "Stale GitHub Pages origin remains authoritative for $host $type on $ns"; exit 1; }
+                echo "Authoritative $ns $host $type: clean"
+              done
+              cname=$(dig +short +time=5 +tries=1 @"$ns" "$host" CNAME)
+              reject_github_origin "$cname" || { echo "GitHub Pages CNAME remains authoritative for $host"; exit 1; }
+            done
+          done
+
+          # Public recursive resolvers may hold pre-change answers until their
+          # previous TTL expires. Poll rather than mistaking that cache window
+          # for an authoritative-zone failure.
+          converged=false
+          for attempt in $(seq 1 20); do
+            all_ok=true
+            for resolver in 1.1.1.1 8.8.8.8; do
+              for host in blueski.top www.blueski.top; do
+                a=$(dig +short +time=5 +tries=1 @"$resolver" "$host" A || true)
+                aaaa=$(dig +short +time=5 +tries=1 @"$resolver" "$host" AAAA || true)
+                cname=$(dig +short +time=5 +tries=1 @"$resolver" "$host" CNAME || true)
+                if [[ -z "$a" || -z "$aaaa" ]] || ! reject_github_origin "$a"$'\n'"$aaaa"$'\n'"$cname"; then
+                  all_ok=false
+                fi
+              done
+            done
+            if [[ "$all_ok" == "true" ]]; then converged=true; break; fi
+            echo "Public resolver convergence attempt $attempt/20: cached legacy answer remains; retrying in 15 seconds."
+            sleep 15
+          done
+          [[ "$converged" == "true" ]] || {
+            echo "Authoritative records are clean, but one or more public recursive resolvers still return legacy GitHub Pages data after the observation window."
+            exit 1
+          }
+          echo "PASS: both Cloudflare authoritative nameservers and public resolvers 1.1.1.1 / 8.8.8.8 return non-GitHub website answers."
+
+          echo "## DNS convergence evidence" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Apex and www website records are Cloudflare-proxied."
+          echo "- Original GitHub Pages origin values were preserved behind the proxy."
+          echo "- Both authoritative nameservers and both public resolvers passed."
+          echo "- api.blueski.top and all non-website DNS records were left untouched."
