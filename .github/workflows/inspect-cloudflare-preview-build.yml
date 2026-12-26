@@ -17,16 +17,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Wait for and verify this commit's Cloudflare Preview build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Wait for and verify this branch's latest Worker-affecting commit
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           WORKER_NAME: blogger-and-github
         run: |
           set -euo pipefail
+          EXPECTED_COMMIT="$(git log -1 --format=%H "$EXPECTED_HEAD_COMMIT" -- worker wrangler.toml package.json package-lock.json)"
+          [[ -n "$EXPECTED_COMMIT" ]] || EXPECTED_COMMIT="$EXPECTED_HEAD_COMMIT"
+          echo "Verifying Worker-affecting commit $EXPECTED_COMMIT from PR head $EXPECTED_HEAD_COMMIT."
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           SCRIPTS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/workers/scripts")"
