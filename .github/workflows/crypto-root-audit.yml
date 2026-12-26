@@ -32,7 +32,6 @@ jobs:
   audit:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    continue-on-error: ${{ github.event_name == 'pull_request' }}
     outputs:
       api_worker_service: ${{ steps.inventory.outputs.api_worker_service }}
       worker_present: ${{ steps.inventory.outputs.worker_present }}
@@ -49,6 +48,7 @@ jobs:
       - name: Install the repository-pinned Wrangler CLI
         run: npm ci --no-audit --no-fund
       - name: Inspect zone ownership, Worker scripts, routes and secret names
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         id: inventory
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -133,6 +133,7 @@ jobs:
             echo "::warning::api.blueski.top is attached to $API_WORKER_SERVICE, while wrangler.toml names blueski-api. No route handoff or Worker rename was attempted."
           fi
       - name: Probe live Worker cryptographic health
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         if: ${{ always() && (github.event_name != 'push' || steps.inventory.outputs.worker_root_present == 'true') }}
         shell: bash
         run: |
