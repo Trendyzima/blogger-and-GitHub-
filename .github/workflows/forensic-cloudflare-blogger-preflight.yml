@@ -151,6 +151,25 @@ jobs:
             echo "::error::Blogger OAuth GitHub secrets are unavailable."
             exit 1
           fi
+          BLOGGER_CLIENT_SECRET_OAUTH=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          TOKEN_PROBE=$(curl -sS --max-time 20 -X POST "https://oauth2.googleapis.com/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "client_id=$BLOGGER_CLIENT_ID" \
+            --data-urlencode "client_secret=$BLOGGER_CLIENT_SECRET_OAUTH" \
+            --data-urlencode "code=blueski-preflight-invalid-code" \
+            --data-urlencode "redirect_uri=https://api.blueski.top/auth/google/callback" \
+            --data-urlencode "grant_type=authorization_code")
+          GOOGLE_OAUTH_ERROR=$(printf '%s' "$TOKEN_PROBE" | jq -r '.error // empty')
+          unset TOKEN_PROBE BLOGGER_CLIENT_SECRET_OAUTH
+          if [[ "$GOOGLE_OAUTH_ERROR" == "invalid_grant" ]]; then
+            echo "PASS: Google accepted the Blogger OAuth client ID/secret pair; the deliberately invalid authorization code was rejected."
+          elif [[ "$GOOGLE_OAUTH_ERROR" == "invalid_client" ]]; then
+            echo "::error::Google rejected the configured Blogger OAuth client ID/secret pair."
+            exit 1
+          else
+            echo "::error::Unexpected Google token preflight response: ${GOOGLE_OAUTH_ERROR:-no_error_field}."
+            exit 1
+          fi
           for redirect in "https://api.blueski.top/auth/google/callback" "https://api.blueski.top/auth/youtube/callback"; do
             status=$(curl -sS -L --max-time 30 -o /tmp/google-oauth-check.html -w '%{http_code}' -G "https://accounts.google.com/o/oauth2/v2/auth" --data-urlencode "client_id=$BLOGGER_CLIENT_ID" --data-urlencode "redirect_uri=$redirect" --data-urlencode "response_type=code" --data-urlencode "scope=openid email profile" --data-urlencode "state=blueski-preflight-no-consent")
             if grep -qi "redirect_uri_mismatch" /tmp/google-oauth-check.html; then
@@ -160,7 +179,6 @@ jobs:
             [[ "$status" == "200" || "$status" == "302" ]] || { echo "::error::Google OAuth registration preflight returned HTTP $status for $redirect."; exit 1; }
             echo "PASS: Google accepted OAuth redirect registration for $redirect (no account consent was requested)."
           done
-          echo "OAuth client secret is present but was not transmitted or printed in this read-only redirect registration check."
 
       - name: Record authentication and synchronization boundary
         if: always()
