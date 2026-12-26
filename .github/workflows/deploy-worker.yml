@@ -303,6 +303,8 @@ jobs:
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           echo "::add-mask::$CLOUDFLARE_API_TOKEN"
           echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
+          CLOUDFLARE_USER=$(curl -fsS --max-time 30 "https://api.cloudflare.com/client/v4/user" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN") || { echo "Cannot verify Cloudflare token owner; grant User Details Read and refuse release."; exit 1; }
+          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$CLOUDFLARE_USER" >/dev/null || { echo "BLOCK: Cloudflare API token is not owned by momanyitrendy@gmail.com; the previous account is not authorized."; exit 1; }
           CLOUDFLARE_ACCOUNT_ID_FOR_MEMBERS=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$CLOUDFLARE_ACCOUNT_ID_FOR_MEMBERS" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
           CLOUDFLARE_ACCOUNT_MEMBERS=$(curl -fsS --max-time 30 "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID_FOR_MEMBERS/members" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN") || { echo "Cannot verify authorized Cloudflare account membership; refusing release."; exit 1; }
