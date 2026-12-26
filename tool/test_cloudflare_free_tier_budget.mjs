@@ -79,6 +79,6 @@ test("metadata retention is bounded without deleting verified Blogger assets", (
   assert.match(retentionMigration, /idx_blogger_media_sources_removed_retention/);
   assert.doesNotMatch(retentionMigration, /DELETE FROM media_assets/i);
   assert.ok(deployWorkflow.includes("worker/migrations/20261226_bounded_metadata_retention.sql"));
-  assert.ok(deployWorkflow.includes("inputs.apply_d1_migrations && !inputs.audit_only"));
+  assert.ok(deployWorkflow.includes("inputs.apply_bounded_metadata_retention && !inputs.audit_only"));
   assert.ok(packageJson.scripts["db:init"].includes("20261226_bounded_metadata_retention.sql"));
 });
