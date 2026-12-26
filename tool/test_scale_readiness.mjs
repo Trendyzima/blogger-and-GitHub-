@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,previewWorkflow] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,previewWorkflow,ciWorkflow] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -10,6 +10,7 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,previewWorkflow
   readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/verify-blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/inspect-cloudflare-preview-build.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8"),
 ]);
 
 test("production edge admission limiters are bound for API writes, federation and Blogger", () => {
@@ -53,6 +54,8 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("Checked commit: $actual_commit"), "each node's actual checked revision must be recorded");
   assert.ok(previewWorkflow.includes('      - "worker/**"') && previewWorkflow.includes('      - "src/**"') && previewWorkflow.includes('      - "wrangler.toml"'), "Cloudflare preview verification should run only for deployable source/config changes");
   assert.ok(!previewWorkflow.includes('      - "docs/**"'), "documentation-only changes must not wait for a Cloudflare preview build");
+  assert.ok(ciWorkflow.includes("HTTP-only smoke checks"), "Main CI should use non-browser HTTP smoke checks");
+  assert.ok(!ciWorkflow.includes("Playwright") && !ciWorkflow.includes("Chromium"), "Main CI must not invoke browser automation");
   assert.ok(!webhook.includes("payload_ref"), "push events must not carry external media references");
   assert.ok(webhook.includes("max-parallel: 2"));
   assert.ok(webhook.includes("timeout-minutes: 8"));
