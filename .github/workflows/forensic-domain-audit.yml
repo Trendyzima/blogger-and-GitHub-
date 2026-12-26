@@ -31,6 +31,17 @@ jobs:
             echo "- UTC: $(date -u +%FT%TZ)"
             echo "- Commit: $GITHUB_SHA"
             echo
+            echo "## Direct authoritative Cloudflare zone answers"
+            for ns in april.ns.cloudflare.com nico.ns.cloudflare.com; do
+              echo "### Authoritative server $ns"
+              for host in blueski.top www.blueski.top api.blueski.top; do
+                for type in NS A AAAA CNAME CAA; do
+                  echo "$host $type"
+                  dig +time=5 +tries=1 +norecurse +dnssec @"$ns" "$host" "$type"
+                done
+              done
+            done
+            echo
             for domain in blueski.top bluski.top; do
               echo "## Domain: $domain"
               for resolver in 1.1.1.1 8.8.8.8; do
