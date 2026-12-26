@@ -390,7 +390,10 @@ jobs:
           jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
           npx wrangler secret bulk "$RUNNER_TEMP/platform-blog-id.json" --name "$SERVICE" --config wrangler.toml
           echo "Installed the normalized platform Blogger ID as a Worker secret."
-          HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          # Re-read after the write; the earlier inventory predates this binding.
+          npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
+          HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json")"
+          jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET") and any(.[]; .name=="APP_CRYPTO_SECRET") and any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Final Worker secret inventory is missing a mandatory Blogger/OAuth/encryption binding."; exit 1; }
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing Worker binding name, type or plain-text value changed during Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
