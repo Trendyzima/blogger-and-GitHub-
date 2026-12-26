@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createECDH } from "node:crypto";
-import { prepareWorkerSecrets } from "../scripts/prepare_worker_secrets.mjs";
+import { normalizePlatformBloggerBlogId, prepareWorkerSecrets } from "../scripts/prepare_worker_secrets.mjs";
 
 const ecdh = createECDH("prime256v1");
 ecdh.generateKeys();
@@ -15,25 +15,22 @@ const source = {
   TESTAGRAM_VAPID_PRIVATE_KEY: privateKey,
 };
 
-const complete = await prepareWorkerSecrets([], { ...source, BLOGGER_BLOG_ID: "12345678901234567890" });
-assert.equal(complete.BLOGGER_BLOG_ID, "12345678901234567890");
+const complete = await prepareWorkerSecrets([], source);
+assert.equal(normalizePlatformBloggerBlogId('  "12345678901234567890"  '), "12345678901234567890");
 assert.deepEqual(Object.keys(complete).sort(), [
-  "APP_CRYPTO_SECRET", "BLOGGER_BLOG_ID", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET",
+  "APP_CRYPTO_SECRET", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET",
   "GEMINI_API_KEY", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY",
 ].sort());
 assert.equal(complete.VAPID_PUBLIC_KEY, publicKey);
 assert.equal(complete.VAPID_PRIVATE_KEY, privateKey);
 
 const alreadyConfigured = await prepareWorkerSecrets([
-  "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "APP_CRYPTO_SECRET", "BLOGGER_BLOG_ID",
+  "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "APP_CRYPTO_SECRET",
   "GEMINI_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY",
 ], {});
 assert.deepEqual(alreadyConfigured, {});
 
-await assert.rejects(
-  () => prepareWorkerSecrets([], { ...source, BLOGGER_BLOG_ID: "not-a-blog-id" }),
-  /5-30 digit Blogger ID/
-);
+assert.throws(() => normalizePlatformBloggerBlogId("not-a-blog-id"), /5-30 digit Blogger ID/);
 
 const partialWarnings = [];
 const partialPair = await prepareWorkerSecrets(["VAPID_PUBLIC_KEY"], source, undefined, partialWarnings);
