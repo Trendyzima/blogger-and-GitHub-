@@ -19,9 +19,9 @@ test("Blueski staging Worker is a separate workers.dev service with no productio
   assert.doesNotMatch(config, /^name = "blueski-api"$/m, "staging must never share the production Worker script name");
   assert.match(config, /^TESTAGRAM_STAGING_MODE = "true"$/m);
   assert.doesNotMatch(config, /^routes\s*=/m);
-  assert.match(config, /binding = "DB"[\s\S]*?database_name = "flixnet-social"/);
-  assert.match(config, /database_id = "REPLACE-WITH-D1-DATABASE-ID"/);
-  assert.doesNotMatch(config, /^\[triggers\]/m, "staging must not schedule background jobs against production D1");
+  assert.doesNotMatch(config, /^\[\[d1_databases\]\]/m, "staging must not bind any existing or production database");
+  assert.doesNotMatch(config, /flixnet-social|database_id/i);
+  assert.doesNotMatch(config, /^\[triggers\]/m, "staging must not schedule background jobs");
 });
 
 test("staging wrapper protects every request and reports blueski-api identity without changing production Worker source", () => {
