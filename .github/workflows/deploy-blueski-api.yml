@@ -187,7 +187,7 @@ jobs:
           HEALTH=$(curl -sS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
           jq -e '.ok==true and .service=="blueski-api"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
-          echo "PASS: cryptographic health was tested without reading or reusing legacy ciphertext."
+          echo "PASS: cryptographic health was tested without reading or reusing production ciphertext."
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
           echo "PASS: isolated staging identity, crypto health and member-owned Blogger publishing contract."
       - name: Verify isolated Worker has no D1 binding, Cron or unexpected runtime secrets
@@ -196,7 +196,7 @@ jobs:
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
           SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api-staging/settings")
-          jq -e '.success==true and ([.result.bindings[]? | select(.type=="d1")] | length==0)' <<<"$SETTINGS" >/dev/null || { echo "Staging Worker unexpectedly has a D1 binding; legacy account data must remain isolated."; exit 1; }
+          jq -e '.success==true and ([.result.bindings[]? | select(.type=="d1")] | length==0)' <<<"$SETTINGS" >/dev/null || { echo "Staging Worker unexpectedly has a D1 binding; production data must remain isolated."; exit 1; }
           SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api-staging/schedules")
           jq -e '.success==true and ((.result.schedules // [])|length==0)' <<<"$SCHEDULES" >/dev/null || { echo "Staging Worker must have no Cron schedules."; exit 1; }
           SECRETS=$(npx wrangler secret list --name blueski-api-staging --config wrangler.blueski.toml)
