@@ -51,28 +51,42 @@ jobs:
           WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/preflight-worker-secret-warnings.txt"
           export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
           node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          GEMINI_SOURCE_VALID=false
           if [[ -n "${GEMINI_API_KEY:-}" ]]; then
             STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models-preflight.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
-            [[ "$STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models-preflight.json" >/dev/null || {
-              echo "The existing GitHub GEMINI_API_KEY failed Google's read-only Models API preflight."
-              jq -c '.error.status // .error.code // empty' "$RUNNER_TEMP/gemini-models-preflight.json" 2>/dev/null || true
-              exit 1
-            }
-            jq -e 'has("GEMINI_API_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Gemini key was not staged by the local preflight helper."; exit 1; }
-            echo "PASS: existing Gemini key accepted by Google's read-only API; secret value was not logged."
+            if [[ "$STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models-preflight.json" >/dev/null; then
+              jq -e 'has("GEMINI_API_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Gemini preflight passed but the staging helper did not stage its binding."; exit 1; }
+              GEMINI_SOURCE_VALID=true
+              echo "PASS: existing Gemini key accepted by Google's read-only Models API."
+            else
+              ERROR_STATUS="$(jq -r '.error.status // .error.code // "unknown"' "$RUNNER_TEMP/gemini-models-preflight.json" 2>/dev/null || echo unknown)"
+              ERROR_MESSAGE="$(jq -r '.error.message // empty' "$RUNNER_TEMP/gemini-models-preflight.json" 2>/dev/null | tr '\n' ' ' | cut -c1-240)"
+              jq 'del(.GEMINI_API_KEY)' "$WORKER_SECRET_OUTPUT" > "$RUNNER_TEMP/preflight-worker-secrets-sanitized.json"
+              mv "$RUNNER_TEMP/preflight-worker-secrets-sanitized.json" "$WORKER_SECRET_OUTPUT"
+              echo "::warning::Existing GitHub GEMINI_API_KEY is not authorized for Google's Generative Language API ($ERROR_STATUS); Gemini will not be synchronized."
+              [[ -z "$ERROR_MESSAGE" ]] || echo "::notice::Gemini provider response: $ERROR_MESSAGE"
+            fi
           else
             echo "::warning::GitHub GEMINI_API_KEY is unavailable; Gemini cannot be enabled by this repair."
           fi
+          VAPID_SOURCE_VALID=false
           if [[ -n "${TESTAGRAM_VAPID_PUBLIC_KEY:-}" && -n "${TESTAGRAM_VAPID_PRIVATE_KEY:-}" ]]; then
-            jq -e 'has("VAPID_PUBLIC_KEY") and has("VAPID_PRIVATE_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null || {
-              echo "The existing GitHub VAPID pair failed P-256 validation or does not match; no production push secrets will be written."
+            if jq -e 'has("VAPID_PUBLIC_KEY") and has("VAPID_PRIVATE_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null; then
+              VAPID_SOURCE_VALID=true
+              echo "PASS: existing GitHub VAPID public/private pair matches on P-256 and is normalized for the Worker."
+            else
+              echo "::warning::Existing GitHub VAPID source pair did not pass P-256 validation; production push bindings will remain unchanged."
               cat "$WORKER_SECRET_WARNINGS_OUTPUT" 2>/dev/null || true
-              exit 1
-            }
-            echo "PASS: existing GitHub VAPID public/private pair matches on P-256 and is normalized for the Worker."
+            fi
           else
             echo "::warning::GitHub VAPID public/private source pair is incomplete; Web Push will remain disabled."
           fi
+          {
+            echo "## Optional AI and Web Push secret preflight"
+            echo "- Gemini source key authorized by Google: $GEMINI_SOURCE_VALID"
+            echo "- VAPID source pair valid and matching: $VAPID_SOURCE_VALID"
+            echo "- No production Worker secrets were changed by this preflight."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Validate Wrangler bulk-secret command and flags
         run: npx wrangler secret bulk --help
       - name: Read-only audit of the live Google OAuth secret names
