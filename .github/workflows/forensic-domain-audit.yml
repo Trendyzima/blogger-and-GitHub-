@@ -120,3 +120,5 @@ jobs:
           check_http "Public Pages API" "https://api.blueski.top/api/pages" "200"
           check_http "Public Blogger feed" "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" "200"
           exit "$fail"
+
+# Read-only scheduled production evidence; no secrets or production mutations.
