@@ -1,0 +1,53 @@
+name: Inspect Cloudflare Preview Build
+on:
+  push:
+    branches:
+      - fix/greenfield-cloudflare-account-d1-20261226
+    paths:
+      - ".github/workflows/inspect-cloudflare-preview-build.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read-only inspect latest Preview build
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED_BRANCH: fix/greenfield-cloudflare-account-d1-20261226
+          EXPECTED_COMMIT: 9fbd6fe46d85a24fd18502733aded2fb2039db55
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          SCRIPTS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/workers/scripts")
+          TAG=$(jq -r '.result[]? | select(.id == "blogger-and-github") | .tag' <<<"$SCRIPTS" | head -n1)
+          [[ -n "$TAG" && "$TAG" != "null" ]]
+          BUILDS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$TAG/builds")
+          jq -e '.success == true' <<<"$BUILDS" >/dev/null
+          echo "===== RECENT WORKER BUILDS ====="
+          jq --arg branch "$EXPECTED_BRANCH" --arg commit "$EXPECTED_COMMIT" '
+            [.result[]? | select(.build_trigger_metadata.branch == $branch)] |
+            map({
+              build_uuid,
+              build_outcome,
+              branch: .build_trigger_metadata.branch,
+              commit_hash: .build_trigger_metadata.commit_hash,
+              deploy_command: .build_trigger_metadata.deploy_command,
+              created_on,
+              modified_on
+            }) | .[0:10]
+          ' <<<"$BUILDS"
+          MATCH=$(jq -r --arg branch "$EXPECTED_BRANCH" --arg commit "$EXPECTED_COMMIT" '
+            [.result[]? | select(.build_trigger_metadata.branch == $branch and .build_trigger_metadata.commit_hash == $commit)] | first | .build_uuid // empty
+          ' <<<"$BUILDS")
+          if [[ -n "$MATCH" ]]; then
+            LOGS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/builds/$MATCH/logs")
+            echo "===== EXPECTED COMMIT BUILD LOG TAIL ====="
+            jq -r '.result.lines[]? | if type == "array" then map(tostring) | join(" ") else tostring end' <<<"$LOGS" | tail -n 80
+          else
+            echo "::warning::No Cloudflare build for expected branch/commit was found in the retained build history."
+          fi
