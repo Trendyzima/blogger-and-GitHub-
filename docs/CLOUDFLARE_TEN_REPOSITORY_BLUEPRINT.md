@@ -50,7 +50,7 @@ Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/tr
 | DNS zone `blueski.top` | Authoritative DNS, TLS/custom-domain routing for root, www and API | No nameserver changes until registrar delegation is verified |
 | Pages | Static web frontend from Main repository | No Flutter hosting; no alternate runtime |
 | Worker `blueski-api` | Sole API, identity, policy, Blogger integration, federation adapter, feed and metadata lifecycle | No second API Worker or media byte relay |
-| D1 (production `blueski-core`; isolated preview `blueski-preview`) | New platform metadata and application state only | Provision a fresh, empty database for Blueski; never attach unrelated populated data or store media bytes |
+| D1 (production `blueski-core`; isolated preview `blueski-preview`) | New platform metadata and application state only | Provision a fresh, dedicated Blueski D1 database that is empty at creation; never attach unrelated populated data or store media bytes |
 | Worker Cache API | Short-lived public response acceleration | No private data, player tokens, OAuth secrets or media objects |
 | Worker Cron | Bounded D1 job reconciliation, expiry and maintenance | No Cloudflare Queue dependency, unbounded scans or per-minute heavy jobs |
 | Rate Limit bindings | API, federation and Blogger admission controls | Not a substitute for D1 authorization or quotas |
