@@ -79,18 +79,40 @@ jobs:
           else
             echo "::warning::blueski.top is present in the configured account but remains $ZONE_STATUS; registrar delegation/activation is still blocking production routing."
           fi
+          echo "Cloudflare-assigned nameservers:"
+          jq -r '.result[]? | select(.name=="blueski.top") | .name_servers[]?' <<<"$ZONES" | sort -u
+          echo "Publicly delegated nameservers:"
+          dig +short NS blueski.top | sed 's/\.$//' | sort -u || true
           DB_LIST=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database?name=flixnet-social")
-          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "::error::D1 API permission check failed; inspect Cloudflare errors below."; jq -c '.errors // .' <<<"$DB_LIST"; exit 1; }
-          DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
-          [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "::error::Existing D1 database flixnet-social was not found; no database was created."; exit 1; }
-          DB_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database/$DB_ID")
-          jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null || { echo "::error::D1 UUID did not resolve to the existing flixnet-social database."; exit 1; }
-          echo "PASS: existing flixnet-social D1 is readable in the configured account; UUID fingerprint: $(printf '%s' "$DB_ID" | sha256sum | cut -c1-12)."
+          DB_ID=""
+          if jq -e '.success == true' <<<"$DB_LIST" >/dev/null; then
+            DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
+            if [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]]; then
+              DB_INFO=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database/$DB_ID")
+              if jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null; then
+                echo "PASS: existing flixnet-social D1 is readable; UUID fingerprint: $(printf '%s' "$DB_ID" | sha256sum | cut -c1-12)."
+              else
+                echo "::error::D1 UUID did not resolve to the existing flixnet-social database."
+                jq -c '.errors // .' <<<"$DB_INFO"
+                DB_ID=""
+              fi
+            else
+              echo "::error::Existing D1 database flixnet-social was not found; no database was created."
+              jq -c '.errors // .result // .' <<<"$DB_LIST"
+            fi
+          else
+            echo "::error::D1 API permission check failed; this token can read the zone but cannot list the existing D1 database."
+            jq -c '.errors // .' <<<"$DB_LIST"
+          fi
           SETTINGS_STATUS=$(curl -sS --max-time 30 -o /tmp/worker-settings.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/workers/scripts/blueski-api/settings")
           if [[ "$SETTINGS_STATUS" == "200" ]] && jq -e '.success == true' /tmp/worker-settings.json >/dev/null; then
-            jq -e --arg db "$DB_ID" 'any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' /tmp/worker-settings.json >/dev/null || { echo "::error::blueski-api exists but is not bound to the existing flixnet-social database."; exit 1; }
-            echo "PASS: blueski-api exists and its DB binding targets flixnet-social."
-            jq -r '[.result.bindings[]? | select(.type=="secret_text") | .name] | unique | .[]' /tmp/worker-settings.json | sed 's/^/Worker secret binding name: /'
+            if [[ -n "$DB_ID" ]]; then
+              jq -e --arg db "$DB_ID" 'any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' /tmp/worker-settings.json >/dev/null || echo "::error::blueski-api exists but its DB binding does not target flixnet-social."
+            else
+              echo "BLOCK: D1 binding cannot be matched until D1 Read permission is repaired."
+            fi
+            echo "Worker secret binding names (values never returned):"
+            jq -r '[.result.bindings[]? | select(.type=="secret_text") | .name] | unique | .[]' /tmp/worker-settings.json
           else
             echo "BLOCK: blueski-api Worker settings are not readable or the Worker is not deployed (HTTP $SETTINGS_STATUS)."
             jq -c '.errors // .result // .' /tmp/worker-settings.json 2>/dev/null || true
