@@ -16,7 +16,7 @@ The target Cloudflare control plane, ten-repository ownership map, Blogger-only 
 
 ## Actions Rank integration contract
 
-Main CI checks the immutable Actions Rank v110 integration contract at `48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa` against all ten pinned source repositories. It validates the Blogger binary origin, Cloudflare D1 metadata-only boundary, image upload transport, direct playback, API schemas, privacy, publishing and federation; Main hosts the reusable ten-node GitHub event orchestrator; Actions Rank supplies its pinned event verifier and offline evaluation, not a product runtime.
+Main CI checks the immutable Actions Rank v110 integration contract at `f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f` against all ten pinned source repositories. It validates the Blogger binary origin, Cloudflare D1 metadata-only boundary, image upload transport, direct playback, API schemas, privacy, publishing and federation; Main hosts the reusable ten-node GitHub event orchestrator; Actions Rank supplies its pinned event verifier and offline evaluation, not a product runtime.
 
 ## Algorithm integration boundary
 
@@ -36,7 +36,7 @@ Main CI checks the immutable Actions Rank v110 integration contract at `48aa4dbe
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v110 contract at `48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. The Main fusion adapter now pins the released reusable mesh verifier at `48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa`; the other non-Main adapters still need the coordinated pin refresh. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v110 contract at `f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. The Main fusion adapter now pins the released reusable mesh verifier at `f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f`; the other non-Main adapters still need the coordinated pin refresh. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
