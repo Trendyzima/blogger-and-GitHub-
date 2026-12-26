@@ -50,13 +50,14 @@ Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/tr
 | DNS zone `blueski.top` | Authoritative DNS, TLS/custom-domain routing for root, www and API | No nameserver changes until registrar delegation is verified |
 | Pages | Static web frontend from Main repository | No Flutter hosting; no alternate runtime |
 | Worker `blueski-api` | Sole API, identity, policy, Blogger integration, federation adapter, feed and metadata lifecycle | No second API Worker or media byte relay |
-| D1 (dedicated Blueski metadata database; current config label is `flixnet-social`) | New platform metadata and application state only | Provision a fresh, empty database for Blueski; never attach unrelated populated data or store media bytes |
+| D1 (production `blueski-core`; isolated preview `blueski-preview`) | New platform metadata and application state only | Provision a fresh, empty database for Blueski; never attach unrelated populated data or store media bytes |
 | Worker Cache API | Short-lived public response acceleration | No private data, player tokens, OAuth secrets or media objects |
-| Worker Cron | Bounded queue reconciliation, expiry and maintenance | No unbounded scans or per-minute heavy jobs |
+| Worker Cron | Bounded D1 job reconciliation, expiry and maintenance | No Cloudflare Queue dependency, unbounded scans or per-minute heavy jobs |
 | Rate Limit bindings | API, federation and Blogger admission controls | Not a substitute for D1 authorization or quotas |
+| GitHub Actions | Main-hosted reusable ten-node event orchestrator; eight read-only repository push callers; pinned Actions Rank event verifier | Repository/control-plane events only; never per-user activity, media bytes, private content or production writes |
 | Secrets | Blueski platform's persistent `APP_CRYPTO_SECRET`, member-owned Blogger/Google OAuth grants and provider credentials | Never commit secrets, expose values, or regenerate the stable encryption root as a troubleshooting shortcut |
 
-The deployed Worker name is `blueski-api`. Its D1 binding must resolve to a fresh, dedicated Blueski database in the intended Cloudflare account. The current source configuration uses the label `flixnet-social`; use that label only if it is confirmed to identify a newly provisioned, empty database owned by this greenfield platform. If it identifies populated or unrelated data, do not attach to it—provision a separate Blueski-owned D1 database and update the binding. Release automation must resolve exactly one database by account and approved name, validate its UUID, and inject it at deploy time; fail closed on zero or multiple matches. Initialize only the new platform schema. Do not import or transfer legacy rows.
+The deployed Worker name is `blueski-api`. Its production D1 binding is the dedicated, independently initialized `blueski-core` database in the authorized Cloudflare account. Worker Preview uses the separate `blueski-preview` database; preview must never point to production. The Main repository configures exactly these two D1 databases and no R2, KV, Durable Object, Queue or Workflow storage bindings. Do not restore `flixnet-social`, attach an unrelated populated database, or import/transfer legacy rows.
 
 ## 4. Ten-repository ownership map
 
@@ -104,9 +105,9 @@ If the separately authorized VPS staging path is used, it may stage bounded meta
 
 1. Confirm the new Cloudflare account, zone ownership and registrar nameserver delegation independently.
 2. Grant the GitHub Actions token only required account/zone scopes. D1 inventory requires Account D1 Read; initial schema provisioning on the new database requires D1 Edit and explicit manual approval.
-3. Provision one fresh, dedicated Blueski D1 database and verify its account, name and UUID before any Worker deploy. Never reuse a populated database from another platform and never import legacy data. Apply only the new platform's initial schema to this empty database.
+3. Provision/verify the dedicated production D1 database `blueski-core` and the separate isolated preview database `blueski-preview`; verify account, names and UUIDs before any Worker deploy. Never reuse a populated database from another platform and never import legacy data. Apply only the new platform's schema to the fresh production database and preview schema to preview.
 4. Provision the persistent Blueski `APP_CRYPTO_SECRET` and verify per-member Blogger/Google OAuth configuration through protected GitHub secrets/approved handoff. Never print secret values or regenerate the stable encryption root as a shortcut.
-5. Deploy `blueski-api` to a non-production/staging target first, with an immutable source fingerprint. Validate health, version fingerprint, schema compatibility, Blogger owner isolation, metadata-only storage and direct Blogger media delivery.
+5. Build and verify the Worker Preview configuration against `blueski-preview` first, with an immutable source fingerprint and no public preview URL. Validate health, version fingerprint, schema compatibility, Blogger owner isolation, metadata-only storage and direct Blogger media delivery. Do not deploy the optional staging Worker config unless separately approved.
 6. Attach `api.blueski.top` only after the Blueski account's zone and nameserver delegation are correct. Do not repurpose another platform's Worker or DNS records.
 7. Enable Blueski production routing only after API health, identity, cryptography, member-owned Blogger publishing, fresh-D1 schema, feeds, federation and rollback checks pass. This greenfield build has no traffic cutover, old-Worker retirement or data-transfer step.
 
