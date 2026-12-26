@@ -69,7 +69,19 @@ Cloudflare's published limits and prices can change. Do not assume any free tier
 
 If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
 
-## 5. Acceptance checks
+## 6. Current published Cloudflare free-tier guardrails
+
+These figures are a snapshot of Cloudflare's published documentation as checked on 26 December 2026, not a promise that pricing or entitlements will remain unchanged:
+
+- D1 Workers Free: 5 million rows read/day, 100,000 rows written/day, 5 GB total account storage, up to 10 databases, and 500 MB maximum per database.
+- D1 storage includes tables and indexes. Indexes reduce scans but add storage and writes, so the three new retention indexes are partial indexes over terminal/removed metadata only.
+- When D1 daily row-read or row-write limits are exceeded, queries can fail until the daily reset; the application must degrade safely rather than retry in a hot loop.
+- Workers Free Queues: 10,000 operations/day and 24-hour message retention. A message can consume a write, a read and a delete operation; retries add further work. We deliberately do not provision a Queue for this repository-control workload.
+- Only two D1 databases are configured in Main: production `blueski-core` and isolated `blueski-preview`. No third D1 database is part of this design.
+
+Official references: [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Queues limits](https://developers.cloudflare.com/queues/platform/limits/) and [Queues pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+
+## 7. Acceptance checks
 
 A release must demonstrate:
 
