@@ -147,6 +147,13 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/schema.sql --yes
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/migrations/20261222_dynamic_legal_documents.sql --yes
           echo "Initialized only the new database from the reviewed schema and public policy seed."
+      - name: Audit every required fresh D1 schema contract
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_CONFIG_PATH: ./wrangler.greenfield.toml
+        run: bash tool/audit-production-d1.sh
       - name: Verify clean account state and required schema contracts
         shell: bash
         env:
