@@ -16,7 +16,7 @@ export function buildPlatformBloggerBindingPatch(settings) {
 
 function appendFormValue(form, key, value) {
   if (value === undefined) return;
-  if (value === null) throw new TypeError(`Cannot encode null Worker setting at ${key}.`);
+  if (value === null) return;
   if (Array.isArray(value)) {
     for (const entry of value) appendFormValue(form, `${key}[]`, entry);
     return;
