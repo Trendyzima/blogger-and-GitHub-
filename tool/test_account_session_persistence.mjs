@@ -29,7 +29,7 @@ test("account bootstrap reports a privacy-safe failure stage for each persistenc
 });
 
 test("production D1 audit checks schema only and does not select member records", () => {
-  assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
+  assert.match(audit, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);\n  assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
   assert.match(audit, /SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0/);
   assert.match(audit, /SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0/);
   assert.match(audit, /SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0/);
@@ -39,15 +39,15 @@ test("production D1 audit checks schema only and does not select member records"
 
 
 test("account-session repair migration is schema-only and preserves existing rows", () => {
-  const sql = migration.replace(/^\\s*--.*$/gm, "");
+  const sql = migration.replace(/^\s*--.*$/gm, "");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_email_identities/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_media_identities/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_profiles/);
   assert.match(sql, /CREATE VIEW IF NOT EXISTS testagram_member_profiles/);
-  assert.doesNotMatch(sql, /\\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER)\\b/i);
+  assert.doesNotMatch(sql, /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER)\b/i);
   assert.match(deployWorkflow, /apply_account_session_schema_migration/);
-  assert.match(deployWorkflow, /20261227_account_session_schema_only\\.sql/);
+  assert.match(deployWorkflow, /20261227_account_session_schema_only\.sql/);
   assert.match(deployWorkflow, /Apply only additive account-session and web Google OAuth schema objects/);
 });
 
