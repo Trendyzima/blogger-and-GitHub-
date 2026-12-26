@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
 const audit = await readFile(new URL("./audit-account-session-schema.sh", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../.github/workflows/account-session-persistence-audit.yml", import.meta.url), "utf8");
+const migration = await readFile(new URL("../worker/migrations/20261227_account_session_schema_only.sql", import.meta.url), "utf8");
+const deployWorkflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 
 test("account bootstrap reports a privacy-safe failure stage for each persistence boundary", () => {
   for (const stage of [
@@ -33,6 +35,20 @@ test("production D1 audit checks schema only and does not select member records"
   assert.match(audit, /SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0/);
   assert.match(audit, /no such table\|no such column\|no such view/);
   assert.match(audit, /no member rows or Blogger records are read or changed/);
+});
+
+
+test("account-session repair migration is schema-only and preserves existing rows", () => {
+  const sql = migration.replace(/^\\s*--.*$/gm, "");
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_email_identities/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_media_identities/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_profiles/);
+  assert.match(sql, /CREATE VIEW IF NOT EXISTS testagram_member_profiles/);
+  assert.doesNotMatch(sql, /\\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER)\\b/i);
+  assert.match(deployWorkflow, /apply_account_session_schema_migration/);
+  assert.match(deployWorkflow, /20261227_account_session_schema_only\\.sql/);
+  assert.match(deployWorkflow, /Apply additive account-session and Google OAuth schema-only repair/);
 });
 
 test("schema audit runs on main changes without deploying or mutating production", () => {
