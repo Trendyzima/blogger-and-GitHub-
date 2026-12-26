@@ -24,7 +24,7 @@ test("provisioning is restricted to the new Cloudflare account owner", () => {
 test("provisioning creates a fresh database and never reuses an existing one", () => {
   assert.match(provision, /DB_NAME="blueski-core"/);
   assert.match(provision, /POST "\$API\/accounts\/\$CLOUDFLARE_ACCOUNT_ID\/d1\/database"/);
-  assert.match(provision, /contains tables but has no valid Blueski greenfield ownership marker/);
+  assert.match(provision, /is non-empty but its dedicated greenfield ownership marker cannot be proven/);
   assert.match(provision, /blueski-greenfield-v1/);
   assert.match(provision, /TABLE_COUNT.*table_count/);
   assert.match(provision, /TABLE_COUNT.*!= "0"/);
