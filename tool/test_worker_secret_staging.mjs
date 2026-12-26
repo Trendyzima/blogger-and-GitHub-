@@ -15,7 +15,8 @@ const source = {
   TESTAGRAM_VAPID_PRIVATE_KEY: privateKey,
 };
 
-const complete = await prepareWorkerSecrets([], source);
+const complete = await prepareWorkerSecrets([], { ...source, BLOGGER_BLOG_ID: "12345678901234567890" });
+assert.equal(complete.BLOGGER_BLOG_ID, "12345678901234567890");
 assert.deepEqual(Object.keys(complete).sort(), [
   "APP_CRYPTO_SECRET", "BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET",
   "GEMINI_API_KEY", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY",
@@ -28,6 +29,11 @@ const alreadyConfigured = await prepareWorkerSecrets([
   "GEMINI_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY",
 ], {});
 assert.deepEqual(alreadyConfigured, {});
+
+await assert.rejects(
+  () => prepareWorkerSecrets([], { ...source, BLOGGER_BLOG_ID: "not-a-blog-id" }),
+  /5-30 digit Blogger ID/
+);
 
 const partialWarnings = [];
 const partialPair = await prepareWorkerSecrets(["VAPID_PUBLIC_KEY"], source, undefined, partialWarnings);
