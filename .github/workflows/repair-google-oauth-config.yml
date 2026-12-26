@@ -38,6 +38,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test atomic Worker secret staging with synthetic keys
         run: node --experimental-strip-types tool/test_worker_secret_staging.mjs
+      - name: Validate Wrangler bulk-secret command and flags
+        run: npx wrangler secret bulk --help
       - name: Read-only audit of the live Google OAuth secret names
         id: live_oauth_audit
         env:
