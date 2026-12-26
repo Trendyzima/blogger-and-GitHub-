@@ -37,7 +37,7 @@ test("staging wrapper protects every request and reports blueski-api identity wi
   assert.ok(optionsHandler >= 0 && optionsHandler < capabilitiesRoute && capabilitiesRoute < federationDispatch, "CORS preflight must remain first and public capabilities must precede crypto-dependent federation dispatch");
 });
 
-test("staging creates and preserves a fresh cryptographic root without reusing existing account keys", () => {
+test("staging creates and preserves a fresh cryptographic root without reusing production encryption keys", () => {
   const trigger = workflow.split("permissions:", 1)[0];
   assert.match(trigger, /workflow_dispatch:/);
   assert.ok(trigger.includes("push:"));
@@ -62,7 +62,7 @@ test("staging creates and preserves a fresh cryptographic root without reusing e
   assert.match(workflow, /unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY/);
 });
 
-test("staging has no database, legacy ciphertext access or production-domain mutation", () => {
+test("staging has no database, production ciphertext access or production-domain mutation", () => {
   assert.doesNotMatch(config, /d1_databases|flixnet-social|database_id/i);
   assert.doesNotMatch(stagingEntry, /\bDB\b|verifyExistingCryptoRoot|encrypted_refresh_token|crypto-compat|flixnet-social-platform-v1/);
   assert.doesNotMatch(workflow, /d1\/database|CLOUDFLARE_D1_DATABASE_ID|flixnet-social|crypto-compat|workers\/domains|workers\/routes|zones\?name=blueski\.top/);
