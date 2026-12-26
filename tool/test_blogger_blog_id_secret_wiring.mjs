@@ -71,8 +71,8 @@ test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker c
   assert.ok(staging.includes('if (!names.has("GEMINI_API_KEY") && clean(source.GEMINI_API_KEY))'), 'Gemini must only be staged when configured and absent from the existing Worker inventory');
   assert.ok(source.includes('TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}'), 'optional VAPID public key can be supplied');
   assert.ok(source.includes('TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}'), 'optional VAPID private key can be supplied');
-  assert.ok(source.includes('if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim())'), 'VAPID keys must only be staged as a complete optional pair');
-  assert.ok(source.includes('validateVapidKeyPair'), 'a configured VAPID key pair must be cryptographically validated');
+  assert.ok(staging.includes('if (!!publicInput !== !!privateInput)'), 'VAPID keys must only be staged as a complete optional pair');
+  assert.ok(staging.includes('validateVapidKeyPair(publicKey, privateKey, subject)'), 'a configured VAPID key pair must be cryptographically validated');
   assert.ok(source.includes('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped'), 'invalid Google OAuth credentials must block release');
   assert.ok(source.indexOf('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped') < source.indexOf('Validate and stage approved Worker secrets'), 'OAuth client validation must happen before staging or deployment');
   assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and configured secrets must deploy in one version');
