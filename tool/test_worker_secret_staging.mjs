@@ -40,7 +40,7 @@ const mismatchWarnings = [];
 const mismatchedSecrets = await prepareWorkerSecrets([], mismatched, undefined, mismatchWarnings);
 assert.equal("VAPID_PUBLIC_KEY" in mismatchedSecrets, false);
 assert.equal("VAPID_PRIVATE_KEY" in mismatchedSecrets, false);
-assert.match(mismatchWarnings[0], /failed P-256 validation/);
+assert.match(mismatchWarnings[0], /public and private keys do not match/);
 assert.equal("GEMINI_API_KEY" in mismatchedSecrets, true);
 
 await assert.rejects(
