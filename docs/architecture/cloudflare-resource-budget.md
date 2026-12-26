@@ -52,7 +52,7 @@ The daily maintenance window removes only disposable lifecycle metadata. Each cl
 
 Verified `media_assets` rows are not part of this retention sweep. Removing a stale post-to-media relationship does not delete the creator's Blogger asset. User/account deletion continues to follow the existing ownership foreign keys and privacy lifecycle.
 
-The retention indexes are included in the canonical schema and in `20261226_bounded_metadata_retention.sql`. The migration is additive; it does not rewrite, migrate or delete existing member accounts or media.
+The retention indexes are included in the canonical schema and in `20261226_bounded_metadata_retention.sql`. Existing D1 databases apply them only through the dedicated `apply_bounded_metadata_retention` approval input in the manual deployment workflow, after read-only preflight. The migration is additive; it does not rewrite, migrate or delete existing member accounts or media.
 
 ## 4. Cost and traffic controls
 
