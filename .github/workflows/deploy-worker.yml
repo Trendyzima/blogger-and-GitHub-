@@ -658,7 +658,7 @@ jobs:
           diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_CLOUDFLARE") || { echo "Cloudflare is not authoritative at 1.1.1.1. No production release permitted."; exit 1; }
           diff -u <(printf "%s\n" "$EXPECTED_NS") <(printf "%s\n" "$NS_GOOGLE") || { echo "Cloudflare is not authoritative at 8.8.8.8. No production release permitted."; exit 1; }
       - name: Upgrade D1 for recursive social comment replies
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_bounded_metadata_retention && !inputs.audit_only }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -905,7 +905,7 @@ jobs:
       - name: Verify Fediverse media import metadata-only schema
         run: npx wrangler d1 execute blueski-core --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
       - name: Apply bounded metadata retention indexes
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_bounded_metadata_retention && !inputs.audit_only }}
         run: |
           set -euo pipefail
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261226_bounded_metadata_retention.sql
