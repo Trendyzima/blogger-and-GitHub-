@@ -1,0 +1,82 @@
+# Blueski Cloudflare resource budget and media ownership
+
+**Status:** Required production architecture boundary for the ten-repository Blueski platform.
+
+## 1. Data placement
+
+### Public creator media
+
+- Every member publishes through their own connected Blogger blog.
+- Blogger is the canonical binary origin for public creator photos and supported Blogger-native video.
+- Main verifies the exact connected blog, owner, Blogger post, media host, MIME and media reference before accepting an asset.
+- D1 stores only the asset reference and lifecycle metadata: owner ID, blog ID, Blogger post ID, URL, MIME type, byte count, dimensions, duration, fingerprints, verification state and timestamps.
+- The `media_assets.storage_provider` constraint is `blogger`. The table has no BLOB column.
+- Video playback redirects to the verified Blogger origin. The Worker does not proxy or persist video bytes.
+- A Blogger video draft is not considered uploaded until the creator uploads it through Blogger's supported editor and Main verifies the resulting Blogger reference.
+
+### Private data
+
+Public Blogger URLs must never be used for private messages, private communities or identity evidence. Those use separate private authorization and storage contracts. This is a privacy boundary, not a fallback for public creator media.
+
+### Cloudflare state
+
+- Production D1 (`blueski-core`) is the structured metadata and platform-state database.
+- Preview D1 (`blueski-preview`) is isolated from production.
+- The production Worker configuration must not acquire R2 buckets, KV namespaces, Durable Object storage, Queues or Workflows merely to hold public media or mirror Blogger.
+- Worker Cache API use is for short-lived public response caching, never a durable media origin. Media delivery remains a redirect to the verified Blogger host.
+- No new Cloudflare storage product is provisioned by the GitHub event automation.
+
+## 2. GitHub event automation boundary
+
+GitHub Actions is the repository control plane, not the live user-event bus.
+
+- Repository pushes call the reusable Actions Rank workflow with only producer ID, immutable commit SHA and contract version.
+- The central workflow validates the canonical event schema and checks all ten registered nodes with read-only permissions.
+- Documentation-only pushes are ignored and superseded runs for the same repository are cancelled to avoid stale-run backlogs.
+- No member IDs, email addresses, OAuth grants, post bodies, media URLs, file bytes, tokens or behavior histories are included in the event envelope.
+- Likes, views, follows, comments, posts, notifications, commerce callbacks and federation deliveries must not each create a GitHub Actions run.
+- Do not add a Cloudflare Queue solely to relay GitHub events. The current control-plane volume does not justify a paid or persistent queue dependency.
+
+## 3. Bounded metadata retention
+
+The daily maintenance window removes only disposable lifecycle metadata:
+
+| Record | Retention rule | Protected records |
+|---|---|---|
+| Failed Blogger upload jobs | 90 days after last update | Uploading, unknown, verifying and verified jobs |
+| Permanent/blocked federated import jobs | 90 days after last update | Queued, retryable and verified jobs |
+| Removed Blogger post-to-media links | 180 days after removal | Active links and all verified Blogger media assets |
+| VPS video candidates | Existing four-hour expiry | Verified Blogger post/media origin remains external |
+| Expired OAuth transactions and auth codes | Existing expiry timestamp | Active sessions and account records |
+| Rate-limit buckets | Existing 48-hour window | Current rate-limit enforcement |
+
+Verified `media_assets` rows are not part of this retention sweep. Removing a stale post-to-media relationship does not delete the creator's Blogger asset. User/account deletion continues to follow the existing ownership foreign keys and privacy lifecycle.
+
+The retention indexes are included in the canonical schema and in `20261226_bounded_metadata_retention.sql`. The migration is additive; it does not rewrite, migrate or delete existing member accounts or media.
+
+## 4. Cost and traffic controls
+
+Cloudflare's published limits and prices can change. Do not assume any free tier is permanent.
+
+- Keep Worker admission limiters and D1 fallback rate limits enabled.
+- Keep scheduled maintenance bounded; do not add per-minute table scans.
+- Use existing indexes for cleanup predicates.
+- Cache public feed responses briefly and serve stale responses where policy allows; do not cache authenticated or private responses.
+- Keep webhook payloads small and metadata-only.
+- Keep event fan-out at repository-change granularity, with one cancellable run per repository rather than one run per member action.
+- Do not create a Queue, R2 bucket, KV namespace or extra D1 database without a measured requirement, a retention plan and a cost ceiling.
+- Review D1 rows read/written/storage, Worker requests/CPU, cache hit rate, Blogger API quota and GitHub Actions minutes before raising concurrency.
+
+If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
+
+## 5. Acceptance checks
+
+A release must demonstrate:
+
+1. Public image/video bytes are stored by the member's own Blogger account, not D1 or Cloudflare object storage.
+2. D1 media records contain provider references and metadata only.
+3. No production R2/KV/DO/Queue/Workflow binding is introduced without an explicit architecture review.
+4. Preview data bindings remain separate from production.
+5. The daily retention sweep deletes only old terminal metadata and preserves verified assets.
+6. GitHub push automation runs with read-only permissions and no application data in its event envelope.
+7. Live traffic remains on Main/Cloudflare; GitHub Actions is never a dependency for serving a user request.
