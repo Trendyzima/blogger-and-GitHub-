@@ -229,15 +229,31 @@ jobs:
           echo "- Google OAuth client ID and secret names: both present" >> "$GITHUB_STEP_SUMMARY"
           echo "- Existing credentials: preserved; only missing names were restored from existing GitHub repository secrets" >> "$GITHUB_STEP_SUMMARY"
           echo "- No account records, Blogger connections, D1 data, routes, Worker code or cryptographic root were changed" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify live Google sign-in configuration preflight
+      - name: Verify live Google sign-in redirect, client identity and PKCE
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
         shell: bash
         run: |
           set -euo pipefail
-          STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/google-start.json" -w '%{http_code}' https://api.blueski.top/auth/google/start)"
+          EXPECTED_CLIENT_ID="$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\\r\\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          STATUS="$(curl -sS --max-time 20 -D "$RUNNER_TEMP/google-start.headers" -o "$RUNNER_TEMP/google-start.json" -w '%{http_code}' https://api.blueski.top/auth/google/start)"
+          LOCATION="$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\\r$/, ""); print; exit}' "$RUNNER_TEMP/google-start.headers")"
           [[ "$STATUS" == "302" ]] || {
             echo "Google sign-in preflight did not redirect to Google (HTTP $STATUS)."
             jq -c '{diagnosticCode, failureStage, error}' "$RUNNER_TEMP/google-start.json" 2>/dev/null || true
             exit 1
           }
-          echo "The live /auth/google/start endpoint passed its configuration preflight and issued the Google authorization redirect."
-          echo "- Live /auth/google/start: HTTP 302; Google authorization redirect issued." >> "$GITHUB_STEP_SUMMARY"
+          node - "$LOCATION" "$EXPECTED_CLIENT_ID" <<'NODE'
+          const [raw, expected] = process.argv.slice(2);
+          let u;
+          try { u = new URL(raw); } catch { throw new Error("Live OAuth Location header is missing or malformed."); }
+          if (u.origin !== "https://accounts.google.com" || !u.pathname.startsWith("/o/oauth2/")) throw new Error("Live Worker did not redirect to Google's authorization endpoint.");
+          if (u.searchParams.get("client_id") !== expected) throw new Error("Live Worker client ID does not match the existing GitHub credential.");
+          if (u.searchParams.get("redirect_uri") !== "https://api.blueski.top/auth/google/callback") throw new Error("Live Worker redirect URI does not match the production callback.");
+          if (u.searchParams.get("response_type") !== "code" || !u.searchParams.get("state") || u.searchParams.get("code_challenge_method") !== "S256") throw new Error("Live OAuth redirect is missing state or PKCE parameters.");
+          console.log("PASS: exact existing Google client ID, production callback, authorization code flow and PKCE verified.");
+          NODE
+          echo "The live /auth/google/start endpoint passed the exact configuration preflight; no account was created."
+          echo "- Live /auth/google/start: HTTP 302 to Google" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live client ID and callback match expected production values: true" >> "$GITHUB_STEP_SUMMARY"
+          echo "- OAuth state and PKCE parameters present: true" >> "$GITHUB_STEP_SUMMARY"
