@@ -247,25 +247,80 @@ jobs:
             sleep 10
           done
           jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "The companion workflow did not restore the existing APP_CRYPTO_SECRET within three minutes; no new key was generated."; exit 1; }
-          # Validate the existing VAPID P-256 key pair before publishing either binding.
+          # Normalize supported VAPID encodings to the base64url P-256 form consumed by worker/webpush.ts.
+          # Accept raw base64url/base64, 64-character hex private keys, compressed/uncompressed points,
+          # and PEM/DER EC keys. Never print key material.
           node <<'NODE'
-          const { createECDH, timingSafeEqual } = require("node:crypto");
-          const pub = Buffer.from(process.env.TESTAGRAM_VAPID_PUBLIC_KEY || "", "base64url");
-          const priv = Buffer.from(process.env.TESTAGRAM_VAPID_PRIVATE_KEY || "", "base64url");
-          if (pub.length !== 65 || pub[0] !== 4 || priv.length !== 32) throw new Error("The existing VAPID key material has an invalid P-256 encoding.");
+          const { createECDH, createPrivateKey, createPublicKey, timingSafeEqual } = require("node:crypto");
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const clean = (value) => String(value || "").trim().replace(/^["']|["']$/g, "");
+          function decode(value) {
+            const s = clean(value).replace(/\\s+/g, "");
+            if (/^0x[0-9a-f]+$/i.test(s)) return Buffer.from(s.slice(2), "hex");
+            if (/^[0-9a-f]{64}$/i.test(s)) return Buffer.from(s, "hex");
+            return Buffer.from(s, "base64url");
+          }
+          function privateScalar(value) {
+            const s = clean(value);
+            if (s.includes("-----BEGIN")) {
+              const jwk = createPrivateKey(s).export({ format: "jwk" });
+              if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.d) return Buffer.from(jwk.d, "base64url");
+              throw new Error("PEM private key is not a P-256 EC key.");
+            }
+            const bytes = decode(s);
+            if (bytes.length === 32) return bytes;
+            try {
+              const jwk = createPrivateKey({ key: bytes, format: "der", type: "pkcs8" }).export({ format: "jwk" });
+              if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.d) return Buffer.from(jwk.d, "base64url");
+            } catch {}
+            throw new Error("Private key is not a supported P-256 scalar or PKCS8 key.");
+          }
+          function publicPoint(value) {
+            const s = clean(value);
+            if (s.includes("-----BEGIN")) {
+              const jwk = createPublicKey(s).export({ format: "jwk" });
+              if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.x && jwk.y) {
+                return Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]);
+              }
+              throw new Error("PEM public key is not a P-256 EC key.");
+            }
+            let bytes = decode(s);
+            if (bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3)) {
+              bytes = Buffer.from(createECDH("prime256v1").constructor.convertKey(bytes, "prime256v1", undefined, undefined, "uncompressed"));
+            } else if (bytes.length === 64) {
+              bytes = Buffer.concat([Buffer.from([4]), bytes]);
+            } else if (bytes.length !== 65 || bytes[0] !== 4) {
+              try {
+                const jwk = createPublicKey({ key: bytes, format: "der", type: "spki" }).export({ format: "jwk" });
+                if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.x && jwk.y) {
+                  bytes = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]);
+                }
+              } catch {}
+            }
+            if (bytes.length !== 65 || bytes[0] !== 4) throw new Error("Public key is not a supported P-256 point or SPKI key.");
+            return bytes;
+          }
+          const pub = publicPoint(process.env.TESTAGRAM_VAPID_PUBLIC_KEY);
+          const priv = privateScalar(process.env.TESTAGRAM_VAPID_PRIVATE_KEY);
+          if (priv.length !== 32) throw new Error("Private VAPID key is not a 32-byte P-256 scalar.");
           const ecdh = createECDH("prime256v1");
           ecdh.setPrivateKey(priv);
           const derived = ecdh.getPublicKey(undefined, "uncompressed");
           if (!timingSafeEqual(pub, derived)) throw new Error("The existing VAPID public/private keys do not form a matching pair; no VAPID binding was changed.");
           if (!process.env.GEMINI_API_KEY) throw new Error("The existing GEMINI_API_KEY GitHub secret is unavailable.");
-          console.log("PASS: existing Gemini secret is present and VAPID P-256 key pair matches; secret values were not printed.");
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "vapid-public-normalized"), pub.toString("base64url"), { mode: 0o600 });
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "vapid-private-normalized"), priv.toString("base64url"), { mode: 0o600 });
+          console.log("PASS: existing Gemini secret is present and VAPID P-256 key pair matches. Normalized keys are stored in runner-temporary files only.");
           NODE
+          VAPID_PUBLIC_VALUE="$(cat "$RUNNER_TEMP/vapid-public-normalized")"
+          VAPID_PRIVATE_VALUE="$(cat "$RUNNER_TEMP/vapid-private-normalized")"
           # Install the existing Gemini and Web Push credentials under the binding names the Worker consumes.
           # Never overwrite a secret already present on the production Worker.
           for pair in \
             "GEMINI_API_KEY:$GEMINI_API_KEY" \
-            "VAPID_PUBLIC_KEY:$TESTAGRAM_VAPID_PUBLIC_KEY" \
-            "VAPID_PRIVATE_KEY:$TESTAGRAM_VAPID_PRIVATE_KEY"; do
+            "VAPID_PUBLIC_KEY:$VAPID_PUBLIC_VALUE" \
+            "VAPID_PRIVATE_KEY:$VAPID_PRIVATE_VALUE"; do
             NAME="${pair%%:*}"
             VALUE="${pair#*:}"
             [[ -n "$VALUE" ]] || { echo "The existing GitHub secret for $NAME is unavailable; refusing to create an empty Worker binding."; exit 1; }
