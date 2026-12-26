@@ -251,7 +251,7 @@ jobs:
           # Accept raw base64url/base64, 64-character hex private keys, compressed/uncompressed points,
           # and PEM/DER EC keys. Never print key material.
           node <<'NODE'
-          const { createECDH, createPrivateKey, createPublicKey, timingSafeEqual } = require("node:crypto");
+          const { ECDH, createECDH, createPrivateKey, createPublicKey, timingSafeEqual } = require("node:crypto");
           const fs = require("node:fs");
           const path = require("node:path");
           const clean = (value) => String(value || "").trim().replace(/^["']|["']$/g, "");
@@ -287,7 +287,7 @@ jobs:
             }
             let bytes = decode(s);
             if (bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3)) {
-              bytes = Buffer.from(createECDH("prime256v1").constructor.convertKey(bytes, "prime256v1", undefined, undefined, "uncompressed"));
+              bytes = Buffer.from(ECDH.convertKey(bytes, "prime256v1", undefined, undefined, "uncompressed"));
             } else if (bytes.length === 64) {
               bytes = Buffer.concat([Buffer.from([4]), bytes]);
             } else if (bytes.length !== 65 || bytes[0] !== 4) {
