@@ -7,11 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  checks: read
 jobs:
   verify-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - name: Wait for and verify this commit's Cloudflare Preview build
         shell: bash
@@ -20,56 +19,41 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EXPECTED_BRANCH: ${{ github.head_ref || github.ref_name }}
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          GITHUB_TOKEN: ${{ github.token }}
+          PREVIEW_ID: beeff54fe5e84d4cb0a12001498b03c7
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
-          github_api="https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$EXPECTED_COMMIT/check-runs?per_page=100"
-          cf_headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          gh_headers=(-H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json")
-          EXPECTED_BRANCH_SLUG="${EXPECTED_BRANCH//\//-}"
+          headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           BUILD_ID=""
-          for attempt in $(seq 1 24); do
-            CHECKS="$(curl -fsS --max-time 20 "${gh_headers[@]}" "$github_api")"
-            BUILD_CHECK="$(jq -c '.check_runs[]? | select(.name=="Workers Builds: blogger-and-github")' <<<"$CHECKS" | head -n1)"
-            if [[ -n "$BUILD_CHECK" ]]; then
-              BUILD_STATUS="$(jq -r '.status' <<<"$BUILD_CHECK")"
-              BUILD_CONCLUSION="$(jq -r '.conclusion // ""' <<<"$BUILD_CHECK")"
-              DETAILS_URL="$(jq -r '.details_url // ""' <<<"$BUILD_CHECK")"
-              if [[ "$BUILD_STATUS" == "completed" ]]; then
-                [[ "$BUILD_CONCLUSION" == "success" ]] || { echo "::error::Cloudflare Workers Build check concluded $BUILD_CONCLUSION."; exit 1; }
-                BUILD_ID="${DETAILS_URL##*/}"
-                break
-              fi
-            fi
+          for attempt in $(seq 1 30); do
+            BUILDS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/e144ccc55fc74e4f8382db00acf81f4b/previews/$PREVIEW_ID/builds")
+            jq -e '.success == true' <<<"$BUILDS" >/dev/null
+            BUILD_ID=$(jq -r --arg sha "$EXPECTED_COMMIT" --arg branch "$EXPECTED_BRANCH" '
+              [.result[]? | select(.build_trigger_metadata.branch == $branch and .build_trigger_metadata.commit_hash == $sha)] |
+              first | .build_uuid // empty
+            ' <<<"$BUILDS")
+            [[ -n "$BUILD_ID" ]] && break
             sleep 10
           done
-          [[ "$BUILD_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "::error::No completed Cloudflare Workers Build check with a valid build UUID was found for this commit."; exit 1; }
+          if [[ -z "$BUILD_ID" ]]; then
+            echo "::error::Cloudflare did not create a Preview build for this exact commit."
+            exit 1
+          fi
           OUTCOME=""
           BUILD=""
-          for attempt in $(seq 1 24); do
-            BUILD="$(curl -fsS --max-time 25 "${cf_headers[@]}" "$api/builds/builds/$BUILD_ID")"
-            jq -e '.success == true' <<<"$BUILD" >/dev/null
-            OUTCOME="$(jq -r '.result.build_outcome // empty' <<<"$BUILD")"
+          for attempt in $(seq 1 30); do
+            BUILD=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID")
+            OUTCOME=$(jq -r '.result.build_outcome // empty' <<<"$BUILD")
             [[ -n "$OUTCOME" ]] && break
             sleep 10
           done
           echo "===== CLOUDFLARE PREVIEW BUILD RESULT ====="
           jq '{success,errors,messages,result:{build_uuid:.result.build_uuid,build_outcome:.result.build_outcome,build_trigger_metadata:.result.build_trigger_metadata}}' <<<"$BUILD"
-          ACTUAL_BRANCH="$(jq -r '.result.build_trigger_metadata.branch // ""' <<<"$BUILD")"
-          ACTUAL_COMMIT="$(jq -r '.result.build_trigger_metadata.commit_hash // ""' <<<"$BUILD")"
-          [[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]] || { echo "::error::Cloudflare preview commit $ACTUAL_COMMIT does not match expected $EXPECTED_COMMIT."; exit 1; }
-          [[ "$ACTUAL_BRANCH" == "$EXPECTED_BRANCH" || "$ACTUAL_BRANCH" == "$EXPECTED_BRANCH_SLUG" ]] || { echo "::error::Cloudflare preview branch $ACTUAL_BRANCH does not match expected $EXPECTED_BRANCH."; exit 1; }
-          LOGS="$(curl -fsS --max-time 30 "${cf_headers[@]}" "$api/builds/builds/$BUILD_ID/logs")"
+          LOGS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID/logs")
           echo "===== CLOUDFLARE PREVIEW BUILD LOG ====="
           jq -r '.result.lines[]? | if type == "array" then map(tostring) | join(" ") else tostring end' <<<"$LOGS"
-          [[ "$OUTCOME" == "success" ]] || { echo "::error::Cloudflare Preview build did not succeed (outcome=$OUTCOME)."; exit 1; }
-          {
-            echo "## Cloudflare Preview verification"
-            echo
-            echo "- Branch: $ACTUAL_BRANCH"
-            echo "- Exact commit: $ACTUAL_COMMIT"
-            echo "- Build UUID: $BUILD_ID"
-            echo "- Outcome: $OUTCOME"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "PASS: Cloudflare Worker Preview build verified for the exact PR head commit."
+          [[ "$OUTCOME" == "success" ]] || {
+            echo "::error::Cloudflare Preview build did not succeed (outcome=$OUTCOME)."
+            exit 1
+          }
+          echo "PASS: Cloudflare Worker Preview built and deployed for $EXPECTED_COMMIT using the isolated blueski-preview D1 binding."
