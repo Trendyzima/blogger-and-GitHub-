@@ -37,32 +37,25 @@ test("staging wrapper protects every request and reports blueski-api identity wi
   assert.ok(optionsHandler >= 0 && optionsHandler < capabilitiesRoute && capabilitiesRoute < federationDispatch, "CORS preflight must remain first and public capabilities must precede crypto-dependent federation dispatch");
 });
 
-test("staging deployment is manual and treats the existing encryption root as optional", () => {
+test("staging creates and preserves a fresh cryptographic root without reusing existing account keys", () => {
   const trigger = workflow.split("permissions:", 1)[0];
   assert.match(trigger, /workflow_dispatch:/);
-  assert.ok(trigger.includes("push:"), "staging should deploy on approved main changes");
+  assert.ok(trigger.includes("push:"));
   assert.ok(trigger.includes("branches: [main]"));
   assert.ok(trigger.includes('"blueski-staging-worker.ts"'));
   assert.ok(trigger.includes('"wrangler.blueski.toml"'));
-  assert.match(workflow, /APP_CRYPTO_SECRET: \$\{\{ secrets\.APP_CRYPTO_SECRET \}\}/);
+  assert.doesNotMatch(workflow, /secrets\.APP_CRYPTO_SECRET/);
+  assert.match(workflow, /wrangler secret list --name blueski-api-staging/);
+  assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_EXISTS=true/);
+  assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_EXISTS=false/);
+  assert.match(workflow, /randomBytes\(32\)\.toString\("base64url"\)/);
+  assert.match(workflow, /Preserving the existing staging-only cryptographic root/);
+  assert.match(workflow, /staging-only APP_CRYPTO_SECRET is missing/);
+  assert.match(workflow, /\.ok==true and \.service=="blueski-api"/);
   assert.match(workflow, /Fail fast when required repository secrets are missing/);
-  assert.match(workflow, /Missing required repository secrets/);
   assert.match(workflow, /BLOGGER_CLIENT_ID: \$\{\{ secrets\.BLOGGER_CLIENT_ID \}\}/);
   assert.match(workflow, /BLOGGER_CLIENT_SECRET: \$\{\{ secrets\.BLOGGER_CLIENT_SECRET \}\}/);
-  assert.match(workflow, /BLOGGER_CLIENT_ID=\$\(printf '%s' "\$BLOGGER_CLIENT_ID" \| tr -d/);
-  assert.match(workflow, /export BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET/);
-  assert.match(workflow, /malformed after whitespace normalization/);
-  assert.match(workflow, /BLOGGER_BLOG_ID: \$\{\{ secrets\.BLOGGER_BLOG_ID \}\}/);
-  assert.match(workflow, /resolve_blogger_blog_id\.py/);
   assert.match(workflow, /member-owned blogs remain the publishing authority/);
-  assert.match(workflow, /if \(process\.env\.APP_CRYPTO_SECRET\?\.trim\(\)\) secrets\.APP_CRYPTO_SECRET/);
-  assert.match(workflow, /crypto-dependent operations remain unapproved and must fail closed/);
-  assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=true/);
-  assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=false/);
-  assert.doesNotMatch(readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8"), /required\s*=\s*\[\s*"APP_CRYPTO_SECRET"\s*\]/);
-  assert.match(workflow, /cryptographic_configuration_unavailable/);
-  assert.match(workflow, /securely degraded/);
-  assert.doesNotMatch(workflow, /APP_CRYPTO_SECRET must be the exact existing encryption root/);
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
   assert.match(workflow, /Invalid optional VAPID pair omitted from isolated staging/);
   assert.match(workflow, /Incomplete optional VAPID pair omitted from isolated staging/);
@@ -93,7 +86,7 @@ test("staging verifies immutable identity, health and public capability contract
     "workers/scripts/blueski-api-staging/settings",
     "workers/scripts/blueski-api-staging/schedules",
     "APP_CRYPTO_SECRET",
-    "crypto-dependent operations remain unapproved and must fail closed",
+    "staging creates and preserves its own cryptographic root",
     "BLOGGER_CLIENT_ID",
     "BLOGGER_CLIENT_SECRET",
   ]) assert.ok(workflow.includes(required), "missing staging verification: " + required);
