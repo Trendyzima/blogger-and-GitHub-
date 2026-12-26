@@ -61,6 +61,26 @@ jobs:
           HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
+          SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
+          jq -e '.success == true' <<<"$SETTINGS" >/dev/null || { echo "Could not read live Worker runtime settings; no changes made."; exit 1; }
+          REDIRECT_URI="$(jq -r '.result.bindings[]? | select(.name=="GOOGLE_REDIRECT_URI" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          APP_ORIGIN="$(jq -r '.result.bindings[]? | select(.name=="APP_ORIGIN" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          REDIRECT_VALID=false; [[ "$REDIRECT_URI" == "https://api.blueski.top/auth/google/callback" ]] && REDIRECT_VALID=true
+          ORIGIN_VALID=false; [[ "$APP_ORIGIN" == "https://blueski.top" ]] && ORIGIN_VALID=true
+          echo "LIVE_API_WORKER_SERVICE=$SERVICE"
+          echo "LIVE_SECRET_BLOGGER_CLIENT_ID_PRESENT=$HAS_ID"
+          echo "LIVE_SECRET_BLOGGER_CLIENT_SECRET_PRESENT=$HAS_SECRET"
+          echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
+          echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
+          echo "LIVE_APP_ORIGIN_VALID=$ORIGIN_VALID"
+          echo "has_id=$HAS_ID" >> "$GITHUB_OUTPUT"
+          echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
+          echo "has_crypto=$HAS_CRYPTO" >> "$GITHUB_OUTPUT"
+          echo "redirect_valid=$REDIRECT_VALID" >> "$GITHUB_OUTPUT"
+          echo "origin_valid=$ORIGIN_VALID" >> "$GITHUB_OUTPUT"
+          HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
           CLIENT_ID="$(printf '%s' "${BLOGGER_CLIENT_ID:-}" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
           CLIENT_SECRET="$(printf '%s' "${BLOGGER_CLIENT_SECRET:-}" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
           ID_VALID=false
