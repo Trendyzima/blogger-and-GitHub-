@@ -64,6 +64,9 @@ jobs:
                 echo "No zone was returned for blueski.top; verify token permissions and zone/account ownership."
               fi
               if [[ -n "$ACCOUNT" ]]; then
+                echo "### Production Worker secret inventory (names and types only; values never fetched)"
+                secrets=$(curl -sS --max-time 25 "${auth[@]}" "$API/accounts/$ACCOUNT/workers/scripts/blueski-api/secrets")
+                jq -c '{success,errors,messages,result:[.result[]? | {name,type}]}' <<<"$secrets"
                 echo "Account selector present; value intentionally not printed."
               fi
             fi
