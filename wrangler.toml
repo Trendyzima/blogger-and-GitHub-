@@ -31,7 +31,6 @@ database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
 [previews.vars]
 APP_ORIGIN = "https://preview.invalid"
 PUBLIC_HANDLE_ORIGIN = "https://preview.invalid"
-BLOGGER_BLOG_ID = ""
 FEDERATION_ORIGIN = "https://preview-api.invalid"
 APP_BASE_PATH = "/"
 EMAIL_AUTH_ENABLED = "false"
