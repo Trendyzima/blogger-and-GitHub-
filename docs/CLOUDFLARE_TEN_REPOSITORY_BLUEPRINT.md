@@ -1,6 +1,6 @@
 # Cloudflare architecture blueprint — ten-repository Blueski/Testagram platform
 
-**Status:** Target architecture and implementation contract  
+**Status:** Greenfield implementation contract — build the new ten-organ platform cleanly; no legacy migration, data import, cutover or compatibility transition.  
 **Production authority:** `Trendyzima/blogger-and-GitHub-`  
 **Production origins:** `blueski.top`, `www.blueski.top`, `api.blueski.top`  
 **Canonical authored-media origin:** each creator's own connected Blogger blog
@@ -50,17 +50,17 @@ Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/tr
 | DNS zone `blueski.top` | Authoritative DNS, TLS/custom-domain routing for root, www and API | No nameserver changes until registrar delegation is verified |
 | Pages | Static web frontend from Main repository | No Flutter hosting; no alternate runtime |
 | Worker `blueski-api` | Sole API, identity, policy, Blogger integration, federation adapter, feed and metadata lifecycle | No second API Worker or media byte relay |
-| D1 `flixnet-social` | Existing production metadata and application state database | Never create an empty replacement DB; never store media bytes |
+| D1 (dedicated Blueski metadata database; current config label is `flixnet-social`) | New platform metadata and application state only | Provision a fresh, empty database for Blueski; never attach unrelated populated data or store media bytes |
 | Worker Cache API | Short-lived public response acceleration | No private data, player tokens, OAuth secrets or media objects |
 | Worker Cron | Bounded queue reconciliation, expiry and maintenance | No unbounded scans or per-minute heavy jobs |
 | Rate Limit bindings | API, federation and Blogger admission controls | Not a substitute for D1 authorization or quotas |
-| Secrets | Existing crypto root, Blogger/Google OAuth credentials and provider credentials | Never commit secrets, rotate the crypto root during migration, or generate a substitute |
+| Secrets | Blueski platform's persistent `APP_CRYPTO_SECRET`, member-owned Blogger/Google OAuth grants and provider credentials | Never commit secrets, expose values, or regenerate the stable encryption root as a troubleshooting shortcut |
 
-The deployed Worker name is `blueski-api`; its D1 binding must resolve to the existing `flixnet-social` database in the intended Cloudflare account. The placeholder UUID in source is environment-neutral: release automation must resolve the exact existing database by account and name, validate its UUID, and inject it at deploy time. It must fail closed on zero or multiple matches.
+The deployed Worker name is `blueski-api`. Its D1 binding must resolve to a fresh, dedicated Blueski database in the intended Cloudflare account. The current source configuration uses the label `flixnet-social`; use that label only if it is confirmed to identify a newly provisioned, empty database owned by this greenfield platform. If it identifies populated or unrelated data, do not attach to it—provision a separate Blueski-owned D1 database and update the binding. Release automation must resolve exactly one database by account and approved name, validate its UUID, and inject it at deploy time; fail closed on zero or multiple matches. Initialize only the new platform schema. Do not import or transfer legacy rows.
 
 ## 4. Ten-repository ownership map
 
-1. **Main — `Trendyzima/blogger-and-GitHub-`:** sole production application, Worker, Pages, D1 schema/migrations, DNS/deploy authority, identity, permissions, media metadata, Blogger publishing and feed APIs.
+1. **Main — `Trendyzima/blogger-and-GitHub-`:** sole production application, Worker, Pages, D1 schema provisioning/versioned schema management, DNS/deploy authority, identity, permissions, media metadata, Blogger publishing and feed APIs.
 2. **Flutter — `Trendyzima/testagram-flutter-client-`:** mobile client; calls Main APIs and loads verified Blogger media directly. No Cloudflare credentials or direct D1 access.
 3. **API contracts — `Trendyzima/testagram-api`:** OpenAPI, schemas and SDKs describing Main's metadata/reference API. No runtime or database.
 4. **Actions Rank — `Trendyzima/actions-rank`:** GitHub Actions-only cross-repository contract, CI, ranking evaluation and read-only operational checks. No production credentials or private member data.
@@ -68,8 +68,8 @@ The deployed Worker name is `blueski-api`; its D1 binding must resolve to the ex
 6. **CDN compatibility — `Trendyzima/cdn-`:** tests Blogger-origin URL, range, redirect, cache isolation and native-player compatibility. Not a CDN, proxy, storage system or Worker.
 7. **Algorithm — `Trendyzima/the-algorithm`:** research and offline deterministic ranking evaluation. Main owns live ranking; license review required before reuse.
 8. **Community Notes — `Trendyzima/communitynotes`:** research and offline evaluation. Main owns records, attribution, authorization and APIs.
-9. **Backend migration source — `Trendyzima/Testagram-backend-`:** inventory and migrate only still-required metadata/control-plane responsibilities; any authorized VPS role is temporary video-feed metadata staging with strict TTL. No durable media bytes, general-purpose API, identity, or production database authority.
-10. **Data Centre — `Trendyzima/Testagram-data-centre-`:** supporting/historical integration and CI node only. Legacy B2/R2 media storage, video processing, independent DB/API/Worker and VPS control-plane components are archive-only, not production dependencies.
+9. **Video-feed staging organ — `Trendyzima/Testagram-backend-`:** build only the newly specified, bounded metadata-ingestion/staging capability for video-feed discovery, with strict TTL and resource quotas. Do not import or transplant old services, databases or data. No durable media bytes, general-purpose API, identity, or production database authority.
+10. **Data Centre — `Trendyzima/Testagram-data-centre-`:** supporting greenfield conformance organ for retention, expiry, deletion, recovery, privacy and resource-boundary checks. Historical B2/R2 storage, video processing, independent DB/API/Worker and VPS control-plane experiments remain inert audit material, not components to import or production dependencies.
 
 The ten repositories integrate through immutable source pins, shared API contracts and CI. They do not become ten production services. Only Main deploys the application runtime to Cloudflare.
 
@@ -100,14 +100,14 @@ Enforce owner/blog/post consistency in queries and writes. Never accept a URL as
 
 If the separately authorized VPS staging path is used, it may stage bounded metadata manifests only: maximum four-hour TTL, strict byte/count limits, authenticated HMAC + Cloudflare Access, per-job quotas, expiry/reclamation and graceful fallback to direct Blogger discovery. It must not download, store, transcode or relay video bytes. Staging is optional and must never become a production availability dependency.
 
-## 8. Release and migration gates
+## 8. Greenfield provisioning and release gates
 
 1. Confirm the new Cloudflare account, zone ownership and registrar nameserver delegation independently.
-2. Grant the GitHub Actions token only required account/zone scopes. D1 listing requires Account D1 Read; schema migration requires D1 Edit and explicit manual approval.
-3. Resolve exactly one existing `flixnet-social` D1 database and verify its UUID before any Worker deploy. No new DB creation.
-4. Verify required existing encryption root and per-member Blogger/Google credentials are provisioned through protected GitHub secrets/approved handoff. Never print values or generate a replacement crypto root.
+2. Grant the GitHub Actions token only required account/zone scopes. D1 inventory requires Account D1 Read; initial schema provisioning on the new database requires D1 Edit and explicit manual approval.
+3. Provision one fresh, dedicated Blueski D1 database and verify its account, name and UUID before any Worker deploy. Never reuse a populated database from another platform and never import legacy data. Apply only the new platform's initial schema to this empty database.
+4. Provision the persistent Blueski `APP_CRYPTO_SECRET` and verify per-member Blogger/Google OAuth configuration through protected GitHub secrets/approved handoff. Never print secret values or regenerate the stable encryption root as a shortcut.
 5. Deploy `blueski-api` to a non-production/staging target first, with an immutable source fingerprint. Validate health, version fingerprint, schema compatibility, Blogger owner isolation, metadata-only storage and direct Blogger media delivery.
-6. Attach `api.blueski.top` only after the new account's zone and nameserver delegation are correct. Preserve the existing production Worker and DNS until independent live verification passes.
-7. Cut traffic only after API health, identity, crypto, Blogger publishing, D1 compatibility, feed, federation and rollback checks pass. Retire the old Worker only after observed successful cutover.
+6. Attach `api.blueski.top` only after the Blueski account's zone and nameserver delegation are correct. Do not repurpose another platform's Worker or DNS records.
+7. Enable Blueski production routing only after API health, identity, cryptography, member-owned Blogger publishing, fresh-D1 schema, feeds, federation and rollback checks pass. This greenfield build has no traffic cutover, old-Worker retirement or data-transfer step.
 
-A passing repository CI run is not proof of account permissions, live Blogger acceptance, nameserver delegation, secrets, Worker deployment or production cutover.
+A passing repository CI run is not proof of account permissions, live Blogger acceptance, nameserver delegation, secrets, Worker deployment or production activation.

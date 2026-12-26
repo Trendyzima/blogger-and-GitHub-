@@ -65,7 +65,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
   assert.match(fusionDocs, /Testagram-backend-`.*optional.*video-discovery worker/i);
-  assert.match(fusionDocs, /Testagram-data-centre-` is the tenth integrated repository and remains supporting\/legacy outside the nine-core production runtime set/);
+  assert.match(fusionDocs, /Testagram-data-centre-` is the tenth integrated organ and owns supporting greenfield conformance; it is included in the ten-organ platform but is not an independent product runtime/);
   const tenRepoRegistry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
   assert.equal(tenRepoRegistry.repositories.length, 10);
   assert.ok(tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-backend-"));
@@ -860,4 +860,14 @@ test("NodeInfo registration policy matches the live smoke and deployed Worker", 
   assert.match(liveSmoke, /openRegistrations,\s*true/);
   assert.match(deploy, /nodeInfoDocumentData\.openRegistrations !== true/);
   assert.doesNotMatch(deploy, /nodeInfoDocumentData\.openRegistrations !== false/);
+});
+
+test("Cloudflare blueprint remains a greenfield build with no legacy data transfer", () => {
+  const blueprint = read("docs/CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md");
+  assert.match(blueprint, /Greenfield implementation contract/);
+  assert.match(blueprint, /no legacy migration, data import, cutover or compatibility transition/);
+  assert.match(blueprint, /fresh, dedicated Blueski D1 database/);
+  assert.match(blueprint, /Do not import or transfer legacy rows/);
+  assert.match(blueprint, /supporting greenfield conformance organ/);
+  assert.doesNotMatch(blueprint, /Backend migration source|Release and migration gates|Cut traffic only/);
 });
