@@ -506,7 +506,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+          # Reuse the verified target inventory from the preceding read-only preflight.
           # YouTube may deliberately reuse the validated Blogger OAuth client.
           # If a dedicated YouTube client is configured, require its secret as a pair.
           HAS_YOUTUBE_CLIENT_ID=$(jq -r 'any(.[]; .name == "YOUTUBE_CLIENT_ID")' /tmp/flixnet-worker-secrets.json)
