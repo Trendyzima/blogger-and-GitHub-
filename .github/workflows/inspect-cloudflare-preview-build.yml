@@ -4,6 +4,20 @@ on:
     branches:
       - main
     types: [opened, synchronize, reopened]
+    paths:
+      - "worker/**"
+      - "workers/**"
+      - "functions/**"
+      - "src/**"
+      - "public/**"
+      - "migrations/**"
+      - "schema/**"
+      - "wrangler.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - "tsconfig*.json"
+      - "index.html"
   workflow_dispatch:
 permissions:
   contents: read
