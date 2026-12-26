@@ -845,6 +845,13 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --command="SELECT code_hash,user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
+      - name: Apply and verify web Google OAuth state transactions
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_worker && !inputs.audit_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261226_google_oauth_transactions.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0"
       - name: Verify mobile OAuth schema before Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         run: |

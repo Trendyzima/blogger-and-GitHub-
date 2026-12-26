@@ -1731,3 +1731,14 @@ CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_failed_retention
  ON media_upload_jobs(status,updated_at) WHERE status='failed' AND provider_post_id IS NULL AND provider_message_id IS NULL AND media_asset_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_blogger_media_sources_removed_retention
  ON blogger_media_sources(source_status,updated_at) WHERE source_status='removed';
+
+
+-- Short-lived, single-use web Google OAuth transactions. State is stored only as a hash;
+-- the PKCE verifier is encrypted with the stable APP_CRYPTO_SECRET-derived key.
+CREATE TABLE IF NOT EXISTS google_oauth_transactions (
+ state_hash TEXT PRIMARY KEY,
+ encrypted_code_verifier TEXT NOT NULL,
+ expires_at INTEGER NOT NULL,
+ created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_google_oauth_transactions_expiry ON google_oauth_transactions(expires_at);
