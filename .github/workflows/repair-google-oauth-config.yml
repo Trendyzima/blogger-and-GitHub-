@@ -36,6 +36,8 @@ jobs:
           node-version: 22
       - name: Install the repository-pinned Wrangler CLI
         run: npm ci --no-audit --no-fund
+      - name: Test atomic Worker secret staging with synthetic keys
+        run: node --experimental-strip-types tool/test_worker_secret_staging.mjs
       - name: Read-only audit of the live Google OAuth secret names
         id: live_oauth_audit
         env:
@@ -221,105 +223,10 @@ jobs:
           HAS_GEMINI="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
           HAS_VAPID_PUBLIC="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
           HAS_VAPID_PRIVATE="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
-          export HAS_ID HAS_SECRET HAS_CRYPTO HAS_GEMINI HAS_VAPID_PUBLIC HAS_VAPID_PRIVATE
-          umask 077
-          node --experimental-strip-types --input-type=module <<'NODE'
-          import { ECDH, createECDH, createPrivateKey, createPublicKey, timingSafeEqual } from "node:crypto";
-          import { writeFileSync } from "node:fs";
-          import { validateVapidKeyPair } from "./worker/webpush.ts";
-          const secrets = {};
-          const clean = (value) => String(value || "").trim().replace(/^["']|["']$/g, "");
-          if (process.env.HAS_ID !== "true" || process.env.HAS_SECRET !== "true") {
-            const id = clean(process.env.BLOGGER_CLIENT_ID);
-            const secret = clean(process.env.BLOGGER_CLIENT_SECRET);
-            if (!/^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(id) || !secret) {
-              throw new Error("The existing Google OAuth credential pair is incomplete or malformed; no Worker secret was changed.");
-            }
-            secrets.BLOGGER_CLIENT_ID = id;
-            secrets.BLOGGER_CLIENT_SECRET = secret;
-          }
-          if (process.env.HAS_CRYPTO !== "true") {
-            const root = clean(process.env.APP_CRYPTO_SECRET);
-            if (root.length < 32) throw new Error("The existing APP_CRYPTO_SECRET is unavailable or too short; refusing to generate or rotate an encryption root.");
-            secrets.APP_CRYPTO_SECRET = root;
-          }
-          if (process.env.HAS_GEMINI !== "true" && clean(process.env.GEMINI_API_KEY)) {
-            secrets.GEMINI_API_KEY = clean(process.env.GEMINI_API_KEY);
-          }
-          if (process.env.HAS_VAPID_PUBLIC === "true" && process.env.HAS_VAPID_PRIVATE === "true") {
-            console.log("Preserving the complete existing Worker VAPID pair; neither key will be overwritten.");
-          } else if (process.env.HAS_VAPID_PUBLIC === "true" || process.env.HAS_VAPID_PRIVATE === "true") {
-            throw new Error("The Worker has only one VAPID key. Refusing to mix it with an unreadable GitHub key; no VAPID binding will be changed.");
-          } else {
-            const publicInput = clean(process.env.TESTAGRAM_VAPID_PUBLIC_KEY);
-            const privateInput = clean(process.env.TESTAGRAM_VAPID_PRIVATE_KEY);
-            if (!!publicInput !== !!privateInput) throw new Error("The existing GitHub VAPID public/private credentials must be supplied together.");
-            if (publicInput && privateInput) {
-              function decode(value) {
-                const s = clean(value).replace(/\s+/g, "");
-                if (/^0x[0-9a-f]+$/i.test(s)) return Buffer.from(s.slice(2), "hex");
-                if (/^(?:04)?[0-9a-f]{128,130}$/i.test(s)) return Buffer.from(s.length === 128 ? "04" + s : s, "hex");
-                if (/^[0-9a-f]{64}$/i.test(s)) return Buffer.from(s, "hex");
-                return Buffer.from(s, "base64url");
-              }
-              function privateScalar(value) {
-                if (value.includes("-----BEGIN")) {
-                  const jwk = createPrivateKey(value).export({ format: "jwk" });
-                  if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.d) return Buffer.from(jwk.d, "base64url");
-                }
-                const bytes = decode(value);
-                if (bytes.length === 32) return bytes;
-                for (const type of ["pkcs8", "sec1"]) {
-                  try {
-                    const jwk = createPrivateKey({ key: bytes, format: "der", type }).export({ format: "jwk" });
-                    if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.d) return Buffer.from(jwk.d, "base64url");
-                  } catch {}
-                }
-                throw new Error("Private VAPID key is not a supported P-256 scalar or EC private key.");
-              }
-              function publicPoint(value) {
-                if (value.includes("-----BEGIN")) {
-                  const jwk = createPublicKey(value).export({ format: "jwk" });
-                  if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.x && jwk.y) {
-                    return Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]);
-                  }
-                }
-                let bytes = decode(value);
-                if (bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3)) {
-                  bytes = Buffer.from(ECDH.convertKey(bytes, "prime256v1", undefined, undefined, "uncompressed"));
-                } else if (bytes.length === 64) {
-                  bytes = Buffer.concat([Buffer.from([4]), bytes]);
-                } else if (bytes.length !== 65 || bytes[0] !== 4) {
-                  try {
-                    const jwk = createPublicKey({ key: bytes, format: "der", type: "spki" }).export({ format: "jwk" });
-                    if (jwk.kty === "EC" && jwk.crv === "P-256" && jwk.x && jwk.y) {
-                      bytes = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]);
-                    }
-                  } catch {}
-                }
-                if (bytes.length !== 65 || bytes[0] !== 4) throw new Error("Public VAPID key is not a supported P-256 point or SPKI key.");
-                return bytes;
-              }
-              const pub = publicPoint(publicInput);
-              const priv = privateScalar(privateInput);
-              if (priv.length !== 32) throw new Error("Private VAPID key is not a 32-byte P-256 scalar.");
-              const ecdh = createECDH("prime256v1");
-              ecdh.setPrivateKey(priv);
-              const derived = ecdh.getPublicKey(undefined, "uncompressed");
-              if (!timingSafeEqual(pub, derived)) throw new Error("The existing VAPID public/private keys do not match.");
-              const publicKey = pub.toString("base64url");
-              const privateKey = priv.toString("base64url");
-              await validateVapidKeyPair(publicKey, privateKey, "mailto:admin@blueski.top");
-              secrets.VAPID_PUBLIC_KEY = publicKey;
-              secrets.VAPID_PRIVATE_KEY = privateKey;
-              console.log("PASS: existing VAPID P-256 pair matches and Worker WebCrypto signing/verification succeeds.");
-            } else {
-              console.log("Optional VAPID keys are absent from GitHub and the Worker; push remains disabled without changing any key.");
-            }
-          }
-          writeFileSync(process.env.RUNNER_TEMP + "/worker-secrets-to-sync.json", JSON.stringify(secrets), { mode: 0o600 });
-          console.log("Prepared " + Object.keys(secrets).length + " missing Worker secret binding(s) for one atomic bulk update; no values were logged.");
-          NODE
+          WORKER_SECRET_INVENTORY_JSON="$(jq -c '[.[].name]' "$RUNNER_TEMP/worker-secrets-before.json")"
+          WORKER_SECRET_OUTPUT="$RUNNER_TEMP/worker-secrets-to-sync.json"
+          export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT
+          node --experimental-strip-types scripts/prepare_worker_secrets.mjs
           if [[ -s "$RUNNER_TEMP/worker-secrets-to-sync.json" ]] && [[ "$(jq 'length' "$RUNNER_TEMP/worker-secrets-to-sync.json")" -gt 0 ]]; then
             npx wrangler secret bulk "$RUNNER_TEMP/worker-secrets-to-sync.json" --name "$SERVICE" --config wrangler.toml
             echo "Applied all missing Worker bindings in one bulk operation."
