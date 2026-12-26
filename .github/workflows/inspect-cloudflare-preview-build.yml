@@ -1,10 +1,9 @@
 name: Verify Cloudflare Worker Preview Build
 on:
-  push:
+  pull_request:
     branches:
-      - fix/greenfield-cloudflare-account-d1-20261226
-    paths:
-      - ".github/workflows/inspect-cloudflare-preview-build.yml"
+      - main
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +18,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EXPECTED_BRANCH: fix/greenfield-cloudflare-account-d1-20261226
-          EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           PREVIEW_ID: beeff54fe5e84d4cb0a12001498b03c7
         run: |
           set -euo pipefail
