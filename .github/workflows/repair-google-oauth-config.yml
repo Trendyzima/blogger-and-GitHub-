@@ -23,6 +23,67 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  audit-existing-google-oauth:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the repository-pinned Wrangler CLI
+        run: npm ci --no-audit --no-fund
+      - name: Read-only audit of the live Google OAuth secret names
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token unavailable; read-only audit cannot run."; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare account ID missing or malformed."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          ZONE_ID="$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)"
+          ZONE_ACCOUNT="$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)"
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "The configured Cloudflare account does not own blueski.top."; exit 1; }
+          DOMAINS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" "${AUTH[@]}")"
+          SERVICE="$(jq -r '.result[]? | select(.hostname=="api.blueski.top") | .service' <<<"$DOMAINS" | head -n1)"
+          [[ -n "$SERVICE" && "$SERVICE" != "null" ]] || { echo "Could not resolve the live API Worker service."; exit 1; }
+          npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets.json"
+          HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
+          CLIENT_ID="$(printf '%s' "${BLOGGER_CLIENT_ID:-}" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          CLIENT_SECRET="$(printf '%s' "${BLOGGER_CLIENT_SECRET:-}" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          ID_VALID=false
+          PAIR_VALID=false
+          if [[ "$CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then ID_VALID=true; fi
+          if [[ "$ID_VALID" == "true" && -n "$CLIENT_SECRET" ]]; then
+            PROBE="$(curl -sS --max-time 20 -X POST "https://oauth2.googleapis.com/token" -H "Content-Type: application/x-www-form-urlencoded" --data-urlencode "client_id=$CLIENT_ID" --data-urlencode "client_secret=$CLIENT_SECRET" --data-urlencode "code=blueski-readonly-audit-invalid-code" --data-urlencode "redirect_uri=https://api.blueski.top/auth/google/callback" --data-urlencode "grant_type=authorization_code")"
+            ERROR="$(printf '%s' "$PROBE" | jq -r '.error // empty')"
+            unset PROBE CLIENT_SECRET
+            if [[ "$ERROR" == "invalid_grant" ]]; then PAIR_VALID=true; fi
+          fi
+          {
+            echo "## Read-only Google OAuth configuration audit"
+            echo
+            echo "- Live API Worker: $SERVICE"
+            echo "- Live BLOGGER_CLIENT_ID secret name present: $HAS_ID"
+            echo "- Live BLOGGER_CLIENT_SECRET secret name present: $HAS_SECRET"
+            echo "- Live APP_CRYPTO_SECRET secret name present: $HAS_CRYPTO"
+            echo "- Existing GitHub BLOGGER_CLIENT_ID format valid: $ID_VALID"
+            echo "- Existing GitHub Google OAuth pair accepted by Google: $PAIR_VALID"
+            echo "- No Worker secret, route, account, or database value was changed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$ID_VALID" == "true" && "$PAIR_VALID" == "true" ]] || { echo "The existing GitHub Google OAuth credential pair is not valid; no live Worker change is permitted."; exit 1; }
+
   repair:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
