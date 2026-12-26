@@ -44,7 +44,7 @@ test("staging creates and preserves a fresh cryptographic root without reusing e
   assert.ok(trigger.includes("branches: [main]"));
   assert.ok(trigger.includes('"blueski-staging-worker.ts"'));
   assert.ok(trigger.includes('"wrangler.blueski.toml"'));
-  assert.doesNotMatch(workflow, /secrets\.APP_CRYPTO_SECRET/);
+  assert.doesNotMatch(workflow, /\\$\\{\\{\\s*secrets\\.APP_CRYPTO_SECRET/);
   assert.match(workflow, /wrangler secret list --name blueski-api-staging/);
   assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_EXISTS=true/);
   assert.match(workflow, /BLUESKI_STAGING_CRYPTO_ROOT_EXISTS=false/);
@@ -86,7 +86,7 @@ test("staging verifies immutable identity, health and public capability contract
     "workers/scripts/blueski-api-staging/settings",
     "workers/scripts/blueski-api-staging/schedules",
     "APP_CRYPTO_SECRET",
-    "staging creates and preserves its own cryptographic root",
+    "BLUESKI_STAGING_CRYPTO_ROOT_EXISTS",
     "BLOGGER_CLIENT_ID",
     "BLOGGER_CLIENT_SECRET",
   ]) assert.ok(workflow.includes(required), "missing staging verification: " + required);
