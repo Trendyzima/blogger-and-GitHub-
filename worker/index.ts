@@ -1181,8 +1181,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   }
   const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
   let verifier="";
-  if(mobileCookie){
-   const [mobileState,mobileChallenge]=(mobileCookie).split(".");
+  if(mobileCookie&&mobileCookie.split(".")[0]===state){
+   const [mobileState,mobileChallenge]=mobileCookie.split(".");
    const [cookieState,mobileVerifier]=(getCookie(r,"flixnet_oauth")||"").split(".");
    if(!state||mobileState!==state||cookieState!==state||!mobileVerifier||!/^[A-Za-z0-9_-]{43,128}$/.test(mobileChallenge||"")||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
    verifier=mobileVerifier;
