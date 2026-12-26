@@ -1353,7 +1353,7 @@ jobs:
             echo "VPS ingestion secret set is incomplete after deployment."
             exit 1
           fi
-          echo "Mandatory Blogger OAuth credentials verified. APP_CRYPTO_SECRET is optional for deployment and fail-closed for cryptographic operations when absent; Gemini and VAPID remain optional capabilities."
+          echo "Mandatory Blogger OAuth credentials and the persistent APP_CRYPTO_SECRET root verified for production deployment; Gemini and VAPID remain optional capabilities."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
