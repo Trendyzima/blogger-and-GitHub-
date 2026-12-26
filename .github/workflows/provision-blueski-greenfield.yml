@@ -1,0 +1,157 @@
+name: Provision Blueski greenfield D1
+on:
+  push:
+    branches:
+      - fix/greenfield-cloudflare-account-d1-20261226
+    paths:
+      - .github/workflows/provision-blueski-greenfield.yml
+      - worker/schema.sql
+      - worker/migrations/20261222_dynamic_legal_documents.sql
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blueski-greenfield-d1-provision
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/fix/greenfield-cloudflare-account-d1-20261226'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the reviewed greenfield schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prove the GitHub secret belongs to the authorized Cloudflare user and zone
+        id: account
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is unavailable."; exit 1; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+          ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
+          [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          USER=$(curl -fsS --max-time 30 "${API}/user" "${AUTH[@]}") || { echo "Cloudflare token cannot verify its owning user. No resource was created."; exit 1; }
+          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$USER" >/dev/null || {
+            echo "BLOCK: CLOUDFLARE_API_TOKEN is not verifiably owned by momanyitrendy@gmail.com. The previous Cloudflare account is not authorized."
+            exit 1
+          }
+          ZONES=$(curl -fsS --max-time 30 "${API}/zones?name=blueski.top" "${AUTH[@]}") || { echo "Cloudflare zone lookup failed."; exit 1; }
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare rejected the zone lookup."; jq -c '.errors // .' <<<"$ZONES"; exit 1; }
+          ZONE=$(jq -c '.result[]? | select(.name == "blueski.top")' <<<"$ZONES" | head -n1)
+          test -n "$ZONE" || { echo "blueski.top is not present in the authorized Cloudflare account."; exit 1; }
+          ZONE_ACCOUNT=$(jq -r '.account.id // empty' <<<"$ZONE")
+          ZONE_ID=$(jq -r '.id // empty' <<<"$ZONE")
+          ZONE_STATUS=$(jq -r '.status // empty' <<<"$ZONE")
+          ZONE_TYPE=$(jq -r '.type // empty' <<<"$ZONE")
+          [[ "$ZONE_ACCOUNT" == "$ACCOUNT_ID" ]] || { echo "BLOCK: blueski.top is owned by a different Cloudflare account than the authorized GitHub secret."; exit 1; }
+          [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || { echo "BLOCK: blueski.top must be an active full zone in the authorized account (status=$ZONE_STATUS type=$ZONE_TYPE)."; exit 1; }
+          echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
+          echo "zone_id=$ZONE_ID" >> "$GITHUB_OUTPUT"
+          echo "PASS: Cloudflare token owner is momanyitrendy@gmail.com and blueski.top belongs to that same account."
+      - name: Create a new isolated Blueski D1 database
+        id: database
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          DB_NAME="blueski-core"
+          EXISTING=$(curl -fsS --max-time 30 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=$DB_NAME" "${AUTH[@]}") || { echo "D1 inventory failed; refusing to guess or reuse a database."; exit 1; }
+          jq -e '.success == true' <<<"$EXISTING" >/dev/null || { echo "D1 inventory was rejected; no database was created."; jq -c '.errors // .' <<<"$EXISTING"; exit 1; }
+          if jq -e --arg name "$DB_NAME" 'any(.result[]?; .name == $name)' <<<"$EXISTING" >/dev/null; then
+            echo "BLOCK: a database named $DB_NAME already exists. Refusing to attach to or alter an unproven database."
+            exit 1
+          fi
+          CREATED=$(curl -fsS --max-time 60 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data "$(jq -nc --arg name "$DB_NAME" '{name:$name}')") || { echo "Cloudflare D1 database creation failed."; exit 1; }
+          jq -e --arg name "$DB_NAME" '.success == true and .result.name == $name and (.result.uuid | test("^[a-fA-F0-9-]{36}$"))' <<<"$CREATED" >/dev/null || {
+            echo "D1 create response did not identify the requested new database."
+            jq -c '{success,errors,result_name:.result.name}' <<<"$CREATED"
+            exit 1
+          }
+          DB_ID=$(jq -r '.result.uuid' <<<"$CREATED")
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "database_name=$DB_NAME" >> "$GITHUB_OUTPUT"
+          echo "Created a new D1 database in the verified account. Database ID: $DB_ID"
+      - name: Verify the new database is empty before schema creation
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_DATABASE_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          CHECK=$(curl -fsS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data '{"sql":"SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027"}')
+          jq -e '.success == true and .result[0].results[0].table_count == 0' <<<"$CHECK" >/dev/null || {
+            echo "BLOCK: the newly created database is not empty. No schema or user data was changed."
+            jq -c '.errors // .result[0].results[0] // .' <<<"$CHECK"
+            exit 1
+          }
+          echo "PASS: the new database contains zero tables and no existing account schema."
+      - name: Initialize the greenfield platform schema
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_DATABASE_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          cat > wrangler.greenfield.toml <<EOF
+          name = "blueski-api-greenfield-schema"
+          main = "worker/index.ts"
+          compatibility_date = "2026-11-01"
+          workers_dev = false
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "$D1_DATABASE_ID"
+          migrations_dir = "worker/migrations"
+          EOF
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/schema.sql --yes
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/migrations/20261222_dynamic_legal_documents.sql --yes
+          echo "Initialized only the new database from the reviewed schema and public policy seed."
+      - name: Verify clean account state and required schema contracts
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_DATABASE_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          SQL="SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%') AS table_count, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM sessions) AS sessions, (SELECT COUNT(*) FROM oauth_credentials) AS oauth_credentials, (SELECT COUNT(*) FROM legal_documents WHERE published=1 AND version='2026-12-22.1') AS legal_documents"
+          RESULT=$(curl -fsS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data "$(jq -nc --arg sql "$SQL" '{sql:$sql}')")
+          jq -e '.success == true and .result[0].results[0].table_count > 0 and .result[0].results[0].users == 0 and .result[0].results[0].sessions == 0 and .result[0].results[0].oauth_credentials == 0 and .result[0].results[0].legal_documents == 3' <<<"$RESULT" >/dev/null || {
+            echo "BLOCK: fresh schema verification failed or account tables are not empty."
+            jq -c '.errors // .result[0].results[0] // .' <<<"$RESULT"
+            exit 1
+          }
+          echo "PASS: schema exists; users=0, sessions=0, OAuth credentials=0, and all three policy documents are seeded."
+          echo "D1_DATABASE_ID=$D1_DATABASE_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "The previous Cloudflare account and all previously registered accounts were untouched." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the non-secret database binding artifact
+        uses: actions/upload-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: blueski-greenfield-d1-binding
+          path: wrangler.greenfield.toml
+          if-no-files-found: error
+          retention-days: 7
