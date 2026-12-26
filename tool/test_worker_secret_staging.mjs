@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createECDH } from "node:crypto";
 import { normalizePlatformBloggerBlogId, prepareWorkerSecrets } from "../scripts/prepare_worker_secrets.mjs";
+import { buildPlatformBloggerBindingPatch, patchStalePlatformBloggerBinding } from "../scripts/patch_worker_platform_blogger_id.mjs";
 
 const ecdh = createECDH("prime256v1");
 ecdh.generateKeys();
@@ -57,4 +58,38 @@ const optionalPushOff = await prepareWorkerSecrets([], {
 assert.equal("VAPID_PUBLIC_KEY" in optionalPushOff, false);
 assert.equal("VAPID_PRIVATE_KEY" in optionalPushOff, false);
 
-console.log("PASS: atomic secret staging, preservation, OAuth pairing, VAPID fail-closed behavior and optional-push independence.");
+const workerSettings = {
+  success: true,
+  result: { bindings: [
+    { name: "BLOGGER_BLOG_ID", type: "plain_text", text: "" },
+    { name: "APP_ORIGIN", type: "plain_text", text: "https://blueski.top" },
+    { name: "APP_CRYPTO_SECRET", type: "secret_text" },
+  ] },
+};
+const bindingPatch = buildPlatformBloggerBindingPatch(workerSettings);
+assert.equal(bindingPatch.changed, true);
+assert.equal(bindingPatch.removed, 1);
+assert.deepEqual(bindingPatch.bindings.map((binding) => binding.name), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);
+const preservedSettings = buildPlatformBloggerBindingPatch({
+  success: true, result: { bindings: [{ name: "APP_CRYPTO_SECRET", type: "secret_text" }] },
+});
+assert.equal(preservedSettings.changed, false);
+let patchRequest;
+const patchResult = await patchStalePlatformBloggerBinding({
+  settings: workerSettings,
+  accountId: "a".repeat(32),
+  service: "blogger-and-github",
+  apiToken: "synthetic-cloudflare-token",
+  fetcher: async (url, init) => {
+    patchRequest = { url, init };
+    return { ok: true, json: async () => ({ success: true }) };
+  },
+});
+assert.equal(patchResult.changed, true);
+assert.equal(patchRequest.init.method, "PATCH");
+assert.ok(patchRequest.init.body instanceof FormData);
+assert.deepEqual(patchRequest.init.body.getAll("settings[bindings][][name]"), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);
+assert.deepEqual(patchRequest.init.body.getAll("settings[bindings][][type]"), ["plain_text", "secret_text"]);
+assert.match(patchRequest.url, /workers\/scripts\/blogger-and-github\/settings$/);
+
+console.log("PASS: atomic secret staging, platform Blogger ID normalization, binding-preserving settings PATCH, OAuth pairing and fail-closed optional integrations.");
