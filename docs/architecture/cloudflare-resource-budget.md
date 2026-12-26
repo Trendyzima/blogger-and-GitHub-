@@ -69,7 +69,19 @@ Cloudflare's published limits and prices can change. Do not assume any free tier
 
 If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
 
-## 6. Current published Cloudflare free-tier guardrails
+## Cross-repository Cloudflare inventory
+
+The ten-repository audit found these additional Cloudflare configurations. They are not interchangeable with the Main production data plane:
+
+- Main `wrangler.toml`: the only authoritative Blueski product Worker configuration; two D1 bindings (production and isolated preview), rate-limit namespaces and short-lived response cache. No R2, KV, Durable Object, Queue or Workflow storage binding.
+- Main `wrangler.blueski.toml`: optional staging Worker configuration with no D1 or object-storage binding. It is not used by the standard production deployment workflow.
+- `cdn-/cloudflare/wrangler.toml`: explicitly archived legacy gateway fixture; do not deploy or attach its old `testagram.site` routes.
+- `Testagram-data-centre-/cloudflare/media-worker`: legacy R2 Worker fixture documented as not deployed and not a public media delivery path. Its R2 binding must not be mistaken for the Blogger public-media origin.
+- `Testagram-backend-/cloudflare/email-bounce-worker`: separate legacy inbound-email subsystem using one Durable Object SQLite record per bounce. It stores at most a 1 MiB raw DSN while retrying for up to 14 days, then retains compact delivery tombstones for 30 days. It is not a media store and is not part of the new Blueski public-media pipeline; do not add it to Blueski production without a separate service/cost review.
+
+The new Blueski deployment must not automatically deploy or attach any of these supporting/legacy Workers. Retain their source until their responsibilities are reconciled; do not delete or migrate their existing data as part of this greenfield build.
+
+## 7. Current published Cloudflare free-tier guardrails
 
 These figures are a snapshot of Cloudflare's published documentation as checked on 26 December 2026, not a promise that pricing or entitlements will remain unchanged:
 
@@ -81,7 +93,7 @@ These figures are a snapshot of Cloudflare's published documentation as checked 
 
 Official references: [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Queues limits](https://developers.cloudflare.com/queues/platform/limits/) and [Queues pricing](https://developers.cloudflare.com/workers/platform/pricing/).
 
-## 7. Acceptance checks
+## 8. Acceptance checks
 
 A release must demonstrate:
 
