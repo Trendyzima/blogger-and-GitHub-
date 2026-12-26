@@ -114,6 +114,7 @@ jobs:
           HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_PLATFORM_BLOG_ID_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           jq -e '.success == true' <<<"$SETTINGS" >/dev/null || { echo "Could not read live Worker runtime settings; no changes made."; exit 1; }
           REDIRECT_URI="$(jq -r '.result.bindings[]? | select(.name=="GOOGLE_REDIRECT_URI" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
@@ -125,6 +126,13 @@ jobs:
           HAS_VAPID_PRIVATE="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
           VAPID_SUBJECT="$(jq -r '.result.bindings[]? | select(.name=="VAPID_SUBJECT" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           VAPID_SUBJECT_VALID=false; [[ "$VAPID_SUBJECT" == "mailto:admin@blueski.top" ]] && VAPID_SUBJECT_VALID=true
+          HAS_PLATFORM_BLOG_ID_VAR="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS")"
+          PLATFORM_BLOG_ID_VALID=false
+          PLATFORM_BLOG_ID="$(jq -r '.result.bindings[]? | select(.name=="BLOGGER_BLOG_ID" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          [[ "$PLATFORM_BLOG_ID" =~ ^[0-9]{5,30}$ ]] && PLATFORM_BLOG_ID_VALID=true
+          PLATFORM_BLOG_ID_PRESENT=false
+          [[ "$HAS_PLATFORM_BLOG_ID_SECRET" == "true" || "$PLATFORM_BLOG_ID_VALID" == "true" ]] && PLATFORM_BLOG_ID_PRESENT=true
+          PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-preflight.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
           VAPID_PAIR_PARTIAL=false
           [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || VAPID_PAIR_PARTIAL=true
           EXPECTED_PUSH_CONFIGURED=false
@@ -136,6 +144,8 @@ jobs:
           echo "LIVE_SECRET_BLOGGER_CLIENT_ID_PRESENT=$HAS_ID"
           echo "LIVE_SECRET_BLOGGER_CLIENT_SECRET_PRESENT=$HAS_SECRET"
           echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
+          echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_PRESENT=$PLATFORM_BLOG_ID_PRESENT"
+          echo "LIVE_PLATFORM_PUBLIC_FEED_HTTP=$PUBLIC_FEED_STATUS"
           echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
           echo "LIVE_APP_ORIGIN_VALID=$ORIGIN_VALID"
           echo "LIVE_SECRET_GEMINI_API_KEY_PRESENT=$HAS_GEMINI"
@@ -147,6 +157,8 @@ jobs:
           echo "has_id=$HAS_ID" >> "$GITHUB_OUTPUT"
           echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
           echo "has_crypto=$HAS_CRYPTO" >> "$GITHUB_OUTPUT"
+          echo "platform_blog_id_present=$PLATFORM_BLOG_ID_PRESENT" >> "$GITHUB_OUTPUT"
+          echo "public_feed_status=$PUBLIC_FEED_STATUS" >> "$GITHUB_OUTPUT"
           echo "redirect_valid=$REDIRECT_VALID" >> "$GITHUB_OUTPUT"
           echo "origin_valid=$ORIGIN_VALID" >> "$GITHUB_OUTPUT"
           echo "has_gemini=$HAS_GEMINI" >> "$GITHUB_OUTPUT"
@@ -176,6 +188,8 @@ jobs:
             echo "- Live BLOGGER_CLIENT_ID secret name present: $HAS_ID"
             echo "- Live BLOGGER_CLIENT_SECRET secret name present: $HAS_SECRET"
             echo "- Live APP_CRYPTO_SECRET secret name present: $HAS_CRYPTO"
+            echo "- Platform Blogger blog ID binding present and valid: $PLATFORM_BLOG_ID_PRESENT"
+            echo "- Platform public Blogger feed endpoint HTTP status: $PUBLIC_FEED_STATUS"
             echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
             echo "- Live APP_ORIGIN is exact production origin: $ORIGIN_VALID"
             echo "- Live GEMINI_API_KEY Worker binding present: $HAS_GEMINI"
