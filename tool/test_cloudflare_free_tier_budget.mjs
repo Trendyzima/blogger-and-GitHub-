@@ -9,6 +9,7 @@ const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf
 const mediaPolicy = readFileSync(new URL("../docs/architecture/unified-media-upload-pipeline.md", import.meta.url), "utf8");
 const retentionMigration = readFileSync(new URL("../worker/migrations/20261226_bounded_metadata_retention.sql", import.meta.url), "utf8");
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 test("daily retention sweep runs at midnight UTC", () => {
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 0)), true);
@@ -74,4 +75,5 @@ test("metadata retention is bounded without deleting verified Blogger assets", (
   assert.doesNotMatch(retentionMigration, /DELETE FROM media_assets/i);
   assert.ok(deployWorkflow.includes("worker/migrations/20261226_bounded_metadata_retention.sql"));
   assert.ok(deployWorkflow.includes("inputs.apply_d1_migrations && !inputs.audit_only"));
+  assert.ok(packageJson.scripts["db:init"].includes("20261226_bounded_metadata_retention.sql"));
 });
