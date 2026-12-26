@@ -176,6 +176,16 @@ jobs:
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Anonymous /api/me HMAC session probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\n");
           if (!valid) process.exit(1);
           NODE
+          feed_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed.json" -w "%{http_code}" "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1")"
+          FEED_HTTP_STATUS="$feed_status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.FEED_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/public-feed.json", "utf8"));
+          const total = Number(body.feed?.["openSearch$totalResults"]?.$t ?? body.feed?.entry?.length ?? 0);
+          console.log("Public feed index HTTP status=" + status + " total=" + total);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Public feed index: HTTP " + status + ", indexed public posts=" + total + (total === 0 ? " (empty-feed state is expected)" : "") + "\\n");
+          if (status !== 200) process.exit(1);
+          NODE
 
   restore-existing-root:
     name: Restore the existing crypto root to the live API Worker
