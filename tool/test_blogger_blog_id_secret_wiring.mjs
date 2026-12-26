@@ -68,7 +68,6 @@ test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker c
     assert.ok(staging.includes('secrets.' + name + ' ='), name + ' must be staged only when missing from the existing Worker inventory');
   }
   assert.ok(source.includes('GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}'), 'Gemini can be supplied when configured');
-  const staging = read('scripts/prepare_worker_secrets.mjs');
   assert.ok(staging.includes('if (!names.has("GEMINI_API_KEY") && clean(source.GEMINI_API_KEY))'), 'Gemini must only be staged when configured and absent from the existing Worker inventory');
   assert.ok(source.includes('TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}'), 'optional VAPID public key can be supplied');
   assert.ok(source.includes('TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}'), 'optional VAPID private key can be supplied');
