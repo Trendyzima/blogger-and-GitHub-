@@ -327,7 +327,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
   assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
-  assert.ok(contract.required_runtime_workflows[".github/workflows/testagram-ci.yml"].includes("HTTP-only smoke checks"), "Main CI must use the HTTP-only frontend smoke gate introduced by Actions Rank v110");
+  assert.ok(workflow.includes("HTTP-only smoke checks"), "Main CI must use the HTTP-only frontend smoke gate introduced by Actions Rank v110");
 
 
   assert.ok(contract.required_runtime_files.includes("src/app-navigation.ts"));
