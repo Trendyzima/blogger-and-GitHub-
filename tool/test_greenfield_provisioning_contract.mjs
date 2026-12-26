@@ -25,7 +25,8 @@ test("provisioning creates a fresh database and never reuses an existing one", (
   assert.match(provision, /POST "\$API\/accounts\/\$CLOUDFLARE_ACCOUNT_ID\/d1\/database"/);
   assert.match(provision, /exists without the Blueski greenfield ownership marker/);
   assert.match(provision, /blueski-greenfield-v1/);
-  assert.match(provision, /table_count == 0/);
+  assert.match(provision, /TABLE_COUNT.*table_count/);
+  assert.match(provision, /TABLE_COUNT.*!= "0"/);
   assert.match(provision, /worker\/schema\.sql/);
   assert.match(provision, /npm run db:init/);
   assert.match(provision, /20261224_bounded_comment_reply_depth\.sql/);
