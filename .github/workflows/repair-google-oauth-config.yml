@@ -82,6 +82,12 @@ jobs:
             echo "- Existing GitHub Google OAuth pair accepted by Google: $PAIR_VALID"
             echo "- No Worker secret, route, account, or database value was changed."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE_API_WORKER_SERVICE=$SERVICE"
+          echo "LIVE_SECRET_BLOGGER_CLIENT_ID_PRESENT=$HAS_ID"
+          echo "LIVE_SECRET_BLOGGER_CLIENT_SECRET_PRESENT=$HAS_SECRET"
+          echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
+          echo "GITHUB_GOOGLE_CLIENT_ID_FORMAT_VALID=$ID_VALID"
+          echo "GITHUB_GOOGLE_OAUTH_PAIR_ACCEPTED=$PAIR_VALID"
           [[ "$ID_VALID" == "true" && "$PAIR_VALID" == "true" ]] || { echo "The existing GitHub Google OAuth credential pair is not valid; no live Worker change is permitted."; exit 1; }
 
       - name: Verify the live Google authorization redirect without signing in
