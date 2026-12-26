@@ -7,6 +7,7 @@
 - Main Worker: `blueski-api`, entry point `worker/index.ts`.
 - API hostname: `api.blueski.top`.
 - Website domains: `blueski.top` and `www.blueski.top`; the website hosting/redirect configuration is managed separately from the API Worker.
+- Cloudflare is the sole DNS control plane and sole authoritative DNS provider for `blueski.top`; registrar delegation must be independently verified before activation.
 - Federation discovery routes: only the explicit `/.well-known/webfinger*` and `/.well-known/nodeinfo*` routes on `blueski.top`.
 - Production metadata database: `blueski-core`, binding `DB`.
 - Isolated preview database: `blueski-preview`, used only by the Cloudflare Worker Preview configuration.
@@ -33,7 +34,7 @@ Do not restore `testagram.site`, `flixnet-social`, or the former InstaBox API to
 
 ## GitHub Actions secrets and Worker secrets
 
-The authoritative repository uses its own GitHub Actions secrets for Cloudflare deployment. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the same authorized Cloudflare account. Grant only the minimum required access for the `blueski.top` zone, Worker scripts and the existing `blueski-core` D1 database.
+The authoritative repository uses its own GitHub Actions secrets for Cloudflare deployment. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the same authorized Cloudflare account. Grant only the minimum required access for the `blueski.top` zone, Worker scripts and the existing `blueski-core` D1 database. DNS changes require Zone `DNS Edit`, scoped to the Blueski zone; never grant unrelated zone access or broad account permissions.
 
 Worker secrets are configured by name only in deployment checks; their values must never be printed or committed. Required application secrets include the stable `APP_CRYPTO_SECRET` and the member OAuth/provider credentials needed by the Worker. Do not derive the encryption root from a Google OAuth client secret.
 
