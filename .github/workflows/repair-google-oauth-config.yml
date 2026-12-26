@@ -37,6 +37,7 @@ jobs:
       - name: Install the repository-pinned Wrangler CLI
         run: npm ci --no-audit --no-fund
       - name: Read-only audit of the live Google OAuth secret names
+        id: live_oauth_audit
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -88,6 +89,8 @@ jobs:
           echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
           echo "GITHUB_GOOGLE_CLIENT_ID_FORMAT_VALID=$ID_VALID"
           echo "GITHUB_GOOGLE_OAUTH_PAIR_ACCEPTED=$PAIR_VALID"
+          echo "has_id=$HAS_ID" >> "$GITHUB_OUTPUT"
+          echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
           [[ "$ID_VALID" == "true" && "$PAIR_VALID" == "true" ]] || { echo "The existing GitHub Google OAuth credential pair is not valid; no live Worker change is permitted."; exit 1; }
 
       - name: Verify the live Google authorization redirect without signing in
@@ -100,8 +103,12 @@ jobs:
           STATUS="$(curl -sS --max-time 20 -D "$RUNNER_TEMP/google-start.headers" -o "$RUNNER_TEMP/google-start.body" -w '%{http_code}' https://api.blueski.top/auth/google/start)"
           LOCATION="$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\\r$/, ""); print; exit}' "$RUNNER_TEMP/google-start.headers")"
           if [[ "$STATUS" != "302" ]]; then
-            echo "::error::Live /auth/google/start returned HTTP $STATUS; response diagnostic follows."
-            jq -c '{diagnosticCode, failureStage, error}' "$RUNNER_TEMP/google-start.body" 2>/dev/null || true
+            DIAGNOSTIC="$(jq -r '.diagnosticCode // empty' "$RUNNER_TEMP/google-start.body" 2>/dev/null || true)"
+            if [[ "$STATUS" == "503" && "$DIAGNOSTIC" == "google_oauth_client_configuration" && ( "${{ steps.live_oauth_audit.outputs.has_id }}" != "true" || "${{ steps.live_oauth_audit.outputs.has_secret }}" != "true" ) ]]; then
+              echo "EXPECTED_PRE_REPAIR_STATE: live Worker is missing one or both OAuth secrets; guarded main-branch repair will restore only those missing names."
+              exit 0
+            fi
+            echo "::error::Live /auth/google/start returned HTTP $STATUS with diagnostic ${DIAGNOSTIC:-unknown}; this is not explained by a missing live secret name."
             exit 1
           fi
           node - "$LOCATION" "$EXPECTED_CLIENT_ID" <<'NODE'
