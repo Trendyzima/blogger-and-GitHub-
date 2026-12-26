@@ -7,6 +7,7 @@ const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf
 const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const mediaPolicy = readFileSync(new URL("../docs/architecture/unified-media-upload-pipeline.md", import.meta.url), "utf8");
+const resourceBudget = readFileSync(new URL("../docs/architecture/cloudflare-resource-budget.md", import.meta.url), "utf8");
 const retentionMigration = readFileSync(new URL("../worker/migrations/20261226_bounded_metadata_retention.sql", import.meta.url), "utf8");
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -60,6 +61,10 @@ test("public media binaries stay in member-owned Blogger and production adds no 
   assert.doesNotMatch(mediaAssets, /\bBLOB\b/i);
   assert.ok(mediaPolicy.includes("Blogger is the canonical binary host"));
   assert.ok(mediaPolicy.includes("D1 stores owner, blog, provider post, asset URL, MIME, size, fingerprint and lifecycle metadata only"));
+  assert.ok(resourceBudget.includes("5 million rows read/day"));
+  assert.ok(resourceBudget.includes("100,000 rows written/day"));
+  assert.ok(resourceBudget.includes("10,000 operations/day"));
+  assert.ok(resourceBudget.includes("24-hour message retention"));
   assert.ok(worker.includes("binaryUploaded:false"));
   assert.ok(worker.includes("awaiting_blogger_editor_upload"));
 });
