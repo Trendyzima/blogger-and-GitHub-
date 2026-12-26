@@ -3,6 +3,11 @@ on:
   pull_request:
     branches:
       - main
+    paths:
+      - "worker/**"
+      - "wrangler.toml"
+      - "package.json"
+      - "package-lock.json"
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
@@ -17,7 +22,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EXPECTED_BRANCH: fix/greenfield-cloudflare-account-d1-20261226
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           PREVIEW_ID: beeff54fe5e84d4cb0a12001498b03c7
         run: |
