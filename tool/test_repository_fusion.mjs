@@ -63,7 +63,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(mediaStorage, /Cloudflare provides the application control plane and metadata\/API delivery/i);
   assert.match(mediaStorage, /does not deliver media bytes/i);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
-  assert.match(fusionDocs, /exactly nine core repositories/i);
+  assert.match(fusionDocs, /exactly ten integrated repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
   assert.match(fusionDocs, /Testagram-backend-`.*optional.*video-discovery worker/i);
