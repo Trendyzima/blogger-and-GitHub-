@@ -12,7 +12,7 @@ The target Cloudflare control plane, ten-repository ownership map, Blogger-only 
 
 ## Single production authority
 
-`Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and migrations, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `blueski.top`, `www.blueski.top` and `api.blueski.top`.
+`Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and versioned schema changes, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `blueski.top`, `www.blueski.top` and `api.blueski.top`.
 
 ## Actions Rank integration contract
 
@@ -53,7 +53,7 @@ Main CI checks out all ten integrated repositories at reviewed immutable commits
 
 ## Operational safety
 
-No production deployment, DNS change, secret rotation, or broad federation activation is implied by a passing CI run. Those require their own explicit production checks. Blogger remains binary media authority; D1 stores metadata only. No R2 media migration or competing database is introduced.
+No production deployment, DNS change, secret rotation, or broad federation activation is implied by a passing CI run. Those require their own explicit production checks. Blogger remains binary media authority; D1 stores metadata only. No R2 media store or competing database is introduced.
 
 
 ## Historical milestone: unified all-user feature directory (Actions Rank v47; superseded by v85)
@@ -112,7 +112,7 @@ The coordinated feature branch adds X-style structured search operators to the u
 
 ## Saved searches (historical Actions Rank v72 milestone; current v85 contract)
 
-Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and migration checks are covered by tests. The new migration is gated behind the explicit Worker release input; this PR does not apply it to production.
+Explore now supports owner-scoped saved searches. Members can name, save, rerun and delete their advanced search queries. The Worker enforces authenticated ownership, rate limits, per-member query uniqueness and safe input bounds. D1 cascade deletion and schema-integrity checks are covered by tests. The schema revision is gated behind the explicit Worker release input; this PR does not apply it to production.
 
 
 ## Historical nine-repository Blogger-first integration (Actions Rank v99)

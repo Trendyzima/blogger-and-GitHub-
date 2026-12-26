@@ -10,7 +10,7 @@ The owner-directed ten-node fusion mesh (nine core repositories plus the support
 
 ## Canonical ten-node fusion mesh (nine core repositories plus one supporting node)
 
-The nine core repositories own product, client, protocol, research and bounded video-staging responsibilities. `Trendyzima/Testagram-data-centre-` is the tenth supporting node for data-lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance. All ten participate in the CI fusion mesh; Data Centre is not a separate production runtime.
+The nine product-source repositories own product, client, protocol, research and bounded video-staging responsibilities. `Trendyzima/Testagram-data-centre-` is the tenth supporting node for data-lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance. All ten participate in the CI fusion mesh; Data Centre is not a separate production runtime.
 
 The nine core repositories are:
 1. `Trendyzima/blogger-and-GitHub-` — `TESTAGRAM-MAIN`: sole production application, Cloudflare Worker/D1 runtime, identity, publishing, media ownership and deployment authority.
@@ -21,13 +21,13 @@ The nine core repositories are:
 6. `Trendyzima/cdn-` — `TESTAGRAM-CDN-COMPAT`: Blogger-origin media compatibility fixtures; no canonical storage, byte proxy requirement or API.
 7. `Trendyzima/the-algorithm` — `TESTAGRAM-ALGORITHM`: ranking research and deterministic components; no standalone Docker/VPS service.
 8. `Trendyzima/communitynotes` — `TESTAGRAM-COMMUNITY-NOTES`: contextual notes, ratings, consensus and offline evaluation; Main owns records and authorization.
-9. `Trendyzima/Testagram-backend-` — `TESTAGRAM-BACKEND-MIGRATION-SOURCE`: existing Go/PostgreSQL backend source and reported Instabox VPS deployment; migration inventory and source only, not a target production runtime.
+9. `Trendyzima/Testagram-backend-` — `TESTAGRAM-VIDEO-STAGING`: optional bounded Blogger video-feed metadata ingestion/staging worker; archived standalone Go/PostgreSQL services are not part of the new platform.
 
-`Trendyzima/Testagram-backend-` is core repository nine: an isolated, optional video-feed metadata ingestion/staging worker only. It is not the general-purpose product backend, identity authority, durable media origin or permanent API runtime. `Trendyzima/Testagram-data-centre-` is supporting node ten; it contributes conformance fixtures and source inventory without becoming an independent production system.
+`Trendyzima/Testagram-backend-` is the ninth integrated organ and provides only an isolated optional video-feed metadata ingestion/staging worker. It is not the general-purpose product backend, identity authority, durable media origin or permanent API runtime. `Trendyzima/Testagram-data-centre-` is the tenth integrated organ and provides lifecycle, retention and boundary-conformance fixtures without becoming an independent production system.
 
 Main remains the only production runtime and source of truth. Flutter, API contracts, Actions Rank, Federation, CDN compatibility, ranking research and Community Notes integrate through versioned contracts and immutable source pins. An optional Instabox VPS is approved only for bounded Blogger video-feed metadata ingestion/injection, with a four-hour maximum scratch TTL and hard resource quotas. It is not a general backend, permanent media origin, playback proxy or federation runtime. Cloudflare remains authoritative and the platform must function when the VPS is offline. See [docs/BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md](docs/BLOGGER_CLOUDFLARE_VPS_VIDEO_INGESTION.md).
 
-Blogger remains each member's own publishing destination—not a central Testagram account. Preserve existing blog IDs, post IDs, OAuth grants and ownership. Public Blogger media remains on the publishing member's Blogger blog; private/encrypted content must not use public Blogger media.
+Blogger remains each member's own publishing destination—not a central Testagram account. Store blog IDs and post IDs only as owner-scoped references; each member's OAuth grant and Blogger ownership remain separate, with no central publishing account. Public Blogger media remains on the publishing member's Blogger blog; private/encrypted content must not use public Blogger media.
 
 ## Architecture
 - **Testagram** owns the social product: member identities and profiles, native Testagram posts, timelines, follow relationships, likes, replies, reposts, bookmarks, messages, notifications, communities, Pages, polls, discovery and moderation.
