@@ -46,6 +46,8 @@ jobs:
           ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          USER=$(curl -fsS --max-time 30 "${API}/user" "${AUTH[@]}") || { echo "Cloudflare token owner cannot be verified. Grant User Details Read to the new-account token; no resource was created."; exit 1; }
+          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$USER" >/dev/null || { echo "BLOCK: API token owner is not momanyitrendy@gmail.com. The previous account is not authorized."; exit 1; }
           MEMBERS=$(curl -fsS --max-time 30 "${API}/accounts/$ACCOUNT_ID/members" "${AUTH[@]}") || { echo "Cloudflare account-membership read is unavailable; no resource was created."; exit 1; }
           jq -e 'any(.result[]?; ((.user.email // "") | ascii_downcase) == "momanyitrendy@gmail.com" and .status == "accepted")' <<<"$MEMBERS" >/dev/null || {
             echo "BLOCK: momanyitrendy@gmail.com is not confirmed as an accepted member of the account identified by CLOUDFLARE_ACCOUNT_ID. No resource was created."
