@@ -41,6 +41,7 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("repository-event-v1.schema.json"));
   assert.ok(webhook.includes("Producer commit mismatch"));
   assert.ok(webhook.includes("push producer mismatch"));
+  assert.ok(webhook.includes("repository.replace('/', ':')"), "correlation IDs must satisfy the canonical schema character allowlist");
   assert.ok(webhook.includes("max-parallel: 10"));
   assert.ok(webhook.includes("timeout-minutes: 8"));
   assert.ok(webhook.includes("permissions:\n  contents: read"));
