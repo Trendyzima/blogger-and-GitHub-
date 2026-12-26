@@ -247,6 +247,16 @@ jobs:
             sleep 10
           done
           jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "The companion workflow did not restore the existing APP_CRYPTO_SECRET within three minutes; no new key was generated."; exit 1; }
+          # Gemini is independent of Web Push: install it even if the VAPID pair later fails validation.
+          [[ -n "${GEMINI_API_KEY:-}" ]] || { echo "The existing GEMINI_API_KEY GitHub secret is unavailable."; exit 1; }
+          if jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null; then
+            echo "Preserving existing Worker secret binding: GEMINI_API_KEY"
+          else
+            printf '%s' "$GEMINI_API_KEY" | npx wrangler secret put GEMINI_API_KEY --name "$SERVICE" --config wrangler.toml
+            echo "Installed missing Worker secret binding: GEMINI_API_KEY"
+          fi
+          npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
+          jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Gemini Worker binding did not appear after installation."; exit 1; }
           # Normalize supported VAPID encodings to the base64url P-256 form consumed by worker/webpush.ts.
           # Accept raw base64url/base64, 64-character hex private keys, compressed/uncompressed points,
           # and PEM/DER EC keys. Never print key material.
@@ -308,7 +318,6 @@ jobs:
           ecdh.setPrivateKey(priv);
           const derived = ecdh.getPublicKey(undefined, "uncompressed");
           if (!timingSafeEqual(pub, derived)) throw new Error("The existing VAPID public/private keys do not form a matching pair; no VAPID binding was changed.");
-          if (!process.env.GEMINI_API_KEY) throw new Error("The existing GEMINI_API_KEY GitHub secret is unavailable.");
           fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "vapid-public-normalized"), pub.toString("base64url"), { mode: 0o600 });
           fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "vapid-private-normalized"), priv.toString("base64url"), { mode: 0o600 });
           console.log("PASS: existing Gemini secret is present and VAPID P-256 key pair matches. Normalized keys are stored in runner-temporary files only.");
@@ -318,7 +327,6 @@ jobs:
           # Install the existing Gemini and Web Push credentials under the binding names the Worker consumes.
           # Never overwrite a secret already present on the production Worker.
           for pair in \
-            "GEMINI_API_KEY:$GEMINI_API_KEY" \
             "VAPID_PUBLIC_KEY:$VAPID_PUBLIC_VALUE" \
             "VAPID_PRIVATE_KEY:$VAPID_PRIVATE_VALUE"; do
             NAME="${pair%%:*}"
