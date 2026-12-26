@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import stagingWorker from "../blueski-staging-worker.ts";
+import { createStagingWorker } from "../blueski-staging-worker-core.ts";
 
 const token = "test-only-staging-access-token";
 const env = {
@@ -9,11 +9,24 @@ const env = {
   TESTAGRAM_BUILD_SHA: "a".repeat(40),
   TESTAGRAM_WORKER_SOURCE_FINGERPRINT: "b".repeat(64),
 };
+const calls = [];
+const mainWorker = {
+  async fetch(request) {
+    calls.push(new URL(request.url).pathname);
+    if (new URL(request.url).pathname === "/health") {
+      return new Response(JSON.stringify({ ok: true, service: "blueski-api", buildSha: env.TESTAGRAM_BUILD_SHA }), {
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
+  },
+};
+const stagingWorker = createStagingWorker(mainWorker);
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 
-async function request(path, authorization = "Bearer " + token) {
+async function request(path, authorization = "Bearer " + token, method = "GET") {
   return stagingWorker.fetch(new Request("https://staging.invalid" + path, {
-    method: "GET",
+    method,
     headers: authorization ? { authorization } : {},
   }), env, ctx);
 }
@@ -22,6 +35,7 @@ test("staging wrapper rejects unauthenticated requests without disclosing routes
   const response = await request("/api/capabilities", "");
   assert.equal(response.status, 404);
   assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(calls, []);
 });
 
 test("staging wrapper exposes immutable version only to authorized smoke probes", async () => {
@@ -32,6 +46,7 @@ test("staging wrapper exposes immutable version only to authorized smoke probes"
     buildSha: "a".repeat(40),
     sourceFingerprint: "b".repeat(64),
   });
+  assert.deepEqual(calls, []);
 });
 
 test("staging wrapper returns the Blogger ownership capability contract locally", async () => {
@@ -46,14 +61,24 @@ test("staging wrapper returns the Blogger ownership capability contract locally"
   assert.equal(body.capabilities.bloggerVideoPublishing, true);
   assert.equal(body.capabilities.mediaStorage, "creator-owned-blogger");
   assert.equal(body.capabilities.bloggerVideoDirectUpload, false);
+  assert.deepEqual(calls, [], "capability metadata must not invoke the production Worker");
+});
+
+test("staging wrapper forwards only the health smoke path and preserves health details", async () => {
+  const response = await request("/health");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    service: "blueski-api",
+    buildSha: "a".repeat(40),
+  });
+  assert.deepEqual(calls, ["/health"]);
 });
 
 test("staging wrapper refuses non-smoke paths and non-GET methods", async () => {
   const response = await request("/api/public/posts");
   assert.equal(response.status, 404);
-  const post = await stagingWorker.fetch(new Request("https://staging.invalid/api/capabilities", {
-    method: "POST",
-    headers: { authorization: "Bearer " + token },
-  }), env, ctx);
+  const post = await request("/api/capabilities", "Bearer " + token, "POST");
   assert.equal(post.status, 404);
+  assert.deepEqual(calls, ["/health"]);
 });
