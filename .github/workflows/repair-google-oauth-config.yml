@@ -132,7 +132,7 @@ jobs:
           VAPID_SUBJECT_VALID=false; [[ "$VAPID_SUBJECT" == "mailto:admin@blueski.top" ]] && VAPID_SUBJECT_VALID=true
           HAS_PLATFORM_BLOG_ID_VAR="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS")"
           GITHUB_PLATFORM_BLOG_ID_VALID=false
-          [[ "${BLOGGER_BLOG_ID:-}" =~ ^[0-9]{5,30}$ ]] && GITHUB_PLATFORM_BLOG_ID_VALID=true
+          if [[ -s "$RUNNER_TEMP/preflight-worker-secrets.json" ]] && jq -e '(.BLOGGER_BLOG_ID // "") | test("^[0-9]{5,30}$")' "$RUNNER_TEMP/preflight-worker-secrets.json" >/dev/null; then GITHUB_PLATFORM_BLOG_ID_VALID=true; fi
           PLATFORM_BLOG_ID_VALID=false
           PLATFORM_BLOG_ID="$(jq -r '.result.bindings[]? | select(.name=="BLOGGER_BLOG_ID" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           [[ "$PLATFORM_BLOG_ID" =~ ^[0-9]{5,30}$ ]] && PLATFORM_BLOG_ID_VALID=true
@@ -365,7 +365,12 @@ jobs:
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
           if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then
-            [[ "$BLOGGER_BLOG_ID" =~ ^[0-9]{5,30}$ ]] || { echo "The existing GitHub BLOGGER_BLOG_ID is malformed; refusing to change the Worker."; exit 1; }
+            BLOGGER_BLOG_ID_NORMALIZED="$(node <<'NODE'
+          const value = String(process.env.BLOGGER_BLOG_ID || "").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\r").trim().replace(/^["']|["']$/g, "");
+          process.stdout.write(value);
+          NODE
+          )"
+            [[ "$BLOGGER_BLOG_ID_NORMALIZED" =~ ^[0-9]{5,30}$ ]] || { echo "The existing GitHub BLOGGER_BLOG_ID is malformed; refusing to change the Worker."; exit 1; }
             [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" || "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID binding is still missing after synchronization."; exit 1; }
             PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-after.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
             [[ "$PUBLIC_FEED_STATUS" == "200" ]] || { echo "Platform Blogger ID is installed but the public feed endpoint returned HTTP $PUBLIC_FEED_STATUS."; exit 1; }
