@@ -57,7 +57,7 @@ test("public media binaries stay in member-owned Blogger and production adds no 
   assert.doesNotMatch(wrangler, /^\[\[(?:r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
   assert.doesNotMatch(stagingConfig, /^\[\[(?:d1_databases|r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
   assert.ok(cloudflareSetup.includes("Do not restore `testagram.site`, `flixnet-social`"));
-  assert.ok(cloudflareSetup.includes("member's own connected Blogger blog"));
+  assert.ok(cloudflareSetup.includes("each member publishes through their own connected Blogger blog"));
   assert.ok(cloudflareSetup.includes("blueski-core"));
   const start = schema.indexOf("CREATE TABLE IF NOT EXISTS media_assets(");
   const end = schema.indexOf("\n);", start);
