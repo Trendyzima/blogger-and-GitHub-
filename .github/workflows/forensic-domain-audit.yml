@@ -1,0 +1,122 @@
+name: Blueski Forensic Domain Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/forensic-domain-audit.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-forensic-domain-audit
+  cancel-in-progress: false
+
+jobs:
+  dns-tls-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Collect DNS delegation and DNSSEC evidence
+        shell: bash
+        run: |
+          set +e
+          {
+            echo "# Blueski forensic domain audit"
+            echo
+            echo "- UTC: $(date -u +%FT%TZ)"
+            echo "- Commit: $GITHUB_SHA"
+            echo
+            for domain in blueski.top bluski.top; do
+              echo "## Domain: $domain"
+              for resolver in 1.1.1.1 8.8.8.8; do
+                echo "### Resolver $resolver"
+                for type in NS DS A AAAA CNAME SOA; do
+                  echo "```"
+                  dig +time=5 +tries=1 +dnssec @"$resolver" "$domain" "$type"
+                  echo "```"
+                done
+              done
+              echo "### Parent delegation trace"
+              dig +trace +time=5 +tries=1 "$domain" NS
+              echo
+            done
+            for host in blueski.top www.blueski.top api.blueski.top; do
+              echo "## Host: $host"
+              echo "### DNS"
+              for resolver in 1.1.1.1 8.8.8.8; do
+                echo "Resolver $resolver A:"
+                dig +short +time=5 +tries=1 @"$resolver" "$host" A
+                echo "Resolver $resolver AAAA:"
+                dig +short +time=5 +tries=1 @"$resolver" "$host" AAAA
+                echo "Resolver $resolver CNAME:"
+                dig +short +time=5 +tries=1 @"$resolver" "$host" CNAME
+              done
+              echo "### HTTPS response (certificate validation enabled)"
+              curl -sS -L --max-time 25 -D "/tmp/$host.headers" -o "/tmp/$host.body" \
+                -w "http_code=%{http_code} final_url=%{url_effective} remote_ip=%{remote_ip} tls_verify=%{ssl_verify_result} total_seconds=%{time_total}\n" \
+                "https://$host/"
+              echo "### Response headers"
+              sed -n '1,30p' "/tmp/$host.headers" 2>/dev/null
+              echo "### Body sample"
+              head -c 1200 "/tmp/$host.body" 2>/dev/null
+              echo
+              echo "### Certificate details"
+              timeout 15 openssl s_client -connect "$host:443" -servername "$host" -verify_return_error </dev/null 2>&1 | tail -35
+              echo
+            done
+            echo "## API health"
+            curl -sS --max-time 20 -D - https://api.blueski.top/health
+            echo
+            echo "## API unauthenticated account bootstrap"
+            curl -sS --max-time 20 -D - https://api.blueski.top/api/me
+            echo
+            echo "## Public pages API"
+            curl -sS --max-time 20 -D - https://api.blueski.top/api/pages
+            echo
+            echo "## Public Blogger feed"
+            curl -sS --max-time 30 -D - 'https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1'
+            echo
+          } 2>&1 | tee "$GITHUB_STEP_SUMMARY"
+      - name: Enforce production endpoint contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail=0
+          check_http() {
+            local label="$1" url="$2" expected="$3" body
+            body=$(mktemp)
+            local status
+            status=$(curl -sS -L --max-time 30 -o "$body" -w '%{http_code}' "$url" || true)
+            echo "$label: HTTP $status (expected $expected)"
+            if [[ "$status" != "$expected" ]]; then fail=1; fi
+            if [[ "$url" == "https://api.blueski.top/health" ]]; then
+              jq -e '.ok == true and .service == "blueski-api"' "$body" >/dev/null || fail=1
+            fi
+            if [[ "$url" == "https://api.blueski.top/api/me" ]]; then
+              jq -e '.user == null' "$body" >/dev/null || fail=1
+            fi
+            if [[ "$url" == "https://api.blueski.top/api/pages" ]]; then
+              jq -e '.pages | type == "array"' "$body" >/dev/null || fail=1
+            fi
+            if [[ "$url" == https://api.blueski.top/api/public/posts* ]]; then
+              jq -e '.feed.title and (.feed.entry | type == "array")' "$body" >/dev/null || fail=1
+            fi
+            rm -f "$body"
+          }
+          check_http "Apex frontend" "https://blueski.top/" "200"
+          www_body=$(mktemp)
+          www_status=$(curl -sS -L --max-time 30 -o "$www_body" -w '%{http_code}' https://www.blueski.top/ || true)
+          www_final=$(curl -sS -L --max-time 30 -o /dev/null -w '%{url_effective}' https://www.blueski.top/ || true)
+          echo "WWW frontend: HTTP $www_status final=$www_final"
+          [[ "$www_status" == "200" && "$www_final" == "https://blueski.top/"* ]] || fail=1
+          rm -f "$www_body"
+          check_http "Worker health" "https://api.blueski.top/health" "200"
+          check_http "Unauthenticated account bootstrap" "https://api.blueski.top/api/me" "200"
+          check_http "Public Pages API" "https://api.blueski.top/api/pages" "200"
+          check_http "Public Blogger feed" "https://api.blueski.top/api/public/posts?maxResults=1&startIndex=1" "200"
+          exit "$fail"
