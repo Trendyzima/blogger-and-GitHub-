@@ -61,6 +61,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
@@ -98,6 +99,18 @@ jobs:
           fi
           npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-after.json"
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "The required Google OAuth secret names remain incomplete on the live Worker."; exit 1; }
+          # The companion crypto-root audit restores the pre-existing root on the same push.
+          # Wait for that guarded restore rather than generating or rotating any key here.
+          for attempt in $(seq 1 18); do
+            npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
+            if jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null; then break; fi
+            if [[ -z "${APP_CRYPTO_SECRET:-}" || "${#APP_CRYPTO_SECRET}" -lt 32 ]]; then
+              echo "The existing APP_CRYPTO_SECRET is unavailable in GitHub Actions; Google sign-in cannot be fully restored safely."
+              exit 1
+            fi
+            sleep 10
+          done
+          jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "The companion workflow did not restore the existing APP_CRYPTO_SECRET within three minutes; no new key was generated."; exit 1; }
           echo "## Google OAuth Worker configuration repair" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- Production hostname: api.blueski.top" >> "$GITHUB_STEP_SUMMARY"
