@@ -71,41 +71,56 @@ jobs:
           echo "Worker routes for blueski.top (pattern and script only):"
           jq -r '.result[]? | [.pattern, (.script // "<zone-level>")] | @tsv' <<<"$ROUTES" | sort
           DOMAINS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" "${AUTH[@]}" || true)"
+          API_WORKER_SERVICE=""
           if jq -e '.success == true' <<<"$DOMAINS" >/dev/null 2>&1; then
             echo "Worker custom domains (hostname and service only):"
             jq -r '.result[]? | [(.hostname // ""), (.service // "")] | @tsv' <<<"$DOMAINS" | sort
+            API_WORKER_SERVICE="$(jq -r '.result[]? | select(.hostname=="api.blueski.top") | .service' <<<"$DOMAINS" | head -n1)"
           else
             echo "Worker custom-domain inventory is not available to this token; zone routes above remain authoritative for route inspection."
           fi
+          if [[ -z "$API_WORKER_SERVICE" ]]; then
+            API_WORKER_SERVICE="$(jq -r '.result[]? | select(.pattern=="api.blueski.top/*") | (.script // "")' <<<"$ROUTES" | head -n1)"
+          fi
+          [[ -n "$API_WORKER_SERVICE" ]] || { echo "Could not resolve the Worker serving api.blueski.top from custom domains or routes."; exit 1; }
+          WORKER_PRESENT="$(jq -r --arg service "$API_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS")"
           REPOSITORY_ROOT=false
           if [[ -n "${APP_CRYPTO_SECRET:-}" && "${#APP_CRYPTO_SECRET}" -ge 32 ]]; then REPOSITORY_ROOT=true; fi
           WORKER_ROOT=false
           if [[ "$WORKER_PRESENT" == "true" ]]; then
-            npx wrangler secret list --config wrangler.toml > "$RUNNER_TEMP/worker-secrets.json"
+            npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets.json"
             if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json" >/dev/null; then WORKER_ROOT=true; fi
           fi
+          CONFIG_MATCH=false
+          if [[ "$API_WORKER_SERVICE" == "blueski-api" ]]; then CONFIG_MATCH=true; fi
           {
-            echo "## Production cryptographic root audit"
-            echo
-            echo "- blueski.top zone ownership: verified"
-            echo "- Worker `blueski-api`: $WORKER_PRESENT"
-            echo "- Cloudflare Worker `APP_CRYPTO_SECRET`: $WORKER_ROOT"
-            echo "- GitHub repository `APP_CRYPTO_SECRET`: $REPOSITORY_ROOT (value not printed)"
-            echo "- Operation: read-only inventory; no secret was created, replaced, rotated or deleted."
+            printf '%s\n' "## Production cryptographic root audit" ""
+            printf '%s\n' "- blueski.top zone ownership: verified"
+            printf '%s\n' "- Live api.blueski.top Worker service: $API_WORKER_SERVICE"
+            printf '%s\n' "- Reviewed deployment target blueski-api matches live service: $CONFIG_MATCH"
+            printf '%s\n' "- Live API Worker exists in the verified account: $WORKER_PRESENT"
+            printf '%s\n' "- Live API Worker APP_CRYPTO_SECRET: $WORKER_ROOT"
+            printf '%s\n' "- GitHub repository APP_CRYPTO_SECRET available: $REPOSITORY_ROOT (value not printed)"
+            printf '%s\n' "- Operation: read-only inventory; no secret or route was changed."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "worker_present=$WORKER_PRESENT" >> "$GITHUB_OUTPUT"
           echo "worker_root_present=$WORKER_ROOT" >> "$GITHUB_OUTPUT"
           echo "repository_root_available=$REPOSITORY_ROOT" >> "$GITHUB_OUTPUT"
+          echo "api_worker_service=$API_WORKER_SERVICE" >> "$GITHUB_OUTPUT"
           if [[ "$WORKER_PRESENT" != "true" ]]; then
-            echo "The configured production Worker blueski-api does not exist in the account that owns blueski.top."
+            echo "The Worker serving api.blueski.top is not present in the verified account inventory."
             exit 1
           fi
           if [[ "$WORKER_ROOT" != "true" ]]; then
             if [[ "$REPOSITORY_ROOT" == "true" ]]; then
-              echo "Cloudflare is missing APP_CRYPTO_SECRET; the existing GitHub root is available for a separately approved restore."
+              echo "The live API Worker is missing APP_CRYPTO_SECRET; the existing GitHub root is available for a separately approved restore."
             else
-              echo "APP_CRYPTO_SECRET is absent from Cloudflare and the GitHub repository secret is empty or unavailable."
+              echo "The live API Worker secret inventory does not include APP_CRYPTO_SECRET and the GitHub repository secret is empty or unavailable."
             fi
+            exit 1
+          fi
+          if [[ "$CONFIG_MATCH" != "true" ]]; then
+            echo "api.blueski.top is attached to $API_WORKER_SERVICE, not the reviewed blueski-api deployment target. No route handoff was attempted."
             exit 1
           fi
       - name: Probe live Worker cryptographic health
