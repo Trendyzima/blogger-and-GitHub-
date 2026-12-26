@@ -1,0 +1,135 @@
+name: Forensic Cloudflare and Blogger secret preflight
+
+on:
+  push:
+    branches:
+      - audit/github-secrets-cloudflare-blogger-20261226
+    paths:
+      - .github/workflows/forensic-cloudflare-blogger-preflight.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forensic-cloudflare-blogger-preflight
+  cancel-in-progress: false
+
+jobs:
+  read-only-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout exact audit commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Report required GitHub secret presence without exposing values
+        id: secrets
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET APP_CRYPTO_SECRET; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); else echo "$name: present"; fi
+          done
+          if [[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" && ! "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is malformed."
+            exit 1
+          fi
+          if [[ -n "${BLOGGER_CLIENT_ID:-}" && ! "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then
+            echo "::error::BLOGGER_CLIENT_ID is malformed."
+            exit 1
+          fi
+          if (("${#missing[@]}" > 0)); then
+            echo "::error::Missing required GitHub Actions secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "All five required GitHub Actions secrets are present and structurally valid; values were not printed."
+
+      - name: Verify Cloudflare account, zone, existing D1 and Worker configuration (read-only)
+        if: always()
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" || -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo "::error::Cloudflare GitHub secrets are unavailable; cannot verify account or D1 permissions."
+            exit 1
+          fi
+          TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          echo "::add-mask::$TOKEN"
+          ACCOUNT=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '\r\n' | xargs)
+          API="https://api.cloudflare.com/client/v4"
+          ZONES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/zones?name=blueski.top")
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "::error::Cloudflare zone lookup failed."; jq -c '.errors // .' <<<"$ZONES"; exit 1; }
+          ZONE_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)
+          ZONE_ACCOUNT=$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)
+          ZONE_STATUS=$(jq -r '.result[]? | select(.name=="blueski.top") | .status' <<<"$ZONES" | head -n1)
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::blueski.top zone is not visible to this token."; exit 1; }
+          [[ "$ZONE_ACCOUNT" == "$ACCOUNT" ]] || { echo "::error::CLOUDFLARE_ACCOUNT_ID does not own blueski.top."; exit 1; }
+          [[ "$ZONE_STATUS" == "active" ]] || { echo "::error::blueski.top zone is not active in the target account (status=$ZONE_STATUS)."; exit 1; }
+          echo "PASS: blueski.top is active in the configured Cloudflare account."
+          DB_LIST=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database?name=flixnet-social")
+          jq -e '.success == true' <<<"$DB_LIST" >/dev/null || { echo "::error::D1 API permission check failed; inspect Cloudflare errors below."; jq -c '.errors // .' <<<"$DB_LIST"; exit 1; }
+          DB_ID=$(jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' <<<"$DB_LIST" | head -n1)
+          [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "::error::Existing D1 database flixnet-social was not found; no database was created."; exit 1; }
+          DB_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database/$DB_ID")
+          jq -e --arg id "$DB_ID" '.success == true and .result.name == "flixnet-social" and .result.uuid == $id' <<<"$DB_INFO" >/dev/null || { echo "::error::D1 UUID did not resolve to the existing flixnet-social database."; exit 1; }
+          echo "PASS: existing flixnet-social D1 is readable in the configured account; UUID fingerprint: $(printf '%s' "$DB_ID" | sha256sum | cut -c1-12)."
+          SETTINGS_STATUS=$(curl -sS --max-time 30 -o /tmp/worker-settings.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/workers/scripts/blueski-api/settings")
+          if [[ "$SETTINGS_STATUS" == "200" ]] && jq -e '.success == true' /tmp/worker-settings.json >/dev/null; then
+            jq -e --arg db "$DB_ID" 'any(.result.bindings[]?; .type=="d1" and .name=="DB" and .database_id==$db)' /tmp/worker-settings.json >/dev/null || { echo "::error::blueski-api exists but is not bound to the existing flixnet-social database."; exit 1; }
+            echo "PASS: blueski-api exists and its DB binding targets flixnet-social."
+            jq -r '[.result.bindings[]? | select(.type=="secret_text") | .name] | unique | .[]' /tmp/worker-settings.json | sed 's/^/Worker secret binding name: /'
+          else
+            echo "BLOCK: blueski-api Worker settings are not readable or the Worker is not deployed (HTTP $SETTINGS_STATUS)."
+            jq -c '.errors // .result // .' /tmp/worker-settings.json 2>/dev/null || true
+          fi
+          DOMAINS_STATUS=$(curl -sS --max-time 30 -o /tmp/worker-domains.json -w '%{http_code}' -G -H "Authorization: Bearer $TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$ZONE_ID" "$API/accounts/$ACCOUNT/workers/domains")
+          if [[ "$DOMAINS_STATUS" == "200" ]] && jq -e '.success == true' /tmp/worker-domains.json >/dev/null; then
+            jq -c '[.result[]? | select(.hostname=="api.blueski.top") | {hostname,service,enabled,zone_name}]' /tmp/worker-domains.json
+          else
+            echo "BLOCK: Worker custom-domain inventory could not be verified (HTTP $DOMAINS_STATUS)."
+            jq -c '.errors // .result // .' /tmp/worker-domains.json 2>/dev/null || true
+          fi
+
+      - name: Validate Google OAuth client and redirect registration without user consent
+        if: always()
+        shell: bash
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BLOGGER_CLIENT_ID:-}" || -z "${BLOGGER_CLIENT_SECRET:-}" ]]; then
+            echo "::error::Blogger OAuth GitHub secrets are unavailable."
+            exit 1
+          fi
+          for redirect in "https://api.blueski.top/auth/google/callback" "https://api.blueski.top/auth/youtube/callback"; do
+            status=$(curl -sS -L --max-time 30 -o /tmp/google-oauth-check.html -w '%{http_code}' -G "https://accounts.google.com/o/oauth2/v2/auth" --data-urlencode "client_id=$BLOGGER_CLIENT_ID" --data-urlencode "redirect_uri=$redirect" --data-urlencode "response_type=code" --data-urlencode "scope=openid email profile" --data-urlencode "state=blueski-preflight-no-consent")
+            if grep -qi "redirect_uri_mismatch" /tmp/google-oauth-check.html; then
+              echo "::error::Google OAuth client rejected redirect URI $redirect."
+              exit 1
+            fi
+            [[ "$status" == "200" || "$status" == "302" ]] || { echo "::error::Google OAuth registration preflight returned HTTP $status for $redirect."; exit 1; }
+            echo "PASS: Google accepted OAuth redirect registration for $redirect (no account consent was requested)."
+          done
+          echo "OAuth client secret is present but was not transmitted or printed in this read-only redirect registration check."
+
+      - name: Record authentication and synchronization boundary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Forensic preflight boundary"
+            echo "- This workflow only reads GitHub Actions secret presence, Cloudflare account/zone/D1/Worker metadata, and Google OAuth redirect registration."
+            echo "- It does not read or print secret values, create resources, mutate D1, deploy Workers, alter DNS, or request a member's Google consent."
+            echo "- A successful OAuth redirect-registration check is not proof of a real user Blogger authorization or a successful per-member sync."
+          } >> "$GITHUB_STEP_SUMMARY"
